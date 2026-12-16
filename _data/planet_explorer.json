@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f90adabe6dc1fa6a12ef38507f69cc9c8c99391524d2fb77f4c50aadbe667f22",
+    "title": "Drawn from orbit",
+    "note": "Aim the lamp at your journal and sketch a world on the page. Use flower inks, shade a globe or draw rings that slip behind it. Pin your illustrated observation above the desk.",
+    "tip": "Survey Saturn, then open Missions → Cabin jobs → Drawn from orbit → Field journal. Choose Sketch on page. Draw a Globe and a Ring under Ellipse. Keep the sketch, write a note, log it and pin it for dye and flax.",
+    "alt": "A brass-tipped pen draws across a shaded sketch of Saturn and russet rings in the open field journal. The ink palette, tracing guide and drawing tools are beside the page.",
+    "date": "2026-12-16",
+    "build": "f90adabe6dc1",
+    "number": 17,
+    "mb": 50.3,
+    "image": "f90adabe6dc1.jpg"
+  },
+  {
     "sha256": "e80b64823c405e3b3aff9a74fef59ae24931a1b21f602fdf5b4ca02a0aa2ba73",
     "title": "On my watch",
     "note": "Keep Saturn on your desk while you fly to another world. Pin a survey beside your own journal entry, follow the changing distance and light travel time, and turn the brass dial to soften the screen.",
