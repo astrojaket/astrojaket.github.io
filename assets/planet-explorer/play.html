@@ -83748,6 +83748,7 @@ function coatMaterial(fur,mark,k){
     surfaceInfo=vec4(0.);
    #endif
   `)
+  if(typeof stepLighting==='function')stepLighting(shader)
  }
  // Resolve contact shading from the continuous skin. Single hairs produce
  // unstable depth derivatives at subpixel scale and darken neighbouring pixels.
@@ -93991,18 +93992,19 @@ function fitPathLights(root){
    box(g,seam,u,0,.059,.006,.0015,.001).rotation.z=d*.68
   }
   const lamp=new T.Vector4(x+(bed?-.063:.063),z,len*.5,height-.005)
-  guides.push({g,cap,edge,lamp,color:new T.Color(),mix:0,hold:0})
+  guides.push({g,cap,edge,lamp,color:new T.Color(),tint:new T.Color(),mix:0,hold:0})
   lamps.push(lamp)
  }
 }
 function pathState(parts,night){
  const v=parts[pathPart]?.[night?'night':'day']||{}
- return {mode:v.mode??(night?'follow':'off'),linger:v.linger??6,reach:v.reach??125,spread:v.spread??42,
+ return {paws:[...(v.paws||[])],mode:v.mode??(night?'follow':'off'),linger:v.linger??6,reach:v.reach??125,spread:v.spread??42,
   lamps:Array.from({length:6},(_,i)=>({hue:v.lamps?.[i]?.hue??(i<3?'#ffb372':'#ffc68e'),level:v.lamps?.[i]?.level??(night?63:45),body:v.lamps?.[i]?.body}))}
 }
 function runPathLights(dt){
  if(!pathRig)return
  const index=staging==='bedroom'?save.rooms.length+1:save.rooms.indexOf('bedroom')+1
+ stepFlux.sourceFrame.value.w=0
  if(!index)return
  const b=berthFor(index),rig=pathRig
  const edit=refit?.id===pathPart
@@ -94018,9 +94020,12 @@ function runPathLights(dt){
  const eye=cabinEye.position,at=rig.frame
  const local=p=>[(p.x-at.x)*at.z,(p.z-at.y)*at.z]
  const [px,pz]=local(eye)
- const visitors=petModels.filter(m=>m?.root.visible).map(m=>local(m.root.getWorldPosition(V())))
+ const petView=edit&&refit.pawView
+ const visitors=[]
+ for(const [k,m] of petModels.entries())if(m?.root.visible&&(!edit||petView&&save.pet===k))
+  visitors.push([...local(m.root.getWorldPosition(V())),k])
  const preview=edit&&refit.pathTest
- const points=edit?(preview?[[0,(refit.pathPoint??265)*.01]]:[]):[[px,pz],...visitors]
+ const points=petView?visitors:edit?(preview?[[0,(refit.pathPoint??265)*.01]]:[]):[[px,pz],...visitors]
  rig.spread.value=v.spread*.01
  let on=0
  for(let k=0;k<6;k++){
@@ -94031,25 +94036,167 @@ function runPathLights(dt){
   const target=lit?s.level*.01:0
   if(edit||!dt||quietMotion.matches||rig.preview||rig.night!==night)g.mix=target
   else g.mix+=(target-g.mix)*(1-Math.exp(-dt*(target>g.mix?8:2.4)))
-  g.color.set(s.hue).multiplyScalar(g.mix)
+  // Blend personal tints where two visitors meet. Smooth the edges so
+  // crossing a sensor boundary cannot flash between two colours.
+  let sum=0
+  const hue=g.tint.setRGB(0,0,0)
+  if(v.mode==='follow')for(const [x,z,id] of visitors){
+   const t=v.paws[id],d=Math.abs(z-g.lamp.y)
+   if(!t?.active||Math.abs(x)>3.22||d>=v.reach*.01)continue
+   const weight=t.amount*.01*(1-T.MathUtils.smoothstep(d,v.reach*.006,v.reach*.01))
+   hue.add(g.color.set(t.hue).multiplyScalar(weight))
+   sum+=weight
+  }
+  g.color.set(s.hue).multiplyScalar(1-Math.min(sum,1)).add(hue.multiplyScalar(1/Math.max(1,sum))).multiplyScalar(g.mix)
   g.edge.emissive.copy(g.color).multiplyScalar(3.12)
   if(g.mix>.025)on++
  }
  rig.preview=edit;rig.night=night
  rig.doors.w=on
+ if(on){
+  measureLampBlocks(rig)
+  stepFlux.sourceFrame.value.set(b.x,b.z,b.sign,rig.spread.value)
+  for(let i=0;i<6;i++){
+   stepFlux.sourceLens.value[i].copy(rig.lamps[i])
+   stepFlux.sourceTint.value[i].copy(rig.guides[i].color)
+  }
+ }
  traceNightPath(rig,v,px,pz,dt)
 }
+// Each blocker is an animated, rounded footprint between two points.
+// Store its vertical interval separately so a lifted foot can admit
+// a ray near the floor while still cutting one nearer the lens.
+const lampBlockCount=2+3*(4+2+4)
+const lampBlocks={
+ limits:{value:Array.from({length:lampBlockCount},()=>new T.Vector4())},
+ axes:{value:Array.from({length:lampBlockCount},()=>new T.Vector4())},
+ count:{value:0}
+}
+function measureLampBlocks(rig){
+ const frame=rig.frame,a=V(),b=V()
+ let n=0
+ function record(radius,bottom,top){
+  if(bottom>.189||top<.034)return
+  const x=(a.x-frame.x)*frame.z,z=(a.z-frame.y)*frame.z
+  if(x< -2.55||x>1.96||z<-.6||z>6.4)return
+  lampBlocks.axes.value[n].set(x,z,(b.x-frame.x)*frame.z,(b.z-frame.y)*frame.z)
+  lampBlocks.limits.value[n++].set(radius,bottom,top,0)
+ }
+ // Foot positions come from the final gait and reach solve, including
+ // the change in height as each toe crosses the raised runner.
+ if(explorer.root.visible)for(const {boot} of explorer.limbs){
+  boot.updateWorldMatrix(true,false)
+  a.set(0,-.085,.028).applyMatrix4(boot.matrixWorld)
+  b.set(0,-.085,-.127).applyMatrix4(boot.matrixWorld)
+  record(.064,Math.min(a.y,b.y),Math.max(a.y,b.y)+.155)
+ }
+ for(const m of petModels){
+  if(!m?.root.visible)continue
+  const root=m.root.getWorldPosition(a)
+  if(root.y>.20||Math.abs(root.x-frame.x)>2.89||Math.abs(root.z-frame.y-3*frame.z)>3.57)continue
+  for(const {foot,pad,reach} of m.legs){
+   foot.updateWorldMatrix(true,false)
+   a.set(0,-.061,-.008).applyMatrix4(foot.matrixWorld)
+   b.set(0,-.061,reach*.64).applyMatrix4(foot.matrixWorld)
+   record(pad*.69,Math.min(a.y,b.y),Math.max(a.y,b.y)+.089)
+  }
+  // The ribs, chin and curled tail can come down below the lamps.
+  const body=m.body[0]
+  body.updateWorldMatrix(true,false)
+  a.set(0,.183,-.176).applyMatrix4(body.matrixWorld)
+  b.set(0,.199,.107).applyMatrix4(body.matrixWorld)
+  record(.138,Math.min(a.y,b.y)-.043-.109*(refit?.pawView&&m===petModels[save.pet]?0:m.settle||0),Math.max(a.y,b.y)+.12)
+  m.head.updateWorldMatrix(true,false)
+  a.set(0,-.082,.012).applyMatrix4(m.head.matrixWorld)
+  b.set(0,-.091,.085).applyMatrix4(m.head.matrixWorld)
+  record(.093,Math.min(a.y,b.y)-.063,Math.max(a.y,b.y)+.082)
+  const tail=m.tail.children[0].children[0],tube=tail.geometry.parameters
+  if(!tube?.tubularSegments)continue
+  tail.updateWorldMatrix(true,false)
+  const opposite=V()
+  for(let j=0;j<=4;j++){
+   const ring=Math.round(tube.tubularSegments*(.126+j*.215))*(tube.radialSegments+1)
+   tail.getVertexPosition(ring,b).applyMatrix4(tail.matrixWorld)
+   tail.getVertexPosition(ring+tube.radialSegments/2,opposite).applyMatrix4(tail.matrixWorld)
+   const r=.006+.5*b.distanceTo(opposite)
+   b.lerp(opposite,.5)
+   if(j)record(r,Math.min(a.y,b.y)-r,Math.max(a.y,b.y)+r)
+   a.copy(b)
+  }
+ }
+ lampBlocks.count.value=n
+}
+
+// Evaluate the spill at the deformed vertices. The same six colours
+// illuminate boot leather, fur and guard hairs in both camera passes.
+// Keep pigment extraction and other unlit material passes independent.
+const stepFlux={
+ sourceFrame:{value:new T.Vector4(0,0,1,0)},
+ sourceLens:{value:Array.from({length:6},()=>new T.Vector4())},
+ sourceTint:{value:Array.from({length:6},()=>new T.Color(0))}
+}
+function stepLighting(shader){
+ Object.assign(shader.uniforms,stepFlux)
+ shader.vertexShader=`
+  #ifdef STANDARD
+  uniform vec4 sourceFrame,sourceLens[6];
+  uniform vec3 sourceTint[6];
+  varying vec3 lampTint;
+  vec3 lowBounce(vec3 p,vec3 n){
+   if(p.y>.5)return vec3(0.);
+   vec2 local=(p.xz-sourceFrame.xy)*sourceFrame.z;
+   if(abs(local.x)>2.4||abs(local.y-2.6)>3.2)return vec3(0.);
+   n.xz*=sourceFrame.z;
+   vec3 lux=vec3(0.);
+   for(int j=0;j<6;j++){
+    vec4 f=sourceLens[j];
+    vec2 delta=f.xy-local;
+    float run=delta.x*sign(f.x);
+    if(run<=0.||run>2.)continue;
+    vec3 ray=vec3(delta.x,f.w-p.y,delta.y-clamp(delta.y,-f.z*.8,f.z*.8));
+    float d2=dot(ray,ray);
+    vec2 ends=delta.y+vec2(f.z,-f.z);
+    ends*=inversesqrt(.008+dot(ray.xy,ray.xy)+ends*ends);
+    float facing=dot(n,ray)*inversesqrt(max(.0001,d2));
+    float roll=smoothstep(0.,.085,run)*(1.-smoothstep(1.29,2.,run))*(1.-smoothstep(.14,.50,p.y));
+    float spill=.5*(ends.x-ends.y)*roll/(.16+d2/(.28+sourceFrame.w));
+    lux+=sourceTint[j]*spill*(.022+.72*max(0.,facing+.11));
+   }
+   return lux;
+  }
+  #endif
+ `+shader.vertexShader.replace('#include <project_vertex>',`
+  #ifdef STANDARD
+   lampTint=vec3(0.);
+   if(sourceFrame.w>0.){
+    vec3 lowPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+    lampTint=lowBounce(lowPoint,normalize(transformedNormal*mat3(viewMatrix)));
+   }
+  #endif
+  #include <project_vertex>
+ `)
+ shader.fragmentShader='#ifdef STANDARD\nvarying vec3 lampTint;\n#endif\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   #ifdef STANDARD
+    outgoingLight+=lampTint*(.019+.84*diffuseColor.rgb);
+   #endif
+   #include <opaque_fragment>
+  `)
+}
+
 function pathReceiver(shader){
  if(this.defines.GUIDE_PILE)wingCloths.get('bedroom:rug').shader(shader)
  else if(this.normalMap)mappedShader(shader)
  const rig=pathRig
  Object.assign(shader.uniforms,{
+  blockCount:lampBlocks.count,blockAxis:lampBlocks.axes,blockLimit:lampBlocks.limits,
   pathFrame:{value:rig.frame},lampReach:rig.spread,drapeEnd:{value:rig.edges},storageDraw:{value:rig.doors},
   footEmission:{value:rig.guides.map(g=>g.color)},footLens:{value:rig.lamps}
  })
- shader.vertexShader='uniform vec3 pathFrame; varying vec2 pathPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+ shader.vertexShader='uniform vec3 pathFrame; varying vec2 pathPos; varying float receiverY;\n'+shader.vertexShader.replace('#include <project_vertex>',`
   #include <project_vertex>
-  pathPos=((modelMatrix*vec4(transformed,1.)).xz-pathFrame.xy)*pathFrame.z;
+  vec3 deckHit=(modelMatrix*vec4(transformed,1.)).xyz;
+  pathPos=(deckHit.xz-pathFrame.xy)*pathFrame.z;
+  receiverY=deckHit.y;
  `)
  shader.fragmentShader=`
   varying vec2 pathPos;
@@ -94097,6 +94244,46 @@ function pathReceiver(shader){
    float joint=max(0.,min(3.03-abs(x),jamb));
    return cover*(1.-.45*exp2(-12.*joint));
   }
+  uniform int blockCount;
+  uniform vec4 blockAxis[${lampBlockCount}],blockLimit[${lampBlockCount}];
+  varying float receiverY;
+  // Interval in sin(angle) between the tangent rays to a rounded end.
+  // This matches the solid-angle weighting of the unobstructed lens.
+  vec2 silhouette(vec2 q,float r){
+   float d=max(dot(q,q),.000001);
+   vec2 v=(q.y*sqrt(max(0.,d-r*r))+vec2(-1.,1.)*max(0.,q.x)*r)/d;
+   if(q.x<r){
+    if(d<=r*r)return vec2(-1.,1.);
+    if(q.y>0.)v.y=1.;else v.x=-1.;
+   }
+   return v;
+  }
+  float stripVisibility(vec4 lamp,float x,vec2 arc){
+   float visible=1.;
+   float run=max(.001,x);
+   float rise=lamp.w-receiverY;
+   float width=max(.0001,arc.y-arc.x);
+   for(int j=0;j<blockCount;j++){
+    vec4 line=blockAxis[j]-pathPos.xyxy;
+    line.xz*=sign(lamp.x);
+    vec3 shape=blockLimit[j].xyz;
+    float r=shape.x;
+    float nearEnd=min(line.x,line.z)-r;
+    float farEnd=max(line.x,line.z)+r;
+    if(farEnd<=0.||nearEnd>=x)continue;
+    float bottom=receiverY+rise*max(nearEnd/run,0.);
+    float top=receiverY+rise*min(farEnd/run,1.);
+    float shade=smoothstep(-.009,.016,top-shape.y)*smoothstep(-.009,.016,shape.z-bottom);
+    shade*=smoothstep(0.,r*1.26,farEnd)*smoothstep(0.,r,x-nearEnd);
+    if(shade==0.)continue;
+    vec2 a=silhouette(line.xy,r),b=silhouette(line.zw,r);
+    float lo=max(arc.x,min(a.x,b.x));
+    float hi=min(arc.y,max(a.y,b.y));
+    float overlap=clamp((hi-lo)/width,0.,1.);
+    visible*=1.-overlap*shade;
+   }
+   return .125+.875*visible;
+  }
   vec3 guideLight(){
    vec3 lux=vec3(0.);
    if(storageDraw.w<.5)return lux;
@@ -94111,9 +94298,10 @@ function pathReceiver(shader){
     vec2 u=vec2(z+f.z,z-f.z);
     vec2 ends=u*inversesqrt(r2+u*u);
     float solid=.5*(ends.x-ends.y);
-    float hood=smoothstep(-.02,.092,x);
-    float transmission=1.;
-    if(i==0)transmission=.32+.68*smoothstep(.017,.166,abs(pathPos.y-2.014));
+    float hood=smoothstep(-.02,.092,x)*(1.-smoothstep(1.29,2.,x));
+    if(solid<.0002||hood==0.)continue;
+    float transmission=stripVisibility(f,x,-ends);
+    if(i==0)transmission*=.32+.68*smoothstep(.017,.166,abs(pathPos.y-2.014));
     float distanceFromBeam=(x-.46*lampReach)/(.09+lampReach*.56);
     float pool=1./(1.+distanceFromBeam*distanceFromBeam);
     lux+=footEmission[i]*transmission*hood*solid*(.089/(r2+.019)+pool*5.34);
@@ -94134,12 +94322,14 @@ function pathPalette(){
  return [...new Set([...(save.petalDyes||[]),...save.pets.flatMap(p=>p.skein||[])])].slice(0,8)
 }
 function pathLens(){
+ if(refit.pawView)return Math.max(51,360/pi*Math.atan(.518*innerHeight/(innerWidth<=700?innerWidth:innerWidth-364)))
  const view=refit.pathView
  const horizontal=view==='low'?.52:view==='row'?.78:1.075
  const width=innerWidth<=700?innerWidth:innerWidth-364
  return Math.max(view==='low'?46:61,360/pi*Math.atan(horizontal*innerHeight/width))
 }
 function pathView(){
+ if(refit.pawView)return
  const r=refit,i=save.rooms.indexOf('bedroom')+1
  const k=r.pathSlot??1,bed=k<3
  const g=pathRig.guides[k].lamp,side=bed?1:-1
@@ -94155,7 +94345,106 @@ function editableCircuit(){
  const key=cabinEvening()?'night':'day'
  return record[key]=pathState(r.parts,cabinEvening())
 }
+// Preview the same companion and stride solver as a real call, with
+// a temporary route. Scrubbing must never advance the household walker.
+function previewPaws(dt,k){
+ const r=refit,i=save.rooms.indexOf('bedroom')+1
+ if(!r?.pawView||r.id!==pathPart||!i)return
+ if(r.pawPlay){
+  r.pawPoint=Math.min(374,r.pawPoint+dt*[93,127,110][k])
+  const slider=$('#pawDistance')
+  if(slider){
+   slider.value=Math.round(r.pawPoint)
+   slider.previousElementSibling.value=slider.value+' cm'
+  }
+  if(r.pawPoint>=374){
+   r.pawPlay=false;r.pawStride=false
+   const play=$('[data-cmd=guideRun]')
+   if(play)play.textContent='Walk again'
+  }
+ }
+ const z=r.pawPoint*.01,x=r.pawSide===1?-1.12:1.06
+ const at=deckPoint(i,x,0,z)
+ const sign=r.pawSide===1?-1:1
+ const phone=innerWidth<=700
+ const back=(phone?1.45:1.22)+[0,.24,.125][k]
+ if(r.pawSide===2)faceRoom(i,-.27,.46,z+back,-.208,-.091)
+ else faceRoom(i,x-sign*(phone?.97:.817),.398,z+back,-sign*.54,[.014,.031,.032][k])
+ return {sampleLamp:true,stride:r.pawStride,state:'walk',x:r.pawSide===2?berthFor(i).x:at.x,z:at.z,angle:berthFor(i).yaw,
+  wait:5,phase:(z-1.37)*tau/[.397,.461,.486][k]}
+}
+function trailColour(v,k){
+ return v.paws[k]||{hue:'#7eddda',amount:86,active:false}
+}
+function pawPanel(){
+ const r=refit,k=save.pet,pet=companion()
+ const night=cabinEvening(),v=pathState(r.parts,night),t=trailColour(v,k)
+ const on=t.active&&v.mode==='follow'
+ const btn=(cmd,label,state)=>button('refit',label,'sub','data-cmd="'+cmd+'" '+(state==null?'':'aria-pressed="'+state+'"'))
+ const row=(...items)=>'<div class="refitNav">'+items.join('')+'</div>'
+ const chips=pet.skein?.map((h,i)=>'<button data-a="refit" data-cmd="guideYarn'+i+'" aria-label="Brushed colour '+(i+1)+'" style="background:'+esc(h)+'"></button>').join('')
+ const area= row(btn('day','Day',!night),btn('evening','Evening',night))+
+  row(btn('guideEnable','Personal colour',on),btn('guideDisable','Lamp colours',!on))+
+  '<label class="finishLine"><input type="color" id="pawTint" value="'+t.hue+'">Light for '+esc(pet.name)+'</label>'+
+  (chips?'<small>Brushed yarn</small><div id="guideSamples">'+chips+'</div>':'<small>Brush '+esc(pet.name)+' to add coat colours here.</small>')+
+  finishDial('tintMix','Colour mix',1,100,1,t.amount,1,'%')+
+  '<small id="pawNote">'+pawHint(v,k)+'</small>'+
+  row(btn('guideRun',r.pawPlay?'Pause':r.pawStride?'Resume':'Watch a walk'))+
+  finishDial('pawStep','Distance in',137,374,1,Math.round(r.pawPoint),1,' cm').replace('<input','<input id="pawDistance"')+
+  '<small id="fitNote">Choose a colour to turn on Follow. Adjust the mix with your existing lamps. The colour follows '+esc(pet.name)+' through the bedroom, then fades back as they pass.</small>'
+ card('Paw lights',row(...['Bed','Wardrobe','Runner'].map((name,i)=>btn('guideSide'+i,name,r.pawSide===i)))+
+  '<div class="refitBody">'+area+row(btn('guideReturn','All floor lights'))+'</div><div class="refitFoot">'+
+  button('refit','Undo','sub','data-cmd="undo" id="undoFinish" '+(r.past.length?'':'disabled'))+
+  btn('cancel','Cancel')+button('refit','Save design','primary','data-cmd="save"')+'</div>','bespoke footGuide')
+ for(const input of $('#shop').querySelectorAll('input')){
+  let first=true
+  input.oninput=()=>{
+   if(input.dataset.prop)input.previousElementSibling.value=input.value+input.dataset.unit
+   if(input.id==='pawDistance'){
+    r.pawPoint=+input.value;r.pawPlay=false;r.pawStride=false
+    $('[data-cmd=guideRun]').textContent='Watch a walk'
+    return
+   }
+   if(first){recordFinish();first=false}
+   const v=setTrail(input.id==='pawTint'?{hue:input.value}:{amount:+input.value})
+   $('#pawNote').textContent=pawHint(v,k)
+   $('[data-cmd=guideEnable]').setAttribute('aria-pressed','true')
+   $('[data-cmd=guideDisable]').setAttribute('aria-pressed','false')
+  }
+  input.onchange=()=>{first=true}
+ }
+}
+function pawHint(v,k){
+ if(v.mode!=='follow'||!v.paws[k]?.active)return 'Using the regular lamps. Pick Personal colour to try a tint.'
+ return v.lamps.some(l=>l.level>0)?'Follow is on. The other lighting period keeps its own settings.':'Turn up the brightness of a lamp under All floor lights.'
+}
+function setTrail(patch){
+ const v=editableCircuit(),k=save.pet
+ v.paws[k]={...trailColour(v,k),active:true,...patch}
+ if(v.paws[k].active)v.mode='follow'
+ return v
+}
+function pawCommand(key){
+ const r=refit
+ if(key==='Pet'){
+  r.pawStride=false;r.pawPoint=260;r.pawSide=0;r.pawPlay=false;r.pawView=true;r.pathTest=false
+ }else if(key==='Return'){
+  r.pawView=false;r.pawPlay=false;pathView()
+  return pathPanel()
+ }else if(key==='Run'){
+  if(!r.pawStride)r.pawPoint=137
+  r.pawStride=true;r.pawPlay=!r.pawPlay
+ }else if(key.startsWith('Side'))r.pawSide=+key.at(-1)
+ else{
+  recordFinish()
+  if(key.startsWith('Yarn'))setTrail({hue:companion().skein[+key.at(-1)]})
+  else setTrail({active:key==='Enable'})
+ }
+ pawPanel()
+}
+
 function pathPanel(){
+ if(refit.pawView)return pawPanel()
  const r=refit,k=r.pathSlot??=1,night=!!cabinEvening(),v=pathState(r.parts,night),l=v.lamps[k]
  const btn=(key,name,on)=>button('refit',name,'sub','data-cmd="'+key+'" '+(on==null?'':'aria-pressed="'+on+'"'))
  const row=(...items)=>'<div class="refitNav">'+items.join('')+'</div>'
@@ -94174,6 +94463,7 @@ function pathPanel(){
  const inks=pathPalette()
  const tools=row(btn('day','Day',!night),btn('evening','Evening',night))+
   row(...['Off','Steady','Follow'].map((name,i)=>btn('guide'+presets[i],name,v.mode===presets[i])))+
+  row(btn('guidePet','Paw lights · '+esc(companion().name)))+
   zone('Bed',0)+zone('Wardrobe',3)+
   '<div class="finishLine"><input type="color" id="guideColour" aria-label="Lamp colour" value="'+l.hue+'">'+
   '<select aria-label="Atlas colour" id="guideAtlas"><option value="">'+(atlas.length?'Atlas colours':'Survey to add colours')+'</option>'+atlas.map(option).join('')+'</select></div>'+
@@ -94219,6 +94509,7 @@ function pathPanel(){
 }
 function pathLampCommand(cmd){
  const r=refit,key=cmd.slice(5)
+ if(key==='Pet'||r.pawView)return pawCommand(key)
  const scroll=$('#shop .refitBody')?.scrollTop||0
  if(key.startsWith('View'))r.pathView=['entry','window','row','low'][+key.at(-1)]
  else if(key==='Test'){r.pathTest=!r.pathTest;r.pathView='entry'}
@@ -94278,6 +94569,49 @@ function nightPathJob(edit){
   text:'Set the floor lights to Follow. Use an Atlas colour on a lit section, save the design and walk from the doorway past the bed towards the window.',
   tip:!installed?'Install a private bedroom. Your first room is free.':!save.finds.length?'Survey a world in flight to collect its colour. Start at Saturn.':other?'Ready for a walk. The lights also respond to your companions.':'Choose a lamp, select an Atlas colour and keep its brightness above zero.',
   actions:installed?[['Floor lights',edit(pathPart)],...(other?[[dark?'Walk at night':'Day walk',start]]:[])]:[['Rooms +',()=>backHome('rooms')]]}
+}
+
+function trailReady(night,k){
+ const v=pathState(save.interiors||{},night)
+ return v.mode==='follow'&&v.paws[k]?.active&&(v.lamps[1].level>0||v.lamps[4].level>0)
+}
+function callByLamplight(){
+ const k=save.pet
+ if(!save.rooms.includes('bedroom'))return
+ if(travel)finishTravel(true)
+ closePanel()
+ if(mode!=='cabin')enterCabin()
+ if(resting)standUp()
+ if(!trailReady(save.dim,k)&&trailReady(!save.dim,k))changeLight()
+ const i=save.rooms.indexOf('bedroom')+1
+ visitBay(i)
+ faceRoom(i,.29,1.61,4.06,0,-.74)
+ summon()
+ cabinPose.pitch=-.715
+ tell('Wait by the bed, then stroke '+companion().name)
+}
+function petByLamplight(k){
+ if(life.jobs.includes('pawLights')||!trailReady(save.dim,k)||refit)return false
+ const i=save.rooms.indexOf('bedroom')+1
+ if(!i)return false
+ const b=berthFor(i),pet=petModels[k].root.getWorldPosition(V())
+ const z=(pet.z-b.z)*b.sign,v=pathState(save.interiors,save.dim)
+ if(Math.abs(pet.x-b.x)>3.22||!v.lamps.some((l,j)=>l.level>0&&Math.abs(pathRig.lamps[j].y-z)<v.reach*.01))return false
+ life.jobs.push('pawLights')
+ save.loom.yarn++;save.loom.dye++
+ reward(25,'By your side · 1 yarn + 1 dye')
+ return true
+}
+function pawLightJob(edit){
+ const name=esc(companion().name),built=save.rooms.includes('bedroom')
+ const ready=trailReady(false,save.pet)||trailReady(true,save.pet)
+ const tools=[['Paw lights',edit(pathPart,'guidePet')]]
+ if(ready)tools.unshift(['Call to bedside',callByLamplight])
+ return {id:'pawLights',name:'By your side',place:'Private bedroom · Paw lights',prize:'25 CR + 1 yarn + 1 dye',
+  path:'M3 20h18M8 13q4-8 8 0c4 6-3 3-4 3s-8 3-4-3M4 9a1 1 0 1 0 0-2 1 1 0 1 0 0 2m5-4a1 1 0 1 0 0-2 1 1 0 1 0 0 2m6 0a1 1 0 1 0 0-2 1 1 0 1 0 0 2m5 4a1 1 0 1 0 0-2 1 1 0 1 0 0 2',
+  text:'Give '+name+' a personal lamp colour. Save the design, then come back here to call your companion to the bedside. Stroke them under the lights to collect weaving supplies.',
+  tip:!built?'Install a private bedroom first.':ready?'Choose Call to bedside. When '+name+' arrives, tap their coat.':'Pick Personal colour or mix your own. Keep a centre lamp lit. Brushing adds more colours.',
+  actions:built?tools:[['Rooms +',()=>backHome('rooms')]]}
 }
 
 // Each route stays inside the central aisle, including the narrowest doorway.
@@ -94613,7 +94947,7 @@ function stepPet(dt){
   const pose=fitting&&(coatDetail===true||coatDetail==='flanks')&&!markTrial
   const studio=fitting&&{state:'seat',x:1.99,z:sofaPetZ,angle:petAngle-.68,
    phase:0,wait:10,previewRest:pose?fitting.rest*.01:null}
-  const sample=studio||i===0&&k===0&&typeof refit!=='undefined'&&refit?.id==='seatCover2'&&refit.view==='knead'&&refit.sampleSeat
+  const sample=studio||(i===k&&typeof previewPaws==='function'&&previewPaws(dt,k))||i===0&&k===0&&typeof refit!=='undefined'&&refit?.id==='seatCover2'&&refit.view==='knead'&&refit.sampleSeat
   walker=sample||(i===k?lead:friendsWalk[i])
   if(sample){
    const {settle,attention,liftChin}=m
@@ -94679,7 +95013,7 @@ function walkFriend(dt,k){
  let velocity=0,pivot
  const jumping=w.state==='up'||w.state==='down'
  const calling=typeof finder!=='undefined'&&finder?.inside&&(finder.attention===k||finder.crew&&w.posed)&&time<finder.until
- const paused=w.sampleSeat||calling||petTrial||staging||panel||(typeof nestEdit!=='undefined'&&nestEdit)||(!jumping&&gestureForPet(k))
+ const paused=w.sampleLamp||w.sampleSeat||calling||petTrial||staging||panel||(typeof nestEdit!=='undefined'&&nestEdit)||(!jumping&&gestureForPet(k))
  if(paused&&w.state==='walk'&&gestureForPet(k)&&gesture.kind==='pets'){
   // The player moves to the animal during a greeting. Re-evaluate
   // the route only after the last stroke or a cancelled approach.
@@ -94795,6 +95129,7 @@ function walkFriend(dt,k){
   w.atStation==='firefly'&&gesture.phase!=='gather'&&!panel?chaseStride(gesture,dt):null
  if(chase){velocity=chase.pace;pivot=chase.pivot}
  if(courseStep)velocity=courseStep.pace
+ if(w.sampleLamp)velocity=w.stride?1:0
  const trick=typeof lesson!=='undefined'&&lesson?trainingPose(w,k):null
  if(trick)velocity=0
  const room=bayAt(w.z,w.x),onRug=room&&Math.abs(w.x-berthFor(room).x)<.97
@@ -94812,7 +95147,7 @@ function walkFriend(dt,k){
  // Finish the rabbit's current landing when a path ends mid-hop.
  const aimHop=k===2&&!courseStep?.fold&&!courseStep?.lift?Math.sin(pi*clamp((cycle-.398)/.481,0,1))*velocity:0
  const lastHop=w.hop||0
- const hop=lastHop+clamp(aimHop-lastHop,-dt*14.9,dt*14.9)
+ const hop=w.sampleLamp?aimHop:lastHop+clamp(aimHop-lastHop,-dt*14.9,dt*14.9)
  w.hop=hop
  root.position.set(petTrial?1.99:w.x,y+.119*hop,petTrial?sofaPetZ:w.z)
  root.rotation.y=petTrial?-.68+petAngle:w.angle
@@ -95235,7 +95570,7 @@ function walkFriend(dt,k){
      support=Math.max(support-far-.119*hop,arc)
     }
    }else support=Math.max(rugHeight(wx,wz),rugHeight(wx+Math.sin(yaw)*toe*.81,wz+Math.cos(yaw)*toe*.81))
-   if(velocity>0&&!air&&far+.119*hop+turnLift<.003&&support>=.064&&typeof pressRunner==='function')
+   if(!w.sampleLamp&&velocity>0&&!air&&far+.119*hop+turnLift<.003&&support>=.064&&typeof pressRunner==='function')
     pressRunner(foot,wx,wz,yaw,k,!fore)
   }
   const gait=seated?loaded+stretch:support+far+.119*hop+turnLift
@@ -96584,6 +96919,7 @@ function homeProjects(){
    tip:save.interiors?.[rug]?.away?'Restore the runner first, then call from the command cabin.':path.length?esc(pet.name)+' · '+path.length+' prints from this visit.':here?'Call from the far end of this room. Come back here to trace the walk.':'Stand by the desk or sofa when calling. The wool lifts again after a few seconds.',
    actions:[['Paw trail',edit(rug,'pawTrail')],['Call pet',call]]},
   nightPathJob(edit),
+  pawLightJob(edit),
   drapeProject(bayAt(cabinEye.position.z,cabinEye.position.x),edit,clothTip),
   pullProject(bayAt(cabinEye.position.z,cabinEye.position.x),edit),
   curtainJob(bayAt(cabinEye.position.z,cabinEye.position.x),edit,call),
@@ -159047,6 +159383,10 @@ function deckDesign(d){
  v.rows=Array.from({length:5},(_,i)=>[1,2].includes(d?.rows?.[i])?d.rows[i]:0)
  return v
 }
+function litBootGrain(shader){
+ mappedShader(shader)
+ if(typeof stepLighting==='function')stepLighting(shader)
+}
 function shoeMaterial(color,roughness=.65,metalness=0){
  return new T.MeshStandardMaterial({color,roughness,metalness,vertexColors:true})
 }
@@ -159056,6 +159396,7 @@ function deckMaterials(stock,dark){
  mats.kneeFacing=shoeMaterial(0x545454,.85)
  const work={stock,mats,cords:[],stitch:{value:mats.thread.color}}
  for(let i=0;i<11;i++)work.cords.push(new T.TubeGeometry(new T.LineCurve3(V(),V(0,0,.08)),20,.00235,8))
+ if(typeof stepLighting==='function')for(const k in bootDyes)mats[k].onBeforeCompile=stepLighting
  for(const k of ['laceA','laceB']){mats[k].vertexColors=false;mats[k].onBeforeCompile=cordWeave}
  tieBoots(work,deckDesign(typeof life==='undefined'?null:life.deckwear))
  return work
@@ -159125,7 +159466,10 @@ function shoeGrain(work){
   const m=work.mats[k]
   changeGrain(m,finishMaps.get(scan),{scale},'glove')
   const rows={kneeFacing:[.056,.056,38,31],tongue:[.055,0,20,33],rand:[0,.105,113,13],welt:[0,.29,130,2],collar:[0,.63,84,10]}[k]
-  if(!rows||!m.normalMap)continue
+  if(!rows||!m.normalMap){
+   if(k==='collar'&&m.normalMap)m.onBeforeCompile=litBootGrain
+   continue
+  }
   m.customProgramCacheKey=()=> 'topstitch'+k
   m.onBeforeCompile=shader=>{
    mappedShader(shader)
@@ -159148,6 +159492,7 @@ function shoeGrain(work){
     if(patternMM.y>0.)loops=max(loops,sewnEdge(vec2(cutEdge.y*patternMM.w,fabric.x),patternMM.y*patternMM.w));
     diffuseColor.rgb=mix(diffuseColor.rgb,cord,loops*.88);
     #include <color_fragment>`)
+   if(typeof stepLighting==='function')stepLighting(shader)
   }
   m.needsUpdate=true
  }
@@ -159156,6 +159501,7 @@ function shoeGrain(work){
 // Braid runs in opposite helices round the cord. Reduce the contrast as
 // the weave becomes finer than one pixel. UVs wrap at the underside.
 function cordWeave(shader){
+ if(typeof stepLighting==='function')stepLighting(shader)
  shader.vertexShader='varying vec2 strand;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nstrand=uv;')
  shader.fragmentShader='varying vec2 strand;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
   #include <color_fragment>
@@ -160740,7 +161086,7 @@ function updateUse(dt){
    if(j.pet===save.pet)petTime=time
    companionSound(j.pet)
   }
-  if(t>2.78)finish(()=>tell(save.pets[j.pet].name+[' purrs',' wags their tail',' nuzzles you'][j.pet]))
+  if(t>2.78)finish(()=>petByLamplight(j.pet)||tell(save.pets[j.pet].name+[' purrs',' wags their tail',' nuzzles you'][j.pet]))
  }else{
   const distance=p.distanceTo(j.pt)
   if(distance<1.12&&j.pt.y>1&&j.pt.y<1.85){
