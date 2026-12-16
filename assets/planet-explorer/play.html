@@ -91393,12 +91393,12 @@ function surveyKit(){
   else {finishSurface(hide,fineGrain,.0028);hide.needsUpdate=true}
  })
  finishSurface(enamel,fineGrain,.00031)
- const optics={portLight:{value:null},reflectance:{value:0},wingPane:{value:new T.Vector4(0,0,0,0)}}
+ const optics={portLight:{value:null},reflectance:{value:0},foilPatch:{value:new T.Vector4()},wingPane:{value:new T.Vector4(0,0,0,0)}}
  visor.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,optics)
   shader.fragmentShader=`uniform sampler2D portLight;
    uniform float reflectance;
-   uniform vec4 wingPane;
+   uniform vec4 wingPane,foilPatch;
   `+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 rv=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
    vec2 offset=rv.xy*vec2(.22325,.39064)/max(.001,-rv.z);
@@ -91420,6 +91420,19 @@ function surveyKit(){
     float lift=1.-smoothstep(.0,1.3,abs(pane.y-.47));
     vec3 soft=vec3(.033,.088,.137)*glass*(.24+.76*lift);
     vec3 glint=vec3(.72,.66,.49)*trim*(.29+.71*lift);
+    // The coating blocks sky light in the same rounded rectangle
+    // visible on the pane. Its bright double edge bends over the visor.
+    if(foilPatch.w>0.){
+     float r=.29*min(foilPatch.y,foilPatch.z);
+     vec2 local=pane-vec2(sign(wingPane.z-world.z)*foilPatch.x,-.145);
+     vec2 v=abs(local)-foilPatch.yz+r;
+     float border=length(max(v,vec2(0.)))+min(0.,max(v.x,v.y))-r;
+     float blur=clamp(fwidth(border),.018,.21);
+     float metal=foilPatch.w*(1.-smoothstep(-blur,blur,border));
+     soft*=1.-metal*.82;
+     vec3 line=vec3(.62,.47,.27)*(.35+.65*lift);
+     glint+=line*foilPatch.w*exp(-abs(border+.012)/blur)*min(.65,.023/blur);
+    }
     outgoingLight+=(soft+glint)*wingPane.w*step(0.,t);
    }
    #include <opaque_fragment>`)
@@ -95459,6 +95472,7 @@ function homeProjects(){
    text:'Call a companion across this runner. Trace the walk in yarn, keep at least four pawprints and save the rug.',
    tip:save.interiors?.[rug]?.away?'Restore the runner first, then call from the command cabin.':path.length?esc(pet.name)+' · '+path.length+' prints from this visit.':here?'Call from the far end of this room. Come back here to trace the walk.':'Stand by the desk or sofa when calling. The wool lifts again after a few seconds.',
    actions:[['Paw trail',edit(rug,'pawTrail')],['Call pet',call]]},
+  portraitJob(galleyBuilt,edit),
   {id:'silverLeaf',name:'Silver leaf',place:'Galley · Window glass',prize:'1 seed + 1 flax',
    path:'M5 21V7a7 7 0 0 1 14 0v14H5ZM8 17l7-8m-5 6Q7 7 16 7Q17 16 10 15Z',
    text:'Water a galley window basket and pick a stem. Turn it in your hand, keep the cutting and etch it onto a silvered window. Save the glass.',
@@ -100255,17 +100269,17 @@ function manualLens(zmap,quad,vertexShader,cam,size){
   uniforms.negative.value=null
  }
 }
-function cameraMode(inside){
+function cameraMode(inside,self=null){
  if(inside&&mode!=='cabin'&&!travel)enterCabin()
  if(travel||scan||scopeView||$('#shop'))return tell('Finish your current activity first')
  closePanel();speed=0
- finder={inside,fov:inside?68:54,original:rot.clone(),effect:0,count:1,remaining:0}
+ finder={inside,self,fov:self?(eye.aspect<1?52:28):inside?68:54,original:rot.clone(),effect:0,count:1,remaining:0}
  if(!inside)rot.copy(look(target.p.clone().sub(pos)))
  document.body.classList.add('shoot')
  const d=$('#finder');d.hidden=false
- d.innerHTML=(inside?'<small id="subjectHint"></small>':'')+row(inside?tap('Look here',beckon,'sub','id="beckon"')+tap('Focus',closeFocus,'sub','id="focusMode" aria-pressed="false"'):'<small>Drag to frame</small>',slider('lens','FOV',4,90,finder.fov),slider('ev','EV',-2,2,0,.25),tap('Natural',e=>{
+ d.innerHTML=(inside?'<small id="subjectHint"></small>':'')+row(self?portraitControls():inside?tap('Look here',beckon,'sub','id="beckon"')+tap('Focus',closeFocus,'sub','id="focusMode" aria-pressed="false"'):'<small>Drag to frame</small>',slider('lens','FOV',4,90,finder.fov),slider('ev','EV',-2,2,0,.25),tap('Natural',e=>{
   finder.effect=(finder.effect+1)%4;$('#filterName').textContent=['Natural','Honey','Silver','Aurora'][finder.effect]
- },'sub','id="filterName"'),tap('Single',()=>{finder.count=finder.count===1?5:1;$('#stack').textContent=finder.count===1?'Single':'Stack ×5'},'sub','id="stack"'),tap('Capture',shutter,'primary','id="shutter"'),tap('Exit',()=>endCamera()))
+ },'sub','id="filterName"'),self?'':tap('Single',()=>{finder.count=finder.count===1?5:1;$('#stack').textContent=finder.count===1?'Single':'Stack ×5'},'sub','id="stack"'),tap('Capture',shutter,'primary','id="shutter"'),tap('Exit',()=>endCamera()))
 }
 function endCamera(){
  if(!finder)return
@@ -100276,7 +100290,7 @@ function endCamera(){
  $('#view').style.filter='';eye.fov=54;eye.updateProjectionMatrix()
 }
 function shutter(){
- if(finder.remaining)return
+ if(finder.remaining||finder.self&&!finder.self.framed)return
  const w=Math.round(Math.min(960,720*eye.aspect)),h=Math.round(w/eye.aspect)
  finder.buffer=canvas(w,h);finder.remaining=finder.total=finder.count
  $('#shutter').disabled=true;ping(990,.12)
@@ -100287,8 +100301,10 @@ function renderFinder(dt){
  const effect='brightness('+2**Number($('#ev').value)+') '+(filters[f.effect]==='none'?'':filters[f.effect])
  $('#view').style.filter=effect
  if(f.inside){
+  if(f.self)f.self.turn=+$('#turnPose').value
   drawCabin(dt)
-  if(f.remaining||!f.lastHint||performance.now()-f.lastHint>180){
+  if(f.self)framePortrait(f)
+  else if(f.remaining||!f.lastHint||performance.now()-f.lastHint>180){
    if(f.crew){checkGroup(f);f.lastHint=performance.now()}
    else{
    const awake=f.attention!=null&&time<f.until
@@ -100328,6 +100344,11 @@ function renderFinder(dt){
  const subject=f.port?designation(target)+' through glass':f.inside?areaName(cabinEye.position):framed?designation(target):'Deep sky'
  const portrait=f.portrait
  developing={cast:f.cast,portrait,port:f.port,awake:f.awake,image:c.canvas,title:f.cast?'Together · '+f.cast.design.order.map(k=>save.pets[k].name).join(', '):portrait!=null?save.pets[portrait].name+(f.awake?' awake':' asleep'):subject,date:when(save.t),job:!f.inside&&framed?target.id:0,meta:f.total+(f.total===1?' frame · ':' frames · ')+f.fov+'° · EV '+$('#ev').value}
+ if(f.self){
+  developing.self={turn:f.self.turn,wave:f.self.wave>.5}
+  developing.title='Wish you were here'
+  developing.meta+=' · Galley mirror'
+ }
  if(f.focus){
   const {cm,stop}=f.focus
   developing.closeLens={cm:cm??life.closeLens?.cm,stop}
@@ -100338,7 +100359,7 @@ function renderFinder(dt){
 function develop(){
  const d=developing
  page('Darkroom',proofControls(d,row(slider('black','Contrast',70,170,105),slider('sat','Colour',0,200,105),slider('lift','Light',50,160,100))+
- row(tap('Keep print',()=>keepPrint(d,$('#proof')),'primary'),d.closeLens?tap('Keep & frame',()=>keepPrint(d,$('#proof'),true)):'',tap('Discard',studio))),studio)
+ row(tap('Keep print',()=>keepPrint(d,$('#proof')),'primary'),d.closeLens||d.self?tap('Keep & frame',()=>keepPrint(d,$('#proof'),true)):'',tap('Discard',studio))),studio)
  const el=$('#proof'),c=el.getContext('2d')
  el.width=d.image.width;el.height=d.image.height
  el.parentElement.style.width='min(100%, '+(42*el.width/el.height)+'vh)'
@@ -100377,7 +100398,8 @@ function keepPrint(d,el,frame=false){
  }
  life.photos.unshift(print)
  const commission=(d.awake?alertJob:napJob)(d.portrait)
- if(d.cast)keepGroup(d,print)
+ if(d.self)keepSelfPortrait(d,print)
+ else if(d.cast)keepGroup(d,print)
  else if(d.portrait!=null&&!life.jobs.includes(commission)){
   const animal=save.pets[d.portrait]
   life.jobs.push(commission)
@@ -100411,7 +100433,7 @@ function keepPrint(d,el,frame=false){
 function studio(){
  developing=null
  if(mode!=='cabin')enterCabin()
- page('Photo studio',row(tap('Sky camera',()=>cameraMode(false),'primary'),tap('Cabin camera',()=>cameraMode(true)),tap('Paint',paintWorld),tap('Sky calendar',calendar),...(save.rooms.includes('studio')?[tap('Easel',()=>openPaper(false)),tap('Sun prints',()=>openPaper(true))]:[]))+'<p><b>Eye contact · '+save.pets.filter((_,k)=>life.jobs.includes(alertJob(k))).length+'/'+save.pets.length+'</b> · Face a companion and choose Look here. Keep a shot with both eyes open to earn a heart, dye and their eye colours at the loom once per companion.</p><p><b>Nap portraits · '+save.pets.filter((_,k)=>life.jobs.includes(napJob(k))).length+'/'+save.pets.length+'</b> · Centre a sleeping face in the cabin camera. The first print you keep for each companion earns a heart and yarn for your loom.</p><p><b>Window colours</b> · Photograph a nearby world through the cabin glass. Select Sample colours in the darkroom and keep the print. The first palette for each world earns one dye. Open a print to use its colours on cabin fittings or at the loom.</p><p><b>Night watch</b> · At the observatory, centre and focus a world. Keep a print for 60 CR and a dye the first time for each world. Select a print below to preview it on the observation wall.</p><p>Frame a known target near the centre from within 50 radii. Each new portrait earns 75 CR. Hang a print over your bunk or use Decorate → Landscape frame to display it beside the sofa.</p><div class="album">'+life.photos.map(p=>tap('<img alt="" src="'+(getPhoto(p.id)||'')+'"><b>'+esc(p.title)+'</b><small>'+p.date+'</small>',()=>albumPage(p),'print')).join('')+'</div>')
+ page('Photo studio',row(tap('Sky camera',()=>cameraMode(false),'primary'),tap('Cabin camera',()=>cameraMode(true)),save.rooms.includes('kitchen')&&portraitGlass().silver>=25?tap('Mirror portrait',mirrorStudio):'',tap('Paint',paintWorld),tap('Sky calendar',calendar),...(save.rooms.includes('studio')?[tap('Easel',()=>openPaper(false)),tap('Sun prints',()=>openPaper(true))]:[]))+'<p><b>Eye contact · '+save.pets.filter((_,k)=>life.jobs.includes(alertJob(k))).length+'/'+save.pets.length+'</b> · Face a companion and choose Look here. Keep a shot with both eyes open to earn a heart, dye and their eye colours at the loom once per companion.</p><p><b>Nap portraits · '+save.pets.filter((_,k)=>life.jobs.includes(napJob(k))).length+'/'+save.pets.length+'</b> · Centre a sleeping face in the cabin camera. The first print you keep for each companion earns a heart and yarn for your loom.</p><p><b>Window colours</b> · Photograph a nearby world through the cabin glass. Select Sample colours in the darkroom and keep the print. The first palette for each world earns one dye. Open a print to use its colours on cabin fittings or at the loom.</p><p><b>Night watch</b> · At the observatory, centre and focus a world. Keep a print for 60 CR and a dye the first time for each world. Select a print below to preview it on the observation wall.</p><p>Frame a known target near the centre from within 50 radii. Each new portrait earns 75 CR. Hang a print over your bunk or use Decorate → Landscape frame to display it beside the sofa.</p><div class="album">'+life.photos.map(p=>tap('<img alt="" src="'+(getPhoto(p.id)||'')+'"><b>'+esc(p.title)+'</b><small>'+p.date+'</small>',()=>albumPage(p),'print')).join('')+'</div>')
 }
 function albumPage(p,confirm=false){
  const data=getPhoto(p.id)
@@ -100494,6 +100516,72 @@ function updatePrints(){
  })
 }
 Object.assign(apps,{studio})
+
+// Photograph the same planar reflection the player sees at the galley.
+function portraitGlass(){
+ return filmSettings(save.interiors?.['kitchen:glass'])
+}
+function portraitJob(galley,edit){
+ const ready=portraitGlass().silver>=25
+ return {id:'selfPortrait',name:'Wish you were here',place:'Galley · Mirror portrait',prize:'35 CR + 1 dye',
+  path:'M3 7h4l2-3h6l2 3h4v13H3ZM8 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0M18 10h1',
+  text:'Make a self-portrait in the galley mirror. Turn your shoulders, wave at home and keep the print in your album.',
+  tip:!galley?'Install a Galley first.':!ready?'Choose '+(cabinEvening()?'Evening':'Day')+' and save at least 25% silvering.':'Drag to frame your helmet. Keep & frame lets you hang the result above the sofa.',
+  actions:!galley?[['Rooms +',()=>backHome('rooms')]]:[...(ready?[['Mirror portrait',mirrorStudio]]:[]),['Set up mirror',edit('kitchen:glass','silverFace')]]}
+}
+function mirrorStudio(){
+ const room=save.rooms.indexOf('kitchen')+1,v=portraitGlass()
+ if(!room||v.silver<25)return tell('Save a galley mirror with at least 25% silvering first')
+ if(travel||scan||scopeView||gesture||$('#shop'))return tell('Finish your current activity first')
+ closePanel()
+ if(mode!=='cabin')enterCabin()
+ if(resting)standUp()
+ const dest=deckPoint(room,clamp(-v.mirrorX*.01,-1.09,1.09),1.61,5.2)
+ approach({a:'selfPortrait',label:'Walking to the galley mirror'},dest,pi+berthFor(room).yaw,-.044,'selfPortrait')
+}
+function poseCamera(job){
+ gesture=null;cursor=null;keys.clear();cabinMenu()
+ cameraMode(true,{yaw:job.yaw,turn:0,wave:0,raised:false})
+}
+function portraitControls(){
+ return tap('Wave',()=>{
+  const pose=finder.self
+  pose.raised=!pose.raised
+  $('#wave').setAttribute('aria-pressed',String(pose.raised))
+  $('#wave').textContent=pose.raised?'Lower hand':'Wave'
+ },'sub','id="wave" aria-pressed="false"')+slider('turnPose','Turn',-25,25,0)
+}
+function framePortrait(f){
+ const pose=f.self,pane=panes.get('kitchen')
+ const silver=pane.material.uniforms.silver.value.w>=.24
+ const plane=pane.getWorldPosition(V()).z
+ const helmet=explorer.kit?.helmet
+ let framed=silver&&lastPane===pane&&explorer.root.visible&&!!helmet
+ // Test the visor against BOTH the silver patch and the final crop.
+ // Projecting the reflected point through only the lens would allow
+ // empty prints with the explorer outside the silvering.
+ if(framed){
+  const h=helmet.getWorldPosition(V())
+  for(const [x,y] of [[-.104,0],[.104,0],[0,.109],[0,-.089]]){
+   const head=h.clone().add(V(x,y,0))
+   const patch=head.clone().project(silverEye)
+   head.z=2*plane-head.z
+   const crop=head.project(cabinEye)
+   if(Math.max(Math.abs(patch.x),Math.abs(patch.y),Math.abs(crop.x),Math.abs(crop.y),Math.abs(crop.z))>.9999)framed=false
+  }
+ }
+ const msg=!silver?'Save 25% silvering for this time of day':!framed?'Widen the lens or centre the visor':'Mirror portrait · Drag to frame'
+ if($('#subjectHint').textContent!==msg)$('#subjectHint').textContent=msg
+ pose.framed=framed
+ if(!framed)f.remaining=0
+ $('#shutter').disabled=!framed||!!f.remaining
+}
+function keepSelfPortrait(d,print){
+ print.self=d.self
+ if(life.jobs.includes('selfPortrait'))return persist()
+ life.jobs.push('selfPortrait');save.loom.dye++
+ reward(35,'Wish you were here · 1 dye')
+}
 
 // Board is a8..h1. Uppercase pieces are white. A move carries optional
 // rook displacement, en-passant capture or promotion information.
@@ -129780,7 +129868,7 @@ function pluckPose(j){
  const world=p=>r.localToWorld(p.clone())
  j.fold=.31*lean+.095*look
  j.hips=world(V(0,.019-.039*lean,.708+.024*lean))
- j.feet=[-1,1].map(s=>world(V(.13*s,.17-.919,.654)))
+ j.feet??=[-1,1].map(s=>standingFoot(j.dest,j.yaw,s))
  j.close=step(.89,1.13)
  const tip=j.grip.clone().lerp(V(.018,.5,.302),lift)
  tip.y+=.045*Math.sin(pi*lift)
@@ -140402,7 +140490,7 @@ function reflectPort(){
  pane.material.uniforms.depthRange.value.set(0,0)
  if(lastPane===pane&&lastGlassLens.equals(cabinEye.projectionMatrix)){
   const travel=cam.position.distanceToSquared(q),alignment=Math.abs(lastGlassGaze.dot(cabinEye.quaternion))
-  if(travel<.000025&&t-lastGlint<150&&alignment>.99997&&!gesture&&!brushing&&!sillRig)return
+  if(travel<.000025&&!finder?.self&&t-lastGlint<(silver?50:150)&&alignment>.99997&&!gesture&&!brushing&&!sillRig)return
   // Retain a fresh view at arm's length, during interactions and
   // on entering a room. Bound rotation by the frustum guard band.
   if(i&&!across&&!close&&!silver&&!inGallery(p)&&d>2.1&&explorer.gait&&explorer.pace>.08&&!gesture&&
@@ -140435,8 +140523,11 @@ function reflectPort(){
    showSurveyKit(true)
    explorer.kit.helmet.rotation.set(clamp(cabinPose.pitch,-.84,.67),cabinPose.yaw,0,'YXZ')
   }
-  if(dress&&film.frit.value.y>0)explorer.kit.optics.wingPane.value.set(c.x,c.y,c.z,
-   (cabinEvening()?.43:1)*(1-.82*film.absorption.value))
+  if(dress&&film.frit.value.y>0){
+   const optics=explorer.kit.optics
+   optics.wingPane.value.set(c.x,c.y,c.z,(cabinEvening()?.43:1)*(1-.82*film.absorption.value))
+   optics.foilPatch.value.copy(patch)
+  }
   if(roomCover.shadow.map)renderer.shadowMap.autoUpdate=false
   collectGlass(cam,across,patch)
   renderer.setRenderTarget(reflected);renderer.setClearColor(0,0);renderer.clear()
@@ -140445,6 +140536,10 @@ function reflectPort(){
    // Project from the same virtual eye through just the silvered
    // aperture. Preserve the optical centre on reversed decks.
    silverImage??=paneTarget(640,768)
+   // Resolve fine seams while the camera fills the screen with a
+   // fraction of the mirror. Reuse the same target after leaving it.
+   const closeup=finder?.self&&innerWidth>700
+   silverImage.setSize(closeup?1280:640,closeup?1216:768)
    film.portrait.value=silverImage.texture
    film.portraitDepth.value=silverImage.depthTexture
    silverEye.position.copy(cam.position);silverEye.quaternion.copy(cam.quaternion)
@@ -158047,6 +158142,56 @@ function bootCard(){
  $('#bootColour').onchange=()=>{mixing=false}
 }
 
+// Feet stay in deck space. The pelvis can shift between them without
+// moving the camera or carrying the soles along with the shoulders.
+const quietMotion=matchMedia('(prefers-reduced-motion: reduce)')
+const windowWalk=j=>j?.kind==='pluck'||j?.kind==='selfPortrait'
+function standingFoot(p,yaw,s){
+ const foot=V(s*.13,0,.067).applyAxisAngle(upAxis,yaw).add(p)
+ return foot.setY(bootFloor(foot.x,foot.z,yaw-.1*s)+.086)
+}
+function settleExplorer(e,dt,walking){
+ const self=finder?.self
+ const still=!walking&&!resting&&!seatPose&&!gesture&&!scopeView&&!staging&&
+  (!finder||self)&&(!$('#shop')||refit?.view==='silverFace')&&Math.abs(cabinEye.position.y-1.61)<.025
+ e.settle=clamp((e.settle||0)+dt*(still?1.65:-4),0,1)
+ if(!quietMotion.matches&&still)e.breath=(e.breath||0)+dt
+ if(self){
+  const target=Number(self.raised)
+  self.wave=quietMotion.matches?target:clamp(self.wave+Math.sign(target-self.wave)*dt*1.38,0,1)
+ }
+}
+function naturalStance(e,hips,right){
+ const t=quietMotion.matches?0:e.breath||0
+ const mix=easeStep(e.settle||0)
+ const air=Math.sin(1.39*t+.21*Math.sin(t*.39))
+ const weight=Math.sin(.42*t+.86+.29*Math.sin(.78*t))
+ hips.addScaledVector(right,mix*.037*weight)
+ hips.y+=mix*(.003*air-.006*(1-weight*weight))
+ const chest=e.chest.rotation
+ chest.z+=mix*(.046*weight-.014)
+ chest.x+=mix*(.012*air-.032)
+ chest.y+=mix*(.063+.041*weight+(finder?.self?.turn||0)*pi/180)
+ e.chest.position.copy(hips)
+ return {mix,air,weight,t,raise:easeStep(finder?.self?.wave||0)}
+}
+function relaxedArm(stance,e,s,shoulder,wrist,orientation,pole,yaw){
+ const {mix,air,weight,t,raise}=stance
+ const up=s>0?raise:0
+ shoulder.set(.2*s,.474,-.024).applyQuaternion(e.chest.quaternion).add(e.chest.position)
+ const offset=V(.061*s,-.573+.009*s+.004*air,-.059-.024*s-.01*weight)
+ const wave=quietMotion.matches?0:Math.sin(t*4.8)
+ offset.lerp(V(.146+.053*wave,.135,-.268),up)
+ offset.z-=.174*Math.sin(pi*up)
+ offset.applyAxisAngle(upAxis,e.chest.rotation.y)
+ wrist.lerp(shoulder.clone().add(offset),mix)
+ const hand=new T.Euler(-1.31+.043*s,e.chest.rotation.y-.15*s,-s*(1.08+.052*air),'YXZ')
+ const q=new T.Quaternion().setFromEuler(hand)
+ if(up)q.slerp(new T.Quaternion().setFromEuler(new T.Euler(1.398,yaw-.26*wave-.08,.072,'YXZ')),up)
+ orientation.slerp(q,mix)
+ pole.lerp(V(s*(.19+.46*up),-.51-up,.88-.72*up).applyAxisAngle(upAxis,yaw),mix)
+}
+
 // First-person suit. Joint positions are in metres in the ship frame, independent of view pitch.
 let explorer,gesture=null,seatPose=null
 const upAxis=V(0,1,0),forwardAxis=V(0,0,-1)
@@ -158210,8 +158355,10 @@ function makeExplorer(){
 }
 // Two rigid links, with a pole vector selecting the bend side of the joint.
 function twoBone(start,end,a,b,pole,first,last){
- const u=end.clone().sub(start),d=clamp(u.length(),Math.abs(a-b)+.0001,a+b-.0001)
- u.normalize();end.copy(start).addScaledVector(u,d)
+ const u=end.clone().sub(start),length=u.length(),d=clamp(length,Math.abs(a-b)+.0001,a+b-.0001)
+ u.normalize()
+ // Leave reachable anchors exact, including both planted boot soles.
+ if(length!==d)end.copy(start).addScaledVector(u,d)
  const along=(a*a-b*b+d*d)/(2*d)
  pole.addScaledVector(u,-pole.dot(u)).normalize()
  const hinge=start.clone().addScaledVector(u,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)))
@@ -158297,17 +158444,18 @@ function sofaBoot(pose,s){
  return V(s*.13,0,-.5).applyAxisAngle(upAxis,pose.yaw).add(pose.p).setY(0)
 }
 function plantSofaBoot(job,s){
- const pose=job.pose,at=sofaBoot(pose,s)
+ const pose=job.pose,at=windowWalk(job)?standingFoot(job.dest,job.yaw,s):sofaBoot(pose,s)
  const rise=job.kind==='rise'
  const release=rise?clamp((job.t-.94)/.36,0,1):job.plant
- const t=easeStep(2*release-(s>0?1:0))
+ const first=windowWalk(job)&&job.plants[1].lift>job.plants[0].lift?1:-1
+ const t=easeStep(2*release-(s===first?0:1))
  if(rise){
   const ready=V(s*.13,0,.067).applyAxisAngle(upAxis,pose.yaw).add(pose.aisle).setY(0)
   return {p:at.lerp(ready,t),lift:.46*Math.sin(pi*t),yaw:pose.yaw}
  }
  const foot=job.plants[s>0?1:0]
- return {p:foot.p.clone().lerp(at,t),yaw:blendAngle(foot.yaw,pose.yaw,t),
-  lift:foot.lift*(1-t)+.5*Math.sin(pi*t)}
+ return {p:foot.p.clone().lerp(at,t),yaw:blendAngle(foot.yaw,windowWalk(job)?job.yaw:pose.yaw,t),
+  lift:foot.lift*(1-t)+(windowWalk(job)?Math.min(.48,foot.p.distanceTo(at)*3):.5)*Math.sin(pi*t)}
 }
 function walkCycle(dt){
  if(explorer.lounge)advanceArmRest(dt)
@@ -158316,7 +158464,8 @@ function walkCycle(dt){
  const d=delta.length()
  e.previous.copy(p)
  const walking=!resting&&!$('#shop')&&d>1e-5&&d<.7&&dt>0&&(!gesture||gesture.walking)
- const approachSofa=gesture?.kind==='seat'&&gesture.pose?.a==='sit'&&gesture.walking
+ settleExplorer(e,dt,walking)
+ const approachSofa=(windowWalk(gesture)||gesture?.kind==='seat'&&gesture.pose?.a==='sit')&&gesture.walking
  if(approachSofa&&gesture.plant>0&&!gesture.plants){
   gesture.plants=e.limbs.map(({boot,s})=>({p:boot.position.clone(),yaw:boot.rotation.y+.1*s,
    lift:e.gait?.steps[s>0?1:0]?.lift??0}))
@@ -158340,7 +158489,7 @@ function poseExplorer(){
  const fitting=typeof suitDraft!=='undefined'&&suitDraft?.gloves
  const rubbing=typeof refit!=='undefined'&&refit?.oil?.rub
  const e=explorer,job=rubbing|| (operating?panelPose():grooming?brushing:lounge?null:gesture),eye=cabinEye.position
- e.root.visible=!(job?.reduced&&job.kind==='portion'||finder||($('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
+ e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||($('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  if(!e.root.visible)return
  if(operating||fitting||job?.kind==='budRelease'&&!job.walking)e.pace=0
@@ -158356,7 +158505,7 @@ function poseExplorer(){
  const unpacking=(job?.kind==='keepsake'||job?.kind==='blanketDrawer'||job?.kind==='inkDrawer')&&job.hips
  const pouring=job?.kind==='portion',pulling=unpacking||job?.kind==='pantry'||job?.kind==='surveyTray',stirring=whisking||job?.kind==='simmer'
  if(unpacking||filtering||brewing||picking||pouring||stirring&&job.hips)e.pace=0
- const yaw=pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
+ const yaw=pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
  const seated=job?.sit??(seat?1:0),bend=job?.bend||0
  const sitting=(seat||job?.pose)?.a,privateBed=sitting==='privateBed'
  const seatLoadFactor=sitting==='sit'?easeStep((seated-.70)/.29):0
@@ -158393,16 +158542,18 @@ function poseExplorer(){
  const turn=job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.left?.92:-.92,job.turn||0):twist
  e.chest.position.copy(hips);e.chest.rotation.set(unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?-.519*job.t:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
  if(job?.bedside)e.chest.rotation.x=-.94*bend
+ const base=hips.clone()
+ const stance=(!job||windowWalk(job)&&job.walking)&&!seat&&!lounge&&!reading&&!fitting&&!operating&&!grooming&&e.settle>0?naturalStance(e,hips,right):null
  for(const l of e.limbs){
   const {s,hand,thumb,boot}=l
-  const turning=job?.kind==='seat'&&sitting==='sit'&&job.walking
+  const turning=(windowWalk(job)||job?.kind==='seat'&&sitting==='sit')&&job.walking
   // A carrier pickup has a standing approach and its own six footfalls.
   const planted=sitting==='sit'&&!turning&&(job?.kind!=='collect'||job.t>=5.12)
   const aligning=(turning&&job.plants)||(planted&&job?.kind==='rise')
   const shoe=aligning?plantSofaBoot(job,s):
    ((!job&&!seat&&!operating&&!grooming&&!reading)||turning)&&e.gait?.steps[s>0?1:0]
   const stride=e.pace*s*Math.sin(e.phase),lift=shoe?shoe.lift:e.pace*Math.max(0,s*Math.cos(e.phase))
-  const hip=local(hips,s*.093,0,0),foot=local(hips,s*.13,0,.054+.407*seated+.104*hipBend)
+  const hip=local(hips,s*.093,0,0),foot=local(base,s*.13,0,.054+.407*seated+.104*hipBend)
   if(job?.bedside)foot.addScaledVector(forward,-.065*bend)
   if(job?.kind==='budRelease')foot.addScaledVector(forward,.026*hipBend)
   if(job?.kind==='deskKit')foot.addScaledVector(forward,.104*hipBend)
@@ -158416,7 +158567,7 @@ function poseExplorer(){
    // Keep both boots planted as the chest moves out over the knee.
    foot.addScaledVector(forward,-job.advance+.026*hipBend)
   }
-  const stepping=typeof bootFloor==='function'&&((!sitting&&(!job||job.walking||job.bedside)&&!atSill)||sitting==='sit')
+  const stepping=typeof bootFloor==='function'&&((!sitting&&(!job||job.walking||windowWalk(job)||job.bedside)&&!atSill)||sitting==='sit')
   if(shoe)foot.copy(shoe.p)
   else if(planted)foot.copy(sofaBoot(seat||job.pose,s))
   const tread=stepping?bootFloor(foot.x,foot.z,(pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s):bayAt(eye.z,eye.x)?.084:typeof rugHeight==='function'?rugHeight(foot.x,foot.z):.046
@@ -158620,8 +158771,12 @@ function poseExplorer(){
    orientation.slerp(lounge.rotation,across)
    pole.lerp(lounge.pole,across)
   }
+  if(stance){
+   relaxedArm(stance,e,s,shoulder,wrist,orientation,pole,yaw)
+   curl=T.MathUtils.lerp(curl,(.47+.052*s+.021*stance.air)*(1-(s>0?stance.raise:0)),stance.mix)
+  }
   twoBone(shoulder,wrist,.319,.287,pole,l.upper,l.arm)
-  if(atSill||filtering){
+  if(atSill||filtering||stance||windowWalk(job)){
    // Resolve the sleeve roll with the lateral shoulder axis. A shortest-
    // arc quaternion jumps through half a turn when an arm hangs down.
    const axis=upAxis.clone().applyQuaternion(l.upper.quaternion)
@@ -158652,7 +158807,8 @@ function poseExplorer(){
   for(let i=0;i<4;i++){
    const f=i===0&&job?.goal?.press&&s===(job.goal.side??1)?T.MathUtils.lerp(curl,pressCurl,filtering||job.kind==='cells'?job.goal.amount:1):curl
    const drape=rubbing&&reaching?[.002,-.007,0,.031][i]:reaching&&goal.gentle?goal.amount*[.026,.012,0,.053][i]:0
-   flexFinger(l.fingers[i],s,i,f+drape-(passing&&goal&&job.cap&&i===1?.114*goal.amount:0))
+   flexFinger(l.fingers[i],s,i,f+drape+(stance?(i-1.5)*.064*stance.mix*(1-(s>0?stance.raise:0)):0)-(passing&&goal&&job.cap&&i===1?.114*goal.amount:0))
+   if(stance?.raise&&s>0)l.fingers[i].finger.rotation.y+=(1.5-i)*.115*stance.raise
    if(rest&&s<0)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,lounge.curls[i],rest))
    else if(service)trayFingers(l,i,job)
    else if(whisking&&reaching){
@@ -159136,7 +159292,7 @@ function updateUse(dt){
  if(j.walking){
   let end=j.via[0],d=j.walkFrom.distanceTo(end)
   j.clock+=dt
-  if(j.kind==='seat'&&j.pose.a==='sit'&&j.via.length===1)return sofaApproach(j,p,end,d)
+  if((windowWalk(j)||j.kind==='seat'&&j.pose.a==='sit')&&j.via.length===1)return sofaApproach(j,p,end,d)
   const u=Math.min(1,j.clock/Math.max(.16,d/1.65))
   const direction=Math.atan2(j.walkFrom.x-end.x,j.walkFrom.z-end.z)
   const face=j.via.length===1?blendAngle(direction,j.yaw,d>1.8?easeStep((u-.39)/.61):1):direction
@@ -159170,6 +159326,7 @@ function updateUse(dt){
  if(j.kind==='surveyTray')return surveyTick(j,dt)
  if(j.kind==='cards')return cardTick(j,dt)
  if(j.kind==='oven')return ovenTick(j,dt)
+ if(j.kind==='selfPortrait')return poseCamera(j)
  if(j.kind==='pluck')return pluckTick(j,dt)
  if(j.kind==='herb')return herbTick(j,dt)
  if(j.kind==='canister')return tinTick(j,dt)
@@ -161186,7 +161343,11 @@ $('#view').onpointermove=e=>{
  drag=[e.clientX,e.clientY]
  if(finder?finder.inside:mode==='cabin'){cabinPose.yaw+=x
   if(seatPose)cabinPose.yaw=clamp(cabinPose.yaw,seatPose.yaw-1.56,seatPose.yaw+1.56)
-  cabinPose.pitch=clamp(cabinPose.pitch+y,-1.27,1.27)}
+  cabinPose.pitch=clamp(cabinPose.pitch+y,-1.27,1.27)
+  if(finder?.self){
+   cabinPose.yaw=clamp(cabinPose.yaw,finder.self.yaw-.28,finder.self.yaw+.28)
+   cabinPose.pitch=clamp(cabinPose.pitch,-.29,.21)
+  }}
  else{rot.multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),x));rot.multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),y)).normalize();bank=clamp(x*5,-.4,.4)}
 }
 const g=$('#scope').getContext('2d')

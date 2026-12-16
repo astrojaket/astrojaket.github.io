@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "a23c606211e206977983e63193ca49aa844af2b2c62a0738cf78c4a08c0c652a",
+    "title": "Wish you were here",
+    "note": "Take a self-portrait in your galley mirror. Turn your shoulders, give a wave and hang the print above the sofa. Your explorer now breathes and shifts their weight while the camera stays steady.",
+    "tip": "Install the Galley, then open Missions → Cabin jobs → Wish you were here. Save a mirror with at least 25% silvering for the current time of day. Reopen the job, choose Mirror portrait and keep your first print for 35 CR and one dye.",
+    "alt": "The explorer waves in a teal flight suit, reflected in the galley mirror with portrait controls below",
+    "date": "2026-12-16",
+    "build": "a23c606211e2",
+    "number": 4,
+    "mb": 50.0,
+    "image": "a23c606211e2.jpg"
+  },
+  {
     "sha256": "02b4228e574396120d20f229d5c49e03f14b93d9908bdc05360df77a308b2a73",
     "title": "Silver leaf",
     "note": "Turn part of a window into a mirror and watch your gloved hand reach for a strawberry. Set the mirror’s size, position, tint and reflectivity separately for day and evening. You can etch a cutting at the angle you held it.",
