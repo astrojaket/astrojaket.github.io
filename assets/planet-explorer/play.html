@@ -126104,27 +126104,128 @@ function fieldStudyPrize(){
  life.jobs.push('fieldStudy');save.loom.dye++;save.loom.flax++
  return 'Drawn from orbit · +1 dye · +1 flax'
 }
+// The camera is a magnified view above the paper. Keep the player's
+// feet on the aisle, with the shoulder on the same rig as the journal pull.
+function nibShade(book,at,axis,glove){
+ // Local contact falloff is independent of the survey lamp's cast shadow.
+ const g=book.nibShade??=node(book.root)
+ if(!g.children.length){
+  shadow(g,.002,0,0,.012,.007,.72)
+  shadow(g,.014,0,0,.048,.027,.47)
+  shadow(g,.046,0,0,.117,.083,.4)
+ }
+ g.visible=true;g.position.set(at.x,-.00022,at.z)
+ g.rotation.y=-Math.atan2(axis.z,axis.x)
+ const contact=1-easeStep((at.y+.0005)/.005)
+ g.children[0].material.opacity=.04+.42*contact
+ g.children[1].material.opacity=.15+.16*contact
+ g.children[2].visible=glove
+}
+function penPose(d,at){
+ const {root,pen}=d.book,s=d.sketch
+ const side=s.grip==='left'?-1:1
+ const centre=root.localToWorld(V(.009,0,.233))
+ const tip=root.localToWorld(at.clone())
+ const turn=pi/2+side*.29+root.rotation.y*.22+(tip.z-centre.z)*.56
+ const basis=new T.Quaternion().setFromEuler(new T.Euler(.028,turn,-.135*side,'YXZ'))
+ // The three pads meet the cut grip about 51 mm up the barrel.
+ const axis=V(.157416*side,.803205,.574527).normalize().applyQuaternion(basis)
+ const q=basis.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(-.173124,.278165*side,-.314434*side,'YXZ')))
+ const anchor=V(-.0388794*side,-.060116,-.10954)
+ const wrist=tip.clone().addScaledVector(axis,.051).sub(anchor.applyQuaternion(q))
+ const inBook=axis.applyQuaternion(root.quaternion.clone().invert())
+ pen.quaternion.setFromUnitVectors(V(-1,0,0),inBook)
+ pen.position.copy(at).sub(penTipLocal.clone().applyQuaternion(pen.quaternion))
+ nibShade(d.book,at,inBook,s.grip!=='pen')
+ s.writer=s.grip==='pen'?null:{kind:'writing',side,wrist,q,centre,tip}
+}
+function penArm(job,limb,wrist,orientation,pole){
+ const side=limb.s
+ if(job.side===side){
+  wrist.copy(job.wrist);orientation.copy(job.q)
+  pole.set(.63,.55,-side)
+ }else{
+  pole.set(1,0,-side*.36)
+  wrist.set(-1.26,.83,job.centre.z+.34*job.side)
+  orientation.setFromEuler(new T.Euler(-1.2,pi/2,-side*.52,'YXZ'))
+ }
+}
+function writeDigits(l){
+ const s=l.s
+ const bends=[[-.35793,-1.19534,.09755],[-.99025,-1.06441,.22163],[-.92,-1.54,-.035],[-1.02,-1.58,-.11]]
+ for(const [i,{finger,tip}] of l.fingers.entries()){
+  const [curl,bend,spread]=bends[i]
+  finger.rotation.set(curl,s*spread,0);tip.rotation.set(bend,0,0)
+ }
+ const thumb=l.thumb
+ thumb.position.set(-.06474*s,-.03047,-.04186)
+ thumb.rotation.set(-.55528,-.12619*s,.57194*s)
+ // Unfold the gusset at the root of the thumb. Clone the leather once
+ // per hand so the other glove and the wardrobe keep their rest surface.
+ const shell=thumb.children[0]
+ if(!l.penLeather){
+  l.thumbRest=shell.geometry
+  const g=l.penLeather=shell.geometry.clone(),p=g.attributes.position
+  const inverse=thumb.quaternion.clone().invert(),v=V(),normal=V()
+  // Compress the leather against the ferrule in the glove's own frame.
+  const gusset=V(.034*s,.006,.02)
+  const shaft=V(-.219047*s,.652851,.725124).normalize(),anchor=V(-.0388794*s,-.060116,-.10954)
+  for(let i=0;i<p.count;i++){
+   const weight=easeStep((p.getZ(i)+.023)/.032)
+   v.fromBufferAttribute(p,i);v.x*=s
+   v.applyQuaternion(thumb.quaternion).add(thumb.position).addScaledVector(gusset,weight)
+   normal.copy(v).sub(anchor)
+   const along=normal.dot(shaft)
+   normal.addScaledVector(shaft,-along)
+   const target=.00664+.00146*easeStep((along-.047)/.008)
+   if(normal.length()<target)v.add(normal.setLength(target-normal.length()))
+   v.sub(thumb.position).applyQuaternion(inverse)
+   p.setXYZ(i,v.x*s,v.y,v.z)
+  }
+  g.computeVertexNormals();g.computeBoundingSphere()
+ }
+ shell.geometry=l.penLeather
+}
+function restWritingGlove(l){
+ if(!l.penLeather||l.thumb.children[0].geometry!==l.penLeather)return
+ l.thumb.children[0].geometry=l.thumbRest
+ l.thumb.position.set(-.042*l.s,-.011,-.018)
+}
 function dockNib(book){
+ if(fieldRead?.sketch?.writer){
+  for(const limb of explorer.limbs)restWritingGlove(limb)
+  fieldRead.sketch.writer=null
+ }
+ if(book.nibShade)book.nibShade.visible=false
  book.pen.position.set(0,0,0);book.pen.quaternion.identity()
  $('#view').classList.remove('usingNib')
 }
 function sketchCamera(d){
  const {root}=d.book
- const eye=root.localToWorld(V(.072,.398,.233))
- const ctr=root.localToWorld(V(.009,0,.233))
- standAt(...eye.toArray(),Math.atan2(eye.x-ctr.x,eye.z-ctr.z),-Math.atan2(.398,.063))
+ const side=d.sketch.grip==='left'?-1:1
+ const eye=root.localToWorld(V(.034,.435,.233+.16*side))
+ const ctr=root.localToWorld(V(.009,0,.233+.16*side))
+ standAt(...eye.toArray(),Math.atan2(eye.x-ctr.x,eye.z-ctr.z),-Math.atan2(.435,.025))
  if(d.sketch.dirty){illustrateJournal();d.sketch.dirty=false}
 }
 function fieldSketchLens(camera){
  const p=$('#shop').getBoundingClientRect(),small=innerWidth<=700
  const w=small?innerWidth:p.left,h=Math.max(110,(small?p.top:innerHeight)-95)
- camera.fov=360/pi*Math.atan(innerHeight*Math.max(.255/w,.222/h)/.806)
- camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-95,innerWidth,innerHeight)
+ const size=Math.max(.288/w,.236/h)
+ camera.fov=360/pi*Math.atan(innerHeight*size/.8714)
+ const shift=(fieldRead.sketch.grip==='left'?-1:1)*.16/size
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5+shift,(innerHeight-h)*.5-95,innerWidth,innerHeight)
+}
+function positionStudy(d){
+ // Slide the open book along the desk for left-handed elbow clearance.
+ const s=d.sketch
+ d.book.root.position.z=s.grip==='left'?Math.min(s.rail,.717):s.rail
 }
 function startFieldSketch(){
  const d=fieldRead
  d.t=1
- d.sketch={lines:[...d.entry.sketch||[]],past:[],redo:[],color:d.entry.ink||'#21394e',size:5,angle:22,form:'outline',tool:'ink',guide:!d.entry.sketch?.length,dirty:true}
+ d.sketch={rail:d.book.root.position.z,grip:['left','pen'].includes(life.penGrip)?life.penGrip:'right',lines:[...d.entry.sketch||[]],past:[],redo:[],color:d.entry.ink||'#21394e',size:5,angle:22,form:'outline',tool:'ink',guide:!d.entry.sketch?.length,dirty:true}
+ positionStudy(d)
  fieldSketchTools()
 }
 function closeFieldSketch(apply){
@@ -126132,8 +126233,10 @@ function closeFieldSketch(apply){
  if(apply){
   if(d.sketch.lines.length)d.entry.sketch=d.sketch.lines
   else delete d.entry.sketch
+  life.penGrip=d.sketch.grip;persist()
  }
  dockNib(d.book)
+ d.book.root.position.z=d.sketch.rail
  delete d.sketch
  journalCard()
 }
@@ -126147,16 +126250,24 @@ function fieldSketchTools(){
  const scroll=$('#paperTools')?.scrollTop||0
  card('Field sketch','<div class="refitNav">'+btn('ink','Pen',s.tool==='ink')+btn('oval','Ellipse',s.tool==='oval')+btn('lift','Lift line',s.tool==='lift')+'</div>'+
   '<small id="paperHint" role="status"></small><div class="refitBody" id="paperTools">'+
+  '<div class="refitNav" role="group" aria-label="Drawing hand">'+btn('right','Right hand',s.grip==='right')+btn('left','Left hand',s.grip==='left')+btn('pen','Pen only',s.grip==='pen')+'</div>'+
   (guide&&known(guide)?'<div class="refitNav">'+btn('Guide','Tracing guide',s.guide)+'</div>':'')+
   '<label class="finishLine">Ink<input type="color" id="penTint" value="'+s.color+'"></label>'+
   '<div class="refitSwatches paperTints">'+chips.map((v,i)=>'<button class="sub" data-pigment="'+v+'" aria-label="'+(i>3?'Garden dye ':'Ink ')+v+'" style="background:'+v+'"></button>').join('')+'</div>'+
   finishDial('nib','Stroke width',2,23,1,s.size)+
   (s.tool==='oval'?'<div class="refitNav">'+['outline','globe','ring'].map(k=>btn(k,k[0].toUpperCase()+k.slice(1),s.form===k)).join('')+'</div>'+finishDial('oblique','Ellipse angle',-90,90,1,s.angle,1,'°'):'')+
   '<div class="refitNav">'+btn('Undo','Undo')+btn('Redo','Redo')+btn('Clear','Clear')+'</div>'+
-  '<p>Keep the sketch to return to your note. Log the entry to save it. The guide stays off the finished page.</p></div>'+
+  '<p>Keep sketch remembers your drawing hand. Log the entry to save your ink. The guide stays off the finished page.</p></div>'+
   '<div class="refitFoot">'+btn('Cancel','Cancel')+'<button class="primary" id="keepStudy">Keep sketch</button></div>','bespoke paperDesk sketchDesk')
  $('#paperTools').scrollTop=scroll
  $('#shop .close').setAttribute('aria-label','Cancel sketch')
+ for(const grip of ['left','right','pen'])$('#pen'+grip).onclick=()=>{
+  if(s.drag)return
+  dockNib(fieldRead.book)
+  s.grip=grip;positionStudy(fieldRead)
+  fieldSketchTools()
+  $('#pen'+grip).focus({preventScroll:true})
+ }
  for(const tool of ['ink','oval','lift'])$('#pen'+tool).onclick=()=>{s.tool=tool;fieldSketchTools()}
  if(s.tool==='oval')for(const form of ['outline','globe','ring'])$('#pen'+form).onclick=()=>{s.form=form;fieldSketchTools()}
  for(const name of ['nib','oblique']){
@@ -126191,9 +126302,11 @@ function fieldStylus(e,phase){
  const d=fieldRead,s=d.sketch
  if(!s||panel||s.drag&&s.drag.id!==e.pointerId)return
  const book=d.book
- if(phase==='lost'||phase==='up'){
+ if(phase==='lost'&&!s.drag)return
+ if(phase==='lost'||phase==='up'&&e.pointerType==='touch'){
   s.drag=null;dockNib(book);return
  }
+ if(phase==='up')s.drag=null
  if(phase==='down'&&(s.drag||e.button!==0))return
  // Raycast the actual flexed paper, not a plane in front of the camera.
  aimRefit(e)
@@ -126239,9 +126352,7 @@ function fieldStylus(e,phase){
  }else if(e.pointerType==='touch')return
  const at=book.root.worldToLocal(hit.point)
  at.y+=s.drag?.00005:.004
- const pen=book.pen
- pen.quaternion.setFromUnitVectors(V(-1,0,0),V(.34,.69,-.69).normalize())
- pen.position.copy(at).sub(penTipLocal.clone().applyQuaternion(pen.quaternion))
+ penPose(d,at)
  $('#view').classList.add('usingNib')
 }
 
@@ -162579,11 +162690,12 @@ function poseExplorer(){
  const atSill=typeof sillRig!=='undefined'&&sillRig,operating=atSill||typeof tendingPanel==='function'&&tendingPanel()
  const fitting=typeof suitDraft!=='undefined'&&suitDraft?.gloves
  const rubbing=typeof refit!=='undefined'&&refit?.oil?.rub
- const e=explorer,job=rubbing|| (operating?panelPose():grooming?brushing:lounge?null:gesture),eye=cabinEye.position
- e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||($('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
+ const writing=fieldRead?.sketch?.writer
+ const e=explorer,job=writing||rubbing|| (operating?panelPose():grooming?brushing:lounge?null:gesture),eye=cabinEye.position
+ e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||($('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  if(!e.root.visible)return
- if(operating||fitting||job?.kind==='budRelease'&&!job.walking)e.pace=0
+ if(writing||operating||fitting||job?.kind==='budRelease'&&!job.walking)e.pace=0
  const quartering=job?.kind==='orchardPress'&&job.hips
  const plantingNow=job?.kind==='transplant'&&job.hips
  const handling=plantingNow||job?.kind==='vial'&&job.hips
@@ -162597,7 +162709,7 @@ function poseExplorer(){
  const unpacking=(job?.kind==='keepsake'||job?.kind==='blanketDrawer'||job?.kind==='inkDrawer')&&job.hips
  const pouring=job?.kind==='portion',pulling=unpacking||job?.kind==='pantry'||job?.kind==='surveyTray',stirring=whisking||job?.kind==='simmer'
  if(unpacking||filtering||brewing||picking||pouring||stirring&&job.hips)e.pace=0
- const yaw=pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
+ const yaw=writing?pi/2:pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
  const seated=job?.sit??(seat?1:0),bend=job?.bend||0
  const sitting=(seat||job?.pose)?.a,privateBed=sitting==='privateBed'
  const seatLoadFactor=sitting==='sit'?easeStep((seated-.70)/.29):0
@@ -162623,6 +162735,7 @@ function poseExplorer(){
   hips.y-=.672+.101*bend
  }
  if(filtering||atSill||picking||pouring||brewing||stirring&&job.hips)hips.copy(job.hips)
+ if(writing)hips.set(-1.259,.901,writing.centre.z+.094*writing.side)
  if(unpacking)hips.copy(job.hips)
  else if(pulling&&job.feet)hips.addScaledVector(forward,-job.lean)
  const local=(p,x,y,z)=>p.clone().addScaledVector(right,x).addScaledVector(forward,z).addScaledVector(upAxis,y)
@@ -162633,6 +162746,7 @@ function poseExplorer(){
  const twist=reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
  const turn=job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.left?.92:-.92,job.turn||0):twist
  e.chest.position.copy(hips);e.chest.rotation.set(unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?-.519*job.t:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
+ if(writing)e.chest.rotation.x=-.834
  if(job?.bedside)e.chest.rotation.x=-.94*bend
  const base=hips.clone()
  const stance=(!job||windowWalk(job)&&job.walking)&&!seat&&!lounge&&!reading&&!fitting&&!operating&&!grooming&&e.settle>0?naturalStance(e,hips,right):null
@@ -162680,7 +162794,7 @@ function poseExplorer(){
   if(e.pace>.2&&lift<.015&&tread>=.064&&Math.abs(foot.y-tread-.086)<.003&&typeof pressRunner==='function')
    pressRunner(boot,foot.x,foot.z,boot.rotation.y)
   const shoulder=local(hips,.2*s,.474,.201*bend+.024)
-  if(unpacking||filtering||operating||sharing||eating||twist||rest||picking||pouring||brewing||stirring||job?.bedside){
+  if(writing||unpacking||filtering||operating||sharing||eating||twist||rest||picking||pouring||brewing||stirring||job?.bedside){
    const span=atSill?.2-.009*job.t:rest&&!twist?.2-.009*rest:.191
    shoulder.set(span*s,.474,-.024).applyQuaternion(e.chest.quaternion).add(hips)
   }
@@ -162868,6 +162982,7 @@ function poseExplorer(){
    relaxedArm(stance,e,s,shoulder,wrist,orientation,pole,yaw)
    curl=T.MathUtils.lerp(curl,(.47+.052*s+.021*stance.air)*(1-(s>0?stance.raise:0)),stance.mix)
   }
+  if(writing)penArm(writing,l,wrist,orientation,pole)
   twoBone(shoulder,wrist,.319,.287,pole,l.upper,l.arm)
   if(atSill||filtering||stance||windowWalk(job)){
    // Resolve the sleeve roll with the lateral shoulder axis. A shortest-
@@ -162952,6 +163067,8 @@ function poseExplorer(){
   if(drawing&&reaching)curtainDigits(job,l)
   if(plucking&&reaching)pluckDigits(job,l,curl)
   if(reading?.turn)readingThumb(l,reading.turn.progress)
+  if(writing&&writing.side===s)writeDigits(l)
+  else if(l.penLeather)restWritingGlove(l)
   if(l.pad.visible)fitThumb(l)
  }
  if(lounge)settleShoulder(lounge,true)
