@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "02b4228e574396120d20f229d5c49e03f14b93d9908bdc05360df77a308b2a73",
+    "title": "Silver leaf",
+    "note": "Turn part of a window into a mirror and watch your gloved hand reach for a strawberry. Set the mirror’s size, position, tint and reflectivity separately for day and evening. You can etch a cutting at the angle you held it.",
+    "tip": "Install the Galley and open Missions → Cabin jobs → Silver leaf. Water a window basket, let it grow for a minute and keep a cutting. Open Silvered glass, choose Etch and save to earn a seed and some flax.",
+    "alt": "A mint sprig etched in gold above the explorer’s reflection, with ripe strawberries on the sill and mirror controls alongside",
+    "date": "2026-12-16",
+    "build": "02b4228e5743",
+    "number": 3,
+    "mb": 50.0,
+    "image": "02b4228e5743.jpg"
+  },
+  {
     "sha256": "b12934d224169d4a16d33a6764978a4475ac1cf86fc755005c841d65b70ca3da",
     "title": "Garden in glaze",
     "note": "Turn flowers from your window garden into a mural in the galley. Paint stems across the tiles, stamp mint leaves and press your own blooms into the glaze. The first finished design earns a seed and a dye. Walking past the galley window is smoother, too.",

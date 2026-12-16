@@ -91393,11 +91393,12 @@ function surveyKit(){
   else {finishSurface(hide,fineGrain,.0028);hide.needsUpdate=true}
  })
  finishSurface(enamel,fineGrain,.00031)
- const optics={portLight:{value:null},reflectance:{value:0}}
+ const optics={portLight:{value:null},reflectance:{value:0},wingPane:{value:new T.Vector4(0,0,0,0)}}
  visor.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,optics)
   shader.fragmentShader=`uniform sampler2D portLight;
    uniform float reflectance;
+   uniform vec4 wingPane;
   `+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 rv=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
    vec2 offset=rv.xy*vec2(.22325,.39064)/max(.001,-rv.z);
@@ -91405,6 +91406,22 @@ function surveyKit(){
    vec3 reflected=textureLod(portLight,clamp(.5+offset,.001,.999),.42).rgb;
    float fresnel=pow(1.-abs(dot(geometryViewDir,normal)),3.);
    outgoingLight+=reflected*coverage*reflectance*(.64+.36*fresnel)*mix(vec3(1.),diffuse,.18);
+   // In the wing mirror, pick up the actual aperture around the eye.
+   // The bent lens compresses its chamfered corners into curved bands.
+   if(wingPane.w>0.&&abs(rv.z)>.001){
+    vec3 world=cameraPosition-inverseTransformDirection(vViewPosition,viewMatrix)*length(vViewPosition);
+    float t=(wingPane.z-world.z)/rv.z;
+    vec2 pane=world.xy+rv.xy*t-wingPane.xy;
+    vec2 gap=vec2(2.63,.889)-abs(pane);
+    float edge=min(min(gap.x,gap.y),.7071*(gap.x+gap.y-.285));
+    float haze=clamp(fwidth(edge),.045,.36);
+    float glass=smoothstep(-haze,haze,edge);
+    float trim=exp(-abs(edge+.035)/haze)*min(1.,.095/haze);
+    float lift=1.-smoothstep(.0,1.3,abs(pane.y-.47));
+    vec3 soft=vec3(.033,.088,.137)*glass*(.24+.76*lift);
+    vec3 glint=vec3(.72,.66,.49)*trim*(.29+.71*lift);
+    outgoingLight+=(soft+glint)*wingPane.w*step(0.,t);
+   }
    #include <opaque_fragment>`)
  }
  // The rim follows the exported lens perimeter, including the brow curve.
@@ -95442,6 +95459,11 @@ function homeProjects(){
    text:'Call a companion across this runner. Trace the walk in yarn, keep at least four pawprints and save the rug.',
    tip:save.interiors?.[rug]?.away?'Restore the runner first, then call from the command cabin.':path.length?esc(pet.name)+' · '+path.length+' prints from this visit.':here?'Call from the far end of this room. Come back here to trace the walk.':'Stand by the desk or sofa when calling. The wool lifts again after a few seconds.',
    actions:[['Paw trail',edit(rug,'pawTrail')],['Call pet',call]]},
+  {id:'silverLeaf',name:'Silver leaf',place:'Galley · Window glass',prize:'1 seed + 1 flax',
+   path:'M5 21V7a7 7 0 0 1 14 0v14H5ZM8 17l7-8m-5 6Q7 7 16 7Q17 16 10 15Z',
+   text:'Water a galley window basket and pick a stem. Turn it in your hand, keep the cutting and etch it onto a silvered window. Save the glass.',
+   tip:!galleyBuilt?'Install the Galley first.':life.pressedTip?'Your '+clippingNames[life.pressedTip.kind]+' is ready to etch. Choose Day or Evening.':'A watered basket takes one minute to grow.',
+   actions:!galleyBuilt?[['Rooms +',()=>backHome('rooms')]]:[['Window baskets',()=>{closePanel();openCroft(0)}],['Silvered glass',edit('kitchen:glass','silverFace')]]},
   {id:'tileGarden',name:'Garden in glaze',place:'Galley · Splashback',prize:'1 seed + 1 dye',
    path:'M2 4h20v16H2zM4 18Q13 15 16 7M10 15Q4 15 5 9Q11 9 10 15ZM12 13Q19 12 19 16Q14 18 12 13ZM16 7a2 2 0 1 0 .1 0',
    text:'Draw a stem across the tiles, add a mint leaf and print a flower from your harvest. Save your mural.',
@@ -126359,6 +126381,18 @@ function changeFinish(patch){
  if(isFilm(id)){
   // A live drag changes only this pane and its daylight, not the furniture.
   setWindowFilm(fittingsByName.get(id).room)
+  if(silverView()){
+   if(patch.mirrorX!=null)frameSilver()
+   if(patch.silver!=null){
+    const off=$('[data-cmd="silverOff"],[data-cmd="silverAdd"]')
+    if(off){
+     off.dataset.cmd=patch.silver?'silverOff':'silverAdd'
+     off.textContent=patch.silver?'Remove':'Add mirror'
+     const v=filmSettings(parts[id])
+     $('#fitNote').textContent=silverHint(v)
+    }
+   }
+  }
   lastGlint=-Infinity
   return
  }
@@ -126473,6 +126507,7 @@ function refitPanel(){
  const mat=s.targets[0]?.userData.baseGlaze||s.targets[0]?.material,hex=isPlanter(id)?potSlip(v,s.copies.keys().next().value).base:id==='deskMug'?mugRecipe(v).base:id==='lamplight'?lampTint(v):id==='keycaps'?capColour(v,refit.keyScope??'letters'):v.color||'#'+(mat||strip).color.getHexString()
  const btn=(action,name,cls='sub',attr='')=>button('refit',name,cls,'data-cmd="'+action+'" '+attr)
  const select=(key,choices,value,name)=>'<select aria-label="'+name+'" id="'+key+'">'+Object.entries(choices).map(([k,label])=>'<option value="'+k+'" '+(k===value?'selected':'')+'>'+label+'</option>').join('')+'</select>'
+ if(isFilm(id)&&silverView())return silverPanel(v,btn)
  if(s.kind==='wax')return waxPanel(btn)
  if(s.view==='door'&&refit.doorPart===3)return thresholdPanel(s.room,v,select,btn)
  if(id==='blind'&&refit.guide)return guidePanel(v,btn)
@@ -126884,6 +126919,7 @@ function refitCommand(el){
  if(scatters.has(id)&&needleCommand(cmd,el))return
  if(tailorable(id)&&runnerAction(cmd))return
  if(isFilm(id)){
+  if(silverCommand(cmd))return
   if(cmd==='noPrint'){recordFinish();changeFinish({marks:null,source:null});return refitPanel()}
   if(['glassAisle','glassRim','glassSide'].includes(cmd)){refitView(cmd);return refitPanel()}
  }
@@ -126973,7 +127009,7 @@ function refitCommand(el){
   if(pruning)takeShelfCut(r.parts.vinePot)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[bloomReward,twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[bloomReward,twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
@@ -127106,6 +127142,7 @@ function aimRefit(e){
  picker.far=11
 }
 function selectFitting(e){
+ if(silverView())return
  if(refit.id===croftID)return grabCroft(e)
  if(refit.id===cookRailID)return grabUtensil(e)
  if(refit.view==='wax')return
@@ -127303,6 +127340,16 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(silverView()){
+  const panel=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+  const w=phone?innerWidth:panel.left,h=Math.max(180,(phone?panel.top:innerHeight)-88)
+  const v=filmSettings(refit.parts[refit.id]),wide=refit.view==='silverWide'
+  const d=silverDistance()
+  const span=wide?5.5:Math.max(1.46,v.mirrorW*.01+.21)
+  camera.fov=360/pi*Math.atan(innerHeight*Math.max(span/w,(wide?2.18:1.61)/h)/(2*d))
+  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-88,innerWidth,innerHeight)
+  return
+ }
  if(fieldRead?.book.id)return pocketLens(camera,true)
  if(refit?.view==='pocketCover')return pocketLens(camera,false)
  if(refit?.view==='jerseys'){
@@ -129839,6 +129886,7 @@ function finishPluck(j,keep){
 // Take an orthographic impression of the actual meshes, using the angle
 // chosen in the glove. Store the pose with each pot, never a bitmap.
 function tipImpression(pick,ink){
+ clippingStock??=sewnStock(artData.cuttings)
  const c=canvas(256),a=.21+pick.turn*pi/180
  const size=[3.77,2.24,2.05][pick.kind]
  const x0=[-22,0,-7][pick.kind],y0=[16,32,44][pick.kind]
@@ -140003,19 +140051,26 @@ function sofaSunlight(style){
 }
 
 // The gallery ends face across the ship. Berth and command panes face fore or aft.
-// One shared reflection buffer follows the occupied berth.
+// The buffers follow the occupied berth. Only a fitted mirror requests
+// a close second view through the rectangle covered by the metal.
 const panes=new Map(),circuits=new Map(),wingSpots=[]
 const reflectionEye=new T.PerspectiveCamera(),glassFrustum=new T.Frustum()
-let reflected,lastPane,lastGlint=-Infinity
+const silverEye=new T.PerspectiveCamera()
+let reflected,wideGlass,nearGlass,silverImage,lastPane,lastGlint=-Infinity
+function paneTarget(w,h){
+ return new T.WebGLRenderTarget(w,h,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,
+  samples:Math.min(4,renderer.capabilities.maxSamples),type:T.UnsignedByteType,
+  depthTexture:new T.DepthTexture(w,h)})
+}
 function paneGlass(root,x,y,z,w,h,id){
  // Resolve thin strip lights before filtering the image through the glass.
  // Bound highlights per sample so a single bright fitting cannot fill an
  // entire mip block on the pane. The main cabin keeps its HDR target.
- reflected??=new T.WebGLRenderTarget(448,224,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,
-  samples:Math.min(4,renderer.capabilities.maxSamples),type:T.UnsignedByteType,
-  depthTexture:new T.DepthTexture(448,224)})
+ reflected??=wideGlass=paneTarget(448,224)
  const m=cabinShader({
   uniforms:{frit:{value:new T.Vector4()},ink:{value:new T.Color()},printMap:{value:null},art:{value:new T.Vector3()},
+   portrait:{value:null},portraitDepth:{value:null},hasSprig:{value:0},
+   silver:{value:new T.Vector4(0,0,0,0)},foil:{value:new T.Color()},sprig:{value:null},
    roomDepth:{value:reflected.depthTexture},parallax:{value:new T.Vector3()},depthRange:{value:new T.Vector2()},
    image:{value:reflected.texture},weight:{value:0},coating:{value:0},absorption:{value:0},flip:{value:id?0:1},lateral:{value:0}},
   transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
@@ -140024,7 +140079,11 @@ function paneGlass(root,x,y,z,w,h,id){
    ray=cameraPosition-p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
   fragmentShader:`varying vec2 st;varying vec3 ray;
    uniform sampler2D printMap;
-   uniform vec4 frit;
+   uniform sampler2D portrait,portraitDepth;
+   uniform float hasSprig;
+   uniform vec4 frit,silver;
+   uniform vec3 foil;
+   uniform sampler2D sprig;
    uniform vec3 ink,art;
    // Signed clearance from the octagonal inner gasket in metres.
    // Cover the perimeter with a screen of ceramic dots. Integrate the
@@ -140051,6 +140110,27 @@ function paneGlass(root,x,y,z,w,h,id){
     }
     return vec2(enamel,mark);
    }
+   // Compare opposing depths in the second, cropped view. A planar
+   // slope cancels. Short concave folds retain a soft contact shadow.
+   float returnDepth(vec2 uv,float d){
+    float nearFace=d+.016,farFace=d+12.;
+    float z=texture2D(portraitDepth,uv).r;
+    return nearFace*farFace/mix(farFace,nearFace,z);
+   }
+   float occlusion(vec2 pt,float d){
+    float depth=returnDepth(pt,d);
+    vec2 radius=.008*min(depth/d,4.)/silver.yz;
+    vec2 axis=vec2(1.,0.);
+    float shade=0.;
+    for(int j=0;j<4;j++){
+     vec2 delta=axis*radius;
+     vec2 h=depth-vec2(returnDepth(pt+delta,d),returnDepth(pt-delta,d));
+     vec2 rise=h*inversesqrt(.00032+h*h);
+     shade+=max(0.,dot(rise,1.-smoothstep(vec2(.054),vec2(.18),abs(h))));
+     axis=mat2(.7071,.7071,-.7071,.7071)*axis;
+    }
+    return 1.-min(.52,shade*.118);
+   }
    uniform sampler2D roomDepth;
    uniform vec3 parallax;
    uniform vec2 depthRange;
@@ -140075,12 +140155,22 @@ function paneGlass(root,x,y,z,w,h,id){
      z=texture2D(roomDepth,source).r;
      p+=travel*(depthRange.x+depthRange.y*z);
     }
-    vec3 room=texture2D(image,p,.35).rgb*.86+texture2D(image,p-offset,1.1).rgb*.14;
+    // Both panes scatter the room slightly. Keep the blur footprint
+    // continuous across the two buffer sizes. Differentiating the
+    // reprojected UV at a depth jump causes flashes during a step.
+    vec3 room;
+    float distant=smoothstep(1.25,2.19,abs(ray.z));
+    if(frit.y>0.){
+     float scale=float(textureSize(image,0).x)/448.;
+     float lod=mix(.22,1.36+log2(scale),distant);
+     room=textureLod(image,p,lod).rgb*.86+textureLod(image,p-offset,lod+.72).rgb*.14;
+    }else room=texture2D(image,p,.35).rgb*.86+texture2D(image,p-offset,1.1).rgb*.14;
     float edge=smoothstep(.43,.51,max(abs(st.x-.5),abs(st.y-.5)));
     // At grazing incidence even coated panes still catch the rim lights.
     float shine=(.075+.32*f+.056*edge)*(1.-.96*coating*(1.-.71*f));
     float alpha=mix(shine,1.,absorption);
-    vec3 reflection=vec3(.028,.057,.079)+min(room,vec3(2.))*weight;
+    vec3 reflection=vec3(.028,.057,.079)+room*weight;
+    if(frit.y>0.)reflection=vec3(.0003,.00065,.0011)+(room/(.82+room))*weight*mix(.76,0.25,distant);
     vec3 rgb=mix(vec3(.006,.014,.021),reflection,shine/alpha);
     if(flip>.5){
      // Shallow tint where the pane disappears into the rear seal.
@@ -140099,6 +140189,42 @@ function paneGlass(root,x,y,z,w,h,id){
      vec3 premul=shine*reflection+(alpha-shine)*shade;
      alpha=mix(alpha,1.,amount);
      rgb=mix(premul,light,amount)/alpha;
+    }
+    if(frit.y>0.){
+     // The finish attachment distinguishes transmitted sky from a
+     // fractionally covered opaque edge in the final exposure pass.
+     surfaceInfo=vec4(0.,0.,1.,.25);
+     if(silver.w>0.&&weight>0.){
+      vec2 q=(st-.5)*vec2(-5.4,1.847)-vec2(silver.x,-.145);
+      vec2 h=silver.yz;
+      float radius=min(h.x,h.y)*.29;
+      vec2 corner=abs(q)-h+radius;
+      float dist=length(max(corner,vec2(0.)))+min(0.,max(corner.x,corner.y))-radius;
+      float aa=max(.0001,fwidth(dist));
+      float cover=1.-smoothstep(-aa*.5,aa*.5,dist);
+      // A deposited metal layer on the inside surface returns a single
+      // sharp image. Only the unsilvered area shows the rear ghost.
+      vec2 uv=.5+q*vec2(-.5,.5)/h;
+      vec3 metal=texture2D(portrait,uv).rgb*mix(vec3(.91,.96,1.),foil,.19);
+      if(cover>0.)metal*=occlusion(uv,abs(ray.z));
+      float backing=cover*silver.w;
+      // Smoked recess so a transparent botanical cutting stays
+      // legible as the reflection moves across the overhead lights.
+      vec2 motif=vec2(q.x,q.y-h.y+.132);
+      vec2 stamp=motif/.155+.5;
+      float radial=length(motif);
+      float rim=clamp((.0017+.5*aa-abs(radial-.098))/aa,0.,min(1.,.0034/aa));
+      float recess=1.-smoothstep(.098-aa*.5,.098+aa*.5,radial);
+      metal=mix(metal,vec3(.009,.017,.02)+metal*.066,recess*hasSprig);
+      float mark=texture2D(sprig,stamp).a*step(max(abs(stamp.x-.5),abs(stamp.y-.5)),.5);
+      float line=min(abs(dist+.005),abs(dist+.016)*1.7);
+      float bead=clamp((.0016+.5*aa-line)/aa,0.,min(1.,.0032/aa));
+      float etched=max(max(mark,rim)*hasSprig,bead);
+      vec3 face=mix(metal,foil*(.62+.24*room),etched);
+      vec3 energy=mix(rgb*alpha,face,backing);
+      alpha=mix(alpha,1.,backing);
+      rgb=energy/alpha;
+     }
     }
     gl_FragColor=vec4(rgb,alpha);
    }`
@@ -140159,11 +140285,12 @@ function drawThroughHatch(){
  try{renderer.render(deck,cabinEye)}
  finally{renderer.renderBufferDirect=direct}
 }
-function collectGlass(cam,across){
+function collectGlass(cam,across,patch){
  const hidden=hatchSight(cam)
  const q=cam.position,axis=across?'x':'z'
  const focus=Math.max(reflected.width*cam.projectionMatrix.elements[0],
   reflected.height*cam.projectionMatrix.elements[5])*.5
+ const densityLimit=patch?.w>0?Math.max(focus,cam.near*384/patch.z,cam.near*320/patch.y):focus
  deck.updateMatrixWorld()
  deck.traverseVisible(m=>{
   if(!m.isMesh||!m.frustumCulled||!m.layers.isEnabled(0))return
@@ -140174,7 +140301,7 @@ function collectGlass(cam,across){
   if(!g.boundingSphere)g.computeBoundingSphere()
   portSphere.copy(g.boundingSphere).applyMatrix4(m.matrixWorld)
   const depth=Math.max(cam.near,Math.abs(portSphere.center[axis]-q[axis])-portSphere.radius)
-  const density=focus/depth
+  const density=densityLimit/depth
   // Subpixel hardware has negligible contrast after glazing. Retain
   // even very fine lit strips, indicators and decorative light sources.
   if(2*portSphere.radius*density<1.65&&mat.isMeshStandardMaterial&&
@@ -140258,15 +140385,27 @@ function reflectPort(){
  if(!glassFrustum.intersectsBox(paneBox.setFromObject(pane,true)))return
  const c=pane.getWorldPosition(V()),side=across?sideX:i?b.sign:-1,d=side*(across?c.x-p.x:c.z-p.z)
  if(d<.04||d>10)return
+ // Finer sampling for a near pane without a separate mirror. Keep the
+ // walking buffer and its depth history independent of this one.
+ const film=pane.material.uniforms
+ const patch=film.silver.value
+ const silver=patch.w>0
+ const close=film.frit.value.y>0&&d<=2.1&&!silver
+ reflected=close?(nearGlass??=paneTarget(1280,448)):wideGlass
+ if(film.image.value!==reflected.texture){
+  film.image.value=reflected.texture
+  film.roomDepth.value=reflected.depthTexture
+  lastGlint=-Infinity
+ }
  const cam=reflectionEye,t=performance.now()
  const q=across?V(2*c.x-p.x,p.y,p.z):V(p.x,p.y,2*c.z-p.z)
  pane.material.uniforms.depthRange.value.set(0,0)
  if(lastPane===pane&&lastGlassLens.equals(cabinEye.projectionMatrix)){
   const travel=cam.position.distanceToSquared(q),alignment=Math.abs(lastGlassGaze.dot(cabinEye.quaternion))
-  if(travel<.000025&&t-lastGlint<150&&alignment>.99997)return
+  if(travel<.000025&&t-lastGlint<150&&alignment>.99997&&!gesture&&!brushing&&!sillRig)return
   // Retain a fresh view at arm's length, during interactions and
   // on entering a room. Bound rotation by the frustum guard band.
-  if(i&&!across&&!inGallery(p)&&d>2.1&&explorer.gait&&explorer.pace>.08&&!gesture&&
+  if(i&&!across&&!close&&!silver&&!inGallery(p)&&d>2.1&&explorer.gait&&explorer.pace>.08&&!gesture&&
      t-lastGlint<115&&travel<.083*.083&&alignment>.999997){
    stepReflection(pane,q,c,d,side)
    return
@@ -140296,14 +140435,34 @@ function reflectPort(){
    showSurveyKit(true)
    explorer.kit.helmet.rotation.set(clamp(cabinPose.pitch,-.84,.67),cabinPose.yaw,0,'YXZ')
   }
+  if(dress&&film.frit.value.y>0)explorer.kit.optics.wingPane.value.set(c.x,c.y,c.z,
+   (cabinEvening()?.43:1)*(1-.82*film.absorption.value))
   if(roomCover.shadow.map)renderer.shadowMap.autoUpdate=false
-  collectGlass(cam,across)
+  collectGlass(cam,across,patch)
   renderer.setRenderTarget(reflected);renderer.setClearColor(0,0);renderer.clear()
   renderer.render(deck,cam)
+  if(silver){
+   // Project from the same virtual eye through just the silvered
+   // aperture. Preserve the optical centre on reversed decks.
+   silverImage??=paneTarget(640,768)
+   film.portrait.value=silverImage.texture
+   film.portraitDepth.value=silverImage.depthTexture
+   silverEye.position.copy(cam.position);silverEye.quaternion.copy(cam.quaternion)
+   silverEye.near=cam.near;silverEye.far=cam.far
+   const sx=x-patch.x,sy=y-.145
+   silverEye.projectionMatrix.makePerspective((sx-patch.y)*k,(sx+patch.y)*k,
+    (sy+patch.z)*k,(sy-patch.z)*k,cam.near,cam.far)
+   silverEye.projectionMatrixInverse.copy(silverEye.projectionMatrix).invert()
+   renderer.setRenderTarget(silverImage);renderer.clear()
+   renderer.render(deck,silverEye)
+  }
  }finally{
   restoreGlass()
   renderer.shadowMap.autoUpdate=auto
-  if(dress)showSurveyKit(false)
+  if(dress){
+   explorer.kit.optics.wingPane.value.w=0
+   showSurveyKit(false)
+  }
   body.visible=visible;blind.visible=open
  }
  lastPane=pane;lastGlint=t
@@ -140571,6 +140730,8 @@ function filmSettings(style){
  return {
   color:v.color??(night?'#c8aa80':'#96abb3'),
   coating:clamp(v.coating??(night?41:34),0,100),
+  silver:clamp(v.silver??0,0,100),foil:v.foil||'#f5cd8a',cutting:v.cutting,
+  mirrorW:clamp(v.mirrorW??93,46,202),mirrorH:clamp(v.mirrorH??116,62,124),mirrorX:clamp(v.mirrorX??0,-120,120),
   filter:clamp(v.filter??0,0,85),
   width:clamp(v.width??46,0,185),pitch:clamp(v.pitch??7,3,16),
   density:clamp(v.density??52,0,100),
@@ -140581,6 +140742,7 @@ function filmSettings(style){
 function setWindowFilm(room){
  const pane=panes.get(room),u=pane.material.uniforms
  const v=filmSettings(refitDefaults()[room+':glass'])
+ setSilver(pane,v)
  u.coating.value=v.coating/100
  u.absorption.value=v.filter/100
  u.ink.value.set(v.color)
@@ -140602,11 +140764,98 @@ function setWindowFilm(room){
  }
  u.art.value.set(marks?v.height*.001:0,v.offset*.01+.5,v.opacity*.01)
 }
+// A removable first-surface patch within the ceramic dot border. Store
+// centimetres from the centre line, positive towards the player's right.
+// Even the widest off-centre patch leaves the chamfer and seals clear.
+function silverView(){
+ return refit?.view==='silverFace'||refit?.view==='silverWide'
+}
+function silverDistance(){
+ const phone=innerWidth<=700
+ const span=phone?innerWidth:Math.max(260,innerWidth-354)
+ return refit.view==='silverWide'?Math.min(4.48,Math.max(2.56,2.88*innerHeight/(1.35*span))):phone?1.82:1.38
+}
+function frameSilver(){
+ const room=fittingsByName.get(refit.id).room,v=filmSettings(refit.parts[refit.id])
+ const wide=refit.view==='silverWide',distance=silverDistance()
+ faceRoom(save.rooms.indexOf(room)+1,wide?0:-v.mirrorX*.01,1.61,6.479-distance,pi,wide?.08:.066)
+}
+function setSilver(pane,v){
+ const u=pane.material.uniforms
+ u.silver.value.set(v.mirrorX*.01,v.mirrorW*.005,v.mirrorH*.005,.0096*v.silver)
+ u.foil.value.set(v.foil)
+ const impression=v.silver&&v.cutting
+ u.hasSprig.value=impression?1:0
+ const key=impression?impression.kind+'/'+impression.turn:null
+ if(pane.userData.etchKey===key)return
+ pane.userData.etchKey=key
+ u.sprig.value?.dispose()
+ u.sprig.value=null
+ if(impression){
+  const map=new T.CanvasTexture(tipImpression(impression,'white'))
+  map.anisotropy=4
+  u.sprig.value=map
+ }
+}
+function silverHint(v){
+ if(!v.silver)return 'Increase Silvering to add a mirror.'
+ if(v.cutting)return 'Etched '+clippingNames[v.cutting.kind]+(life.jobs.includes('silverLeaf')?' · Print ready.':' · Save for 1 seed and 1 flax.')
+ return life.pressedTip?'Etch the cutting at the angle you held it.':'Pick a stem at the galley window to etch the silver.'
+}
+function silverPanel(v,btn){
+ const r=refit,cut=life.pressedTip,night=cabinEvening()
+ const nav=(...buttons)=>'<div class="refitNav periods">'+buttons.join('')+'</div>'
+ const tab=(k,name,on)=>btn(k,name,'sub','aria-pressed="'+on+'"')
+ const etch=cut?btn('silverEtch','Etch '+clippingNames[cut.kind]):''
+ const lift=v.cutting?btn('silverLift','Lift print'):''
+ const tip=silverHint(v)
+ card('Silvered glass',
+  nav(btn('glassAisle','Glass'),btn('undo','Undo','sub','id="undoFinish" '+(r.past.length?'':'disabled')),v.silver?btn('silverOff','Remove'):btn('silverAdd','Add mirror'))+
+  '<div class="refitBody">'+nav(tab('day','Day',!night),tab('evening','Evening',night))+
+  nav(tab('silverFace','Close',r.view==='silverFace'),tab('silverWide','Whole pane',r.view==='silverWide'))+
+  '<small id="fitNote" role="status">'+tip+'</small>'+
+  (etch||lift?nav(etch,lift):'')+
+  '<label class="finishLine">Metal tint<input type="color" data-seam="foil" value="'+v.foil+'"></label>'+
+  finishDial('silver','Silvering',0,100,1,v.silver,1,'%')+
+  finishDial('mirrorX','Left / right',-120,120,1,v.mirrorX,1,' cm')+
+  finishDial('mirrorW','Width',46,202,1,v.mirrorW,1,' cm')+
+  finishDial('mirrorH','Height',62,124,1,v.mirrorH,1,' cm')+
+  '</div><div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design'+oilCost(r.parts),'primary')+'</div>','bespoke atelier silverLab')
+ wireFinishInputs($('#shop'))
+ frameSilver()
+}
+function silverCommand(cmd){
+ const r=refit
+ if(cmd==='silverFace'||cmd==='silverWide'){
+  r.view=cmd;refitPanel();return true
+ }
+ if(!['silverOff','silverAdd','silverEtch','silverLift'].includes(cmd))return false
+ const v=filmSettings(r.parts[r.id])
+ recordFinish()
+ if(cmd==='silverOff')changeFinish({silver:0})
+ if(cmd==='silverAdd')changeFinish({silver:78})
+ if(cmd==='silverEtch'&&life.pressedTip)changeFinish({cutting:{...life.pressedTip},silver:v.silver||78})
+ if(cmd==='silverLift')changeFinish({cutting:null})
+ refitPanel()
+ return true
+}
+function silverBonus(){
+ if(life.jobs.includes('silverLeaf'))return ''
+ const ready=save.rooms.some(id=>['day','evening'].some(time=>{
+  const face=save.interiors[id+':glass']?.[time]
+  return face?.silver>0&&face.cutting
+ }))
+ if(!ready)return ''
+ life.jobs.push('silverLeaf')
+ save.loom.flax++;save.seeds++
+ return 'Silver leaf · +1 flax · +1 seed'
+}
 function glassTools(v,btn){
  const tabs=(list,current)=>'<div class="refitNav periods">'+Object.entries(list).map(([key,label])=>
   btn(key,label,'sub','aria-pressed="'+(current===key)+'"')).join('')+'</div>'
  return tabs({day:'Day',evening:'Evening'},cabinEvening()?'evening':'day')+
   tabs({glassAisle:'Aisle',glassSide:'Oblique',glassRim:'Edge'},refit.view)+
+  '<div class="refitNav">'+btn('silverFace','Silvered glass')+'</div>'+
   finishDial('coating','Glare control',0,100,1,v.coating,1,'%')+
   finishDial('filter','Darkening',0,85,1,v.filter,1,'%')+
   '<div class="tiny">Ceramic border · Ink colour</div>'
@@ -156648,9 +156897,14 @@ function cabinPass(windowFill,skyFill){
    // Use actual MSAA coverage, including partially occluded reflections,
    // so the highlight shoulder cannot make a bright rim on the sky.
    float coverage=max(base.a,.001);
+   // The pane already scaled the linear room light by its reflectivity.
+   // Tone-map that light once, preserving base.a for sky transmission.
+   // Opaque silhouette samples still use their actual MSAA coverage.
+   float glazing=step(abs(local.a-.25)+local.r+local.g+abs(local.b-.25),.007);
+   coverage=mix(coverage,1.,glazing);
    rgb/=coverage;
    rgb*=vec3(.985,1.0,1.045);
-   rgb=max(vec3(0.),rgb-.002);
+   rgb=max(vec3(0.),rgb-.002*(1.-glazing));
    // Gentle highlight shoulder, keeping the warm lights distinct from white enamel.
    rgb=(rgb*(1.98*rgb+.315))/(rgb*(1.98*rgb+.80)+.26);
    rgb=mix(12.92*rgb,1.055*pow(rgb,vec3(.416667))-.055,step(.0031308,rgb));
@@ -158086,7 +158340,7 @@ function poseExplorer(){
  const fitting=typeof suitDraft!=='undefined'&&suitDraft?.gloves
  const rubbing=typeof refit!=='undefined'&&refit?.oil?.rub
  const e=explorer,job=rubbing|| (operating?panelPose():grooming?brushing:lounge?null:gesture),eye=cabinEye.position
- e.root.visible=!(job?.reduced&&job.kind==='portion'||finder||($('#shop')&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
+ e.root.visible=!(job?.reduced&&job.kind==='portion'||finder||($('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  if(!e.root.visible)return
  if(operating||fitting||job?.kind==='budRelease'&&!job.walking)e.pace=0
