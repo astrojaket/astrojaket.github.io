@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "e80b64823c405e3b3aff9a74fef59ae24931a1b21f602fdf5b4ca02a0aa2ba73",
+    "title": "On my watch",
+    "note": "Keep Saturn on your desk while you fly to another world. Pin a survey beside your own journal entry, follow the changing distance and light travel time, and turn the brass dial to soften the screen.",
+    "tip": "Survey Saturn, then open Missions → Cabin jobs → On my watch. Log an observation in Astro journal. In Watch display, choose Saturn and your entry. Save for dye and a seed. Each new object you pair earns another seed.",
+    "alt": "Saturn and a player’s note about its rings on the command monitor. The Watch display editor shows the selected survey, journal entry, backlight, colours, scale and angle.",
+    "date": "2026-12-16",
+    "build": "e80b64823c40",
+    "number": 16,
+    "mb": 50.3,
+    "image": "e80b64823c40.jpg"
+  },
+  {
     "sha256": "36c463897c6095910aa1f2ad08500356aefb43bb6c11cf9fb7fe0035d3a00587",
     "title": "Stone and thread",
     "note": "Give the mineral tray a woven lining and stitch two colours around each mount. Turn quartz and amethyst under the lamp, then sign an enamel tag for a sample you’ve studied.",
