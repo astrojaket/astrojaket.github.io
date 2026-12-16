@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "b12934d224169d4a16d33a6764978a4475ac1cf86fc755005c841d65b70ca3da",
+    "title": "Garden in glaze",
+    "note": "Turn flowers from your window garden into a mural in the galley. Paint stems across the tiles, stamp mint leaves and press your own blooms into the glaze. The first finished design earns a seed and a dye. Walking past the galley window is smoother, too.",
+    "tip": "Install the Galley, then open Missions → Cabin jobs → Garden in glaze. Harvest a window planter. Choose Paint a mural, draw a line and add a mint leaf and a flower from Your flower press. Save the design.",
+    "alt": "Orange and cream Iceland poppies painted across the galley tiles behind the utensils, with the mural editor open",
+    "date": "2026-12-16",
+    "build": "b12934d22416",
+    "number": 2,
+    "mb": 49.9,
+    "image": "b12934d22416.jpg"
+  },
+  {
     "sha256": "ea451538704ac71cfd8983c179107b40d37f4f9647dc0540c59be09375c72a2b",
     "title": "A home in orbit",
     "note": "The first web release brings the survey ship Aster to your browser. Explore nearby worlds, tend a window garden and use flower dyes or yarn from brushing your companion to stitch a quilt. Reflections now follow your steps past the cabin windows.",
