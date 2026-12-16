@@ -2260,6 +2260,31 @@ body:has(.groupLens #crewControls:not([hidden])) #view{inset:auto;left:16px;top:
  #shop.curtainCut #cordTrace{max-height:38px;margin-bottom:4px}
  #shop.curtainCut .refitBody .dial{margin:3px 0}
 }
+#shop.footGuide{width:346px;gap:9px}
+#shop.footGuide .refitNav{gap:4px}
+#shop.footGuide .refitNav button,#shop.footGuide .pathZone button{font-size:12px;flex:1;padding:4px;min-height:32px}
+#shop.footGuide [aria-pressed=true]{color:#a5ece5;background:#184244;border-color:#87c3b6}
+#shop.footGuide .refitBody{display:flex;flex-direction:column;gap:7px}
+#shop.footGuide .refitBody>*{flex-shrink:0;margin:0}
+#shop.footGuide .pathZone{display:flex;align-items:center;gap:5px}
+#shop.footGuide .pathZone span{font-size:12px;width:62px;color:#adc4c5}
+#shop.footGuide .pathZone button{border-bottom:3px solid var(--spot);border-radius:8px}
+#shop.footGuide .pathZone button[aria-pressed=true]{background:#4a3927;color:#ffdaa7;border-color:#eeb872;border-bottom-color:var(--spot)}
+#shop.footGuide .finishLine select{min-width:0;flex:1;width:0}
+#shop.footGuide .finishLine input{width:60px;height:30px}
+#shop.footGuide .dial{font-size:12px;display:grid;grid-template-columns:86px minmax(0,1fr) 53px;gap:7px;align-items:center}
+#shop.footGuide .dial input{grid-column:2;grid-row:1;margin:0;height:25px}
+#shop.footGuide .dial output{text-align:right}
+#shop.footGuide .refitFoot button{padding:4px;flex:1}
+#shop.footGuide .refitFoot .primary{flex:1.45}
+#shop.footGuide #fitNote{display:block;font-size:12px;line-height:1.43;color:#bfcdd4}
+#guideSamples{display:flex;gap:6px}
+#guideSamples button{flex:1;min-height:23px;border-radius:6px}
+@media(max-width:700px){
+ #shop.footGuide{width:auto;max-height:49dvh;gap:6px}
+ #shop.footGuide .refitBody{gap:6px}
+ #shop.footGuide .pathZone span{width:56px;font-size:11px}
+}
 </style></head>
 <body>
 <canvas id="view" aria-label="Three-dimensional flight view"></canvas><div id="shade"></div>
@@ -82024,7 +82049,7 @@ function drawCabin(dt){
  if(folio)holdGuide(folio.root,dt)
  if(refit?.oil?.rub)advanceRub(refit.oil,dt)
  walkCycle(dt);poseExplorer();relaxPile();contactHand();trackBookPads();updateScreen()
- slideStow(dt);slideBedDrapes(dt);passScreens(dt);slideLinen(dt);slideWardrobe(dt)
+ slideStow(dt);slideBedDrapes(dt);passScreens(dt);slideLinen(dt);slideWardrobe(dt);runPathLights(dt)
  if(markTrial)frameCoat()
  else if(petTrial&&coatDetail==='ears')frameCatEars()
  else if(petTrial&&eyeDetail)frameEyes()
@@ -82118,6 +82143,7 @@ function drawCabin(dt){
   cabinEye.fov=Math.max(69,360/pi*Math.atan(.51*innerHeight/width))
  }
  if(refit?.view==='keyDeck')cabinEye.fov=bankFov()
+ if(refit?.id===pathPart)cabinEye.fov=pathLens()
  if(refit?.view==='cards')cabinEye.fov=cardPrintFov()
  if(refit?.view==='awards')cabinEye.fov=awardFov()
  if(refit&&clubIDs.includes(refit.id))cabinEye.fov=clubFov()
@@ -91892,8 +91918,8 @@ function windowBay(id){
  box(root,dark,0,3.72,3.3,6.65,.16,bayLength)
  if(id==='bedroom')buildBedroomShell(root)
  for(let s of [-1,1]){
-  shadow(root,2*s,.047,3.27,4.12,8.3,.6)
   if(id==='bedroom')continue
+  shadow(root,2*s,.047,3.27,4.12,8.3,.6)
   box(root,wallPaint,s*1.59,3.55,3.3,3.16,.15,6.59)
   box(root,dark,s*1.82,3.41,3.3,.22,.14,6.6)
   box(root,strip,s*1.82,3.329,3.3,.085,.038,6.6)
@@ -93919,6 +93945,339 @@ function tickCurtain(j,dt){
   if(!j.t){j.phase='back';j.hips=j.goal=null;return}
  }
  curtainPose(j)
+}
+
+// One inset guide for each pair of wardrobe drawers and bed locker.
+// Dimensions and the receiving light field use room-local metres.
+const pathPart='bedroom:footlights'
+let pathRig
+function diffusingLens(shader){
+ shader.vertexShader='varying vec2 lensLocal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  lensLocal=position.xy;
+ `)
+ shader.fragmentShader='varying vec2 lensLocal;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+  #include <emissivemap_fragment>
+  float groove=.5+.5*cos(lensLocal.x*1207.);
+  float roll=smoothstep(.001,.008,abs(lensLocal.y));
+  float prism=(1.-.48*roll)*(1.-.27*groove*(1.-smoothstep(.001,.003,fwidth(lensLocal.x))));
+  totalEmissiveRadiance*=prism;
+  diffuseColor.rgb*=prism;
+ `)
+}
+function fitPathLights(root){
+ const guides=[],lamps=[],frame=new T.Vector3()
+ pathRig={guides,lamps,frame,spread:{value:.42},edges:new T.Vector4(),doors:new T.Vector4(),walk:null}
+ const housing=new T.MeshStandardMaterial({color:0x49494a,metalness:.69,roughness:.32})
+ const bevel=new T.MeshStandardMaterial({color:0xbd935b,metalness:.78,roughness:.39})
+ for(let i=0;i<6;i++){
+  const bed=i<3,n=i%3-1
+  const x=bed?1.612:-2.246+(n?0:.316),z=bed?2.673+n*.733:2.56+n*.98
+  const len=bed?.567:.749,height=bed?.146:.174
+  const g=usable(node(root,x,height,z),'Adjust floor lights','footlight')
+  g.rotation.y=bed?-pi/2:pi/2
+  g.userData.slot=i;g.userData.use.point=V(0,0,.049)
+  const cap=mill(g,housing,0,0,.026,len+.079,.049,.058,.008,'footlights')
+  mill(g,seam,0,-.002,.055,len+.021,.031,.014,.005)
+  mill(g,bevel,0,.018,.058,len+.024,.004,.019,.001)
+  const edge=new T.MeshStandardMaterial({color:0x706858,metalness:.24,roughness:.29})
+  edge.onBeforeCompile=diffusingLens
+  const lens=mill(g,edge,0,-.005,.063,len,.015,.013,.005)
+  lens.rotation.x=.42
+  for(const d of [-1,1]){
+   const u=d*(len*.5+.024)
+   tube(g,graphite,u,0,.056,.008,.003).rotation.x=pi/2
+   tube(g,bevel,u,0,.058,.005,.002).rotation.x=pi/2
+   box(g,seam,u,0,.059,.006,.0015,.001).rotation.z=d*.68
+  }
+  const lamp=new T.Vector4(x+(bed?-.063:.063),z,len*.5,height-.005)
+  guides.push({g,cap,edge,lamp,color:new T.Color(),mix:0,hold:0})
+  lamps.push(lamp)
+ }
+}
+function pathState(parts,night){
+ const v=parts[pathPart]?.[night?'night':'day']||{}
+ return {mode:v.mode??(night?'follow':'off'),linger:v.linger??6,reach:v.reach??125,spread:v.spread??42,
+  lamps:Array.from({length:6},(_,i)=>({hue:v.lamps?.[i]?.hue??(i<3?'#ffb372':'#ffc68e'),level:v.lamps?.[i]?.level??(night?63:45),body:v.lamps?.[i]?.body}))}
+}
+function runPathLights(dt){
+ if(!pathRig)return
+ const index=staging==='bedroom'?save.rooms.length+1:save.rooms.indexOf('bedroom')+1
+ if(!index)return
+ const b=berthFor(index),rig=pathRig
+ const edit=refit?.id===pathPart
+ const night=cabinEvening(),v=pathState(refitDefaults(),night)
+ rig.frame.set(b.x,b.z,b.sign)
+ const gap=bedOpening()
+ rig.edges.set(gap.centre-gap.half,gap.centre+gap.half,
+  entries.get('bedroom')?.screen?.assembly.visible?screenGap(entries.get('bedroom').screen.at):2,linenChest?.slide||0)
+ for(let i=0;i<3;i++){
+  const k=2*(2-i)
+  rig.doors.setComponent(i,Math.max(blanketBank[k].bank.position.z,blanketBank[k+1].bank.position.z)-.404)
+ }
+ const eye=cabinEye.position,at=rig.frame
+ const local=p=>[(p.x-at.x)*at.z,(p.z-at.y)*at.z]
+ const [px,pz]=local(eye)
+ const visitors=petModels.filter(m=>m?.root.visible).map(m=>local(m.root.getWorldPosition(V())))
+ const preview=edit&&refit.pathTest
+ const points=edit?(preview?[[0,(refit.pathPoint??265)*.01]]:[]):[[px,pz],...visitors]
+ rig.spread.value=v.spread*.01
+ let on=0
+ for(let k=0;k<6;k++){
+  const g=rig.guides[k],s=v.lamps[k]
+  const inside=points.some(([x,z])=>Math.abs(x)<3.22&&Math.abs(z-g.lamp.y)<v.reach*.01)
+  if(!edit&&dt)g.hold=inside?v.linger:Math.max(0,Math.min(v.linger,g.hold)-dt)
+  const lit=v.mode==='steady'||v.mode==='follow'&&(inside||(edit?!preview:g.hold>0))
+  const target=lit?s.level*.01:0
+  if(edit||!dt||quietMotion.matches||rig.preview||rig.night!==night)g.mix=target
+  else g.mix+=(target-g.mix)*(1-Math.exp(-dt*(target>g.mix?8:2.4)))
+  g.color.set(s.hue).multiplyScalar(g.mix)
+  g.edge.emissive.copy(g.color).multiplyScalar(3.12)
+  if(g.mix>.025)on++
+ }
+ rig.preview=edit;rig.night=night
+ rig.doors.w=on
+ traceNightPath(rig,v,px,pz,dt)
+}
+function pathReceiver(shader){
+ if(this.defines.GUIDE_PILE)wingCloths.get('bedroom:rug').shader(shader)
+ else if(this.normalMap)mappedShader(shader)
+ const rig=pathRig
+ Object.assign(shader.uniforms,{
+  pathFrame:{value:rig.frame},lampReach:rig.spread,drapeEnd:{value:rig.edges},storageDraw:{value:rig.doors},
+  footEmission:{value:rig.guides.map(g=>g.color)},footLens:{value:rig.lamps}
+ })
+ shader.vertexShader='uniform vec3 pathFrame; varying vec2 pathPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+  #include <project_vertex>
+  pathPos=((modelMatrix*vec4(transformed,1.)).xz-pathFrame.xy)*pathFrame.z;
+ `)
+ shader.fragmentShader=`
+  varying vec2 pathPos;
+  uniform float lampReach;
+  uniform vec4 drapeEnd,storageDraw,footLens[6];
+  uniform vec3 footEmission[6];
+  float inset(vec2 c, vec2 size){
+   return length(max(abs(pathPos-c)-size,0.));
+  }
+  float skirt(vec2 c,vec2 size){
+   float toe=inset(c,size);
+   float lip=inset(c,size+.078);
+   return (1.-.76*exp2(-toe*61.))*(1.-.47*exp2(-lip*11.))*(1.-.21*exp2(-lip*3.8));
+  }
+  float bedroomShade(){
+   float x=pathPos.x,d=pathPos.y;
+   float cover=1.;
+   if(x>0.){
+    cover=skirt(vec2(2.231,2.673),vec2(.619,1.08));
+    // Raised headboard and the longer corner of the patchwork cover.
+    cover*=1.-.56*exp2(-19.*inset(vec2(2.231,3.839),vec2(.708,.052)));
+    cover*=1.-.47*exp2(-13.*inset(vec2(1.509,2.031),vec2(.063,.327)));
+   }
+   if(x<0.){
+    cover=skirt(vec2(-2.593,2.56),vec2(.347,1.425))*
+          skirt(vec2(-2.092,2.56),vec2(.1625,.462));
+    for(int i=0;i<3;i++){
+     float outBy=storageDraw[i];
+     float gap=inset(vec2(-2.224+.5*outBy+(i==1?.292:0.),1.58+float(i)*.98),vec2(.052+.5*outBy,.48));
+     cover*=1.-.23*exp2(-gap*7.);
+    }
+   }
+   if(d>4.8){
+    cover*=1.-.67*exp2(-33.*max(0.,6.318-d));
+    cover*=1.-.39*exp2(-11.*max(0.,6.231-d));
+    float folded=max(0.,min(x-drapeEnd.x,drapeEnd.y-x));
+    cover*=1.-.56*exp2(-12.*length(vec2(folded,d-6.016)));
+    cover*=1.-.29*drapeEnd.w*exp2(-8.*inset(vec2(0.,6.23-.21*drapeEnd.w),vec2(.54,.21*drapeEnd.w)));
+   }
+   if(drapeEnd.z<1.8&&d<1.1){
+    float hem=max(max(drapeEnd.z-abs(x),abs(x)-1.74),0.);
+    cover*=1.-.58*exp2(-13.*length(vec2(hem,d-.352)));
+   }
+   float jamb=length(max(vec2(1.12-abs(x),d-.17),0.));
+   float joint=max(0.,min(3.03-abs(x),jamb));
+   return cover*(1.-.45*exp2(-12.*joint));
+  }
+  vec3 guideLight(){
+   vec3 lux=vec3(0.);
+   if(storageDraw.w<.5)return lux;
+   for(int i=0;i<6;i++){
+    vec4 f=footLens[i];
+    float x=(f.x-pathPos.x)*sign(f.x);
+    if(x<-.02||x>2.)continue;
+    float z=pathPos.y-f.y;
+    // Integrate the angular extent of a finite strip. The lens hood
+    // blocks light behind the channel and softens the leading edge.
+    float r2=x*x+f.w*f.w;
+    vec2 u=vec2(z+f.z,z-f.z);
+    vec2 ends=u*inversesqrt(r2+u*u);
+    float solid=.5*(ends.x-ends.y);
+    float hood=smoothstep(-.02,.092,x);
+    float transmission=1.;
+    if(i==0)transmission=.32+.68*smoothstep(.017,.166,abs(pathPos.y-2.014));
+    float distanceFromBeam=(x-.46*lampReach)/(.09+lampReach*.56);
+    float pool=1./(1.+distanceFromBeam*distanceFromBeam);
+    lux+=footEmission[i]*transmission*hood*solid*(.089/(r2+.019)+pool*5.34);
+   }
+   return lux;
+  }
+ `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   float support=bedroomShade();
+   outgoingLight*=support;
+   outgoingLight+=guideLight()*(.016+diffuseColor.rgb*.9)*(.59+.41*support);
+   #include <opaque_fragment>
+  `)
+}
+
+// A survey contributes the illustrated Atlas colour. Arbitrary colours
+// remain available. Editing a colour manually drops its survey link.
+function pathPalette(){
+ return [...new Set([...(save.petalDyes||[]),...save.pets.flatMap(p=>p.skein||[])])].slice(0,8)
+}
+function pathLens(){
+ const view=refit.pathView
+ const horizontal=view==='low'?.52:view==='row'?.78:1.075
+ const width=innerWidth<=700?innerWidth:innerWidth-364
+ return Math.max(view==='low'?46:61,360/pi*Math.atan(horizontal*innerHeight/width))
+}
+function pathView(){
+ const r=refit,i=save.rooms.indexOf('bedroom')+1
+ const k=r.pathSlot??1,bed=k<3
+ const g=pathRig.guides[k].lamp,side=bed?1:-1
+ const phone=innerWidth<=700
+ const v=r.pathView||'entry'
+ if(v==='entry')faceRoom(i,0,1.61,.54,pi,-.421)
+ if(v==='window')faceRoom(i,0,1.61,5.37,0,-.479)
+ if(v==='low')faceRoom(i,g.x-side*(phone?1.18:.841),.472,g.y+.33,side*(phone?-1.305:-1.203),-.425)
+ if(v==='row')faceRoom(i,-side*.17,1.057,3.29,-side*1.247,-.422)
+}
+function editableCircuit(){
+ const r=refit,record=r.parts[pathPart]??={}
+ const key=cabinEvening()?'night':'day'
+ return record[key]=pathState(r.parts,cabinEvening())
+}
+function pathPanel(){
+ const r=refit,k=r.pathSlot??=1,night=!!cabinEvening(),v=pathState(r.parts,night),l=v.lamps[k]
+ const btn=(key,name,on)=>button('refit',name,'sub','data-cmd="'+key+'" '+(on==null?'':'aria-pressed="'+on+'"'))
+ const row=(...items)=>'<div class="refitNav">'+items.join('')+'</div>'
+ const labels=['Door','Window','Bed','Lamp']
+ const modes=['entry','window','row','low']
+ labels[2]=k<3?'Bed':'Wardrobe'
+ const presets=['off','steady','follow']
+ const option=id=>'<option value="'+id+'" '+(id===l.body?'selected':'')+'>'+esc(byId.get(id).name)+'</option>'
+ const atlas=save.finds.filter(id=>byId.has(id))
+ const control=(index)=>{
+  const lamp=v.lamps[index]
+  return button('refit',['Door','Centre','Window'][index%3],'sub','data-cmd="guide'+index+'" aria-pressed="'+(index===k)+'" style="--spot:'+lamp.hue+'"')
+ }
+ const zone=(name,i)=>'<div class="pathZone"><span>'+name+'</span>'+[i,i+1,i+2].map(control).join('')+'</div>'
+ const following=v.mode==='follow'
+ const inks=pathPalette()
+ const tools=row(btn('day','Day',!night),btn('evening','Evening',night))+
+  row(...['Off','Steady','Follow'].map((name,i)=>btn('guide'+presets[i],name,v.mode===presets[i])))+
+  zone('Bed',0)+zone('Wardrobe',3)+
+  '<div class="finishLine"><input type="color" id="guideColour" aria-label="Lamp colour" value="'+l.hue+'">'+
+  '<select aria-label="Atlas colour" id="guideAtlas"><option value="">'+(atlas.length?'Atlas colours':'Survey to add colours')+'</option>'+atlas.map(option).join('')+'</select></div>'+
+  (inks.length?'<div id="guideSamples">'+inks.map((c,i)=>'<button aria-label="Craft colour '+(i+1)+'" data-a="refit" data-cmd="guideInk'+i+'" style="background:'+c+'"></button>').join('')+'</div>':'')+
+  finishDial('level','Brightness',0,100,1,l.level,1,'%')+
+  row(btn('guideRow','Copy to row'),btn('guideAll','Copy to all'))+
+  finishDial('spread','Light spread',16,86,1,v.spread,1,' cm')+
+  (following?finishDial('reach','Trigger range',50,230,5,v.reach,1,' cm')+
+   finishDial('linger','Stay on',0,30,1,v.linger,1,' s')+
+   row(btn('guideTest',r.pathTest?'Show all lights':'Test a walk',!!r.pathTest))+
+   (r.pathTest?finishDial('walk','Distance in',0,580,5,r.pathPoint??265,1,' cm'):''):'')+
+  '<small id="fitNote">'+(v.mode==='off'?'This circuit is off. Pick Steady or Follow to see your changes.':following?'The lights follow you and your companions. Test a walk to preview the trigger range.':'The lights stay on until you switch modes.')+' The two rows share the spread and timing settings. Atlas colours come from the illustrations.</small>'
+ card('Bedroom floor lights',row(...labels.map((name,i)=>btn('guideView'+i,name,modes[i]===(r.pathView||'entry'))))+
+  '<div class="refitBody">'+tools+'</div><div class="refitFoot">'+button('refit','Undo','sub','data-cmd="undo" id="undoFinish" '+(r.past.length?'':'disabled'))+
+  btn('cancel','Cancel')+button('refit','Save design','primary','data-cmd="save"')+'</div>','bespoke footGuide')
+ const menu=$('#guideAtlas')
+ menu.onchange=()=>{
+  if(!menu.value)return
+  const id=Number(menu.value)
+  recordFinish()
+  Object.assign(editableCircuit().lamps[k],{body:id,hue:'#'+new T.Color(byId.get(id).color).getHexString()})
+  $('#guideColour').value=pathState(r.parts,night).lamps[k].hue
+  markLamp()
+ }
+ const markLamp=()=>$('#shop [data-cmd=guide'+k+']').style.setProperty('--spot',$('#guideColour').value)
+ for(const el of $('#shop').querySelectorAll('input')){
+  const prop=el.dataset.prop
+  let first=true
+  el.oninput=()=>{
+   if(prop)el.previousElementSibling.value=el.value+el.dataset.unit
+   if(prop==='walk'){r.pathPoint=Number(el.value);return}
+   if(first){recordFinish();first=false}
+   const draft=editableCircuit()
+   if(prop==='level')draft.lamps[k].level=+el.value
+   else if(prop)draft[prop]=+el.value
+   else{
+    draft.lamps[k]={hue:el.value,level:draft.lamps[k].level}
+    menu.value='';markLamp()
+   }
+  }
+  el.onchange=()=>{first=true}
+ }
+}
+function pathLampCommand(cmd){
+ const r=refit,key=cmd.slice(5)
+ const scroll=$('#shop .refitBody')?.scrollTop||0
+ if(key.startsWith('View'))r.pathView=['entry','window','row','low'][+key.at(-1)]
+ else if(key==='Test'){r.pathTest=!r.pathTest;r.pathView='entry'}
+ else if(/^[0-5]$/.test(key))r.pathSlot=Number(key)
+ else{
+  recordFinish()
+  const v=editableCircuit(),k=r.pathSlot,l=v.lamps[k]
+  if(key==='All'||key==='Row'){
+   for(let i=0;i<6;i++)if(key==='All'||(i<3)===(k<3))v.lamps[i]={...l}
+  }else if(key.startsWith('Ink')){
+   v.lamps[k]={hue:pathPalette()[Number(key.slice(3))],level:l.level}
+  }else{v.mode=key;r.pathTest=false}
+ }
+ pathView();pathPanel()
+ $('#shop .refitBody').scrollTop=scroll
+ if(key==='Test'&&r.pathTest)$('[data-prop=walk]').scrollIntoView({block:'nearest'})
+}
+
+function hasAtlasLamp(v){
+ return v.mode==='follow'&&v.lamps.some(l=>l.level>0&&l.body!=null&&save.finds.includes(l.body))
+}
+// Only a real walk counts. Walking a preview cursor or swapping cameras
+// between the ends of the room shouldn't finish the job.
+function traceNightPath(rig,v,x,z,dt){
+ if(life.jobs.includes('homeLights'))return
+ if(!dt||mode!=='cabin'||refit||staging||panel||resting||gesture||finder||$('#shop')||Math.abs(x)>1.28||z<.1||!hasAtlasLamp(v)){
+  rig.walk=null;return
+ }
+ if(z<1.18)rig.walk={last:z,lit:false}
+ const trip=rig.walk
+ if(!trip)return
+ if(Math.abs(z-trip.last)>1.79*dt+.01){rig.walk=null;return}
+ trip.last=z
+ if(v.lamps.some((l,k)=>l.body!=null&&l.level>0&&Math.abs(rig.guides[k].lamp.y-z)<v.reach*.01&&rig.guides[k].mix>.0001))trip.lit=true
+ if(z>3.96&&trip.lit){
+  rig.walk=null
+  life.jobs.push('homeLights');save.seeds++
+  reward(35,'A path home · 1 seed')
+ }
+}
+function nightPathJob(edit){
+ const installed=save.rooms.includes('bedroom')
+ const ready=hasAtlasLamp(pathState(save.interiors||{},save.dim))
+ const dark=ready?save.dim:!save.dim
+ const other=hasAtlasLamp(pathState(save.interiors||{},dark))
+ const start=()=>{
+  closePanel()
+  if(mode!=='cabin')enterCabin()
+  if(resting)standUp()
+  if(save.dim!==dark)changeLight()
+  visitBay(save.rooms.indexOf('bedroom')+1)
+  cabinPose.pitch=-.482
+  tell('Walk along the runner to the window')
+ }
+ return {id:'homeLights',name:'A path home',place:'Private bedroom · Floor lights',prize:'35 CR + 1 seed',
+  path:'M4 20h16M7 16l2-8h6l2 8M3 12h2m14 0h2M12 2v3m5-2-1 2M7 3l1 2',
+  text:'Set the floor lights to Follow. Use an Atlas colour on a lit section, save the design and walk from the doorway past the bed towards the window.',
+  tip:!installed?'Install a private bedroom. Your first room is free.':!save.finds.length?'Survey a world in flight to collect its colour. Start at Saturn.':other?'Ready for a walk. The lights also respond to your companions.':'Choose a lamp, select an Atlas colour and keep its brightness above zero.',
+  actions:installed?[['Floor lights',edit(pathPart)],...(other?[[dark?'Walk at night':'Day walk',start]]:[])]:[['Rooms +',()=>backHome('rooms')]]}
 }
 
 // Each route stays inside the central aisle, including the narrowest doorway.
@@ -96224,6 +96583,7 @@ function homeProjects(){
    text:'Call a companion across this runner. Trace the walk in yarn, keep at least four pawprints and save the rug.',
    tip:save.interiors?.[rug]?.away?'Restore the runner first, then call from the command cabin.':path.length?esc(pet.name)+' · '+path.length+' prints from this visit.':here?'Call from the far end of this room. Come back here to trace the walk.':'Stand by the desk or sofa when calling. The wool lifts again after a few seconds.',
    actions:[['Paw trail',edit(rug,'pawTrail')],['Call pet',call]]},
+  nightPathJob(edit),
   drapeProject(bayAt(cabinEye.position.z,cabinEye.position.x),edit,clothTip),
   pullProject(bayAt(cabinEye.position.z,cabinEye.position.x),edit),
   curtainJob(bayAt(cabinEye.position.z,cabinEye.position.x),edit,call),
@@ -103661,7 +104021,8 @@ function layRug(id,v){
  r.tie.color.set(threads[2])
  for(let k=0;k<3;k++)r.uniforms.yarns.value[k].set(threads[k])
  if(!r.shader)weavePile(r,m)
- if(m.onBeforeCompile!==r.shader){m.onBeforeCompile=r.shader;m.needsUpdate=true}
+ const surface=id==='bedroom:rug'?pathReceiver:r.shader
+ if(m.onBeforeCompile!==surface){m.onBeforeCompile=surface;m.needsUpdate=true}
  const knots=[w,d,v.fringe].join('/')
  if(knots!==r.knots){r.knots=knots;tieEnds(r,w,d,v.fringe??6)}
  const print=[w,d,v.band,v.emblem,v.repeats,v.medallion,v.frame,JSON.stringify(v.trail)].join('/')
@@ -126421,6 +126782,7 @@ function bindWing(root,id){
  role('salonBack','Backrest & arms','salon','soft')
  role('accentPad','Scatter cushions','salon','soft')
  role('base','Bed frame','bed')
+ role('footlights','Floor lights','nightPath')
  role('sheets','Fitted sheet','bed','soft')
  role('down','Duvet','linen','soft')
  role('cuff','Turned edge','linen','soft')
@@ -126707,6 +127069,11 @@ function applyLayer(m,original,style,id){
   if(original.userData.indirect==='vault')m.defines.CURVED_RETURN=1
   m.onBeforeCompile=corniceShader
  }
+ if(id==='bedroom:floor'||id==='bedroom:rug'){
+  m.defines??={}
+  if(id==='bedroom:rug')m.defines.GUIDE_PILE=1
+  m.onBeforeCompile=pathReceiver
+ }
  if(previousShader&&previousShader!==m.onBeforeCompile){m.dispose();m.needsUpdate=true}
  if(id==='kitchen:tile'||id==='kitchen:counter')tuneGalleyFinish(m,id,style)
 }
@@ -126878,6 +127245,7 @@ function refitView(view){
  refit.view=view
  if(cutaway)refreshDecor()
  const {room}=fittingsByName.get(refit.id)
+ if(view==='nightPath')return pathView()
  if(view==='ribbonDetail'){
   const pocket=pocketBook(refit.id)
   if(pocket)setLeaf(pocket,1)
@@ -127308,6 +127676,7 @@ function fitSelection(id,focus=false){
 }
 const finishDial=(k,name,lo,hi,step,value,factor=1,unit='')=>'<label class="dial">'+name+' <output>'+(step*factor<1&&factor===1?value:Math.round(value*factor))+unit+'</output><input aria-label="'+name+'" data-prop="'+k+'" type="range" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+value+'" data-k="'+factor+'" data-unit="'+unit+'"></label>'
 function refitPanel(){
+ if(refit.id===pathPart)return pathPanel()
  if(refit.id==='portLight'&&refit.paintLight)return sillPanel()
  if(refit.id==='skyPlate')return plotPanel()
  if(refit.view==='keyDeck')return bankPanel()
@@ -127572,6 +127941,7 @@ function refitCommand(el){
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
  const s=fittingsByName.get(id)
+ if(id===pathPart&&cmd.startsWith('guide'))return pathLampCommand(cmd)
  if(cmd==='threadLight'){
   const n=r.bedRun??1
   recordFinish();changeFinish({['hue'+n]:wallThreads(parts,n)[+el.dataset.n]});return refitPanel()
@@ -127990,6 +128360,7 @@ function refitCommand(el){
   if(r.view==='printProof')fieldView(false)
   if(r.view==='woodDetail')fieldCorner(r.id)
  }
+ if(r.id===pathPart)pathView()
  if(r.view==='door'&&r.doorPart>=3)doorView(fittingsByName.get(r.id).room,r.doorPart)
  if(r.view==='bouquet')budView()
  if(r.view==='keyTie')wireView('keyTie')
@@ -148742,7 +149113,7 @@ function stateroom(root){
  const walnut=node(root,2.231,0,2.673);walnut.rotation.y=-pi/2
  const bed=usable(node(walnut),'Sit on the bed','privateBed')
  bed.userData.use.point=V(.116,.56,.734)
- shadow(walnut,0,.042,0,3.36,2.19,.95)
+ if(typeof fitPathLights==='function')fitPathLights(root)
  mill(bed,seam,0,.149,0,2.16,.213,1.238,.041)
  mill(bed,woodPaint,0,.277,0,2.292,.212,1.409,.054,'base')
  mill(bed,graphite,0,.389,0,2.246,.022,1.392,.009)
@@ -150214,7 +150585,6 @@ function locker(root,fronts,bronze){
  g.rotation.y=pi/2
  const wood=(...dims)=>mill(g,woodPaint,...dims,'carcass')
  const grip=(parent,...dims)=>mill(parent,bronze,...dims,'lockerGrip')
- shadow(g,0,.043,0,3.71,1.62,.79)
  mill(g,graphite,0,.134,0,2.85,.191,.694,.021)
  blanketDrawers(g,bronze)
  mill(g,graphite,0,.124,.501,.924,.168,.325,.012)
@@ -151964,7 +152334,6 @@ function suiteJoinery(root,accent){
   pull(g,brass,0,.506,-.063,.31,.022,.019,.009)
   mill(g,graphite,0,.506,-.063,.207,.025,.023,.01)
   for(const s of [-1,1])pull(g,brass,s*.098,.506,-.063,.005,.027,.025,.009)
-  shadow(root,x,.0413,6.29,1.89,.628,.96)
  }
  const g=chest.drawer
  mill(g,woodPaint,0,.249,.128,1.082,.033,.16,.008,'sill')
@@ -159709,6 +160078,11 @@ function approachProp(item){
  }
  if(a==='observeStone')return useStrata(item)
  if(a==='waxPress')return tendWax(waxGarden.get(g.userData.wax).side)
+ if(a==='footlight'){
+  viewBefore=snapshot();openRefit(pathPart)
+  refit.pathSlot=g.userData.slot;refit.pathView='low'
+  pathView();return pathPanel()
+ }
  if(a==='bedCove'){
   viewBefore=snapshot();openRefit(shellPart)
   refit.bedRun=g.userData.row;refitView('archDetail');return refitPanel()
