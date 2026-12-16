@@ -1,0 +1,65 @@
+---
+layout: default
+title: Planet Explorer | Dr Jake Taylor
+description: Play Planet Explorer in your browser. Survey Saturn, catalogue nearby worlds and make a home aboard Aster. Follow the development log here.
+permalink: /planet-explorer/
+---
+{% assign latest = site.data.planet_explorer | first %}
+<style>
+  .pe-page {width:var(--shell);margin:clamp(1rem,4vw,3rem) auto 5rem}
+  .pe-lead {display:grid;grid-template-columns:47% 53%;align-items:center;isolation:isolate;overflow:hidden;border-radius:24px;color:#e3e9f6;background:#07132b;box-shadow:var(--shadow)}
+  .pe-copy {position:relative;grid-area:1/1;z-index:1;margin-right:-12%;padding:clamp(1.5rem,4vw,3.7rem)}
+  .pe-copy h1 {font-size:clamp(2rem,4.6vw,4rem);color:white;margin:.6rem 0 1rem;line-height:1.08;letter-spacing:-.055em}
+  .pe-pic {grid-area:1/2;height:100%;width:100%;object-fit:cover;object-position:48% center;mask-image:linear-gradient(90deg,transparent,#000 26%)}
+  .pe-label {font-size:.83rem;line-height:1.5;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:var(--purple-dark)}
+  .pe-lead .pe-label {color:#a4e3de}
+  .pe-page p {margin:0 0 1rem}
+  .pe-play {display:inline-flex;align-items:center;gap:.75rem;text-decoration:none;font-weight:800;color:#062443;background:#a7efe1;padding:.79rem 1.4rem;border-radius:100px;margin:.6rem 0 .8rem}
+  .pe-play:hover,.pe-play:focus-visible {background:white;color:#062443}
+  .pe-meta {display:block;color:#bacbe1;font-size:.92rem}
+  .pe-instructions {display:grid;grid-template-columns:1fr 1fr;gap:1.7rem 3rem;padding:2rem 0;color:var(--ink-soft)}
+  .pe-instructions strong {display:block;color:var(--ink);margin-bottom:.35rem}
+  .pe-page h2 {font-size:clamp(1.8rem,4vw,2.55rem);margin:.6rem 0 1.5rem;letter-spacing:-.04em}
+  .pe-entry {display:grid;grid-template-columns:minmax(0,1fr) 39%;align-items:center;gap:2rem 4rem;padding:2rem 0;border-top:1px solid var(--line)}
+  .pe-entry h3 {font-size:clamp(1.25rem,2vw,1.7rem);margin:.65rem 0;letter-spacing:-.02em}
+  .pe-entry p {color:var(--ink-soft)}
+  .pe-entry img {display:block;width:100%;border-radius:14px;box-shadow:0 6px 16px #102a4317}
+  .pe-entry p:last-child {margin:0}
+  @media(max-width:760px){
+    .pe-instructions,.pe-entry,.pe-lead {grid-template-columns:1fr;gap:1.2rem}
+    .pe-lead {gap:0}
+    .pe-instructions p {margin:0}
+    .pe-copy {grid-area:2/1;margin:-1rem 0 0;padding-top:0}
+    .pe-pic {grid-area:1/1;height:clamp(165px,55vw,290px);mask-image:linear-gradient(#000 58%,transparent)}
+  }
+</style>
+<div class="pe-page">
+  <header class="pe-lead">
+    <img class="pe-pic" src="/assets/planet-explorer/saturn.jpg" alt="Saturn and its rings framed by Aster’s observation window">
+    <div class="pe-copy">
+      <div class="pe-label">Aster &nbsp; / &nbsp; Browser game</div>
+      <h1>Planet Explorer</h1>
+      <p>Start in orbit around Saturn. Track a faint signal, study a new world and spend your survey credits making your ship a home.</p>
+      <a class="pe-play" href="/assets/planet-explorer/play.html?v={{ latest.build }}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1.5 15 8 3 14.5Z"/></svg>Play Planet Explorer</a>
+      <span class="pe-meta">Updated {{ latest.date | date: "%-d %B %Y" }} · {{ latest.mb }} MB · WebGL 2</span>
+    </div>
+  </header>
+  <section class="pe-instructions" aria-label="Getting started">
+    <p><strong>Your first survey</strong>Press F or tap the scan control at Saturn. Answer a question to earn credits. Open Cabin and choose Rooms to add your first room for free.</p>
+    <p><strong>Back aboard</strong>Walk with WASD or the touch controls. Drag to look around. Press E or tap to interact. Progress saves in this browser on this device. Use the same browser and profile when you return.</p>
+  </section>
+  <section id="log">
+    <h2>Development log</h2>
+    {% for entry in site.data.planet_explorer %}
+    <article class="pe-entry" id="build-{{ entry.build }}">
+      <div>
+        <div class="pe-label"><time datetime="{{ entry.date }}">{{ entry.date | date: "%-d %B %Y" }}</time> &nbsp; / &nbsp; Build {{ entry.number }}</div>
+        <h3>{{ entry.title | escape }}</h3>
+        <p>{{ entry.note | escape }}</p>
+        <p><strong>Try it</strong> &nbsp;{{ entry.tip | escape }}</p>
+      </div>
+      <a href="/assets/planet-explorer/{{ entry.image }}"><img loading="lazy" src="/assets/planet-explorer/{{ entry.image }}" alt="{{ entry.alt | escape }}"></a>
+    </article>
+    {% endfor %}
+  </section>
+</div>
