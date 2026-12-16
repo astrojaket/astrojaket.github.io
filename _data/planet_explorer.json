@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "188b2521606afa34731a91f761255803ce66587bd991fbd190bbae7dfdd22d6e",
+    "title": "A quiet corner",
+    "note": "Take either leather grip and draw your room curtains by hand. The folds trail as you sidestep along the rail. Keep a different opening for day and evening. If a pet comes through while you’re adjusting the curtains, you’ll let go to make room.",
+    "tip": "Install a room, then open Missions → Cabin jobs → A quiet corner → Doorway curtains. Choose Hang curtains and Save design. Return to the job, take a grip and change the draw by at least 25 percentage points. Keep opening earns 25 CR and a seed the first time.",
+    "alt": "A green-sleeved explorer gripping the leather handle of a green and gold bedroom curtain as it slides open",
+    "date": "2026-12-16",
+    "build": "188b2521606a",
+    "number": 6,
+    "mb": 50.0,
+    "image": "188b2521606a.jpg"
+  },
+  {
     "sha256": "5f44ac9bb21fa572cd388cc60fa31a0d82929c1c662f25bf13efabb457fbb928",
     "title": "Through the folds",
     "note": "Weave curtains for any room. Choose the pattern scale, place a band of braid and set different openings for day and evening. The curtains part for you and your companions. Look in a mirror across the hall to see the room beyond.",

@@ -2232,6 +2232,18 @@ body:has(.groupLens #crewControls:not([hidden])) #view{inset:auto;left:16px;top:
  #shop.tiePad .refitNav{margin:4px 0}
  #shop.tiePad #tieStatus{margin:4px 0}
 }
+
+#drawPair{position:absolute;pointer-events:auto;bottom:var(--pad);left:50%;transform:translateX(-50%);max-width:94vw;width:385px;background:var(--panel);padding:12px 15px;border:1px solid var(--edge);border-radius:15px}
+#drawPair>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#drawPair strong,#drawPair output{font-size:14px}
+#drawPair output{color:var(--mint);font-variant-numeric:tabular-nums}
+#drawPair>div+div{margin-top:9px}
+#drawPair button{padding:6px 10px;min-height:34px}
+#drawPair>div:last-child button{flex:auto}
+#drawPair input{width:100%;min-width:0;accent-color:var(--mint);touch-action:none}
+#pairHint{display:block;text-align:center;font-size:13px;padding:9px 0}
+@media(max-height:550px) and (min-width:640px){#drawPair{width:303px;left:12px;transform:none}}
+
 </style></head>
 <body>
 <canvas id="view" aria-label="Three-dimensional flight view"></canvas><div id="shade"></div>
@@ -82141,6 +82153,7 @@ function drawCabin(dt){
  if(refit?.view==='door'&&refit.id.endsWith(':entrance')&&!refit.doorPart)cabinEye.fov=entranceFov()
  if(folio?.visit)cabinEye.fov=T.MathUtils.lerp(cabinEye.fov,eye.aspect<.84?82:56,folio.visit.f)
  if(gesture?.kind==='collect')cabinEye.fov=transferFov(gesture,cabinEye.fov,eye.aspect)
+ if(gesture?.kind==='curtainPull'&&gesture.reach)cabinEye.fov=T.MathUtils.lerp(cabinEye.fov,eye.aspect<1?61:47,gesture.reach)
  cabinEye.updateProjectionMatrix();refitLens(cabinEye)
  resolveBindings(cabinEye)
  const sway=matchMedia('(prefers-reduced-motion: reduce)').matches||finder||$('#shop')?0:explorer.pace
@@ -93200,10 +93213,11 @@ function foldProfile(span){
  }
  return {depth:(lo+hi)*.5,arc}
 }
-function pressPleats(leaf,draw){
- if(leaf.draw===draw)return
- leaf.draw=draw
- const gap=.003+(screenRun-.262-.003)*(1-draw)
+const screenGap=draw=>.003+(screenRun-.265)*(1-draw)
+function pressPleats(leaf,draw,lag=0){
+ if(leaf.draw===draw&&leaf.lag===lag)return
+ leaf.draw=draw;leaf.lag=lag
+ const gap=screenGap(draw)
  const span=screenRun-gap,profile=foldProfile(span)
  const {g,grip,slides}=leaf,{position,uv,color}=g.attributes
  const m=new T.Matrix4()
@@ -93222,8 +93236,11 @@ function pressPleats(leaf,draw){
    const sag=Math.sin(pi*(i%foldSegments)/foldSegments)**2
    const loosen=h*(.5+.5*draw)*Math.sin(pi*t)
    const curve=loosen*(.013*Math.sin(22*t+leaf.side*.8+h*.73)+.015*low)
-   const z=profile.depth*wave+curve+.004*h*Math.cos(3.1*phase)*Math.sin(pi*t)
-   const x=gap+t*span+.039*draw*loosen*Math.sin(8*t+.85*h)
+   // Pin the edge under the long batten. Loose folds oscillate most
+   // near the hem, away from the carriers and both fixed ends.
+   const trail=lag*h*h*Math.sin(pi*t)*Math.min(1,span/.7)
+   const z=profile.depth*wave+curve+.31*trail*low+.004*h*Math.cos(3.1*phase)*Math.sin(pi*t)
+   const x=gap+t*span+.039*draw*loosen*Math.sin(8*t+.85*h)+trail
    const y=screenTop-h*screenDrop-.007*sag*(1-h)+.016*loosen*low+.005*h*wave
    position.setXYZ(k,x,y,z)
    uv.setXY(k,yardage,(1-h)*screenDrop)
@@ -93290,13 +93307,22 @@ function makePortiere(e){
   root.add(slides)
   const grip=node(root)
   mill(grip,brass,0,1.211,0,.006,2.199,.012,.002)
+  usable(grip,'Draw curtains by hand','curtainPull')
+  grip.userData.use.point=V(pullOffset,1.23,pullDepth)
+  grip.userData.use.side=side;grip.userData.use.key=e.key
   for(const z of [-1,1]){
-   mill(grip,leather,.012,1.23,z*.038,.021,.247,.026,.009)
+   const barrel=tube(grip,leather,pullOffset,1.23,z*pullDepth,pullRadius,.21)
+   barrel.name=z>0?'insideGrip':'outsideGrip'
    for(const h of [1.134,1.326]){
-    mill(grip,brass,.012,h,z*.038,.022,.01,.027,.004)
-    oval(grip,titanium,.012,h,z*.052,.003,.003,.002)
+    tube(grip,brass,pullOffset,h,z*pullDepth,.0148,.018)
+    for(const a of [-1,1])tube(grip,graphite,pullOffset,h+a*.006,z*pullDepth,.015,.0024)
+    oval(grip,titanium,pullOffset,h,z*(pullDepth+.014),.003,.003,.002)
    }
-   for(const y of [1.121,1.339])mill(grip,brass,.012,y,z*.022,.022,.025,.052,.006)
+   for(const y of [1.121,1.339]){
+    mill(grip,brass,0,y,z*(pullDepth*.5),.018,.016,pullDepth,.004)
+    mill(grip,brass,pullOffset*.5,y,z*pullDepth,pullOffset+.023,.016,.022,.006)
+    tube(grip,graphite,pullOffset,y,z*pullDepth,.014,.014)
+   }
   }
   leaves.push({g,cloth,grip,slides,side})
  }
@@ -93351,10 +93377,28 @@ function passScreens(dt){
   }
   // Never let the easing motion overtake a person or an animal. The
   // near envelope also handles low frame rates and instant room travel.
-  const demand=c.style[screenDrawKey()]*.01*(1-clearance)
+  const pulling=gesture?.kind==='curtainPull'&&gesture.c===c&&!gesture.walking
+  if(pulling&&gesture.phase==='wait'&&!gesture.arrived){
+   gesture.draw=c.at??gesture.draw;gesture.arrived=true
+  }
+  const demand=pulling?gesture.draw:c.style[screenDrawKey()]*.01*(1-clearance)
   const snap=preview||refit||!dt||quietMotion.matches||c.at==null
-  c.at=snap?demand:Math.min(demand,c.at+dt*.67)
-  for(const leaf of c.leaves)pressPleats(leaf,c.at)
+  const before=c.at??demand
+  c.at=snap||pulling?demand:Math.min(demand,c.at+dt*.67)
+  // The hem follows a moving support as a damped oscillator. Integrate
+  // in short substeps even on a slow phone. A redraw needn't advance time.
+  if(preview||refit||quietMotion.matches){c.lag=0;c.rate=0}
+  else if(dt>0){
+   let lag=(c.lag||0)+screenGap(before)-screenGap(c.at),v=c.rate||0
+   const count=Math.ceil(dt*100),h=dt/count
+   for(let n=0;n<count;n++){
+    v-=(100*lag+9*v)*h
+    lag=clamp(lag+v*h,-.071,.071)
+   }
+   if(Math.abs(lag)+Math.abs(v)*.1<.00028)lag=v=0
+   c.lag=lag;c.rate=v
+  }
+  for(const leaf of c.leaves)pressPleats(leaf,c.at,c.lag)
   c.assembly.userData.use.point.x=c.leaves[0].grip.position.x
  }
 }
@@ -93400,7 +93444,7 @@ function screenCamera(room,i){
  const v=screenStyle(refit.parts[entryEdit(room)])
  const phone=innerWidth<=700
  if(refit.closeHem&&refit.parts[entryEdit(room)]?.curtain){
-  const gap=.003+(screenRun-.265)*(1-v[screenDrawKey()]*.01)
+  const gap=screenGap(v[screenDrawKey()]*.01)
   return faceRoom(i,gap+(screenRun-gap)*.29,v.height*.01+.12,1.146,0,0)
  }
  const span=phone?innerWidth:Math.max(230,innerWidth-356)
@@ -93433,6 +93477,190 @@ function rewardCurtain(room){
  if(!v?.cloth?.startsWith('roll')||!save.textiles[+v.cloth.slice(4)]||v[screenDrawKey()]<50)return
  life.jobs.push('passCurtain');save.loom.yarn++;save.loom.dye++
  reward(0,'Through the folds · 1 yarn + 1 dye')
+}
+
+// The shaft runs across the four fingers. The inside of the palm and
+// the fingers were sampled in glove space against a 27 mm round pull.
+const pullRadius=.0135,pullDepth=.122,pullOffset=.066
+const handleX=draw=>screenGap(draw)-.337
+const gripDepth=.972
+function pullProject(i,edit){
+ const room=save.rooms[(i||save.rooms.length)-1]
+ const ready=room&&save.interiors?.[entryEdit(room)]?.curtain
+ return {id:'quietCorner',name:'A quiet corner',place:'Doorway · Leather grips',prize:'25 CR + 1 seed',
+  path:'M4 3h16M6 4v17h4V4m4 0v17h4V4M8 9v5m8-5v5',
+  text:'Take a leather handle and move the curtains by at least 25 percentage points. Keep the new opening for this time of day.',
+  tip:!room?'Install a room first.':!ready?'Hang curtains at the '+esc(plans[room][0])+' entrance and save the design.':'Drag sideways or use the arrows. The panels still open for pets.',
+  actions:!room?[['Rooms +',()=>backHome('rooms')]]:[
+   ...(ready?[['Take right grip',()=>takeCurtain(room,1)],['Left grip',()=>takeCurtain(room,-1)]]:[]),
+   ['Doorway curtains',edit(entryEdit(room),'door4')]]}
+}
+function takeCurtain(room,side){
+ const c=entries.get(room)?.screen
+ if(!c?.assembly.visible||gesture||travel||scan||scopeView||$('#shop'))return tell('Finish your current activity first')
+ closePanel()
+ if(mode!=='cabin')enterCabin()
+ if(resting)standUp()
+ const i=save.rooms.indexOf(room)+1
+ const leaf=c.leaves.find(l=>l.side===side)
+ const key=screenDrawKey(),initial=c.style[key]
+ const dest=deckPoint(i,side*handleX(initial*.01),1.61,gripDepth)
+ const j=approach(leaf.grip.userData.use,dest,berthFor(i).yaw,-.325,'curtainPull')
+ Object.assign(j,{i,room,side,c,leaf,key,initial,target:initial,draw:c.at??initial*.01,phase:'wait',reach:0,close:0})
+}
+function pullControls(j){
+ const right=j.side>0
+ home.innerHTML='<div id="drawPair"><div><strong>'+esc(plans[j.room][0])+' · '+(j.key==='day'?'Day':'Evening')+
+  '</strong><output id="pairPercent"></output></div>'+
+  '<div><button class="sub" id="drawLeft">'+(right?'Close':'Open')+'</button>'+
+  '<input aria-label="Curtain position" id="drawBar" type="range" min="0" max="100">'+
+  '<button class="sub" id="drawRight">'+(right?'Open':'Close')+'</button></div>'+
+  '<small id="pairHint"></small><div><button class="sub" id="undoPair">Reset</button>'+
+  button('stopUse','Cancel','sub')+'<button class="primary" id="keepPair">Keep opening</button></div></div>'
+ const bar=$('#drawBar')
+ bar.oninput=()=>aimCurtain(j,right?100-Number(bar.value):Number(bar.value))
+ $('#drawLeft').onclick=()=>aimCurtain(j,right?100:0)
+ $('#drawRight').onclick=()=>aimCurtain(j,right?0:100)
+ $('#undoPair').onclick=()=>aimCurtain(j,j.initial)
+ $('#keepPair').onclick=()=>letGoCurtain(j,true)
+ aimCurtain(j,j.initial)
+}
+function aimCurtain(j,value){
+ if(j.phase!=='hold')return
+ j.target=clamp(Math.round(value),0,100)
+ const bar=$('#drawBar')
+ bar.value=j.side>0?100-j.target:j.target
+ bar.setAttribute('aria-valuetext',j.target+'% drawn')
+ showCurtainDraw(j)
+ $('#undoPair').disabled=j.target===j.initial
+ $('#pairHint').textContent=!life.jobs.includes('quietCorner')&&Math.abs(j.target-j.initial)>=25?
+  'A quiet corner · Keep for 25 CR and 1 seed':'Drag the glove sideways or use ← →'
+}
+function showCurtainDraw(j){
+ const at=Math.round(j.draw*100)
+ const out=$('#pairPercent')
+ const text=at===j.target?at+'% drawn':at+'% → '+j.target+'%'
+ if(out.value!==text)out.value=text
+}
+function pullPointer(j,e,start){
+ if(j.phase!=='hold')return
+ if(start){
+  if(j.pointer)return
+  e.target.setPointerCapture(e.pointerId)
+  j.pointer={id:e.pointerId,x:e.clientX,start:j.target}
+ }else if(j.pointer?.id===e.pointerId){
+  const dx=(e.clientX-j.pointer.x)/Math.min(innerWidth*.65,435)
+  aimCurtain(j,j.pointer.start-j.side*100*dx)
+ }
+}
+function letGoCurtain(j,keep){
+ if(j.phase!=='hold'&&keep||j.phase==='back')return
+ j.pointer=null
+ if(keep)j.keep=true
+ else{j.keep=false;j.target=j.initial}
+ if(j.phase==='wait')return finishCurtain(j,true)
+ if(j.phase==='hold'||j.phase==='settle')j.phase='settle'
+ else j.phase='release'
+ home.innerHTML='<div id="doing"><span>'+(keep?'Setting the opening':'Returning the handle')+'</span></div>'
+}
+function finishCurtain(j,interrupted=false){
+ if(j.keep&&!interrupted){
+  const key=entryEdit(j.room)
+  save.interiors[key].curtain[j.key]=j.c.style[j.key]=j.target
+  if(!life.jobs.includes('quietCorner')&&Math.abs(j.initial-j.target)>=25){
+   life.jobs.push('quietCorner');save.seeds++;reward(25,'A quiet corner · 1 seed')
+  }else{persist();tell('Curtain opening saved for '+(j.key==='day'?'daytime':'evening'))}
+ }
+ gesture=null;keys.clear();cursor=null;drag=null;focusItem=null
+ cabinMenu()
+}
+// Lead with the outside boot, then bring the other one in. Never
+// change direction mid-stride or interpolate a planted foot sideways.
+function slideCurtain(j,dt){
+ const diff=j.target*.01-j.draw
+ if(!j.step&&Math.abs(diff)<.00001)return
+ if(!j.step){
+  const span=clamp(diff,-.144,.144)
+  j.step={start:j.draw,span,first:-Math.sign(span)*j.side,t:0,duration:.21+1.54*Math.abs(span)}
+ }
+ const step=j.step
+ step.t=Math.min(1,step.t+dt/step.duration)
+ const d=step.start+step.span*easeStep(step.t)
+ j.draw=d
+ j.shoes=[-1,1].map(s=>{
+  const u=clamp(2*step.t-(s===step.first?0:1),0,1)
+  const x=j.side*handleX(step.start+step.span*easeStep(u))+.13*s
+  return {p:deckPoint(j.i,x,0,gripDepth+.067),yaw:j.yaw,lift:.39*Math.sin(pi*u)}
+ })
+ if(step.t===1){j.shoes=null;j.step=null}
+}
+function curtainPose(j){
+ const a=j.reach,s=j.side,x=s*handleX(j.phase==='wait'?j.initial*.01:j.draw)
+ const lift=j.shoes?j.shoes[0].lift+j.shoes[1].lift:0
+ const eye=deckPoint(j.i,x,1.61+.032*a-(quietMotion.matches?0:.018*lift),gripDepth)
+ cabinEye.position.copy(eye)
+ cabinPose.yaw=j.yaw-s*.535*a
+ cabinPose.pitch=-.325-.207*a
+ j.fold=.219*a
+ j.hips=deckPoint(j.i,x, .938+.05*a,gripDepth+.121)
+ const q=new T.Quaternion().setFromEuler(new T.Euler(0,j.yaw-s*.23,-s*pi/2,'YXZ'))
+ const point=deckPoint(j.i,s*(screenGap(j.draw)+pullOffset),1.23,screenRail+pullDepth)
+ j.goal={q,point,side:s,anchor:V(0,-.038,-.069),amount:a,curl:.21}
+}
+function curtainArm(j,wrist,right){
+ const u=j.reach
+ wrist.y+=.189*Math.sin(pi*u)
+ wrist.addScaledVector(right,j.side*(.066*Math.sin(pi*u)+.035*u*(1-j.close)))
+}
+function curtainDigits(j,l){
+ const u=j.close,s=l.s
+ for(const [k,{finger,tip}] of l.fingers.entries()){
+  finger.rotation.x=T.MathUtils.lerp(finger.rotation.x,-[.92,1.06,.92,.44][k],u)
+  tip.rotation.x=T.MathUtils.lerp(tip.rotation.x,-[1.4,1.36,1.44,1.44][k],u)
+ }
+ l.thumb.rotation.set(T.MathUtils.lerp(-.43,-1.48+.475*u*u*u,j.reach),s*T.MathUtils.lerp(.49,.138,j.reach),0)
+}
+function tickCurtain(j,dt){
+ const b=berthFor(j.i)
+ if(j.phase==='back'){
+  // Walk back far enough to see the settled opening without triggering
+  // the passage sensor again.
+  j.t=Math.min(1,j.t+dt/1.13)
+  const t=easeStep(j.t)
+  const p=deckPoint(j.i,j.side*handleX(j.draw)*(1-t),1.61,gripDepth+t*1.48)
+  cabinEye.position.copy(p)
+  cabinPose.pitch=-.325+.19*t
+  if(j.t===1)finishCurtain(j)
+  return
+ }
+ const crossing=petModels.some(pet=>{
+  if(!pet?.root.visible)return false
+  const p=pet.root.getWorldPosition(V())
+  return Math.abs(p.x-b.x)<1.93&&Math.abs(p.z-b.z-screenRail*b.sign)<1.48
+ })
+ if(crossing){
+  finishCurtain(j,true)
+  return tell('Making room for a companion · Opening unchanged')
+ }
+ if(j.phase==='wait'){
+  j.draw=j.c.at??j.draw
+  const gap=j.initial*.01-j.draw
+  j.draw+=clamp(gap,-dt*.81,dt*.81)
+  if(Math.abs(gap)<.00001)j.phase='reach'
+ }else if(j.phase==='reach'){
+  j.t+=dt
+  j.reach=easeStep(j.t/.78);j.close=easeStep((j.t-.74)/.299)
+  if(j.close>=1){j.phase='hold';pullControls(j)}
+ }else if(j.phase==='hold'||j.phase==='settle'){
+  slideCurtain(j,dt)
+  if(j.phase==='hold')showCurtainDraw(j)
+  if(j.phase==='settle'&&!j.step&&Math.abs(j.draw-j.target*.01)<.00001)j.phase='release'
+ }else if(j.phase==='release'){
+  j.t=Math.max(0,j.t-dt*1.32)
+  j.reach=easeStep(j.t/.78);j.close=easeStep((j.t-.74)/.299)
+  if(!j.t){j.phase='back';j.hips=j.goal=null;return}
+ }
+ curtainPose(j)
 }
 
 // Each route stays inside the central aisle, including the narrowest doorway.
@@ -95738,6 +95966,7 @@ function homeProjects(){
    text:'Call a companion across this runner. Trace the walk in yarn, keep at least four pawprints and save the rug.',
    tip:save.interiors?.[rug]?.away?'Restore the runner first, then call from the command cabin.':path.length?esc(pet.name)+' · '+path.length+' prints from this visit.':here?'Call from the far end of this room. Come back here to trace the walk.':'Stand by the desk or sofa when calling. The wool lifts again after a few seconds.',
    actions:[['Paw trail',edit(rug,'pawTrail')],['Call pet',call]]},
+  pullProject(bayAt(cabinEye.position.z,cabinEye.position.x),edit),
   curtainJob(bayAt(cabinEye.position.z,cabinEye.position.x),edit,call),
   portraitJob(galleyBuilt,edit),
   {id:'silverLeaf',name:'Silver leaf',place:'Galley · Window glass',prize:'1 seed + 1 flax',
@@ -158473,7 +158702,7 @@ function bootCard(){
 // Feet stay in deck space. The pelvis can shift between them without
 // moving the camera or carrying the soles along with the shoulders.
 const quietMotion=matchMedia('(prefers-reduced-motion: reduce)')
-const windowWalk=j=>j?.kind==='pluck'||j?.kind==='selfPortrait'
+const windowWalk=j=>j?.kind==='curtainPull'||j?.kind==='pluck'||j?.kind==='selfPortrait'
 function standingFoot(p,yaw,s){
  const foot=V(s*.13,0,.067).applyAxisAngle(upAxis,yaw).add(p)
  return foot.setY(bootFloor(foot.x,foot.z,yaw-.1*s)+.086)
@@ -158791,14 +159020,15 @@ function walkCycle(dt){
  const p=cabinEye.position,e=explorer,delta=p.clone().sub(e.previous);delta.y=0
  const d=delta.length()
  e.previous.copy(p)
- const walking=!resting&&!$('#shop')&&d>1e-5&&d<.7&&dt>0&&(!gesture||gesture.walking)
+ const retreat=gesture?.kind==='curtainPull'&&gesture.phase==='back'
+ const walking=!resting&&!$('#shop')&&d>1e-5&&d<.7&&dt>0&&(!gesture||gesture.walking||retreat)
  settleExplorer(e,dt,walking)
  const approachSofa=(windowWalk(gesture)||gesture?.kind==='seat'&&gesture.pose?.a==='sit')&&gesture.walking
  if(approachSofa&&gesture.plant>0&&!gesture.plants){
   gesture.plants=e.limbs.map(({boot,s})=>({p:boot.position.clone(),yaw:boot.rotation.y+.1*s,
    lift:e.gait?.steps[s>0?1:0]?.lift??0}))
  }
- const walkingFree=(!gesture||approachSofa&&!gesture.plants)&&!resting&&!seatPose&&!$('#shop')&&!finder&&!scopeView&&!staging&&Math.abs(p.y-1.61)<.025&&d<.42
+ const walkingFree=(!gesture||retreat||approachSofa&&!gesture.plants)&&!resting&&!seatPose&&!$('#shop')&&!finder&&!scopeView&&!staging&&Math.abs(p.y-1.61)<.025&&d<.42
  if(!walkingFree)e.gait=null
  else if(dt>0)placeBoots(e,p,delta,cabinPose.yaw,dt)
  if(walking){e.phase+=d*tau/(walkingFree?.98:1.39);e.stepDir.copy(delta.normalize())}
@@ -158827,7 +159057,8 @@ function poseExplorer(){
  const service=job?.kind==='teaRun'
  const whisking=job?.kind==='whisk'&&job.hips
  const plucking=job?.kind==='pluck'&&job.hips
- const picking=rubbing||plucking||whisking||service||(job?.kind==='rugRun'||job?.kind==='coatCare'||job?.kind==='softFetch')&&job.hips||job?.kind==='carryApple'||quartering||handling
+ const drawing=job?.kind==='curtainPull'&&job.hips
+ const picking=drawing||rubbing||plucking||whisking||service||(job?.kind==='rugRun'||job?.kind==='coatCare'||job?.kind==='softFetch')&&job.hips||job?.kind==='carryApple'||quartering||handling
  const filtering=job?.kind==='filterCare'&&job.hips
  const brewing=(job?.kind==='supperLift'||job?.kind==='cards'||job?.kind==='espresso'||job?.kind==='oven'||job?.kind==='herb'||job?.kind==='canister'||job?.kind==='irrigation')&&job.hips
  const unpacking=(job?.kind==='keepsake'||job?.kind==='blanketDrawer'||job?.kind==='inkDrawer')&&job.hips
@@ -158878,8 +159109,8 @@ function poseExplorer(){
   // A carrier pickup has a standing approach and its own six footfalls.
   const planted=sitting==='sit'&&!turning&&(job?.kind!=='collect'||job.t>=5.12)
   const aligning=(turning&&job.plants)||(planted&&job?.kind==='rise')
-  const shoe=aligning?plantSofaBoot(job,s):
-   ((!job&&!seat&&!operating&&!grooming&&!reading)||turning)&&e.gait?.steps[s>0?1:0]
+  const shoe=drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
+   ((!job&&!seat&&!operating&&!grooming&&!reading)||turning||job?.kind==='curtainPull'&&job.phase==='back')&&e.gait?.steps[s>0?1:0]
   const stride=e.pace*s*Math.sin(e.phase),lift=shoe?shoe.lift:e.pace*Math.max(0,s*Math.cos(e.phase))
   const hip=local(hips,s*.093,0,0),foot=local(base,s*.13,0,.054+.407*seated+.104*hipBend)
   if(job?.bedside)foot.addScaledVector(forward,-.065*bend)
@@ -158905,7 +159136,7 @@ function poseExplorer(){
   // The aft berth faces the 40 mm crossway deck. Blend the boot sole
   // onto that surface independently of the approach tread or rug.
   if(sitting==='sleep')foot.y=T.MathUtils.lerp(foot.y,.040+.0855,seated)
-  if(picking||pouring||(pulling||job?.kind==='oven'||job?.kind==='cards')&&job.feet)foot.copy(job.feet[s>0?1:0])
+  if(picking&&!drawing||pouring||(pulling||job?.kind==='oven'||job?.kind==='cards')&&job.feet)foot.copy(job.feet[s>0?1:0])
   twoBone(hip,foot,.448,.436,forward.clone().addScaledVector(right,s*(filtering?.131-.111*easeStep(job.progress):pouring?.131-job.fold*.175:.131)),l.thigh,l.shin)
   // Keep the pad on the front of the bent knee instead of letting the long axis twist it.
   const thighAxis=upAxis.clone().applyQuaternion(l.thigh.quaternion)
@@ -159050,7 +159281,8 @@ function poseExplorer(){
    const hovering=(job.step==='take'||job.step==='back')?goal.amount*(1-job.close):0
    wrist.y+=.235*Math.sin(pi*goal.amount)+.026*hovering
    wrist.addScaledVector(right,.083*Math.sin(pi*goal.amount)-.006*hovering)
-  }else if(plucking&&reaching)pluckArm(job,wrist,right)
+  }else if(drawing&&reaching)curtainArm(job,wrist,right)
+  else if(plucking&&reaching)pluckArm(job,wrist,right)
   else if(!whisking&&!rubbing&&picking&&reaching){
    const arc=Math.sin(pi*goal.amount)
    wrist.y+=.327*arc+.17*Math.sin(pi*easeStep(goal.amount/.46))+.025*goal.amount*(1-job.close)
@@ -159147,7 +159379,7 @@ function poseExplorer(){
    else if(plantingNow&&reaching)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,[.8926,.9434,.9062,.641][i],goal.close??job.close))
    else if(handling&&reaching)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,[.742,.778,.751,.549][i],job.close))
    else if(job?.kind==='coatCare'&&reaching)flexFinger(l.fingers[i],s,i,curl)
-   else if(picking&&!rubbing&&!whisking&&!quartering&&reaching)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,[.835,.711,.709,.796][i],job.close))
+   else if(picking&&!drawing&&!rubbing&&!whisking&&!quartering&&reaching)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,[.835,.711,.709,.796][i],job.close))
    if(reading||carrying){
     // The four tips have different lengths. Bring each one up under
     // the board as it finishes opening, keeping the heel planted.
@@ -159184,6 +159416,7 @@ function poseExplorer(){
   }
   else if(reaching&&job.kind==='tea')holdStrap(l,job)
   else thumb.rotation.set(-.43-.37*pinch-(bare?.425:.47)*onPull,s*(.61-.48*curl-(fitting?.11:0))-.16*pinch,0)
+  if(drawing&&reaching)curtainDigits(job,l)
   if(plucking&&reaching)pluckDigits(job,l,curl)
   if(reading?.turn)readingThumb(l,reading.turn.progress)
   if(l.pad.visible)fitThumb(l)
@@ -159232,6 +159465,7 @@ function approachProp(item){
  if(a==='oreFile')return oreFile(g.userData.file)
  if(a==='clubGame')return useClub(item)
  if(a==='homeArcade')return useEcho(item)
+ if(a==='curtainPull')return takeCurtain(fittingsByName.get(item.key).room,item.side)
  if(a==='bedCurtains')return shiftBedDrapes()
  if(a==='wardrobeBay'){
   const bay=flightLocker.bays[g.userData.slot],i=save.rooms.indexOf('bedroom')+1
@@ -159511,6 +159745,7 @@ function taste(j,t,curve,pulse){
 function stopUse(immediate=false){
  const j=gesture
  if(!j)return
+ if(j.kind==='curtainPull'&&!j.walking)return immediate?finishCurtain(j,true):letGoCurtain(j,false)
  if(j.kind==='pluck')return undoPluck(j,immediate)
  if(j.dose)return stopDose(j,immediate)
  if(j.kind==='firefly')return endChase(j)
@@ -159610,6 +159845,7 @@ function reach(j,point,amount,pitch=-.39,curl=.12,length=.155,press=false){
 function updateUse(dt){
  const j=gesture,p=cabinEye.position
  if(!j||panel||j.kind==='sillRise'||explorer?.lounge)return
+ if(j.kind==='curtainPull'&&!j.walking)return tickCurtain(j,dt)
  if(j.kind==='firefly'&&!j.walking)return chaseTick(j,dt)
  if(j.kind==='rugRun'&&!j.walking)return agilityTick(j,dt)
  if(j.kind==='coatCare'&&!j.walking)return brushTick(j,dt)
@@ -161285,6 +161521,15 @@ window.addEventListener('keyup',e=>$('#arc')?.gameKey?.(e.key.toLowerCase(),fals
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase()
  if(gesture){
+  if(gesture.kind==='curtainPull'&&gesture.phase==='hold'&&!panel){
+   const j=gesture
+   if(k==='arrowleft'||k==='arrowright'){
+    e.preventDefault();aimCurtain(j,j.target+(k==='arrowleft'?5:-5)*j.side);return
+   }
+   if(k==='e'||k==='enter'&&e.target.tagName!=='BUTTON'){
+    e.preventDefault();if(!e.repeat)letGoCurtain(j,true);return
+   }
+  }
   if(gesture.kind==='firefly'&&!panel&&(k.startsWith('arrow')||k==='enter'||k===' ')){
    e.preventDefault()
    if(!e.repeat||k.startsWith('arrow'))chaseAim(gesture,null,k)
@@ -161460,6 +161705,7 @@ for(let b of document.querySelectorAll('[data-key]')){
  b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
 $('#view').onpointerdown=e=>{
+ if(gesture?.kind==='curtainPull')return pullPointer(gesture,e,true)
  if(bootEdit&&!panel)return bootPointer(e,'down')
  if(gesture?.cutting&&!panel)return chooseBud(gesture,e,true)
  if(gesture?.kind==='softFetch'&&gesture.target.visible&&!panel)return aimThrow(e)
@@ -161531,6 +161777,7 @@ $('#view').onpointerdown=e=>{
  pressStart=[e.clientX,e.clientY];e.target.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]
 }
 $('#view').onpointerup=e=>{
+ if(gesture?.kind==='curtainPull'){gesture.pointer=null;return}
  if(folio?.pull)return pullLeaf(folio,e,true)
  if(gesture?.kind==='keepsake'&&gesture.slide)return dragKeep(gesture,e,true)
  if(bootEdit&&!panel)return bootPointer(e,'up')
@@ -161582,6 +161829,7 @@ $('#view').onpointerup=e=>{
  pressStart=null;drag=null
 }
 $('#view').onlostpointercapture=e=>{
+ if(gesture?.kind==='curtainPull')gesture.pointer=null
  if(folio?.pull)return pullLeaf(folio,e,true,true)
  if(gesture?.kind==='keepsake'&&gesture.slide)return dragKeep(gesture,e,true)
  if(bootEdit?.drag?.id===e.pointerId)bootEdit.drag=null
@@ -161617,6 +161865,7 @@ $('#view').onlostpointercapture=e=>{
  drag=null;if(refit?.stow?.kit)pocketPointer(e,'end');if(refit?.stow?.guard)traceGuard(e,'lost');if(refit?.stow?.carve)inlayPointer(e,'end');if(refit?.mount)dragPrint(e,'end');if(refit?.needle)needlePointer(e,'lost');if(planters[gardenSeat]?.pod.held?.id===e.pointerId)withdrawCell(planters[gardenSeat].pod.held);if(flowerEdit)releaseBloom(e,true);if(polishing)polishing.drag=null;if(draft?.grip?.id===e.pointerId)draft.grip=null;if(markTrial?.drawing)finishInk(e,true)}
 $('#view').onpointerleave=()=>{cursor=null;if(markTrial)markTrial.ring.hidden=true}
 $('#view').onpointermove=e=>{
+ if(gesture?.kind==='curtainPull')return pullPointer(gesture,e,false)
  if(folio?.pull)return pullLeaf(folio,e)
  if(gesture?.kind==='keepsake'&&gesture.slide)return dragKeep(gesture,e)
  if(bootEdit&&!panel)return bootPointer(e,'move')
