@@ -81996,7 +81996,7 @@ function drawCabin(dt){
  if(folio)holdGuide(folio.root,dt)
  if(refit?.oil?.rub)advanceRub(refit.oil,dt)
  walkCycle(dt);poseExplorer();relaxPile();contactHand();trackBookPads();updateScreen()
- slideStow(dt);slideBedDrapes(dt);slideLinen(dt);slideWardrobe(dt)
+ slideStow(dt);slideBedDrapes(dt);passScreens(dt);slideLinen(dt);slideWardrobe(dt)
  if(markTrial)frameCoat()
  else if(petTrial&&coatDetail==='ears')frameCatEars()
  else if(petTrial&&eyeDetail)frameEyes()
@@ -86704,6 +86704,7 @@ function homeAction(a,el){
  }
  case 'entryFinish':
   viewBefore=snapshot();openRefit(el.userData.finish,el.userData.openLamp)
+  if(el.userData.portiere){doorView(fittingsByName.get(refit.id).room,4);refitPanel()}
   if(el.userData.threshold){doorView(fittingsByName.get(refit.id).room,3);refitPanel()}
   break
  case 'openLocker':viewBefore=snapshot();openRefit('lockers');editCase(el.userData.caseKey);break
@@ -92975,9 +92976,10 @@ function cutTread(e,s,room){
 function welcomeTrack(room,k){return 'welcome/'+room+'/'+k}
 function welcomePet(room,k){
  const token=welcomeTrack(room,k)
- if(life.jobs.includes(token))return
+ if(life.jobs.includes(token))return rewardCurtain(room)
  life.jobs.push(token);persist()
  tell(save.pets[k].name+' left a print · Dress entrance → Threshold')
+ rewardCurtain(room)
 }
 function thresholdBonus(){
  if(life.jobs.includes('signedTread'))return ''
@@ -93093,6 +93095,7 @@ function syncEntries(styles){
   if(!index)continue
   const s=styles[e.key]||{},colour=s.color||filled(plans[room][2])
   cutTread(e,s,room)
+  fitPortiere(e,s)
   const caption=JSON.stringify([s.title,index,colour])
   if(e.last!==caption){
    e.last=caption;printDoor(e,room,index,s.title,colour)
@@ -93121,6 +93124,7 @@ function entranceControls(v,select){
   '<label class="finishLine">Print '+select('entryPhoto',photographs,String(v.photo||0),'Entrance print')+'</label>'+
   '<label class="finishLine">Plate '+select('entryBody',worlds,String(subject),'Astronomy illustration')+'</label>'+
   '<div class="refitNav">'+['Whole door','Print','Plate','Threshold'].map((t,i)=>button('refit',t,'sub','data-cmd="door'+i+'"')).join('')+'</div>'+
+  '<div class="refitNav">'+button('refit','Doorway curtains','sub','data-cmd="door4"')+'</div>'+
   finishDial('lift','Print height',-165,165,1,v.lift??0,1,' mm')+
   finishDial('hang','Plate height',-128,128,1,v.hang??0,1,' mm')
 }
@@ -93147,6 +93151,8 @@ function doorView(room,part=0){
  refit.doorPart=part
  const i=save.rooms.indexOf(room)+1
  if(!i)return
+ if(part===4)return screenCamera(room,i)
+ refit.closeHem=false
  if(part===3){
   const width=innerWidth<=700?innerWidth:innerWidth-352
   const d=clamp(1.31*innerHeight/width,.79,3.37)
@@ -93167,6 +93173,266 @@ function housewarming(){
  if(!ready)return ''
  life.jobs.push('doors');save.loom.dye+=2
  return 'Housewarming · 2 dyes for the loom'
+}
+
+// One retractable pair per installed room, behind the fixed door liner.
+// Store the cut and the two draw settings on the entrance, never a world pose.
+const screenTop=2.31,screenRail=.352,screenRun=1.74,screenDrop=2.19
+const flutes=14,foldSegments=16,screenCols=flutes*foldSegments,screenRows=28
+const screenDrawKey=()=>cabinEvening()?'night':'day'
+function screenStyle(s){
+ const v=s?.curtain||{}
+ return {cloth:v.cloth??'linen',base:v.base||'#42605d',edging:v.edging||'#e3bc84',
+  height:v.height??37,width:v.width??72,repeat:v.repeat??26,day:v.day??74,night:v.night??100}
+}
+// Keep the roll coordinates attached to the fibres throughout the draw.
+// Solve the depth of each pleat against the same 2.4 m cut of canvas.
+function foldProfile(span){
+ const period=span/flutes,ds=period/foldSegments,shape=[]
+ for(let i=0;i<=foldSegments;i++)shape.push(Math.sin(tau*i/foldSegments))
+ let lo=0,hi=.05,arc=[]
+ for(let n=0;n<14;n++){
+  const depth=.5*(lo+hi)
+  arc=[0]
+  for(let i=1;i<=foldSegments;i++)arc.push(arc[i-1]+Math.hypot(ds,depth*(shape[i]-shape[i-1])))
+  if(arc.at(-1)*flutes<2.4)lo=depth
+  else hi=depth
+ }
+ return {depth:(lo+hi)*.5,arc}
+}
+function pressPleats(leaf,draw){
+ if(leaf.draw===draw)return
+ leaf.draw=draw
+ const gap=.003+(screenRun-.262-.003)*(1-draw)
+ const span=screenRun-gap,profile=foldProfile(span)
+ const {g,grip,slides}=leaf,{position,uv,color}=g.attributes
+ const m=new T.Matrix4()
+ for(let j=0;j<=flutes;j++){
+  m.makeTranslation(gap+span*j/flutes,screenTop+.027,0)
+  slides.setMatrixAt(j,m)
+ }
+ slides.instanceMatrix.needsUpdate=true;slides.computeBoundingSphere()
+ grip.position.x=gap
+ for(let i=0;i<=screenCols;i++){
+  const t=i/screenCols,phase=tau*i/foldSegments
+  const yardage=(Math.floor(i/foldSegments)*profile.arc.at(-1)+profile.arc[i%foldSegments])
+  const wave=Math.sin(phase),low=Math.sin(15.1*t+leaf.side*.727)
+  for(let j=0;j<=screenRows;j++){
+   const k=j*(screenCols+1)+i,h=j/screenRows
+   const sag=Math.sin(pi*(i%foldSegments)/foldSegments)**2
+   const loosen=h*(.5+.5*draw)*Math.sin(pi*t)
+   const curve=loosen*(.013*Math.sin(22*t+leaf.side*.8+h*.73)+.015*low)
+   const z=profile.depth*wave+curve+.004*h*Math.cos(3.1*phase)*Math.sin(pi*t)
+   const x=gap+t*span+.039*draw*loosen*Math.sin(8*t+.85*h)
+   const y=screenTop-h*screenDrop-.007*sag*(1-h)+.016*loosen*low+.005*h*wave
+   position.setXYZ(k,x,y,z)
+   uv.setXY(k,yardage,(1-h)*screenDrop)
+   const ao=(.62+.38*Math.abs(wave)**.5)*(.81+.19*draw)*(.66+.34*Math.min(1,h*14))
+   color.setXYZ(k,ao,ao,ao)
+  }
+ }
+ position.needsUpdate=uv.needsUpdate=color.needsUpdate=true
+ g.computeVertexNormals();g.computeBoundingSphere()
+}
+function curtainFabric(uniforms){
+ const m=new T.MeshStandardMaterial({roughness:.935,side:T.DoubleSide,vertexColors:true})
+ m.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,uniforms)
+  shader.fragmentShader=`uniform vec3 braid;
+  uniform float scaleWeave;
+  uniform vec2 selvage;
+  `+shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   vec2 at=vMapUv*scaleWeave;
+   float hem=min(min(at.x,2.4-at.x),min(at.y,2.19-at.y));
+   float seam=abs(hem-.021);
+   float band=abs(at.y-selvage.x)-selvage.y;
+   float aa=max(.00025,fwidth(at.y)*.65);
+   float ribbon=min(band,abs(band-.018)-.003);
+   float ink=selvage.y>0.?1.-smoothstep(-aa,aa,ribbon):0.;
+   float stitch=1.-smoothstep(.0006,.0012+aa,selvage.y>0.?min(abs(band+.006),seam):seam);
+   float dash=smoothstep(-.3,.1,sin((at.x+at.y)*680.));
+   vec3 weft=texture2D(map,vMapUv).rgb;
+   float grain=dot(weft,vec3(.25,.65,.1));
+   diffuseColor.rgb=mix(diffuseColor.rgb,braid*(.56+.55*grain),max(ink,1.-smoothstep(.007,.009+aa,hem)));
+   float selvageLift=exp(-abs(hem-.018)*270.);
+   float twill=sin(at.x*1045.+at.y*540.)*sin(at.y*1797.);
+   diffuseColor.rgb*=1.-.35*exp(-seam*280.)+.13*selvageLift+.53*stitch*dash+
+    .093*twill*(1.-smoothstep(.001,.003,aa));
+  `)
+ }
+ return m
+}
+function makePortiere(e){
+ const assembly=usable(node(e.root,0,0,screenRail),'Adjust doorway curtains','entryFinish')
+ assembly.userData.finish=e.key;assembly.userData.portiere=true
+ assembly.userData.use.point=V(0,1.39,0)
+ const brass=new T.MeshStandardMaterial({color:0xaa8753,metalness:.72,roughness:.34})
+ const uniforms={scaleWeave:{value:.1},braid:{value:new T.Color()},selvage:{value:new T.Vector2()}}
+ const fabric=curtainFabric(uniforms)
+ const track=screenTop+.065
+ mill(assembly,graphite,0,track,0,3.585,.068,.103,.012)
+ for(const z of [-.038,.038])mill(assembly,brass,0,track-.027,z,3.56,.012,.023,.005)
+ const leather=new T.MeshStandardMaterial({color:0x74432b,map:fabricMap('hide'),roughness:.68})
+ const leaves=[]
+ for(const side of [-1,1]){
+  const root=node(assembly)
+  root.scale.x=side
+  for(const x of [1.097,1.687]){
+   mill(root,titanium,x,track+.018,-.102,.058,.042,.209,.006)
+   mill(root,graphite,x,track+.018,-.221,.113,.185,.032,.008)
+   for(const y of [-.044,.076])oval(root,brass,x,track+y,-.203,.008,.008,.004)
+  }
+  const g=new T.PlaneGeometry(1,1,screenCols,screenRows)
+  g.setAttribute('color',new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3))
+  const cloth=part(root,g,fabric,0,0,0)
+  const slides=new T.InstancedMesh(new T.BoxGeometry(.024,.062,.015),brass,flutes+1)
+  root.add(slides)
+  const grip=node(root)
+  mill(grip,brass,0,1.211,0,.006,2.199,.012,.002)
+  for(const z of [-1,1]){
+   mill(grip,leather,.012,1.23,z*.038,.021,.247,.026,.009)
+   for(const h of [1.134,1.326]){
+    mill(grip,brass,.012,h,z*.038,.022,.01,.027,.004)
+    oval(grip,titanium,.012,h,z*.052,.003,.003,.002)
+   }
+   for(const y of [1.121,1.339])mill(grip,brass,.012,y,z*.022,.022,.025,.052,.006)
+  }
+  leaves.push({g,cloth,grip,slides,side})
+ }
+ shadeParts(assembly)
+ return {assembly,fabric,uniforms,leaves}
+}
+function fitPortiere(e,s){
+ if(!s?.curtain){
+  if(e.screen)e.screen.assembly.visible=false
+  return
+ }
+ const curtain=e.screen??=makePortiere(e)
+ const v=screenStyle(s),{assembly,uniforms,fabric}=curtain
+ assembly.visible=true
+ uniforms.braid.value.set(v.edging)
+ uniforms.selvage.value.set(v.height*.01,v.width*.0005)
+ const bolt=v.cloth.startsWith('roll')?save.textiles[+v.cloth.slice(4)]:null
+ const woven=bolt&&wovenMap(+v.cloth.slice(4))
+ const map=woven?woven.colour:fabricMap(v.cloth)
+ if(curtain.map!==map){
+  curtain.map=map
+  for(const key of ['map','bumpMap']){
+   fabric[key]?.dispose()
+   const t=(key==='map'?map:woven?woven.bump:map).clone()
+   t.needsUpdate=true
+   if(key==='bumpMap')t.colorSpace=T.NoColorSpace
+   fabric[key]=t
+  }
+  fabric.bumpScale=.00069;fabric.needsUpdate=true
+ }
+ const repeat=woven?v.repeat*.01:.3
+ uniforms.scaleWeave.value=repeat
+ for(const t of [fabric.map,fabric.bumpMap])t.repeat.set(1/repeat,1/repeat)
+ fabric.color.set(woven?'#ffffff':v.base)
+ curtain.style=v
+}
+function passScreens(dt){
+ for(const [room,e] of entries){
+  const c=e.screen
+  if(!c?.assembly.visible)continue
+  const i=save.rooms.indexOf(room)+1
+  if(!i)continue
+  const b=berthFor(i),preview=refit?.id===e.key&&refit.doorPart===4
+  let clearance=0
+  const near=(p,reach)=>{
+   const x=Math.abs(p.x-b.x),z=Math.abs((p.z-b.z)*b.sign-screenRail)
+   if(x<2)clearance=Math.max(clearance,1-T.MathUtils.smoothstep(z,reach,reach+.93))
+  }
+  if(!preview){
+   near(cabinEye.position,.57)
+   for(const pet of petModels)if(pet?.root.visible)near(pet.root.getWorldPosition(V()),.8)
+  }
+  // Never let the easing motion overtake a person or an animal. The
+  // near envelope also handles low frame rates and instant room travel.
+  const demand=c.style[screenDrawKey()]*.01*(1-clearance)
+  const snap=preview||refit||!dt||quietMotion.matches||c.at==null
+  c.at=snap?demand:Math.min(demand,c.at+dt*.67)
+  for(const leaf of c.leaves)pressPleats(leaf,c.at)
+  c.assembly.userData.use.point.x=c.leaves[0].grip.position.x
+ }
+}
+
+function screenPanel(room,s,select,btn){
+ const v=screenStyle(s),key=screenDrawKey(),active=!!s.curtain
+ const nav=(...tags)=>'<div class="refitNav periods">'+tags.join('')+'</div>'
+ const tab=(k,t)=>btn(k,t,'sub','aria-pressed="'+((k==='evening')===cabinEvening())+'"')
+ const swatch=(id,label)=>'<label class="finishLine">'+label+' <input type="color" data-screen="'+id+'" value="'+v[id]+'"></label>'
+ const options={linen:'Flax linen',twill:'Herringbone'}
+ save.textiles.forEach((roll,k)=>options['roll'+k]='Handwoven '+(k+1))
+ const controls=active?
+  nav(tab('day','Day'),tab('evening','Evening'))+
+  finishDial(key,'Draw',0,100,1,v[key],1,'%')+
+  '<label class="finishLine">Cloth '+select('screenRoll',options,v.cloth,'Curtain cloth')+'</label>'+
+  (v.cloth.startsWith('roll')?finishDial('repeat','Repeat',8,72,1,v.repeat,1,' cm'):'')+
+  '<div class="treadInks">'+(v.cloth.startsWith('roll')?'':swatch('base','Fabric'))+swatch('edging','Braid')+'</div>'+
+  finishDial('height','Band height',12,194,1,v.height,1,' cm')+
+  finishDial('width','Width',0,186,2,v.width,1,' mm'):''
+ card('Doorway curtains',nav(btn('door0','Entrance'),btn('hangScreen',active?'Take down':'Hang curtains',active?'sub':'primary'),
+   ...(active?[btn('studyScreen',refit.closeHem?'Whole view':'Inspect')]:[]))+
+  '<div class="refitBody">'+controls+'<small id="fitNote">'+(active?'Set a different draw for day and evening. The panels part for you and your companions.':'Fit a pair of pleated curtains inside this doorway. The track stays clear of the threshold.')+
+  (!save.textiles.length?' Weave a roll at the hand loom to use your own pattern.':'')+'</small></div>'+
+  '<div class="refitFoot">'+btn('undo','Undo','sub','id="undoFinish" '+(refit.past.length?'':'disabled'))+
+  btn('cancel','Cancel')+btn('save','Save design'+oilCost(refit.parts),'primary')+'</div>','bespoke treadCut')
+ for(const el of $('#shop').querySelectorAll('input,select')){
+  const prop=el.dataset.prop||el.dataset.screen||'cloth'
+  let began=false
+  el.oninput=()=>{
+   if(!began){recordFinish();began=true}
+   const value=el.dataset.prop?+el.value:el.value
+   if(el.dataset.prop)el.previousElementSibling.value=value+el.dataset.unit
+   const item=refit.parts[refit.id]
+   item.curtain[prop]=value
+   fitPortiere(entries.get(room),item)
+   if(refit.closeHem)doorView(room,4)
+   if(prop==='cloth')refitPanel()
+  }
+  el.onchange=()=>{began=false}
+ }
+}
+function screenCamera(room,i){
+ const v=screenStyle(refit.parts[entryEdit(room)])
+ const phone=innerWidth<=700
+ if(refit.closeHem&&refit.parts[entryEdit(room)]?.curtain){
+  const gap=.003+(screenRun-.265)*(1-v[screenDrawKey()]*.01)
+  return faceRoom(i,gap+(screenRun-gap)*.29,v.height*.01+.12,1.146,0,0)
+ }
+ const span=phone?innerWidth:Math.max(230,innerWidth-356)
+ const d=clamp(1.95*innerHeight/span,2.88,4.65)
+ faceRoom(i,0,1.58,d+screenRail,0,-Math.atan(.34/d))
+}
+function curtainJob(i,edit,call){
+ const room=save.rooms[(i||save.rooms.length)-1]
+ const style=room&&save.interiors?.[entryEdit(room)]
+ const hand=style?.curtain?.cloth?.startsWith('roll')
+ return {id:'passCurtain',name:'Through the folds',place:'Crossway · Doorway curtains',prize:'1 yarn + 1 dye',
+  path:'M2 4h20M4 5v15h6l-2-8 3-7M20 5v15h-6l2-8-3-7M4 12h4m8 0h4',
+  text:'Hang a handwoven roll in a doorway. Set the draw to at least 50%, save it, then call your companion through.',
+  tip:!room?'Install a room first. The first one is free.':!save.textiles.length?'Use the hand loom to weave a roll.':!hand?'Choose Handwoven under Cloth for the '+esc(plans[room][0])+'.':!i?'Walk into the room before calling your pet.':'Call from inside the room while your companion is outside. Check the draw for this time of day.',
+  actions:[...(room?[['Doorway curtains',edit(entryEdit(room),'door4')]]:[['Rooms +',()=>backHome('rooms')]]),['Hand loom',()=>{loom();if(room)$('#loomTarget').value='curtain:'+room}],...(i?[['Call pet',call]]:[])]}
+}
+function drapeRoll(room,index){
+ viewBefore=snapshot()
+ openRefit(entryEdit(room))
+ recordFinish()
+ const layer=refit.parts[refit.id]??={}
+ layer.curtain={...screenStyle(layer),cloth:'roll'+index}
+ fitPortiere(entries.get(room),layer)
+ doorView(room,4);refitPanel()
+ $('#fitNote').textContent='Roll '+(index+1)+' is yours. Cancel keeps the fabric. Save design to hang this pair.'
+}
+function rewardCurtain(room){
+ if(life.jobs.includes('passCurtain'))return
+ const v=save.interiors?.[entryEdit(room)]?.curtain
+ if(!v?.cloth?.startsWith('roll')||!save.textiles[+v.cloth.slice(4)]||v[screenDrawKey()]<50)return
+ life.jobs.push('passCurtain');save.loom.yarn++;save.loom.dye++
+ reward(0,'Through the folds · 1 yarn + 1 dye')
 }
 
 // Each route stays inside the central aisle, including the narrowest doorway.
@@ -95472,6 +95738,7 @@ function homeProjects(){
    text:'Call a companion across this runner. Trace the walk in yarn, keep at least four pawprints and save the rug.',
    tip:save.interiors?.[rug]?.away?'Restore the runner first, then call from the command cabin.':path.length?esc(pet.name)+' · '+path.length+' prints from this visit.':here?'Call from the far end of this room. Come back here to trace the walk.':'Stand by the desk or sofa when calling. The wool lifts again after a few seconds.',
    actions:[['Paw trail',edit(rug,'pawTrail')],['Call pet',call]]},
+  curtainJob(bayAt(cabinEye.position.z,cabinEye.position.x),edit,call),
   portraitJob(galleyBuilt,edit),
   {id:'silverLeaf',name:'Silver leaf',place:'Galley · Window glass',prize:'1 seed + 1 flax',
    path:'M5 21V7a7 7 0 0 1 14 0v14H5ZM8 17l7-8m-5 6Q7 7 16 7Q17 16 10 15Z',
@@ -101333,6 +101600,7 @@ function loom(print){
  }
  function fit(index,target=$('#loomTarget').value){
   closePanel()
+  if(target.startsWith('curtain:'))return drapeRoll(target.slice(8),index)
   if(target==='oilCloth'){
    viewBefore=snapshot()
    openRefit('worktop');openLinseed()
@@ -101507,6 +101775,7 @@ function loom(print){
  (save.rooms.includes('kitchen')?'<option value="kitchen:pendant">Dining pendant</option><option value="kitchen:preserve">Preserve jar cover</option><option value="kitchen:tableLinen">Galley placemats</option><option value="kitchen:napkin">Galley napkin</option><option value="kitchen:backrest">Dining backrests</option><option value="kitchen:bench">Bench cushions</option>':'')+
  (print?.labelKey?'<option value="label:'+print.labelKey+'">Nameplate · '+print.labelKey+'</option>':'')+
  Array.from(fieldCases,([key,c])=>'<option value="case:'+key+'">Locker '+key+' · '+esc(c.title)+'</option>').join('')+
+ save.rooms.map(id=>'<option value="curtain:'+id+'">'+esc(plans[id][0])+' · Doorway curtains</option>').join('')+
  stowStyle(save.interiors?.drawers).bins.map((b,i)=>'<option value="drawer:'+i+'">Drawer 0'+(i+1)+' · '+esc(b.name.trim()||stowNames[i])+'</option>').join('')+'</select></label>'+
  '<p>'+skeinCount()+' in stock. Each new pattern uses one dye and one yarn or flax. Brush a pet for yarn. Reuse cloth freely.</p>'+row(tap('Weave & try',make,'primary','id="weave"'),tap('Harvest flax',growFruit),tap('Grow dye',()=>backHome('garden')))+
  '</div></div><article><h3>Daily textile commission · 85 CR</h3><span id="order"></span><p>Choose '+orders[request]+'. Weave a new sample to deliver. You keep the cloth. Completed orders · '+w.orders+'</p></article>'+
@@ -126597,6 +126866,7 @@ function refitPanel(){
  const select=(key,choices,value,name)=>'<select aria-label="'+name+'" id="'+key+'">'+Object.entries(choices).map(([k,label])=>'<option value="'+k+'" '+(k===value?'selected':'')+'>'+label+'</option>').join('')+'</select>'
  if(isFilm(id)&&silverView())return silverPanel(v,btn)
  if(s.kind==='wax')return waxPanel(btn)
+ if(s.view==='door'&&refit.doorPart===4)return screenPanel(s.room,v,select,btn)
  if(s.view==='door'&&refit.doorPart===3)return thresholdPanel(s.room,v,select,btn)
  if(id==='blind'&&refit.guide)return guidePanel(v,btn)
  if(id==='slats'&&inBoardView())return liningControls(v,btn)
@@ -127039,10 +127309,22 @@ function refitCommand(el){
   recordFinish();changeFinish({reverse:!parts[id]?.reverse})
   doorView(s.room,3);return refitPanel()
  }
+ if(cmd==='hangScreen'||cmd==='studyScreen'){
+  if(cmd==='hangScreen'){
+   recordFinish()
+   const layer=parts[id]??={}
+   if(layer.curtain)delete layer.curtain
+   else layer.curtain=screenStyle(layer)
+   fitPortiere(entries.get(s.room),layer)
+   r.closeHem=false
+  }else r.closeHem=!r.closeHem
+  doorView(s.room,4)
+  return refitPanel()
+ }
  if(s.view==='door'&&cmd.startsWith('door')){
-  const tread=r.doorPart===3
+  const tread=r.doorPart>=3
   doorView(s.room,+cmd.at(-1))
-  if(tread||r.doorPart===3)refitPanel()
+  if(tread||r.doorPart>=3)refitPanel()
   return
  }
  if(cmd==='pendants')return editFestoon()
@@ -127219,7 +127501,7 @@ function refitCommand(el){
   if(r.view==='printProof')fieldView(false)
   if(r.view==='woodDetail')fieldCorner(r.id)
  }
- if(r.view==='door'&&r.doorPart===3)doorView(fittingsByName.get(r.id).room,3)
+ if(r.view==='door'&&r.doorPart>=3)doorView(fittingsByName.get(r.id).room,r.doorPart)
  if(r.view==='bouquet')budView()
  if(r.view==='keyTie')wireView('keyTie')
  if(r.view==='padPrint')padView('padPrint')
@@ -140157,7 +140439,7 @@ function paneGlass(root,x,y,z,w,h,id){
  reflected??=wideGlass=paneTarget(448,224)
  const m=cabinShader({
   uniforms:{frit:{value:new T.Vector4()},ink:{value:new T.Color()},printMap:{value:null},art:{value:new T.Vector3()},
-   portrait:{value:null},portraitDepth:{value:null},hasSprig:{value:0},
+   portrait:{value:null},portraitDepth:{value:null},returnRange:{value:12},opposite:{value:new T.Vector4()},farMetal:{value:new T.Vector4()},hasSprig:{value:0},
    silver:{value:new T.Vector4(0,0,0,0)},foil:{value:new T.Color()},sprig:{value:null},
    roomDepth:{value:reflected.depthTexture},parallax:{value:new T.Vector3()},depthRange:{value:new T.Vector2()},
    image:{value:reflected.texture},weight:{value:0},coating:{value:0},absorption:{value:0},flip:{value:id?0:1},lateral:{value:0}},
@@ -140168,6 +140450,8 @@ function paneGlass(root,x,y,z,w,h,id){
   fragmentShader:`varying vec2 st;varying vec3 ray;
    uniform sampler2D printMap;
    uniform sampler2D portrait,portraitDepth;
+   uniform float returnRange;
+   uniform vec4 opposite,farMetal;
    uniform float hasSprig;
    uniform vec4 frit,silver;
    uniform vec3 foil;
@@ -140201,7 +140485,7 @@ function paneGlass(root,x,y,z,w,h,id){
    // Compare opposing depths in the second, cropped view. A planar
    // slope cancels. Short concave folds retain a soft contact shadow.
    float returnDepth(vec2 uv,float d){
-    float nearFace=d+.016,farFace=d+12.;
+    float nearFace=d+.016,farFace=d+returnRange;
     float z=texture2D(portraitDepth,uv).r;
     return nearFace*farFace/mix(farFace,nearFace,z);
    }
@@ -140294,6 +140578,17 @@ function paneGlass(root,x,y,z,w,h,id){
       // sharp image. Only the unsilvered area shows the rear ghost.
       vec2 uv=.5+q*vec2(-.5,.5)/h;
       vec3 metal=texture2D(portrait,uv).rgb*mix(vec3(.91,.96,1.),foil,.19);
+      // Empty depth in the reflected deck is the sky through the
+      // opposite pane. The flight shaders already output display RGB.
+      if(opposite.w!=0.&&texture2D(portraitDepth,uv).r>.999999){
+       vec2 xy=cameraPosition.xy-ray.xy*(1.+opposite.z/abs(ray.z))-opposite.xy;
+       xy.x*=sign(opposite.w);
+       vec2 side=abs(xy-vec2(farMetal.x,-.145))-farMetal.yz;
+       float r=.29*min(farMetal.y,farMetal.z);
+       float gap=length(max(side+r,vec2(0.)))+min(0.,max(side.x,side.y)+r)-r;
+       float mask=1.-farMetal.w*(1.-smoothstep(-.006,.006,gap));
+       metal=pow(max(metal,vec3(0.)),vec3(2.2))*abs(opposite.w)*mask;
+      }
       if(cover>0.)metal*=occlusion(uv,abs(ray.z));
       float backing=cover*silver.w;
       // Smoked recess so a transparent botanical cutting stays
@@ -140348,6 +140643,10 @@ function hatchSight(camera){
  // The reflected eye is farther from the opening than the player.
  const left=(x+1.14)/z,right=(x-1.14)/z
  const l=Math.hypot(1,left),r=Math.hypot(1,right)
+ // Only the opposite bay is behind the second jamb. From the near
+ // threshold, an oblique ray can also reach other rooms across the aisle.
+ const span=aftDoor-foreDoor,fl=(x+1.14)/(z+span),fr=(x-1.14)/(z+span)
+ const nl=Math.hypot(1,fl),nr=Math.hypot(1,fr)
  return m=>{
   if(!m.isMesh||!m.frustumCulled||m.isSkinnedMesh||m.morphTargetInfluences||m.isBatchedMesh)return false
   const bounds=m.isInstancedMesh?m:m.geometry
@@ -140358,6 +140657,7 @@ function hatchSight(camera){
    if(Math.abs(a)-h<=3.36||d+h>6.54)return false
    if(d-h>0)return true
   }
+  if(Math.abs(a)+h<3.2&&d-h> -span-6.54&&d+h< -span-.12&&(a+1.14-fl*(d+span)< -nl*h||a-1.14-fr*(d+span)>nr*h))return true
   return a+1.14-left*d< -l*h||a-1.14-right*d>r*h
  }
 }
@@ -140457,6 +140757,22 @@ function stepReflection(pane,q,c,d,side){
  // Invert perspective depth as 1 - prior / distance.
  depthRange.value.set(1-prior/cam.near,prior*(1/cam.near-1/cam.far))
 }
+// Reuse the already positioned catalogue and solar bodies. The
+// off-axis lens is the mirror's, the depth range is the sky's. Keep
+// both the flight camera and the cabin depth texture untouched.
+const beyondEye=new T.PerspectiveCamera()
+function reflectOutside(cam,pane,film,side,centre){
+ const c=pane.getWorldPosition(V()),u=pane.material.uniforms
+ film.opposite.value.set(c.x,c.y,Math.abs(centre.z-c.z),side*(1-u.absorption.value))
+ film.farMetal.value.copy(u.silver.value)
+ beyondEye.quaternion.copy(rot).multiply(portRotation).multiply(cam.quaternion)
+ beyondEye.near=eye.near;beyondEye.far=eye.far
+ const lens=beyondEye.projectionMatrix.copy(cam.projectionMatrix).elements
+ for(const n of [10,14])lens[n]=eye.projectionMatrix.elements[n]
+ beyondEye.projectionMatrixInverse.copy(beyondEye.projectionMatrix).invert()
+ renderer.render(sky,beyondEye);renderer.clearDepth()
+ renderer.render(space,beyondEye);renderer.clearDepth()
+}
 function reflectPort(){
  const p=cabinEye.position,i=wingAt(p.x,p.z),b=berthFor(i)
  const across=inGallery(p)&&Math.abs(p.x)>3.44
@@ -140478,6 +140794,15 @@ function reflectPort(){
  const film=pane.material.uniforms
  const patch=film.silver.value
  const silver=patch.w>0
+ // Two occupied berths share a sight line across the gallery. The old
+ // 12 m range ended just behind the second jamb, cutting off that room.
+ const facing=i&&!across&&wingAt(b.x,b.sign>0?foreDoor:aftDoor)
+ const paired=facing&&facing<=save.rooms.length+(staging?1:0)
+ const reach=paired?2*Math.abs(c.z-b.z)+aftDoor-foreDoor+.48:12
+ if(film.returnRange.value!==reach){
+  film.returnRange.value=reach
+  lastGlint=-Infinity
+ }
  const close=film.frit.value.y>0&&d<=2.1&&!silver
  reflected=close?(nearGlass??=paneTarget(1280,448)):wideGlass
  if(film.image.value!==reflected.texture){
@@ -140507,7 +140832,7 @@ function reflectPort(){
  const {width,height}=pane.geometry.parameters
  const x=(across?p.z-c.z:c.x-p.x)*side,y=c.y-p.y,k=(d+.016)/d
  // Project through the four edges of the glass. Clip the hull behind it.
- cam.near=d+.016;cam.far=d+12
+ cam.near=d+.016;cam.far=d+reach
  cam.projectionMatrix.makePerspective((x-width/2)*k,(x+width/2)*k,(y+height/2)*k,(y-height/2)*k,cam.near,cam.far)
  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
  const body=explorer.root,visible=body.visible,auto=renderer.shadowMap.autoUpdate
@@ -140549,6 +140874,9 @@ function reflectPort(){
     (sy+patch.z)*k,(sy-patch.z)*k,cam.near,cam.far)
    silverEye.projectionMatrixInverse.copy(silverEye.projectionMatrix).invert()
    renderer.setRenderTarget(silverImage);renderer.clear()
+   const beyond=paired&&panes.get(save.rooms[facing-1]||staging)
+   film.opposite.value.w=0
+   if(beyond)reflectOutside(silverEye,beyond,film,side,c)
    renderer.render(deck,silverEye)
   }
  }finally{
