@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "3ffe8ed6a3b942fa205bacc6ecd91a79c9f1cc86129bec20bac0884517594abd",
+    "title": "Tailor’s touch",
+    "note": "Shape the folds of each curtain by dragging points along the rail. Light cloth ripples as you draw it. Heavier cloth hangs straighter. Pick the metal finish, leather and cross stitch for the handles, then see how your handiwork looks in the room.",
+    "tip": "Install a room and open Missions → Cabin jobs → Tailor’s touch → Hand loom. Weave a roll and choose Drape. Change the weight from 245 g/m² and shift two points on the same side. Save design to earn one flax and one dye for your next roll.",
+    "alt": "Green twill curtains with a gold band and a leather grip with gold cross stitching, beside the controls for the metal, leather and thread colours",
+    "date": "2026-12-16",
+    "build": "3ffe8ed6a3b9",
+    "number": 7,
+    "mb": 50.0,
+    "image": "3ffe8ed6a3b9.jpg"
+  },
+  {
     "sha256": "188b2521606afa34731a91f761255803ce66587bd991fbd190bbae7dfdd22d6e",
     "title": "A quiet corner",
     "note": "Take either leather grip and draw your room curtains by hand. The folds trail as you sidestep along the rail. Keep a different opening for day and evening. If a pet comes through while you’re adjusting the curtains, you’ll let go to make room.",

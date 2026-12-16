@@ -2244,6 +2244,22 @@ body:has(.groupLens #crewControls:not([hidden])) #view{inset:auto;left:16px;top:
 #pairHint{display:block;text-align:center;font-size:13px;padding:9px 0}
 @media(max-height:550px) and (min-width:640px){#drawPair{width:303px;left:12px;transform:none}}
 
+#shop.curtainCut .refitBody .refitNav{margin-bottom:7px}
+#shop.curtainCut .refitNav button[aria-pressed="true"]{background:#1f4645;color:#acf1df;border-color:#6dbdb0}
+#shop.curtainCut .refitBody .dial{margin:6px 0}
+#shop.curtainCut .gripTints .finishLine{justify-content:space-between}
+#shop.curtainCut .gripTints input{width:46%}
+#shop.curtainCut .cordButtons{gap:4px}
+#shop.curtainCut .cordButtons button{min-width:0;flex:1}
+#shop.curtainCut .cordButtons button[aria-pressed="true"]{color:#ffdaa2;border-color:#f3c78c;background:#3c3528}
+#shop.curtainCut #cordTrace{cursor:ew-resize;touch-action:none;user-select:none;width:100%;display:block;margin:0 auto 6px;border-radius:8px;background:#091419}
+@media(max-width:700px){
+ #shop.curtainCut .dial{grid-template-columns:56px minmax(0,1fr) 65px}
+ #shop.curtainCut .refitBody .refitNav{margin-bottom:4px}
+ #shop.curtainCut{gap:7px}
+ #shop.curtainCut #cordTrace{max-height:38px;margin-bottom:4px}
+ #shop.curtainCut .refitBody .dial{margin:3px 0}
+}
 </style></head>
 <body>
 <canvas id="view" aria-label="Three-dimensional flight view"></canvas><div id="shade"></div>
@@ -93195,59 +93211,110 @@ const flutes=14,foldSegments=16,screenCols=flutes*foldSegments,screenRows=28
 const screenDrawKey=()=>cabinEvening()?'night':'day'
 function screenStyle(s){
  const v=s?.curtain||{}
- return {cloth:v.cloth??'linen',base:v.base||'#42605d',edging:v.edging||'#e3bc84',
+ return {weight:clamp(v.weight??245,100,520),portGather:v.portGather,starGather:v.starGather,
+  metal:v.metal||'#aa8753',leather:v.leather||'#74432b',thread:v.thread||'#c79966',cloth:v.cloth??'linen',base:v.base||'#42605d',edging:v.edging||'#e3bc84',
   height:v.height??37,width:v.width??72,repeat:v.repeat??26,day:v.day??74,night:v.night??100}
 }
-// Keep the roll coordinates attached to the fibres throughout the draw.
-// Solve the depth of each pleat against the same 2.4 m cut of canvas.
-function foldProfile(span){
- const period=span/flutes,ds=period/foldSegments,shape=[]
- for(let i=0;i<=foldSegments;i++)shape.push(Math.sin(tau*i/foldSegments))
- let lo=0,hi=.05,arc=[]
- for(let n=0;n<14;n++){
-  const depth=.5*(lo+hi)
-  arc=[0]
-  for(let i=1;i<=foldSegments;i++)arc.push(arc[i-1]+Math.hypot(ds,depth*(shape[i]-shape[i-1])))
-  if(arc.at(-1)*flutes<2.4)lo=depth
-  else hi=depth
- }
- return {depth:(lo+hi)*.5,arc}
-}
+// Each pair of carriers shares an adjustable draw cord. The sliders
+// compress with the opening, preserving their order and both end stops.
 const screenGap=draw=>.003+(screenRun-.265)*(1-draw)
+const gatherKeys=['portGather','starGather']
+const clothMass=v=>(v.weight-100)/420
+function draftFolds(side,v){
+ const rows=[],mass=clothMass(v),loose=1-.68*mass
+ const knots=v[gatherKeys[side>0?1:0]]||[]
+ const offset=i=>clamp(knots[i-1]||0,-100,100)*.0042
+ const wave=new Float32Array(foldSegments+1),sag=wave.slice()
+ for(let i=0;i<=foldSegments;i++)sag[i]=Math.sin(pi*i/foldSegments)**2
+ for(let j=0;j<=screenRows;j++){
+  const h=j/screenRows,row=[]
+  for(let f=0;f<=flutes;f++){
+   const t=f/flutes,a=f>>1
+   const adjust=f%2?.5*(offset(a)+offset(a+1)):offset(a)
+   const tilt=Math.sin(f*2.08+side*.72+3.2*h)
+   const loosen=h*Math.sin(t*pi)
+   const ripples=.31*Math.sin(7.8*t+side*1.31-h*3.7)+.164*tilt+.09*Math.sin(22*t+side*1.9+5*h)
+   const fullness=.64+loose*.36
+   const drift=adjust*(1-.28*h*loose)+loosen*loose*ripples+
+    .058*fullness*Math.sin(f*3.85+side)*Math.sin(pi*t)
+   const low=Math.sin(t*15.1+side*.8+h)
+   const bend=(.021*low+.012*tilt)*loose*loosen
+   const y=screenTop-h*screenDrop+loose*loosen*(.018*low+.008*tilt)
+   const shape=wave.slice(),dy=wave.slice()
+   const skew=.12*loose*Math.sin(4.9*f+side+3*h)+.06*(1-h)
+   const gather=.19*(1-h)**4+.121*tilt+.09*loose*Math.sin(10*h+f*2.7)
+   for(let i=1;i<foldSegments;i++){
+    const p=i*tau/foldSegments
+    // Rounded lobes pinch under the clips, then spread at the foot.
+    const z=Math.sin(p+skew*(1-Math.cos(p))+gather*Math.sin(2*p))
+    shape[i]=z+.064*loose*h*Math.sin(3*p+tilt)*sag[i]
+    dy[i]=-.009*sag[i]*(1-h)**4+.005*loose*h*z
+   }
+   row.push({drift,bend,y,low,shape,dy,trail:h*h*Math.sin(pi*t)})
+  }
+  rows.push(row)
+ }
+ return rows
+}
+// Solve the depth of each pleat for the same cut length at every
+// height. Accumulate distance along the cloth for a stable weave repeat.
+const foldCut=2.4/flutes
 function pressPleats(leaf,draw,lag=0){
  if(leaf.draw===draw&&leaf.lag===lag)return
  leaf.draw=draw;leaf.lag=lag
- const gap=screenGap(draw)
- const span=screenRun-gap,profile=foldProfile(span)
- const {g,grip,slides}=leaf,{position,uv,color}=g.attributes
- const m=new T.Matrix4()
- for(let j=0;j<=flutes;j++){
-  m.makeTranslation(gap+span*j/flutes,screenTop+.027,0)
-  slides.setMatrixAt(j,m)
- }
- slides.instanceMatrix.needsUpdate=true;slides.computeBoundingSphere()
+ const gap=screenGap(draw),span=screenRun-gap
+ const {g,grip,slides,rows,heads}=leaf,{position,uv,color}=g.attributes
+ const m=new T.Matrix4(),segments=foldSegments
+ const delta=new Float64Array(segments),stepY=delta.slice(),arc=delta.slice()
+ // Leave room in the cut for the vertical sag and the depth difference
+ // between adjacent carriers, including a hard change of direction.
+ const limit=foldCut*.898
  grip.position.x=gap
- for(let i=0;i<=screenCols;i++){
-  const t=i/screenCols,phase=tau*i/foldSegments
-  const yardage=(Math.floor(i/foldSegments)*profile.arc.at(-1)+profile.arc[i%foldSegments])
-  const wave=Math.sin(phase),low=Math.sin(15.1*t+leaf.side*.727)
-  for(let j=0;j<=screenRows;j++){
-   const k=j*(screenCols+1)+i,h=j/screenRows
-   const sag=Math.sin(pi*(i%foldSegments)/foldSegments)**2
-   const loosen=h*(.5+.5*draw)*Math.sin(pi*t)
-   const curve=loosen*(.013*Math.sin(22*t+leaf.side*.8+h*.73)+.015*low)
-   // Pin the edge under the long batten. Loose folds oscillate most
-   // near the hem, away from the carriers and both fixed ends.
-   const trail=lag*h*h*Math.sin(pi*t)*Math.min(1,span/.7)
-   const z=profile.depth*wave+curve+.31*trail*low+.004*h*Math.cos(3.1*phase)*Math.sin(pi*t)
-   const x=gap+t*span+.039*draw*loosen*Math.sin(8*t+.85*h)+trail
-   const y=screenTop-h*screenDrop-.007*sag*(1-h)+.016*loosen*low+.005*h*wave
-   position.setXYZ(k,x,y,z)
-   uv.setXY(k,yardage,(1-h)*screenDrop)
-   const ao=(.62+.38*Math.abs(wave)**.5)*(.81+.19*draw)*(.66+.34*Math.min(1,h*14))
-   color.setXYZ(k,ao,ao,ao)
+ for(let j=0;j<=screenRows;j++){
+  const row=rows[j],h=j/screenRows
+  let x=gap,z=0
+  const k=j*(screenCols+1)
+  for(let f=0;f<=flutes;f++){
+   const b=row[f],trail=lag*b.trail*Math.min(1,span/.8)
+   const end=!f?gap:clamp(gap+span*(f+b.drift)/flutes+trail,
+    Math.max(x+.008,screenRun-(flutes-f)*limit),Math.min(x+limit,screenRun-(flutes-f)*.008))
+   const endZ=b.bend+trail*b.low*.27
+   if(!j){
+    m.makeTranslation(end+(f?0:.001),screenTop+.027,0)
+    slides.setMatrixAt(f,m)
+    if(heads)heads.setMatrixAt(f,m)
+   }
+   if(!f)continue
+   const a=row[f-1],dx=(end-x)/segments,dz=(endZ-z)/segments,dy=(b.y-a.y)/segments
+   for(let i=0;i<segments;i++){
+    delta[i]=a.shape[i+1]-a.shape[i]
+    const rise=dy+a.dy[i+1]-a.dy[i]
+    stepY[i]=dx*dx+rise*rise
+   }
+   let depth=Math.sqrt(Math.max(.0004,foldCut**2-(end-x)**2))*.25
+   for(let pass=0;pass<6;pass++){
+    let line=0,slope=0
+    for(let i=0;i<segments;i++){
+     const d=delta[i]*depth+dz
+     const l=Math.sqrt(stepY[i]+d*d)
+     line+=l;slope+=d*delta[i]/l
+     arc[i]=line
+    }
+    if(Math.abs(line-foldCut)<.000005||pass===5)break
+    depth=Math.max(.001,depth+(foldCut-line)/Math.max(.01,slope))
+   }
+   for(let i=f>1?1:0;i<=segments;i++){
+    const n=k+(f-1)*segments+i
+    position.setXYZ(n,x+dx*i,a.y+dy*i+a.dy[i],z+dz*i+a.shape[i]*depth)
+    uv.setXY(n,(f-1)*foldCut+(i?arc[i-1]:0),(1-h)*screenDrop)
+    const ao=(.68+.32*Math.abs(a.shape[i]))*(.76+.24*draw)*(.51+.49*Math.min(1,h*11))
+    color.setXYZ(n,ao,ao,ao)
+   }
+   x=end;z=endZ
   }
  }
+ slides.instanceMatrix.needsUpdate=true;slides.computeBoundingSphere()
+ if(heads){heads.instanceMatrix.needsUpdate=true;heads.computeBoundingSphere()}
  position.needsUpdate=uv.needsUpdate=color.needsUpdate=true
  g.computeVertexNormals();g.computeBoundingSphere()
 }
@@ -93255,7 +93322,16 @@ function curtainFabric(uniforms){
  const m=new T.MeshStandardMaterial({roughness:.935,side:T.DoubleSide,vertexColors:true})
  m.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms)
+  shader.vertexShader='varying vec3 panelPoint; varying float panelHand;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    panelPoint=position;
+    panelHand=sign(modelMatrix[0].x);
+   `)
   shader.fragmentShader=`uniform vec3 braid;
+  uniform float runningEdge;
+  uniform vec2 graspShade;
+  varying vec3 panelPoint;
+  varying float panelHand;
   uniform float scaleWeave;
   uniform vec2 selvage;
   `+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -93276,21 +93352,72 @@ function curtainFabric(uniforms){
    float twill=sin(at.x*1045.+at.y*540.)*sin(at.y*1797.);
    diffuseColor.rgb*=1.-.35*exp(-seam*280.)+.13*selvageLift+.53*stitch*dash+
     .093*twill*(1.-smoothstep(.001,.003,aa));
+   // Both faces recess into the same backing, but their hollows are
+   // opposite. Use the folded position, not a painted shadow on the roll.
+   float front=gl_FrontFacing?1.:-1.;
+   float z=panelPoint.z*front;
+   float x=panelPoint.x-runningEdge;
+   float y=abs(panelPoint.y-1.23);
+   float rim=clamp(.122-z,.06,.19);
+   vec2 barShadow=vec2(x-.066,max(y-.11,0.));
+   float nickel=length(vec2(max(x-.066,0.),abs(y-.109)));
+   float post=length(vec2(x,abs(y-.109)));
+   float shadow=.35*exp(-dot(barShadow,barShadow)*2.1/(rim*rim))
+    +.15*exp(-nickel*24.)+.61*exp(-post*52.)+.32*exp(-x*103.);
+   // The gloved fingers shade the folds during a reach.
+   vec2 palm=(vec2(x-.083,panelPoint.y-1.23))/vec2(.089,.071);
+   float hand=front>0.?max(0.,graspShade.x*panelHand*graspShade.y):0.;
+   shadow+=hand*.57*exp(-dot(palm,palm)*.58);
+   float recess=smoothstep(-.053,.046,z);
+   float crimp=sin(142.*at.x+sin(at.x*51.+at.y*13.)+cos(7.*at.y+at.x*45.));
+   float slub=sin(1248.*at.x+1.4*sin(at.y*9.+at.x*27.));
+   float nap=1.+.052*crimp*sin(at.x*33.+at.y*4.)+.066*slub*(1.-smoothstep(.00065,.003,fwidth(at.x)));
+   float heading=abs(at.y-2.124);
+   float welt=min(heading,abs(at.y-.048));
+   float thread=exp(-welt*660.);
+   float crease=exp(-welt*166.);
+   float needle=1.-smoothstep(.0003,.0021+aa,welt);
+   diffuseColor.rgb*=nap*(.46+.78*recess)*(1.-min(.88,shadow))*
+    (1.-.48*crease+.18*thread+.53*needle*dash+.13*exp(-abs(welt-.005)*357.));
+   float stitchJoin=exp(-abs(band-.001)*430.);
+   diffuseColor.rgb*=1.-.29*stitchJoin+.115*exp(-abs(band+.003)*550.);
   `)
  }
  return m
+}
+function stitchedHide(thread){
+ const hide=new T.MeshStandardMaterial({color:0x74432b,map:fabricMap('hide'),roughness:.55})
+ hide.onBeforeCompile=shader=>{
+  shader.uniforms.gripThread=thread
+  shader.fragmentShader=`uniform vec3 gripThread;
+   `+shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   float x=(fract(vMapUv.x+.615)-.5)*.08482;
+   float y=vMapUv.y*.21;
+   float band=min(y,.21-y);
+   float turn=min(abs(band-.024),abs(band-.0265));
+   float aa=max(.00013,fwidth(x)*.59);
+   float t=fract(y/.005);
+   float sewing=abs(abs(x)-.005*abs(t-.5));
+   float stitch=(1.-smoothstep(.0002,.00054+aa,sewing))*(1.-smoothstep(.0022,.0025+aa,abs(x)));
+   float seam=exp(-abs(x)*749.)+.57*exp(-abs(abs(x)-.0026)*1570.);
+   diffuseColor.rgb*=1.-.61*seam-.57*exp(-turn*1682.)-.74*exp(-abs(band-.018)*209.);
+   diffuseColor.rgb=mix(diffuseColor.rgb,gripThread*(.69+.34*sin(t*3.14)),stitch);
+  `)
+ }
+ return hide
 }
 function makePortiere(e){
  const assembly=usable(node(e.root,0,0,screenRail),'Adjust doorway curtains','entryFinish')
  assembly.userData.finish=e.key;assembly.userData.portiere=true
  assembly.userData.use.point=V(0,1.39,0)
  const brass=new T.MeshStandardMaterial({color:0xaa8753,metalness:.72,roughness:.34})
- const uniforms={scaleWeave:{value:.1},braid:{value:new T.Color()},selvage:{value:new T.Vector2()}}
+ const uniforms={runningEdge:{value:0},graspShade:{value:new T.Vector2()},scaleWeave:{value:.1},braid:{value:new T.Color()},selvage:{value:new T.Vector2()}}
  const fabric=curtainFabric(uniforms)
  const track=screenTop+.065
  mill(assembly,graphite,0,track,0,3.585,.068,.103,.012)
  for(const z of [-.038,.038])mill(assembly,brass,0,track-.027,z,3.56,.012,.023,.005)
- const leather=new T.MeshStandardMaterial({color:0x74432b,map:fabricMap('hide'),roughness:.68})
+ const thread={value:new T.Color()},leather=stitchedHide(thread)
  const leaves=[]
  for(const side of [-1,1]){
   const root=node(assembly)
@@ -93303,8 +93430,12 @@ function makePortiere(e){
   const g=new T.PlaneGeometry(1,1,screenCols,screenRows)
   g.setAttribute('color',new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3))
   const cloth=part(root,g,fabric,0,0,0)
-  const slides=new T.InstancedMesh(new T.BoxGeometry(.024,.062,.015),brass,flutes+1)
-  root.add(slides)
+  const slides=new T.InstancedMesh(new T.BoxGeometry(.0075,.062,.015),brass,flutes+1)
+  // A runner projects below the slot. Its lower fork clamps the tape.
+  const fork=new T.CylinderGeometry(.009,.009,.007,16)
+  fork.rotateZ(pi/2);fork.translate(0,-.031,0)
+  const heads=new T.InstancedMesh(fork,titanium,flutes+1)
+  root.add(slides,heads)
   const grip=node(root)
   mill(grip,brass,0,1.211,0,.006,2.199,.012,.002)
   usable(grip,'Draw curtains by hand','curtainPull')
@@ -93319,15 +93450,17 @@ function makePortiere(e){
     oval(grip,titanium,pullOffset,h,z*(pullDepth+.014),.003,.003,.002)
    }
    for(const y of [1.121,1.339]){
-    mill(grip,brass,0,y,z*(pullDepth*.5),.018,.016,pullDepth,.004)
+    mill(grip,brass,.009,y,z*.008,.022,.067,.009,.004)
+    for(const dy of [-.021,.021])oval(grip,graphite,.01,y+dy,z*.013,.0036,.0036,.0019)
+    mill(grip,brass,.007,y,z*(pullDepth*.5),.018,.016,pullDepth,.004)
     mill(grip,brass,pullOffset*.5,y,z*pullDepth,pullOffset+.023,.016,.022,.006)
     tube(grip,graphite,pullOffset,y,z*pullDepth,.014,.014)
    }
   }
-  leaves.push({g,cloth,grip,slides,side})
+  leaves.push({g,cloth,grip,slides,side,heads})
  }
  shadeParts(assembly)
- return {assembly,fabric,uniforms,leaves}
+ return {assembly,fabric,uniforms,leaves,brass,leather,thread}
 }
 function fitPortiere(e,s){
  if(!s?.curtain){
@@ -93337,6 +93470,7 @@ function fitPortiere(e,s){
  const curtain=e.screen??=makePortiere(e)
  const v=screenStyle(s),{assembly,uniforms,fabric}=curtain
  assembly.visible=true
+ curtain.brass.color.set(v.metal);curtain.leather.color.set(v.leather);curtain.thread.value.set(v.thread)
  uniforms.braid.value.set(v.edging)
  uniforms.selvage.value.set(v.height*.01,v.width*.0005)
  const bolt=v.cloth.startsWith('roll')?save.textiles[+v.cloth.slice(4)]:null
@@ -93357,6 +93491,11 @@ function fitPortiere(e,s){
  uniforms.scaleWeave.value=repeat
  for(const t of [fabric.map,fabric.bumpMap])t.repeat.set(1/repeat,1/repeat)
  fabric.color.set(woven?'#ffffff':v.base)
+ for(const leaf of curtain.leaves){
+  const shape=JSON.stringify([v.weight,v[gatherKeys[leaf.side>0?1:0]]])
+  if(shape===leaf.shape)continue
+  leaf.shape=shape;leaf.rows=draftFolds(leaf.side,v);leaf.draw=null
+ }
  curtain.style=v
 }
 function passScreens(dt){
@@ -93390,40 +93529,127 @@ function passScreens(dt){
   if(preview||refit||quietMotion.matches){c.lag=0;c.rate=0}
   else if(dt>0){
    let lag=(c.lag||0)+screenGap(before)-screenGap(c.at),v=c.rate||0
-   const count=Math.ceil(dt*100),h=dt/count
+   const mass=clothMass(c.style),count=Math.ceil(dt*100),h=dt/count
    for(let n=0;n<count;n++){
-    v-=(100*lag+9*v)*h
+    v-=((155-118*mass)*lag+(8+5*mass)*v)*h
     lag=clamp(lag+v*h,-.071,.071)
    }
    if(Math.abs(lag)+Math.abs(v)*.1<.00028)lag=v=0
    c.lag=lag;c.rate=v
   }
+  c.uniforms.runningEdge.value=screenGap(c.at)
+  c.uniforms.graspShade.value.set(pulling?gesture.side*b.sign:0,pulling?gesture.reach**3:0)
   for(const leaf of c.leaves)pressPleats(leaf,c.at,c.lag)
   c.assembly.userData.use.point.x=c.leaves[0].grip.position.x
  }
 }
 
+// Cord indices run from the grip to the jamb on either panel. The
+// marked position on the drawing follows the actual carrier locations.
+function gatheredRail(){
+ const r=refit,c=entries.get(fittingsByName.get(r.id).room).screen
+ const row=c.leaves[r.gatherSide].rows[0],pick=(r.gatherIndex+1)*2
+ const xs=row.map((v,i)=>12+18*(i+v.drift))
+ if(!r.gatherSide)for(const i of xs.keys())xs[i]=276-xs[i]
+ let path='M'+xs[0]+' 23'
+ for(let i=1;i<=flutes;i++){
+  const a=xs[i-1],dx=xs[i]-a
+  path+=' c'+[dx*.28,-29,dx*.72,29,dx,0].join(' ')
+ }
+ $('#cordTrace').innerHTML='<path stroke="#99cfc6" fill="none" stroke-width="1.6" d="'+path+'"/>'+
+  xs.map((x,i)=>'<circle '+(i%2||i===0||i===flutes?'':'data-tie="'+(i/2-1)+'" ')+'cx="'+x+'" cy="23" fill="'+(i===pick?'#ffc681':i%2?'#819a9e':'#e1e7e4')+'" r="'+(i===pick?5:i%2?1.6:2.8)+'"/>').join('')+
+  '<path d="M'+(xs[pick]-3)+' 5h6l-3 5Z" fill="#ffc681"/>'
+}
+function bindCordTrace(room){
+ const r=refit,trace=$('#cordTrace'),dial=$('[data-prop=pinch]')
+ let drag=null
+ trace.onpointerdown=e=>{
+  if(drag||e.button!==0)return
+  const x=new DOMPoint(e.clientX,e.clientY).matrixTransform(trace.getScreenCTM().inverse()).x
+  const anchors=[...trace.querySelectorAll('[data-tie]')]
+  const nearest=anchors.reduce((a,b)=>Math.abs(a.cx.baseVal.value-x)<Math.abs(b.cx.baseVal.value-x)?a:b)
+  const i=r.gatherIndex=Number(nearest.dataset.tie)
+  const start=r.parts[r.id].curtain[gatherKeys[r.gatherSide]]?.[i]||0
+  drag={start,x:e.clientX,id:e.pointerId}
+  trace.setPointerCapture(e.pointerId)
+  dial.value=start;dial.previousElementSibling.value=start+'%'
+  for(const button of $('#shop').querySelectorAll('.cordButtons button'))
+   button.setAttribute('aria-pressed',button.dataset.cmd==='cordPick'+i)
+  gatheredRail()
+  if(r.closeHem)doorView(room,4)
+ }
+ trace.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  const distance=e.clientX-drag.x
+  if(!drag.moved&&Math.abs(distance)<3)return
+  drag.moved=true
+  dial.value=drag.start+Math.round(distance*(r.gatherSide?1:-1)*2)
+  dial.oninput()
+ }
+ trace.onlostpointercapture=()=>{dial.onchange();drag=null}
+}
+function drawCordTools(v,btn){
+ const r=refit,k=r.gatherIndex??=2,side=r.gatherSide??=1
+ const cord=v[gatherKeys[side]]||[]
+ const at=(id,name,pressed)=>btn(id,name,'sub','aria-pressed="'+pressed+'"')
+ const buttons=Array.from({length:6},(_,i)=>at('cordPick'+i,i+1,i===k))
+ if(!side)buttons.reverse()
+ return finishDial('weight','Weight',100,520,5,v.weight,1,' g/m²')+
+  '<div class="refitNav">'+at('cordLeft','Left',!side)+at('cordRight','Right',!!side)+
+   btn('cordMirror','Copy to '+(side?'left':'right'))+'</div>'+
+  '<svg id="cordTrace" role="img" aria-label="Fold spacing at the rail" viewBox="0 0 276 40"></svg>'+
+  '<div class="refitNav cordButtons">'+buttons.join('')+'</div>'+
+  finishDial('pinch','Gather',-100,100,1,cord[k]??0,1,'%')
+}
+function screenCommand(cmd,room){
+ const r=refit,v=r.parts[r.id].curtain
+ if(cmd==='cordMirror'){
+  recordFinish()
+  v[gatherKeys[1-r.gatherSide]]=[...v[gatherKeys[r.gatherSide]]||[]]
+  fitPortiere(entries.get(room),r.parts[r.id])
+ }else if(cmd.startsWith('cordPick'))r.gatherIndex=+cmd.at(-1)
+ else if(cmd==='cordLeft'||cmd==='cordRight')r.gatherSide=+(cmd==='cordRight')
+ else{
+  r.drapePage=cmd.slice(4)
+  r.closeHem=r.drapePage==='Grip'
+ }
+ doorView(room,4);refitPanel()
+}
 function screenPanel(room,s,select,btn){
- const v=screenStyle(s),key=screenDrawKey(),active=!!s.curtain
+ const r=refit,v=screenStyle(s),key=screenDrawKey(),active=!!s.curtain
  const nav=(...tags)=>'<div class="refitNav periods">'+tags.join('')+'</div>'
- const tab=(k,t)=>btn(k,t,'sub','aria-pressed="'+((k==='evening')===cabinEvening())+'"')
+ const tab=(k,t,pressed)=>btn(k,t,'sub','aria-pressed="'+pressed+'"')
  const swatch=(id,label)=>'<label class="finishLine">'+label+' <input type="color" data-screen="'+id+'" value="'+v[id]+'"></label>'
  const options={linen:'Flax linen',twill:'Herringbone'}
  save.textiles.forEach((roll,k)=>options['roll'+k]='Handwoven '+(k+1))
- const controls=active?
-  nav(tab('day','Day'),tab('evening','Evening'))+
-  finishDial(key,'Draw',0,100,1,v[key],1,'%')+
-  '<label class="finishLine">Cloth '+select('screenRoll',options,v.cloth,'Curtain cloth')+'</label>'+
-  (v.cloth.startsWith('roll')?finishDial('repeat','Repeat',8,72,1,v.repeat,1,' cm'):'')+
-  '<div class="treadInks">'+(v.cloth.startsWith('roll')?'':swatch('base','Fabric'))+swatch('edging','Braid')+'</div>'+
-  finishDial('height','Band height',12,194,1,v.height,1,' cm')+
-  finishDial('width','Width',0,186,2,v.width,1,' mm'):''
+ const page=r.drapePage||'Cloth'
+ let tools='',note='Fit a pair of pleated curtains inside this doorway. The track stays clear of the threshold.'
+ if(active){
+  if(page==='Drape'){
+   tools=drawCordTools(v,btn)
+   note='Drag the dots or pick a number and adjust Gather. Heavier cloth hangs straighter and settles more slowly.'
+  }else if(page==='Grip'){
+   tools='<div class="gripTints">'+swatch('metal','Rail & fittings')+swatch('leather','Leather wrap')+swatch('thread','Cross stitch')+'</div>'
+   note='Both handles share this finish. Select a leather grip after saving to draw the pair by hand.'
+  }else{
+   tools='<label class="finishLine">Cloth '+select('screenRoll',options,v.cloth,'Curtain cloth')+'</label>'+
+    (v.cloth.startsWith('roll')?finishDial('repeat','Repeat',8,72,1,v.repeat,1,' cm'):'')+
+    '<div class="treadInks">'+(v.cloth.startsWith('roll')?'':swatch('base','Fabric'))+swatch('edging','Braid')+'</div>'+
+    finishDial('height','Band height',12,194,1,v.height,1,' cm')+
+    finishDial('width','Width',0,186,2,v.width,1,' mm')
+   note='Set a separate opening for day and evening.'+(!save.textiles.length?' Weave a roll at the hand loom for your own pattern.':'')
+  }
+ }
+ const opening=nav(tab('day','Day',key==='day'),tab('evening','Evening',key==='night'))+
+  finishDial(key,'Draw',0,100,1,v[key],1,'%')
+ const controls=active?nav(...['Cloth','Drape','Grip'].map(k=>tab('cord'+k,k,k===page)))+
+   (page==='Cloth'?opening+tools:tools+opening):''
  card('Doorway curtains',nav(btn('door0','Entrance'),btn('hangScreen',active?'Take down':'Hang curtains',active?'sub':'primary'),
-   ...(active?[btn('studyScreen',refit.closeHem?'Whole view':'Inspect')]:[]))+
-  '<div class="refitBody">'+controls+'<small id="fitNote">'+(active?'Set a different draw for day and evening. The panels part for you and your companions.':'Fit a pair of pleated curtains inside this doorway. The track stays clear of the threshold.')+
-  (!save.textiles.length?' Weave a roll at the hand loom to use your own pattern.':'')+'</small></div>'+
-  '<div class="refitFoot">'+btn('undo','Undo','sub','id="undoFinish" '+(refit.past.length?'':'disabled'))+
-  btn('cancel','Cancel')+btn('save','Save design'+oilCost(refit.parts),'primary')+'</div>','bespoke treadCut')
+   ...(active?[btn('studyScreen',r.closeHem?'Whole view':'Inspect')]:[]))+
+  '<div class="refitBody">'+controls+'<small id="fitNote">'+note+'</small></div>'+
+  '<div class="refitFoot">'+btn('undo','Undo','sub','id="undoFinish" '+(r.past.length?'':'disabled'))+
+  btn('cancel','Cancel')+btn('save','Save design'+oilCost(r.parts),'primary')+'</div>','bespoke treadCut curtainCut')
+ if(active&&page==='Drape'){gatheredRail();bindCordTrace(room)}
  for(const el of $('#shop').querySelectorAll('input,select')){
   const prop=el.dataset.prop||el.dataset.screen||'cloth'
   let began=false
@@ -93431,10 +93657,14 @@ function screenPanel(room,s,select,btn){
    if(!began){recordFinish();began=true}
    const value=el.dataset.prop?+el.value:el.value
    if(el.dataset.prop)el.previousElementSibling.value=value+el.dataset.unit
-   const item=refit.parts[refit.id]
-   item.curtain[prop]=value
+   const item=r.parts[r.id]
+   if(prop==='pinch'){
+    const cord=item.curtain[gatherKeys[r.gatherSide]]??=Array(6).fill(0)
+    cord[r.gatherIndex]=value
+   }else item.curtain[prop]=value
    fitPortiere(entries.get(room),item)
-   if(refit.closeHem)doorView(room,4)
+   if(page==='Drape')gatheredRail()
+   if(r.closeHem)doorView(room,4)
    if(prop==='cloth')refitPanel()
   }
   el.onchange=()=>{began=false}
@@ -93445,6 +93675,13 @@ function screenCamera(room,i){
  const phone=innerWidth<=700
  if(refit.closeHem&&refit.parts[entryEdit(room)]?.curtain){
   const gap=screenGap(v[screenDrawKey()]*.01)
+  if(refit.drapePage==='Grip')return faceRoom(i,gap-.076,1.255,screenRail+pullDepth+(phone?.39:.31),phone?-.349:-.431,-.069)
+  if(refit.drapePage==='Drape'){
+   const side=refit.gatherSide??1
+   const k=2*((refit.gatherIndex??2)+1)
+   const x=gap+(screenRun-gap)*k/flutes
+   return faceRoom(i,side?x:-x,2.119,1.22,0,.016)
+  }
   return faceRoom(i,gap+(screenRun-gap)*.29,v.height*.01+.12,1.146,0,0)
  }
  const span=phone?innerWidth:Math.max(230,innerWidth-356)
@@ -93477,6 +93714,27 @@ function rewardCurtain(room){
  if(!v?.cloth?.startsWith('roll')||!save.textiles[+v.cloth.slice(4)]||v[screenDrawKey()]<50)return
  life.jobs.push('passCurtain');save.loom.yarn++;save.loom.dye++
  reward(0,'Through the folds · 1 yarn + 1 dye')
+}
+function drapeProject(i,edit,clothTip){
+ const room=save.rooms[(i||save.rooms.length)-1]
+ return {id:'drawCord',name:'Tailor’s touch',place:'Hand loom · Doorway',prize:'1 flax + 1 dye',
+  path:'M3 3h18M5 4l1 6-2 10 7-1V4m8 0-1 6 2 10-7-1V4M4 11h6m4 0h6',
+  text:'Hang handwoven curtains. Under Drape, change the weight and shift two numbered points on one side. Save the design to earn supplies for your next roll.',
+  tip:!room?'Install your first room for free.':save.textiles.length?'Choose a handwoven roll for the '+esc(plans[room][0])+'. Point 1 is nearest each grip.':clothTip(),
+  actions:!room?[['Rooms +',()=>backHome('rooms')]]:[
+   ['Doorway curtains',edit(entryEdit(room),'door4')],
+   ['Hand loom',()=>{loom();$('#loomTarget').value='curtain:'+room}]]}
+}
+function cordBonus(){
+ if(life.jobs.includes('drawCord'))return ''
+ const ready=save.rooms.some(room=>{
+  const v=save.interiors[entryEdit(room)]?.curtain
+  return v?.cloth?.startsWith('roll')&&save.textiles[+v.cloth.slice(4)]&&(v.weight??245)!==245&&
+   gatherKeys.some(name=>v[name]?.filter(n=>n).length>=2)
+ })
+ if(!ready)return ''
+ life.jobs.push('drawCord');save.loom.flax++;save.loom.dye++
+ return 'Tailor’s touch · 1 flax + 1 dye'
 }
 
 // The shaft runs across the four fingers. The inside of the palm and
@@ -95966,6 +96224,7 @@ function homeProjects(){
    text:'Call a companion across this runner. Trace the walk in yarn, keep at least four pawprints and save the rug.',
    tip:save.interiors?.[rug]?.away?'Restore the runner first, then call from the command cabin.':path.length?esc(pet.name)+' · '+path.length+' prints from this visit.':here?'Call from the far end of this room. Come back here to trace the walk.':'Stand by the desk or sofa when calling. The wool lifts again after a few seconds.',
    actions:[['Paw trail',edit(rug,'pawTrail')],['Call pet',call]]},
+  drapeProject(bayAt(cabinEye.position.z,cabinEye.position.x),edit,clothTip),
   pullProject(bayAt(cabinEye.position.z,cabinEye.position.x),edit),
   curtainJob(bayAt(cabinEye.position.z,cabinEye.position.x),edit,call),
   portraitJob(galleyBuilt,edit),
@@ -127538,6 +127797,7 @@ function refitCommand(el){
   recordFinish();changeFinish({reverse:!parts[id]?.reverse})
   doorView(s.room,3);return refitPanel()
  }
+ if(s.view==='door'&&r.doorPart===4&&cmd.startsWith('cord'))return screenCommand(cmd,s.room)
  if(cmd==='hangScreen'||cmd==='studyScreen'){
   if(cmd==='hangScreen'){
    recordFinish()
@@ -127545,7 +127805,7 @@ function refitCommand(el){
    if(layer.curtain)delete layer.curtain
    else layer.curtain=screenStyle(layer)
    fitPortiere(entries.get(s.room),layer)
-   r.closeHem=false
+   r.drapePage=null;r.closeHem=false
   }else r.closeHem=!r.closeHem
   doorView(s.room,4)
   return refitPanel()
@@ -127608,7 +127868,7 @@ function refitCommand(el){
   if(pruning)takeShelfCut(r.parts.vinePot)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[bloomReward,twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[bloomReward,cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
