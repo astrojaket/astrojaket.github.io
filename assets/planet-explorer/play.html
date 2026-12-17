@@ -2830,6 +2830,8 @@ body:has(#doing.passage) header{display:none}
 #shop.landingBench .stampTray button span{display:block;width:27px;height:27px;border-radius:50%;box-shadow:inset 1px 2px 5px #0006}
 #shop.landingBench .refitNav label{display:flex;align-items:center;gap:8px;margin:0}
 #shop.landingBench .refitNav button{padding-inline:9px}
+#shop.landingBench .refitNav:has([data-frame]){gap:4px}
+#shop.landingBench .refitNav button[data-frame]{min-width:0;padding-inline:2px;font-size:12px;flex:1}
 #shop.pets .ringRuler{display:flex;gap:1px;margin:4px 0 9px}
 #shop.pets .ringRuler button{min-width:0;position:relative;background:var(--ground);height:52px;padding:0;border:0;border-radius:3px;flex:1;overflow:hidden}
 #shop.pets .ringRuler button i{height:100%;display:block;margin:auto}
@@ -99035,7 +99037,7 @@ function beddingField(g,minX,maxX,minZ,maxZ,rolled=false,density=20){
 }
 // The lower skin is fully weighted to the foot. Sample its underside
 // in the posed foot frame, including curl, toe spread and take-off pitch.
-function fitFootprint(mesh,foot,lift,pitch,planted,surface,sample){
+function fitFootprint(mesh,foot,lift,pitch,planted,surface,sample,withToes=false){
  const g=mesh.geometry,p=g.attributes.position
  if(!g.userData.sole){
   const samples=new Map()
@@ -99057,6 +99059,25 @@ function fitFootprint(mesh,foot,lift,pitch,planted,surface,sample){
   pt.applyMatrix4(toBed)
   const y=sample(pt.x,pt.z)
   if(y!=null)dip=Math.max(dip,y-pt.y)
+ }
+ if(withToes){
+  // The rounded toes have their own mesh, outside the leg skin.
+  // Include their lower arch after the toe fan has been posed.
+  const toe=foot.children[0].children[0],geo=toe.geometry
+  if(!geo.userData.tips){
+   const p=geo.attributes.position,tips=[]
+   for(let i=0;i<p.count;i++)if(p.getY(i)<-.049)tips.push(i)
+   geo.userData.tips=tips
+  }
+  // Allow the soft ends to compress a little more than the heel
+  // when a toe lands up on the lip of the hollow.
+  const tipLimit=Number.isFinite(dip)?dip+.0014:Infinity
+  toe.updateWorldMatrix(true,false)
+  for(const i of geo.userData.tips){
+   toe.getVertexPosition(i,pt).applyMatrix4(toe.matrixWorld)
+   const y=sample(pt.x,pt.z)
+   if(y!=null)dip=Math.max(dip,Math.min(tipLimit,y-pt.y))
+  }
  }
  if(Number.isFinite(dip)){
   const correction=dip-.0025+lift*planted
@@ -100071,6 +100092,11 @@ function walkFriend(dt,k){
    }
    foot.children[0].children[0].morphTargetInfluences[0]=load
   }
+  if(overSeat&&sofaSeats.length&&(seated||air&&t<.25)){
+   const prior=foot.position.y
+   fitFootprint(layers[0],foot,seated?stretch:turnLift,pitch,1,null,(x,z)=>seatSurface(sofaSeats[2],x,z),true)
+   if(air)foot.position.y=blend(prior,foot.position.y,(1-release)*(1-smooth(t,.045,.25)))
+  }
   if(!k&&w.pouf&&seated&&tucked>.01&&!petTrial){
    const pan=fittings.get(w.pouf.id+'-knit'),prior=foot.position.y
    fitFootprint(layers[0],foot,stretch,pitch,1,null,(x,z)=>poufHeight(pan,x,z))
@@ -100090,7 +100116,7 @@ function walkFriend(dt,k){
   }
   // The tucked elbow bears the chest. The reaching elbow settles
   // slightly higher on the shoulder of the cushion.
-  const elbowDrop=fore?(k===1?.043:k===0?(s>0?.079:.085):0)*tucked:0
+  const elbowDrop=fore?(k===1?.043:k===0?(s>0?(overSeat?.0816:.079):.085):0)*tucked:0
   bendLeg(upper,lower,foot,fore,fold,leap,perched,elbowDrop,breath)
   // Rotate about the elbow. On the wider sleeping dog, bring the
   // humerus under the shoulder blade without rotating the planted paw.
@@ -116455,7 +116481,10 @@ function seatShadow(){
    shader.fragmentShader=shader.fragmentShader.replace('#include <dithering_fragment>',`
     // The camera sits at 360 mm, the near plane at 370 mm.
     float gap=max(0.,gl_FragCoord.z-.15);
-    gl_FragColor=vec4(exp2(-gap*vec3(47.,16.,5.)),1.);
+    // Reserve zero for open sky. Start the tight band lower than
+    // the three ambient bands so it reaches into a deep impression.
+    float contact=exp2(-max(0.,gl_FragCoord.z-.126)*78.);
+    gl_FragColor=vec4(exp2(-gap*vec3(47.,16.,5.)),(1.+254.*contact)/255.);
    `)
   }
  }
@@ -116512,7 +116541,9 @@ const lapShader=`
      vec3 outerField=napLight(uv,5.23);
      vec3 density=min(vec3(1.),vec3(nearField.r,midField.g,outerField.b)*height);
      float pressure=lapField.w*smoothstep(.46,.534,panPoint.y);
-     float occlusion=dot(density,vec3(1.24,1.51,1.02));
+     float tight=max(0.,(255.*textureLod(undercoat,uv,.35).a-1.)/254.);
+     tight=min(1.,tight*exp2(78.*clamp(panPoint.y-.496,0.,.076)));
+     float occlusion=dot(density,vec3(1.12,1.51,1.02))+.93*tight;
      shadowTint=exp2(-pressure*vec3(.94,1.,1.07)*occlusion);
      strain=pressure*clamp(outerField.r*height.r*2.5-nearField.r*height.r,0.,1.);
      phaseShift=midField.g*4.;
@@ -116683,7 +116714,8 @@ function dressSeat(m,style){
      diffuseColor.rgb*=1.-.48*exp2(-rimGap/.0027)-.14*exp2(-rimGap/.009);
     }
     float loadStrain,phaseShift;
-    diffuseColor.rgb*=sofaOcclusion(loadStrain,phaseShift);
+    vec3 clothLight=sofaOcclusion(loadStrain,phaseShift);
+    diffuseColor.rgb*=clothLight;
     if(loadStrain>0.){
      // Short tension lines travel out from the compressed area. Let
      // their height decay before the seam, independently of the quilting.
@@ -116700,6 +116732,12 @@ function dressSeat(m,style){
     vec3 bump=rx*dFdx(relief)+ry*dFdy(relief);
     normal=normalize(normal-sign(det)*bump/max(1.e-10,abs(det)));
    `)
+  // A pad also shields the grazing reflection on the weave.
+  shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+   #include <aomap_fragment>
+   reflectedLight.indirectSpecular*=sqrt(clothLight);
+   reflectedLight.directSpecular*=sqrt(clothLight);
+  `)
   surface(shader)
   shadeNap(shader,m)
   shadeCushions(shader)
@@ -117521,11 +117559,14 @@ function landingPanel(){
  const threads=samples.map((c,i)=>'<button data-spool="'+i+'" aria-label="Thread '+c+'" title="'+c+'" '+pressed(c===v.twine&&v.quilted)+'><span style="background:'+c+'"></span></button>').join('')
  card('Soft landing',
   '<div class="refitNav">'+btn('seatPick','Seat 03')+btn('landingZoom',t.close?'Whole view':'Paw view',pressed(t.close))+btn('landingPlay',t.play?'Pause':'Play slowly',pressed(t.play))+'</div>'+
-  '<div class="refitBody">'+(save.pet===0?'<div class="refitNav">'+btn('landingSide','Side view',pressed(t.side))+btn('landingTurn','Follow turn')+'</div>':'')+
-  '<div class="refitNav">'+mark(161,'Land')+mark(480,'Nap')+mark(770,'Leap')+mark(823,'Prints')+'</div>'+
+  '<div class="refitBody"><div class="refitNav">'+btn('day','Daylight',pressed(!cabinEvening()))+btn('evening','Lamplight',pressed(cabinEvening()))+'</div>'+
+  (save.pet===0?'<div class="refitNav">'+btn('landingSide','Side view',pressed(t.side))+btn('landingTurn','Follow turn')+'</div>':'')+
+  '<div class="refitNav">'+mark(161,'Land')+mark(260,'Settle')+mark(480,'Nap')+mark(770,'Leap')+mark(823,'Prints')+'</div>'+
   '<label for="flightPhase" class="tiny">Replay · <span id="jumpStage"></span></label>'+
   '<input type="range" id="flightPhase" min="0" max="'+replayEnd(save.pet)+'" value="'+Math.round(t.at)+'" aria-label="Jump replay">'+
-  finishDial('give','Give under paws',3,16,1,v.give??9,1,' mm')+
+  finishDial('settle','Sink at rest',2,14,1,v.settle??6,1,' mm')+
+  finishDial('spread','Padding spread',25,96,1,v.spread??48,1,' mm')+
+  finishDial('give','Give on landing',3,16,1,v.give??9,1,' mm')+
   finishDial('rebound','Rebound',80,520,10,v.rebound??260,1,' ms')+
   '<div class="refitNav">'+btn('quiltSeat',v.quilted?'Unpick quilt':'Quilt seat',pressed(v.quilted))+
   '<label>Thread <input type="color" aria-label="Thread" data-seam="twine" value="'+esc(v.twine??'#c2a887')+'"></label></div>'+
@@ -117551,6 +117592,9 @@ function landingPanel(){
   t.play=false;t.at=n;setReplayBar(bar,n)
   const button=shop.querySelector('[data-cmd=landingPlay]')
   button.textContent='Play slowly';button.setAttribute('aria-pressed','false')
+ }
+ for(const dial of shop.querySelectorAll('[data-prop=settle],[data-prop=spread]')){
+  dial.addEventListener('input',()=>seek(t.at>=260&&t.at<=670?t.at:260))
  }
  bar.oninput=()=>seek(+bar.value)
  bar.onchange=null
@@ -119142,7 +119186,10 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
  const foam=seat.userData.foam??={base:p.clone(),tint:c.clone(),pressure:0}
  const yaw=m.root.rotation.y
  const style=typeof refitDefaults==='function'?refitDefaults():save.interiors
- const depth=clamp(style?.seatCover2?.give??9,3,16)*.001
+ const insert=style?.seatCover2
+ const depth=clamp(insert?.give??9,3,16)*.001
+ const settle=clamp(insert?.settle??6,2,14)*.001
+ const span=clamp(insert?.spread??48,25,96)*.001
  // The final push leaves two shallow impressions at the launch
  // marks. Solve from seat coordinates and elapsed time so a replay
  // can be scrubbed in either direction without carrying stale dents.
@@ -119151,8 +119198,8 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
  const residual=takeoff?T.MathUtils.smootherstep(phase,.275,.312)*
   (1-T.MathUtils.smoothstep((phase-.312)/1.22,0,recovery))**2:0
  const active=m.legs.some(({foot})=>foot.userData.pressure>0)
- if(foam.residual===residual&&foam.jump===jump&&!active&&!foam.knead&&foam.depth===depth&&foam.pressure===occupied&&(!occupied||foam.pet===k&&foam.yaw===yaw&&foam.phase===phase&&foam.rest===rest))return
- foam.knead=active;foam.depth=depth;foam.jump=jump;foam.residual=residual
+ if(foam.residual===residual&&foam.jump===jump&&!active&&!foam.knead&&foam.depth===depth&&foam.settle===settle&&foam.span===span&&foam.pressure===occupied&&(!occupied||foam.pet===k&&foam.yaw===yaw&&foam.phase===phase&&foam.rest===rest))return
+ foam.knead=active;foam.depth=depth;foam.settle=settle;foam.span=span;foam.jump=jump;foam.residual=residual
  foam.pet=k;foam.pressure=occupied;foam.yaw=yaw;foam.rest=rest;foam.phase=phase
  const pose=perchFor(false),a=Math.cos(yaw),b=Math.sin(yaw)
  const spread=k===1?.359:k===2?.237:.292
@@ -119163,7 +119210,13 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
  const {widthSegments:w,depthSegments:d}=g.parameters
  const start=g.index.getX(g.groups[2].start),end=start+(w+1)*(d+1)
  const dx=jump?m.root.position.x-pose.x:0
+ // Transfer load to the flank as the animal curls. Landing and
+ // push-off take over smoothly from the static load on the pads.
+ const bearing=(1-(k?.72:1)*rest)*(jump?1-T.MathUtils.smoothstep(phase,0,.211):1)
  const paws=m.legs.map(({foot,leg,reach,pad,fore,side})=>({
+  sin:Math.sin(foot.rotation.y),cos:Math.cos(foot.rotation.y),
+  across:1/(pad+span),along:1/(reach*.64+span),
+  share:k===2?(fore?.68:.94):k===1?(fore?1:.87):.8,
   // The push-off pair stays at the rear of the launch stance.
   push:!fore&&residual,markX:.124-reach*.4,markZ:side*.108,
   contact:jump?1-foot.userData.solve.release:1,
@@ -119182,7 +119235,7 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
   const cover=k===2?0:Math.exp(-(((across+.213)/.061)**2+((along+.015)/.232)**4))
   const edge=T.MathUtils.smoothstep(h,.055,.118)*(1-T.MathUtils.smoothstep(x*x+z*z,.245,.38))
   let sink=weight*(.018*Math.exp(-.77*core)+.004*cover)
-  let local=0,press=0,print=0
+  let local=0,press=0,print=0,bed=0,roll=0
   for(const load of loads){
    const r2=((across-load.x)**2+(along-load.z)**2)/.009
    if(r2<5)sink=Math.max(sink,support*load.depth*(1-r2*.2)**5)
@@ -119192,7 +119245,18 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
     const d=((x-paw.markX)**2+(z-paw.markZ)**2)/paw.radius**2
     if(d<6)print=Math.max(print,residual*(1-d/6)**6)
    }
-   const r2=((across-a*dx-paw.x)**2+(along-b*dx-paw.z)**2)/paw.radius**2
+   const u=across-a*dx-paw.x,v=along-b*dx-paw.z
+   // Roll a little displaced fill out around the pad. Work in each
+   // foot's frame so the long rabbit heel turns with its toes.
+   if(bearing&&paw.force){
+    const q=((u*paw.cos-v*paw.sin)*paw.across)**2+((u*paw.sin+v*paw.cos)*paw.along)**2
+    if(q<4){
+     const load=bearing*paw.force*paw.contact*paw.share
+     bed=Math.max(bed,load*(1-q*.25)**5)
+     roll=Math.max(roll,load*q*q*(1-q*.25)**5)
+    }
+   }
+   const r2=(u*u+v*v)/paw.radius**2
    if(r2<6){
     const force=paw.contact*paw.force*(1-r2/6)**6
     local=Math.max(local,force)
@@ -119206,7 +119270,10 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
   const impact=jump?T.MathUtils.smoothstep(phase,.035,.227)*local:0
   press=Math.max(press,print,impact)
   local=Math.max(local,print)
-  sink+=press*depth
+  // The haunch already loads the back of the seat. Transfer the
+  // footprint to that support instead of stacking the two hollows.
+  const free=T.MathUtils.smoothstep(along,k===2?-.18:-.085,k===2?-.075:.024)
+  sink+=press*depth+free*bed*(settle-.002)
   const shade=1-edge*Math.min(.16,.045*local+3*sink)
   const dye=foam.tint.getX(j)*shade
   c.setXYZ(j,dye,dye,dye)
@@ -119214,7 +119281,7 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
   // raised lip outside each print, then release the surrounding fill.
   const rise=wad?.rise[j]||0
   const compression=rise*clamp(Math.max(local*2.3,sink*97,weight*(1.94-core*.56)),0,1)
-  const rim=.00165*press*(1-local)*4
+  const rim=.00165*press*(1-local)*4+free*roll*(settle-.002)*.47
   p.setY(j,h-edge*(sink+local*.0021+compression-rim))
  }
  p.needsUpdate=true;c.needsUpdate=true;panNormals(g,seat.userData.joins,true)
@@ -140721,7 +140788,7 @@ function railLimits(s){
  return [from,to]
 }
 function changeFinish(patch){
- if(refit.view==='landing'&&('give' in patch||'rebound' in patch)){
+ if(refit.view==='landing'&&('give' in patch||'rebound' in patch||'settle' in patch||'spread' in patch)){
   Object.assign(refit.parts[refit.id]??={},patch)
   return
  }
