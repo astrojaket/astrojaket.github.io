@@ -611,6 +611,9 @@ nav svg{width:21px;height:21px}
 #petOptions{overflow:auto;scrollbar-width:thin;padding-right:4px;min-height:0}
 #shop.pets .row>button{flex:1;font-size:13px;min-height:31px;padding:3px 7px;border-radius:8px}
 #shop.pets .row>.close{flex:0 0 30px}
+#shop.pets .row>.portraitLight{display:flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;margin-left:auto;color:#ffda98;background:#322c26;border:1px solid #e4b97861;font-size:12px}
+#shop.pets .portraitLight svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+#shop.pets .portraitLight:hover{background:#4d3d2c}
 #shop.pets .filters{margin:6px 0}
 #shop.pets .filters button{padding:3px 4px}
 #shop.pets .tiny{margin-top:10px;font-size:11px}
@@ -2662,7 +2665,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">42.3 MB</small>
+ <small id="launchSize">42.4 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -2698,7 +2701,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 42.3 MB'
+   size.textContent=pc+'% of 42.4 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -84411,7 +84414,11 @@ function coatMaterial(fur,mark,k){
      fall+=outer*vec3(.4*sign(groom.x),.12,-1.06*ruffLay.y);
      vec3 edge=cross(normalize(ray),normalize(fall));
      float width=length(position-groom)*(gl_VertexID%3==0?1.:-1.);
-     transformed+=max(apron,.85*outer)*(edge*width*1.27-(position-groom));
+     // Blend across the bend in the jaw instead of ending the guard
+     // ribbons on a common contour just behind the whisker pads.
+     float hinge=smoothstep(.036,.078,-groom.y)*smoothstep(.028,.085,groom.z)
+       *(1.-smoothstep(.115,.157,groom.z));
+     transformed+=max(hinge,max(apron,.85*outer))*(edge*width*1.12-(position-groom));
     }
     #endif
     if(gl_VertexID%3==2 && (zone==1. || zone==2. || zone==5. || zone==6.)){
@@ -84470,12 +84477,17 @@ function coatMaterial(fur,mark,k){
        bent=mix(bent,tuft,freeTip);
        // Below the lip the hairs turn down and back. Leave the muzzle
        // clear, keep the root on the skin and let strokes override the lay.
-       float goatee=smoothstep(.062,.081,-groom.y)*smoothstep(.063,.126,groom.z)
-        *(1.-smoothstep(.032,.084,abs(groom.x)));
+       float goatee=smoothstep(.061,.083,-groom.y)*smoothstep(.032,.095,groom.z)
+        *(1.-smoothstep(.05,.11,abs(groom.x)));
        float split=sin(262.*groom.x+72.*groom.z+1.3*cos(138.*groom.y));
        float tufts=.81+.16*split+.12*flutter+.19*lock;
-       vec3 down=normalize(vec3(.37*tanh(62.*groom.x)+.105*split,-1.,-.22+.21*lock));
-       float drop=(.006+.022*ruffLay.z+.0018*flutter)*tufts;
+       // Short, fine down follows the lip before breaking into
+       // longer locks. Give each lock a different lift off the skin.
+       float roll=smoothstep(.062,.107,-groom.y);
+       float flyaway=sin(1835.*groom.x+2121.*groom.y+1201.*groom.z);
+       vec3 down=normalize(vec3(.44*tanh(62.*groom.x)+.19*split+.1*flyaway,
+        -1.,.13-.54*roll+.21*lock+.17*flutter));
+       float drop=(.0065+.019*ruffLay.z+.0029*flyaway)*tufts*(.67+.48*roll);
        float chin=goatee*(1.-force)*(1.-.68*poseWeights.y);
        bent=mix(bent,down*drop,chin);
        lengthScale*=1.-freeTip*.36*max(0.,lengthScale-1.);
@@ -85197,7 +85209,13 @@ function coatMaterial(fur,mark,k){
     float weight=mix(.29,.72,spread);
     #ifdef TABBY
      if(region==5.||region==7.)weight=mix(.42,.79,spread);
-     if(region==5.)weight+=.14*smoothstep(.015,.06,-groom.y)*(1.-smoothstep(.041,.113,groom.z));
+     if(region==5.){
+      float jaw=smoothstep(.032,.074,-groom.y);
+      weight+=.17*jaw*(1.-smoothstep(.087,.141,groom.z));
+      // Fade across the length of the hair before it crosses the
+      // darker chest so the individual tips stay visible.
+      weight*=1.-.41*jaw*smoothstep(.02,.94,tip);
+     }
      if(region==1.||region==2.||region==6.)weight=mix(.46,.83,spread);
     #endif
     // Combing separates the lifted locks from the surrounding nap.
@@ -85504,7 +85522,11 @@ function coatMesh(root,geo,fur,zone,count,len,k,paw=0){
   const tip=!k&&zone==='ear'?T.MathUtils.smoothstep(v.y,.122,.146):0
   const carpus=!k&&zone==='arm'?T.MathUtils.smoothstep(v.y,-.19,-.15)*(1-T.MathUtils.smoothstep(v.y,-.134,-.092)):0
   const crown=!k&&zone==='face'?templeFur(v.x,v.y,v.z):0
-  cdf[j/3]=area+=triangle*(1+5.8*crown+2.5*breast+1.2*jaw+1.65*toes+5.6*tip+2.9*carpus)
+  // Spend the short facial fibres at the transition into the bib.
+  // The chin stays attached to the same triangles as the whisker pads.
+  const apron=!k&&zone==='face'?T.MathUtils.smoothstep(-v.y,.037,.082)*
+   T.MathUtils.smoothstep(v.z,.026,.104):0
+  cdf[j/3]=area+=triangle*(1+5.8*crown+1.24*apron+2.5*breast+1.2*jaw+1.65*toes+5.6*tip+2.9*carpus)
  }
  let rng=871+count+k*51
  const rand=()=>((rng=(Math.imul(1664525,rng)+1013904223)>>>0)/4294967296)
@@ -85778,6 +85800,21 @@ function furOval(root,fur,x,y,z,w,h,d,zone,count,k){
 // reflection textures or draw another copy of the room for either eye.
 // The same physical diffusers light the room and appear on the cornea.
 // Keep the pet's local exposure independent of the camera light pool.
+// Estimate incident light at the animal's head using the same pooled
+// portable sources as the room. Bright nearby lamps narrow the pupil
+// gently. Keep the blind and the room's own daylight response.
+function lampAdaptation(point,shade){
+ if(!shade||typeof portableSpots==='undefined'||!portableSpots.length||inGallery(point))return shade
+ const room=wingAt(point.x,point.z)
+ let flux=0
+ for(const spot of portableSpots){
+  if(!spot.intensity||spot.userData.room!==room)continue
+  const d=point.distanceToSquared(spot.position),c=spot.color
+  const atten=Math.max(0,1-(d/(spot.distance*spot.distance))**2)
+  flux+=spot.intensity*(.21*c.r+.72*c.g+.07*c.b)*atten*atten/(.25+d)
+ }
+ return shade*(1-.69*flux/(.14+flux))
+}
 function roomAdaptation(p,night,fallback){
  if(typeof circuits==='undefined'||inGallery(p))return fallback
  const i=wingAt(p.x,p.z)
@@ -85805,12 +85842,48 @@ function eyeLighting(){
  const rows=['portCeiling','starCeiling','deskLight','sofaLight']
  const lamps=rows.map(()=>new T.Vector4()),radiance=rows.map(()=>new T.Color())
  const aperture={value:0}
+ // Each of the three pooled lights can have two opal globes.
+ // Negative radii denote the linen shades on the standing and desk lamps.
+ const emitters=Array.from({length:6},()=>new T.Vector4())
+ const energy=emitters.map(()=>new T.Vector4()),toEye=V(),discAxis=V()
+ const lit={value:0}
  const portColour=new T.Color(),sources=rows.map(()=>new T.Vector4())
  const uniforms={portTint:{value:portColour},opalDisc:{value:sources},paneBox:{value:windowBox},paneFlux:aperture,lightRun:{value:lamps},lightRGB:{value:radiance}}
  function refresh(){
   origin.setFromMatrixPosition(this.matrixWorld)
   const i=wingAt(origin.x,origin.z),cross=inGallery(origin)
   const main=!i&&origin.z<foreDoor
+  lit.value=0
+  if(!cross)for(const spot of portableSpots){
+   const l=spot.userData.portable
+   if(!l||spot.intensity<=0||spot.userData.room!==i)continue
+   const shade=l.settings.kind==='lamp'
+   const globes=l.globes
+   for(let j=0;j<(globes?.length??1);j++){
+    const bulb=globes?globes[j]:l.bulb
+    bulb.getWorldPosition(light)
+    const fade=1-T.MathUtils.smoothstep(light.distanceTo(origin),2.35,4.4)
+    if(!fade)continue
+    const slot=lit.value++,radius=bulb.matrixWorld.getMaxScaleOnAxis()
+    let gain=fade*(shade?.42:.75),aspect=1
+    // Use the cloth radius at mid-height relative to each bulb.
+    let size=shade?-radius*(l.bulb ? .066/.041 : .235/.093):radius
+    if(l.lens){
+     // The lunar lantern is a vertical disc. Its cylinder stores
+     // the radius in the geometry, not in the mesh transform.
+     size*=bulb.geometry.parameters.radiusTop
+     const front=discAxis.setFromMatrixColumn(bulb.matrixWorld,1).normalize()
+       .dot(toEye.subVectors(origin,light).normalize())
+     aspect=Math.abs(front)
+     // The reverse is opal. Scale the front by the illuminated
+     // fraction already used to paint the lunar terminator.
+     if(front>0)gain*=.035+.42*(1+l.lens.sun.value.z)
+    }
+    emitters[slot].set(light.x,light.y,light.z,size)
+    const c=l.opal.emissive
+    energy[slot].set(c.r*gain,c.g*gain,c.b*gain,aspect)
+   }
+  }
   const room=!cross&&i?save.rooms[i-1]:null
   const circuit=room&&circuits.get(room+':lamplight')
   const pane=panes.get(cross?'end'+Math.sign(origin.x)*wingCount(save.rooms.length):main?'':save.rooms[i-1])
@@ -85858,6 +85931,9 @@ function eyeLighting(){
   }
  }
  uniforms.paneCentre={value:plane}
+ uniforms.bulbShape={value:emitters}
+ uniforms.bulbRadiance={value:energy}
+ uniforms.bulbCount=lit
  return {refresh,uniforms}
 }
 // Short, uneven guard hairs grow from the upper roll. Each individual
@@ -85974,7 +86050,7 @@ function animalEye(head,s,k,fur){
   tri.push(v,v+1,v+L,v+1,v+1+L,v+L)
  }
  geo.setIndex(tri)
- const shade=new T.BufferAttribute(new Float32Array(pos.count),1)
+ const shade=new T.BufferAttribute(new Float32Array(pos.count*2),2)
  geo.setAttribute('lidShadow',shade)
  const iris=new T.Color([0xabba63,0x935421,0x683e26][k])
  const pupil={value:k?.48:.216},look=new T.Vector2(),inner=iris.clone(),blend={value:0}
@@ -85988,13 +86064,13 @@ function animalEye(head,s,k,fur){
   shader.uniforms.collarTint={value:inner};shader.uniforms.collarSize=blend
   shader.uniforms.tint={value:iris};shader.uniforms.dilation=pupil;shader.uniforms.gaze={value:look}
   Object.assign(shader.uniforms,optics.uniforms)
-  const shared=`varying float visibilityLid;
+  const shared=`varying float visibilityLid,lowerGap;
    varying vec2 optical;
    varying vec3 eyePoint,capNormal;
   `
-  shader.vertexShader=shared+'attribute float lidShadow;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+  shader.vertexShader=shared+'attribute vec2 lidShadow;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
    #include <uv_vertex>
-   optical=uv;visibilityLid=lidShadow;
+   optical=uv;visibilityLid=lidShadow.x;lowerGap=lidShadow.y;
    // Resolve the convex dome separately from the socket mesh, which
    // flattens against the skull as the lids close.
    vec2 curve=optical*vec2(${k===0?'1.16,1.54':'1.03,1.13'});
@@ -86005,7 +86081,9 @@ function animalEye(head,s,k,fur){
    uniform float collarSize,dilation,paneFlux;
    uniform vec2 gaze;
    uniform vec3 paneBox;
-   uniform vec4 lightRun[4],opalDisc[4];
+   uniform vec4 lightRun[4],opalDisc[4],bulbShape[6];
+   uniform vec4 bulbRadiance[6];
+   uniform int bulbCount;
    uniform vec3 portTint;
   `+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
@@ -86058,7 +86136,7 @@ function animalEye(head,s,k,fur){
    vec3 n=normalize(capNormal);
    vec3 bounce=reflect(-sight,n);
    float blur=clamp(length(fwidth(bounce))*.39,.013,.18);
-   float graze=pow(1.-max(dot(n,sight),0.),4.);
+   float graze=pow(1.-clamp(dot(n,sight),0.,1.),4.);
    vec3 sheen=vec3(.002,.004,.007)+vec3(.041,.052,.071)*smoothstep(.0,1.,bounce.y);
    if(paneFlux>0.){
     vec3 delta=paneCentre-eyePoint;
@@ -86103,6 +86181,38 @@ function animalEye(head,s,k,fur){
     float end=(lightRun[j].w*along-abs(reach))/dist;
     sheen+=lightRGB[j]*coverage*smoothstep(-blur,blur,end)*.96;
    }
+   // Intersect the reflected ray with each visible diffuser in
+   // angular space. Preserve energy as the footprint falls below
+   // one pixel. Lampshades taper and glow through their linen.
+   for(int j=0;j<6;j++){
+    if(j>=bulbCount)break;
+    vec3 centre=bulbShape[j].xyz-eyePoint;
+    float dist=max(.01,length(centre));
+    vec3 axis=centre/dist;
+    if(dot(bounce,axis)<=0.)continue;
+    float radius=abs(bulbShape[j].w)/dist;
+    vec3 side=normalize(vec3(axis.z+.00001,0.,-axis.x));
+    vec2 ray=vec2(dot(bounce,side),dot(bounce,cross(axis,side)));
+    vec2 extent=radius*vec2(bulbRadiance[j].w,1.);
+    vec2 footprint=sqrt(extent*extent+.79*blur*blur);
+    vec2 uv=ray/footprint;
+    float soft=min(.98,.12+.86*blur/footprint.x);
+    float signal=1.-smoothstep(.87-soft,.87+soft,length(uv));
+    if(bulbShape[j].w<0.){
+     float rim=max(abs(uv.x)+.18*uv.y,1.12*abs(uv.y));
+     signal=(1.-smoothstep(.94-soft,.94+soft,rim))*(.41+.59*exp2(-2.4*dot(uv,uv)));
+    }
+    vec2 cover=extent/footprint;
+    sheen+=bulbRadiance[j].rgb*signal*cover.x*cover.y;
+   }
+   // Thin meniscus at the moving lower lid. Break the reflection
+   // into short arcs, filtering its width at the current eye distance.
+   float meniscus=max(.00024,.64*fwidth(lowerGap));
+   float water=(1.-smoothstep(0.,meniscus,abs(lowerGap-.00059)))*(.00024/meniscus);
+   float bead=.5+.5*cos(11.*optical.x+3.*sight.x-3.8*optical.y);
+   vec3 glimmer=portTint*paneFlux*.26;
+   for(int j=0;j<4;j++)glimmer+=min(vec3(.15),.048*lightRGB[j]);
+   sheen+=glimmer*water*(.21+1.31*bead*bead)*smoothstep(.23,.71,visibilityLid);
    float gleam=1.-smoothstep(0.,.048,abs(radius-.688));
    ${k===0?`
    // The fibrous iris rolls into shade near the limbus.
@@ -86268,7 +86378,7 @@ function animalEye(head,s,k,fur){
     uv.setXY(i*L+j,u*.89,p.y/r)
     const gap=Math.max(0,(high.y-low.y)*(top-bottom))
     const upper=gap*(1-i/rows),lower=gap*i/rows
-    shade.setX(i*L+j,(.19+.81*T.MathUtils.smoothstep(upper,0,.011))*(.6+.4*T.MathUtils.smoothstep(lower,0,.004)))
+    shade.setXY(i*L+j,(.19+.81*T.MathUtils.smoothstep(upper,0,.011))*(.6+.4*T.MathUtils.smoothstep(lower,0,.004)),lower)
    }
    for(const {side,fill,v,sockets,skin,closed,tints} of lids){
     const edge=side>0?top:bottom
@@ -88063,6 +88173,27 @@ function openGuardHair(){
  }
  pose('pet');petCard();$('#petOptions').scrollTop=0
 }
+// The light belongs to the fitting session, outside the animal's
+// saved dyes and undo stack. Leaving the room restores its own clock.
+function portraitLight(){
+ const heading=$('#shop.pets h3')
+ if(!heading)return
+ const el=document.createElement('button')
+ el.className='sub portraitLight'
+ heading.after(el)
+ const label=()=>{
+  const evening=cabinEvening()
+  el.innerHTML=icon(evening?'portraitDay':'portraitNight')+(evening?'Daylight':'Evening')
+  el.title=evening?'Preview daylight':'Preview evening lights'
+  el.setAttribute('aria-label',el.title)
+ }
+ el.onclick=()=>{
+  wardrobe.evening=!cabinEvening()
+  lighting();lastGlint=-Infinity;redraw=true
+  label()
+ }
+ label()
+}
 function petCard(){
  const p=petTrial,d=coatDyes(p,p.index),history=wardrobe[p.index].undo
  const scroll=$('#petOptions')?.scrollTop||0
@@ -88262,6 +88393,7 @@ function petCard(){
  '<div class="row">'+button('callEdit','Call tune','sub')+'</div>'+
  '<div class="row care">'+button('pet','Pet')+button('play','Play')+button('app','Pet club','sub','data-app="club"')+'</div></div>'+
  actions,'pets')
+ if(!coatDetail||coatDetail==='guard'||coatDetail===true)portraitLight()
  $('#petOptions').scrollTop=scroll
  function bind(el,key){
   let active=false
@@ -99428,7 +99560,8 @@ function walkFriend(dt,k){
  const open=byWindow?portBlind.transmission*portBlind.halfHeight/1.04:1
  const ambient=night?1:clamp(1-open,0,1)*.72
  const adapted=typeof roomAdaptation==='function'?roomAdaptation(root.position,night,ambient):ambient
- const lightSize=blend([.216,.564,.477][k],[.619,.643,.584][k],adapted)
+ const exposure=adapted&&typeof lampAdaptation==='function'?lampAdaptation(head.getWorldPosition(V()),adapted):adapted
+ const lightSize=blend([.216,.564,.477][k],[.619,.643,.584][k],exposure)
  const size=blend(lightSize,.42,gaze)
  for(const eye of m.eyes){
   const {blink:close,look,pupil}=eye.userData
@@ -99720,7 +99853,10 @@ function terminal(){
  '<div class="row tools">'+(pending?button('record','Research '+esc(pending.name),'sub','data-id="'+pending.id+'"'):'')+button('manageRooms','Room directory')+button('clock','Clock')+'</div>')
 }
 // Preview a light circuit without touching the saved time of day.
-function cabinEvening(){return (typeof refit!=='undefined'?refit?.evening:null)??draft?.evening??save.dim}
+function cabinEvening(){
+ if(typeof petTrial!=='undefined'&&petTrial&&wardrobe?.evening!=null)return wardrobe.evening
+ return (typeof refit!=='undefined'?refit?.evening:null)??draft?.evening??save.dim
+}
 function cabinLightColour(night){
  return equipped('blue')?0x7ddaff:night?0xff965a:(palettes[Object.keys(palettes).find(equipped)]||baseFinish)[3]
 }
@@ -105006,14 +105142,15 @@ function standingLight(root,k,finish){
  const stem=new T.MeshStandardMaterial({color:0x312b26,roughness:.29,metalness:.44})
  const height={lamp:1.62,saturn:2.20,europa:1.52,twin:1.47}[k]
  const head=node(root,0,height,0)
- root.userData.light={metal,opal,tint:new T.Color(),height}
+ root.userData.light={metal,opal,tint:new T.Color(),height,globes:[]}
  function bead(g,r,y,w,m=metal){
   const hoop=part(g,new T.TorusGeometry(r,w,8,72),m,0,y,0)
   hoop.rotation.x=pi/2
   return hoop
  }
  function globe(g,x,y,r){
-  oval(g,opal,x,y,0,r,r,r)
+  const bulb=oval(g,opal,x,y,0,r,r,r)
+  root.userData.light.globes.push(bulb)
  }
  if(k==='saturn'){
   // The canopy overlaps the ceiling liner and extends below the service ribs.
@@ -105311,6 +105448,10 @@ function illuminateFurniture(p){
  lit.sort((a,b)=>a.distance-b.distance)
  portableSpots.forEach((spot,i)=>{
   const source=lit[i]
+  // Keep the actual emitters with each slot, including both bulbs
+  // of the twin light. The room still uses one pooled point light.
+  spot.userData.portable=source?.l
+  spot.userData.room=source?.room
   if(!source){spot.intensity=0;return}
   spot.position.copy(source.center)
   spot.color.copy(source.l.tint)
@@ -156987,11 +157128,12 @@ function phaseLamp(g,finish){
   part(rim,parts.bezel,metal,0,0,0,.657,.657,.645)
  }
  tube(head,finish,0,0,0,.234,.068).rotation.x=pi/2
- tube(head,opal,0,0,-.035,.226,.004).rotation.x=pi/2
+ const disc=tube(head,opal,0,0,-.035,.226,.004)
+ disc.rotation.x=pi/2
  const lens=phaseWindow(head,.229,.039)
  part(head,new T.TorusGeometry(.284,.006,8,100),metal,0,0,0)
  for(let s of [-1,1])tube(head,metal,s*.277,0,0,.017,.046).rotation.z=pi/2
- g.userData.light={height:h,metal,opal,tint:new T.Color(),lens}
+ g.userData.light={height:h,metal,opal,tint:new T.Color(),lens,globes:[disc]}
 }
 function setPhaseLamp(l){
  const t=l.settings.lunarTime??save.t
@@ -175818,6 +175960,8 @@ const symbols={
 }
 
 const paths={
+ portraitDay:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
+ portraitNight:'M10 3a9 9 0 1 0 11 11A8 8 0 0 1 10 3ZM17 3v5m-2.5-2.5h5',
  lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
  flight:'M12 2 3 21l9-5 9 5-9-19ZM12 16v-5',
  chart:'M5 5l6 5m4 2 5-5m-9 7-5 5m9-4 3 4M7 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0M7 20a2 2 0 1 1-4 0 2 2 0 1 1 4 0M21 20a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
