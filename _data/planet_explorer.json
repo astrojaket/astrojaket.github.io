@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f81274858a5b534b1bce4afe7aeb36254c0b0609e33597a46710b6d44f935e88",
+    "title": "Signal cloth",
+    "note": "Press a key beside the flight computer to raise a locker across the cabin. Give each of the 17 doors a name, dye its key and stitch a strip from your own cloth. The desk display shows which locker you picked and how far it’s open.",
+    "tip": "Open Missions → Cabin jobs → Signal cloth → Fit a strip. Name the door, pick a key colour and choose a strip. Use a handwoven fabric or choose Save & weave a strip. Save the fitted design for yarn and dye.",
+    "alt": "Aster’s desk controls with two rows of coloured keys. The readout shows Aurora, the name given to port locker P01, and its opening angle.",
+    "date": "2026-12-17",
+    "build": "f81274858a5b",
+    "number": 20,
+    "mb": 50.4,
+    "image": "f81274858a5b.jpg"
+  },
+  {
     "sha256": "f9495d19357ee0e19068b7ede24f5cda5d3a35501344778edcc8cfbe5c171b8c",
     "title": "Across the years",
     "note": "Fit a brass star reader to your cabin chart. Drag it between stars and compare the time their light has spent travelling to the Sun. Choose your own enamel, rim and crosshair colours, then leave the lens on a favourite star.",
