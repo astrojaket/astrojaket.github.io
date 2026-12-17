@@ -1510,6 +1510,15 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 @media(max-width:374px){#shop.piece .poufActions .sub{padding:0 5px}.poufChart .finishLine{font-size:10px}}
 
 #shop.piece:has([data-piece=nap])>.refitNav button{padding:0 5px;flex:1}
+#shop.piece .napControls .dial{display:grid;align-items:center;grid-template-columns:48px 48px minmax(0,1fr);margin:4px 0}
+#shop.piece .napControls .dial input{grid-area:1/3;height:25px;margin:0}
+#shop.piece .napControls .dial output{grid-area:1/2}
+#shop.piece .knitReplay{margin-top:6px;border-top:1px solid #8097a142}
+#shop.piece .knitReplay .refitNav{margin:6px 0 0;display:flex}
+#shop.piece .knitReplay button{flex:1;min-width:0;padding:5px 4px}
+#shop.piece .knitReplay [hidden]{display:none}
+#shop.piece #napFilm label{display:block;margin:6px 0 1px;color:#b6d8d4}
+#shop.piece #napPhase{width:100%;height:25px;accent-color:#a6dbd0;margin:0}
 #shop.piece .napControls button{overflow-wrap:anywhere;line-height:1.25}
 #shop.piece .napControls [data-piece=invite]{width:100%;margin-top:9px;color:#dffff2;border-color:#639285;background:#214a43}
 #shop.piece .napControls [data-piece=fit]{flex:1}
@@ -83321,6 +83330,7 @@ function drawCabin(dt){
  mountCuttingBench()
  if(refit?.mount)inspectMount()
  if(refit?.trim)frameFringe()
+ if(draft?.napTrial)knitTrialCamera(draft.o,draft.napOverhead)
  if(refit?.damask)damaskView()
  if(refit?.needle)frameScatter()
  updateCellMotion(dt);sprayMint(dt)
@@ -98912,14 +98922,14 @@ function placeLeap(w,perch,k){
  if(catchesSofa(w,k)){
   w.angle+=T.MathUtils.smootherstep(w.u,.437,.692)*(.24-perch.yaw)
    +T.MathUtils.smootherstep(w.u,.724,.985)*(perch.rest-.24)
- }else if(!down)w.angle+=T.MathUtils.smootherstep(w.u,w.bed!=null||w.pouf?.23:.325,.843)*(perch.rest-perch.yaw)
+ }else if(!down&&!w.pouf)w.angle+=T.MathUtils.smootherstep(w.u,w.bed!=null?.23:.325,.843)*(perch.rest-perch.yaw)
 }
 function leapPose(w,t,perch,ground){
  const smooth=T.MathUtils.smootherstep
  const down=w.state==='down'
  const fly=clamp((t-.31)/.52,0,1)
  const reach=smooth(t,.205,.445)*(1-smooth(t,.735,.933))
- const seat=1-smooth(t,.068,.304)
+ const seat=w.pouf&&!down?0:1-smooth(t,.068,.304)
  // Integrate a free flight between the two support heights. Leave room
  // for the shoulders to take the weight before the hind feet touch.
  const seconds=.52/(w.quilt?.978:w.bunk?1.07:1.22)
@@ -98933,7 +98943,7 @@ function leapPose(w,t,perch,ground){
 }
 function startLeap(up,bunk=false,bed=null,pouf=null,quilt=null){
  const w=walker
- if(up){w.quilt=quilt;w.bunk=bunk;w.bed=bed;w.pouf=pouf;w.nap=0}
+ if(up){delete w.poufAge;w.quilt=quilt;w.bunk=bunk;w.bed=bed;w.pouf=pouf;w.nap=0}
  w.firstStep=null
  w.state=up?'up':'down';w.u=0;w.turnFrom=w.angle
 }
@@ -98991,7 +99001,7 @@ function stepPet(dt){
    Object.assign(studio,{fittingWalk:true,state:'walk',x:0,z:0,angle:pi/2+petAngle,
     phase:fitting.step*tau,stride:fitting.stride})
   }
-  const sample=studio||(i===k&&typeof previewLanding==='function'&&previewLanding(dt,k))||(i===k&&typeof previewPaws==='function'&&previewPaws(dt,k))||i===0&&k===0&&typeof refit!=='undefined'&&refit?.id==='seatCover2'&&refit.view==='knead'&&refit.sampleSeat
+  const sample=studio||(i===k&&draft?.napTrial&&previewKnit(dt,k))||(i===k&&typeof previewLanding==='function'&&previewLanding(dt,k))||(i===k&&typeof previewPaws==='function'&&previewPaws(dt,k))||i===0&&k===0&&typeof refit!=='undefined'&&refit?.id==='seatCover2'&&refit.view==='knead'&&refit.sampleSeat
   walker=sample||(i===k?lead:friendsWalk[i])
   if(sample){
    const {settle,attention,liftChin}=m
@@ -99056,9 +99066,9 @@ function petStride(w,k,g,dt,side){
 // Keep the turn on the destination so a fresh call cancels it naturally.
 const seatBeat=.114,seatBeatAngle=.366
 function faceSofa(w,g,dt){
- if(!g.seat||g.bunk||g.pouf||g.quilt||g.bed!=null||Math.hypot(g.x-w.x,g.z-w.z)>=.032)return
+ if(!g.seat||g.bunk||g.quilt||g.bed!=null||Math.hypot(g.x-w.x,g.z-w.z)>=.032)return
  if(!g.seatTurn){
-  const a=perchFor(false).yaw-w.angle
+  const a=(g.pouf||perchFor(false)).yaw-w.angle
   // Either direction is equally short on an exact reversal. Turn
   // towards the reader, keeping the tail away from their shins.
   const arc=Math.abs(Math.cos(a)+1)<1e-8?pi:Math.atan2(Math.sin(a),Math.cos(a))
@@ -99111,18 +99121,19 @@ function walkFriend(dt,k){
    w.wait=Math.max(w.wait,2)
   if(w.posed)w.wait=1
   else w.wait-=dt
-  if(w.state==='seat'&&w.wait<=0&&(m.settle??0)<.07&&(!w.quilt||leaveQuiltSafely(w)))startLeap(false)
+  if(w.state==='seat'&&!(w.poufAge<knitSitEnd)&&w.wait<=0&&(m.settle??0)<.07&&(!w.quilt||leaveQuiltSafely(w)))startLeap(false)
   if(w.state==='up'||w.state==='down'){
    const perch=w.quilt||perchFor(w.bunk,w.bed,w.pouf),down=w.state==='down'
    w.u=Math.min(1,w.u+dt*(w.quilt?.978:w.bunk?1.07:1.22))
    placeLeap(w,perch,k)
    if(w.u===1){
     w.state=down?'walk':'seat';w.wait=down?.18:w.quilt?9:w.pouf?36:w.bed!=null?(w.quiet?58:22):5
+    if(!down&&w.pouf)pivot=turnOnKnit(w,0)
     if(!down)w.quiet=false
     if(down){
      if(w.pouf)releasePouf(w.pouf)
      if(w.quilt){pressNightQuilt(0);w.quilt=null}
-     w.bunk=false;w.bed=null;w.pouf=null;pickStop()
+     delete w.poufAge;w.bunk=false;w.bed=null;w.pouf=null;pickStop()
      // Start between the diagonals, ready to lift the light pair.
      w.phase=tau*(k===2?.141:.235)
      const a=Math.atan2(w.goal.x-w.x,w.goal.z-w.z)-w.angle
@@ -99130,6 +99141,8 @@ function walkFriend(dt,k){
     }
     else if((w.pouf||w.bed!=null)&&w.route)w.wait=.92
    }
+  }else if(w.state==='seat'&&w.pouf&&w.poufAge<knitSitEnd){
+   pivot=turnOnKnit(w,Math.min(knitSitEnd,w.poufAge+dt))
   }else if(w.state==='seat'){
    if(w.bed!=null)restInNest(w,k,dt)
    const turn=(w.quilt?.rest??(together&&!w.bunk?-.24:perchFor(w.bunk,w.bed,w.pouf).rest))-w.angle
@@ -99256,7 +99269,9 @@ function walkFriend(dt,k){
   w.gather=(w.gather??aim)+clamp(aim-(w.gather??aim),-5*dt,3.5*dt)
   gather=T.MathUtils.smootherstep(w.gather,0,1)*(air?T.MathUtils.smootherstep(t,.905,1):seated?0:1)
  }
- const kinematicLift=transit?transit.lift:seated&&!showingFeet?-.009:.089-.098*sit+(k===2?-.024*(1-hop):.009*Math.sin(2*w.phase))*velocity
+ const turning=seated&&w.pouf&&w.poufAge<knitSitEnd
+ const settling=turning?T.MathUtils.smootherstep(w.poufAge,knitTurnEnd,knitSitEnd):1
+ const kinematicLift=transit?transit.lift:seated&&!showingFeet?.089-.098*settling:.089-.098*sit+(k===2?-.024*(1-hop):.009*Math.sin(2*w.phase))*velocity
  const lift=kinematicLift-gather*(.098-.034*velocity-.036*hop)
  // Move the torso with the stride while the stance paw stays on the floor.
  for(let child of m.body)child.position.y=child.userData.restHeight+lift
@@ -99269,7 +99284,7 @@ function walkFriend(dt,k){
  const elapsed=w.kneadAt==null?-1:time-w.kneadAt
  const pressing=k===0&&!w.quilt&&!w.pouf&&seated&&!w.bunk&&w.bed==null&&!petTrial&&!gestureForPet(k)&&
   !calling&&elapsed>=0&&(w.sampleSeat||elapsed<4.6)
- const restingHere=!pressing&&seated&&!petTrial&&!pet&&(!gestureForPet(k)||goodnight)&&w.wait>.85
+ const restingHere=!turning&&!pressing&&seated&&!petTrial&&!pet&&(!gestureForPet(k)||goodnight)&&w.wait>.85
  // Let the reader set the pace. Each pat gets a separate weight
  // transfer, with all four feet planted between turns.
  const reply=!k&&w.quilt&&seated&&!petTrial&&typeof folio!=='undefined'&&!folio?.visit?.back&&folio?.visit?.rhythm
@@ -99311,7 +99326,7 @@ function walkFriend(dt,k){
  // standing skin. The feet stay on the actual quilt while weight shifts.
  // Shift from the seated pelvis to the walking spine before leaving
  // the cushion. Both layers share the same rig and barycentric roots.
- const upright=showingFeet?0:seated?1:air?transit.seat:sit
+ const upright=showingFeet?0:seated?settling:air?transit.seat:sit
  // A walking cat shifts weight between diagonals. Its head stays
  // steadier than the shoulder line, with the pelvis counter-rotating.
  const walking=!k&&!seated&&!air&&!courseStep&&!chase&&!trick&&!sun?velocity*(1-upright)*(1-tucked):0
@@ -99500,7 +99515,8 @@ function walkFriend(dt,k){
   const arch=leap*(lead?.056:.105)*(1-smooth(t,.642,lead?.82:.905))
   const landingCat=catchesSofa(w,k)
   const launchCat=!k&&w.state==='down'&&!w.quilt&&!w.bunk&&!w.pouf&&w.bed==null
-  const liftOff=landingCat?(fore?.312:.236):fore?.208:launchCat?.303:.288
+  const arriving=w.state==='up'&&w.pouf
+  const liftOff=arriving?(fore?.272:.167):landingCat?(fore?.312:.236):fore?.208:launchCat?.303:.288
   const touch=lead?.841:.922
   const release=air?smooth(t,liftOff,liftOff+.085):0
   const caught=air?smooth(t,touch-(lead?.031:.085),touch):0
@@ -99531,7 +99547,12 @@ function walkFriend(dt,k){
    foot.position.z=(fore?.181:-.181+.179*step)-leg.position.z
    turnLift=.031*Math.sin(pi*step)
   }
-  if(landingCat&&t<.4){
+  if(arriving&&t<.4){
+   // Touch at the final standing footprint. Stop the pads on the
+   // cover while the shoulders finish travelling over the wrists.
+   const run=Math.hypot(w.x-perch.x,w.z-perch.z)
+   foot.position.z=blend(Math.min(.133,run),foot.position.z,release)
+  }else if(landingCat&&t<.4){
    // Plant in the seat frame. Step one diagonal at a time to bring
    // the hocks under the belly without crossing the wrists.
    const start=fore?s<0?.151:.024:s>0?.103:.008
@@ -99593,6 +99614,7 @@ function walkFriend(dt,k){
   // Locate every wrist before loading the foam. A lifted pad should
   // leave no dent as its partner accepts the weight.
   if(pivot)turnLift=turnPaw(leg,foot,s,fore,pivot.u,pivot.arc,pivot.beats)
+  else if(turning&&k!==2)turnLift=tuckOnKnit(leg,foot,s,fore,k,settling)
   if(trick?.turn!=null)turnLift=turnPaw(leg,foot,s,fore,trick.turn)
   if(trick){
    turnLift+=trick.jump*(fore?1.34:1.24)
@@ -99694,10 +99716,14 @@ function walkFriend(dt,k){
   // when the pelvis crosses the jamb. Unwind again in the aisle.
   // Spread the swivel over the whole jump. The tip must follow the
   // pelvis through the turn, with a shallower arc on the way back.
-  const curl=sofaJump?1-T.MathUtils.smoothstep(t,.049,.835):
+  // A cat balances with the tail extended on approach. Wrap it
+  // around the haunch as the hips turn back towards the wall.
+  const balance=!k&&w.pouf
+  const curl=w.pouf&&w.state==='up'?(balance?.12:1)*(1-smooth(t,.09,.8)):sofaJump?1-T.MathUtils.smoothstep(t,.049,.835):
    air?(w.bed!=null?1-smooth(t,.379,.802):1-smooth(t,.107,.664)):0
-  const parked=showingFeet&&!w.fittingWalk?.38:seated?1:Math.max(curl,sit)
-  const sweep=air||sun?(sofaJump?1.22:4)*parked*(1-parked):0
+  const wrapped=turning&&balance?.12+.88*smooth(w.poufAge,.29,1.14):1
+  const parked=showingFeet&&!w.fittingWalk?.38:seated?wrapped:Math.max(curl,sit)
+  const sweep=air||sun||turning&&balance?(sofaJump||w.pouf?1.22:4)*parked*(1-parked):0
   if(air){
    tail.rotation.x*=1-parked
    tail.position.y+=.025*parked*smooth(t,0,.137)
@@ -99772,7 +99798,7 @@ function walkFriend(dt,k){
    if(!w.sampleLamp&&!w.fittingWalk&&velocity>0&&!air&&far+.119*hop+turnLift<.003&&support>=.064&&typeof pressRunner==='function')
     pressRunner(foot,wx,wz,yaw,k,!fore)
   }
-  const gait=seated?loaded+stretch:support+far+.119*hop+turnLift+(sun?stretch:0)
+  const gait=seated?loaded+stretch+turnLift:support+far+.119*hop+turnLift+(sun?stretch:0)
   // Preserve the forepaw's last high step until the flight arc
   // clears the lip.
   const tuck=!k&&fore&&overSeat&&w.state==='down'?.052*(1-smooth(t,.277,.429)):0
@@ -99884,7 +99910,7 @@ function walkFriend(dt,k){
  if(k===1)head.rotation.z+=engaged*.167*Math.sin(time*1.44)
  // Lead a turn with the nose. Look up to choose the landing spot,
  // then sight down over the reaching paws as the shoulders pitch up.
- const orient=!k&&pivot&&(w.sampleTurn===pivot||w.goal?.seatTurn===pivot)
+ const orient=!k&&pivot&&(pivot.knit||w.sampleTurn===pivot||w.goal?.seatTurn===pivot)
  const watchSeat=sofaJump?smooth(t,.047,.281)*(w.state==='up'?1:1-smooth(t,.783,1)):0
  if(orient){
   const u=pivot.u,look=smooth(u,0,.27)
@@ -100963,6 +100989,7 @@ function homeProjects(){
    text:'Fit a leather handrest to a planter. Change its height or stitching and save. Harvest from that planter.',
    tip:'Plant a seed and light all nine keys in Window garden. Choose Side view to watch the grip rise.',
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
+  softNestJob(),
   {id:'petalLoom',name:'Bloom damask',place:'Hand loom · Sofa cushions',prize:'1 yarn + 1 seed',
    path:'M12 10C4 1 20 1 12 10M14 12C23 4 23 20 14 12M12 14C20 23 4 23 12 14M10 12C1 20 1 4 10 12M12 10a2 2 0 1 0 .01 0',
    text:'Harvest a window flower and weave its shape into a sofa cushion. Keep the flower yarn matched to its petals, then fit the cover.',
@@ -105294,6 +105321,12 @@ function handleMove(e,start){
  d.move(x,z,h.area,h)
 }
 function furnishInspector(o,price,commit,back){
+ const trial={enabled:false,at:knitEnd,playing:false}
+ function rememberTrial(){
+  if(!draft.napTrial)return
+  trial.at=draft.napTrial.at
+  trial.playing=draft.napTrial.playing
+ }
  const {g}=draft,light=g.userData.light,{material,trim}=g.userData.stock
  const past=[],future=[]
  const tufts=g.userData.footrest?tuftGestures(g,o,remember,refresh):null
@@ -105341,6 +105374,8 @@ function furnishInspector(o,price,commit,back){
  function camera(){
   reveal()
   if(rest||planter||display||pouf)fittingLight(g,o)
+  draft.napOverhead=overhead
+  if(draft.napTrial)return knitTrialCamera(o,overhead)
   if(page==='sew'){
    frameDisplay(Math.sign(o.x))
    return sampler.frame(overhead)
@@ -105434,10 +105469,17 @@ function furnishInspector(o,price,commit,back){
   const bed=pouf&&(page==='move'||page==='nap')
   const nap=bed&&!reason?napIssue(o):''
   if(bed)$('[data-piece=invite]').disabled=!!nap||$('#pieceSave').disabled
+  if(page==='nap'){
+   rememberTrial()
+   const active=!!draft.napTrial
+   updateKnitTrial(o,reason||nap,trial)
+   if(active!==trial.enabled)camera()
+  }
   const note=$('#pieceHint')
   note.classList.toggle('warning',!!reason||price>save.credits)
   note.textContent=reason||nap|| (price>save.credits?'Earn '+(price-save.credits)+' more credits.':
     bed&&page==='move'?'Clear jump · Drag the pouf to move or the gold tab to turn.':
+    draft.napTrial?'Preview only · Confirm & invite for a visit.':
     page==='nap'?(companion().napDay===puzzleDay()?'Ready for another nap. Today’s seed earned.':'First nap today · +1 heart and a seed.'):
     page==='sew'?sampler.hint():
     hidden.length?'Foreground furniture hidden while editing. Use Move to check the aisle view.':
@@ -105492,6 +105534,7 @@ function furnishInspector(o,price,commit,back){
    return '<div class="napControls">'+dial('width','Width',36,90,Math.round(68*x),' cm')+
     dial('length','Length',36,110,Math.round(68*z),' cm')+
     '<div class="refitNav">'+cmd('fit','Fit for '+name)+cmd('round','Round')+'</div>'+
+    dial('give','Give',7,24,o.give??15,' mm')+knitTryControls()+
     cmd('invite','Confirm &amp; invite '+name)+'</div>'
   }
   if(page==='stems'||page==='blend')return planter.content(page,cmd,dial,swatch)
@@ -105538,6 +105581,9 @@ function furnishInspector(o,price,commit,back){
    '<div class="refitNav">'+cmd('arrowleft','←')+cmd('arrowup','↑')+cmd('arrowdown','↓')+cmd('arrowright','→')+cmd('space','Find space')+'</div>'
  }
  function paint(){
+  rememberTrial()
+  stopKnitPreview()
+  if(page!=='nap')trial.enabled=false
   draft.tufts?.restore()
   draft.needleZoom=0
   draft.tufts=page==='tuft'?tufts:page==='sew'?sampler:null
@@ -105562,6 +105608,27 @@ function furnishInspector(o,price,commit,back){
   if(draft.stoolView||draft.potView||draft.relicView)$('[data-piece=workLamp]').setAttribute('aria-pressed',!draft.lampOff)
   if(page==='tuft')$('[data-piece='+(o.sideHide?'sideHide':'sideCloth')+']').setAttribute('aria-pressed','true')
   $('#pieceSave').onclick=()=>commit()
+  if(page==='nap'){
+   $('#tryNap').onclick=()=>{
+    trial.enabled=!trial.enabled
+    if(trial.enabled){trial.at=knitEnd;trial.playing=false}
+    refresh()
+   }
+   $('#playNap').onclick=()=>{
+    const a=draft.napTrial
+    if(!a)return
+    if(a.at>=knitEnd)a.at=0
+    a.playing=!a.playing
+    knitReadout(a)
+   }
+   const seek=n=>{
+    const a=draft.napTrial
+    if(!a)return
+    a.playing=false;a.at=Math.min(n*.001,knitEnd);knitReadout(a)
+   }
+   $('#napPhase').oninput=e=>seek(+e.target.value)
+   for(const el of home.querySelectorAll('[data-nap-at]'))el.onclick=()=>seek(+el.dataset.napAt)
+  }
   for(const el of home.querySelectorAll('[data-piece]'))el.onclick=()=>{
    const k=el.dataset.piece
    if(k==='sew'&&page!=='sew')overhead=true
@@ -105661,7 +105728,7 @@ function furnishInspector(o,price,commit,back){
   if(page==='stitches')return knitting.wire()
   if(page==='sew')return sampler.wire()
   if(draft.service){draft.service.wire();refresh();return}
-  for(const input of home.querySelectorAll('#shop input')){
+  for(const input of home.querySelectorAll('#shop input:not(#napPhase)')){
    let began=false
    input.onchange=input.onblur=()=>{began=false}
    input.oninput=()=>{
@@ -107393,6 +107460,7 @@ function arrange(){
 let draft=null
 function clearDraft(){
  if(!draft)return
+ if(draft.napTrial)stopKnitPreview()
  draft.workLamp?.removeFromParent();draft.artMove?.restore();draft.tufts?.restore()
  draft.guide?.dispose();draft.service?.dispose()
  draft.g.visible=false
@@ -110923,6 +110991,28 @@ function joinKnitNormals(geo,cols){
 // Cover width and length in cm, measured across the nominal 68 cm band.
 // Leave space around the tucked hips and the extended forefeet.
 const napSizes=[[68,94],[74,105],[70,88]]
+// Arrive on all four paws facing the far rim. Transfer weight in
+// alternating diagonals before folding the hocks under the belly.
+// The editor and the live visitor use the same clock and foot solver.
+const knitSteps=9,knitStride=.128,knitTurnEnd=.08+knitSteps*knitStride,knitSitEnd=knitTurnEnd+.51
+function turnOnKnit(w,age){
+ const p=w.pouf
+ const u=clamp((age-.08)/(knitSteps*knitStride),0,1),arc=p.rest-p.yaw
+ w.angle=p.yaw+arc*easeStep(u)
+ w.poufAge=age
+ if(age<=knitTurnEnd)return {u,arc,beats:knitSteps,knit:true}
+}
+// Tuck the hind paws one at a time. Keep the toe of the other leg
+// planted on the cover while the pelvis shifts above it.
+function tuckOnKnit(leg,foot,s,fore,k,t){
+ const a=(s>0)===fore?0:.43
+ const u=T.MathUtils.smootherstep(t,a,a+.57)
+ const x=fore?.088:.108,z=fore?.181:-.181
+ const nx=fore?k===1?.097:.082:.088,nz=fore?.192:k===1?-.024:-.002
+ foot.position.x=s*T.MathUtils.lerp(x,nx,u)-leg.position.x
+ foot.position.z=T.MathUtils.lerp(z,nz,u)-leg.position.z
+ return (fore?.012:.037)*Math.sin(pi*u)
+}
 function reservedPouf(){
  if(walker.pouf||walker.route?.pouf)return walker.pouf||walker.route.pouf
  for(let g=walker.goal;g;g=g.next)if(g.pouf)return g.pouf
@@ -110938,7 +111028,7 @@ function poufPerch(o,k){
  const end=o.x+side*[.022,.041,0][k],start=side*1.03
  const at=deckPoint(o.room,end,.049+.5*placementScale(o)-.009,o.z)
  const entry=deckPoint(o.room,start,0,o.z)
- return {id:o.id,room:o.room,offset:Math.abs(end-o.x),start,end,lane:o.z,x:at.x,y:at.y,z:at.z,
+ return {id:o.id,room:o.room,give:o.give??15,start,end,lane:o.z,x:at.x,y:at.y,z:at.z,
   entryX:entry.x,entryZ:entry.z,yaw,rest:yaw-side*pi}
 }
 function napClearance(o){
@@ -111019,18 +111109,22 @@ function releasePouf(p){
 function loadPouf(p,k,weight,tuck){
  const g=fittings.get(p.id+'-knit'),{crown,button}=g.userData.pouf
  if(!weight)return releasePouf(p)
- if(weight===p.pressure&&tuck===p.tuck)return
+ if(weight===p.pressure&&tuck===p.tuck&&p.heading===walker.angle&&!(walker.poufAge<knitSitEnd))return
+ p.heading=walker.angle
  p.tuck=tuck;p.pressure=weight
  if(!p.base){p.base=crown.geometry;crown.geometry=p.base.clone()}
  const {position:base,color:tint}=p.base.attributes
  const {position:pos,color}=crown.geometry.attributes
- const pressure=weight*(.009+.006*tuck)/g.scale.y
- const yaw=g.rotation.y-p.rest,a=Math.cos(yaw),b=Math.sin(yaw)
+ const pressure=weight*(.6+.4*tuck)*p.give*.001/g.scale.y
+ const yaw=g.rotation.y-walker.angle,a=Math.cos(yaw),b=Math.sin(yaw)
+ const dx=g.position.x-walker.x,dz=g.position.z-walker.z
+ const c=Math.cos(walker.angle),s=Math.sin(walker.angle)
+ const ox=c*dx-s*dz,oz=s*dx+c*dz
  const loads=weight===1?cushionLoads(petModels[k],null,(x,z)=>poufHeight(g,x,z,p.base),p.y+.03):[]
  const paws=petModels[k].legs.map(({foot,leg})=>[leg.position.x+foot.position.x,leg.position.z+foot.position.z+.027])
  for(let i=0;i<pos.count;i++){
   const u=base.getX(i),v=base.getZ(i),x=u*g.scale.x,z=v*g.scale.z
-  const across=a*x+b*z,along=a*z-b*x+p.offset
+  const across=a*x+b*z+ox,along=a*z-b*x+oz
   const core=(across/.19)**2+((along+.041)/(.213+.062*tuck))**2
   const fade=1-T.MathUtils.smoothstep(u*u+v*v,.046,.098)
   let pad=0
@@ -111050,13 +111144,114 @@ function loadPouf(p,k,weight,tuck){
  crown.geometry.computeVertexNormals()
  joinKnitNormals(crown.geometry,196)
  settleThreads(g.userData.pouf)
- if(weight===1&&tuck===1&&walker.state==='seat'&&walker.wait>.85&&!p.slept){
+ if(!walker.sampleSeat&&weight===1&&tuck===1&&walker.state==='seat'&&walker.wait>.85&&!p.slept){
   p.slept=true
   const pet=companion(),day=puzzleDay()
+  const first=p.give!==15&&!life.jobs.includes('softNest')
+  if(first){life.jobs.push('softNest');save.loom.yarn++;save.loom.dye++}
+  const message=pet.name+' settled into your knit'+(first?' · +1 yarn and 1 dye':'')
   if(pet.napDay!==day){
-   pet.napDay=day;bondPoint(pet.name+' settled into your knit')
-  }
+   pet.napDay=day;bondPoint(message)
+  }else if(first){persist();tell(message)}
  }
+}
+
+
+// The try-on borrows the visible companion rig for one render. It never
+// gives the live walker a goal, reserves a lane, or grants a daily nap.
+const knitFlight=1/1.22,knitRest=knitFlight+knitSitEnd,knitEnd=knitRest+1.16
+function stopKnitPreview(){
+ const trial=draft?.napTrial
+ if(!trial)return
+ releasePouf(trial.p)
+ draft.napTrial=null
+}
+function previewKnit(dt,k){
+ const a=draft.napTrial,p=a.p
+ if(a.playing){
+  a.at=Math.min(knitEnd,a.at+dt*.67)
+  if(a.at===knitEnd)a.playing=false
+  knitReadout(a)
+ }
+ const age=a.at-knitFlight
+ const w={sampleSeat:true,state:'seat',pouf:p,phase:0,angle:p.rest,x:p.x,z:p.z,wait:10,
+  previewRest:clamp((a.at-knitRest)*1.37,0,1)}
+ if(age<0){
+  w.state='up';w.turnFrom=p.yaw;w.u=a.at/knitFlight
+  placeLeap(w,p,k)
+ }else w.sampleTurn=turnOnKnit(w,age)
+ return w
+}
+function knitReadout(t){
+ const bar=$('#napPhase')
+ if(!bar)return
+ const stage=t.at<.18?'Push off':t.at<.61?'In flight':t.at<knitFlight+.08?'Landing':t.at<knitFlight+knitTurnEnd?'Turning':t.at<knitRest?'Sitting':t.at<knitRest+.72?'Curling up':'Asleep'
+ bar.value=Math.round(t.at*1000)
+ const label=$('#napStage')
+ if(label.textContent!==stage)label.textContent=stage
+ const play=$('#playNap'),text=t.playing?'Pause':t.at>=knitEnd?'Replay':'Play'
+ if(play.textContent!==text)play.textContent=text
+}
+function knitTryControls(){
+ return '<div class="knitReplay"><div class="refitNav"><button class="sub" id="tryNap">Try a nap</button><button id="playNap" class="sub" hidden>Replay</button></div>'+
+  '<div id="napFilm" hidden><label class="tiny" for="napPhase">Preview · <span id="napStage"></span></label>'+
+  '<input id="napPhase" type="range" aria-label="Nap preview" min="0" max="'+Math.round(1000*knitEnd)+'" value="0">'+
+  '<div class="refitNav"><button class="sub" data-nap-at="450">Jump</button><button class="sub" data-nap-at="1510">Turn</button><button class="sub" data-nap-at="3750">Sleep</button></div></div></div>'
+}
+function updateKnitTrial(o,bad,options){
+ const btn=$('#tryNap')
+ if(!btn)return
+ btn.disabled=!!bad
+ if(bad||!options.enabled){
+  stopKnitPreview();options.enabled=false
+ }else{
+  const key=[save.pet,o.room,o.x,o.z,o.width,o.length,o.angle,o.size,o.give].join('/')
+  if(key!==draft.napTrial?.key){
+   stopKnitPreview()
+   draft.napTrial={key,p:poufPerch(o,save.pet),at:options.at,playing:options.playing}
+  }
+  knitReadout(draft.napTrial)
+ }
+ $('#napFilm').hidden=$('#playNap').hidden=!options.enabled
+ btn.textContent=options.enabled?'Empty seat':'Try a nap'
+}
+function knitTrialCamera(o,overhead){
+ const a=draft.napTrial,k=save.pet
+ const side=Math.sign(o.x),f=placementScale(o),entry=a.p.start
+ const t=T.MathUtils.smootherstep(a.at,.32,1.19)
+ const zDir=o.room&&o.z>3?-1:1
+ const x=T.MathUtils.lerp(.5*(o.x+entry),o.x-side*.04,t)
+ const y=T.MathUtils.lerp(.28+.35*f,.058+.5*f+(k===1?.148:.098),t)
+ const yaw=-side*(overhead?pi*.5:pi*.5-zDir*(.83-.23*t))
+ const pitch=overhead?1.45:.27+.11*t
+ const distance=T.MathUtils.lerp(2.35,k===1?1.64:1.45,t)
+ const reach=distance*Math.cos(pitch)
+ faceRoom(o.room,x+reach*Math.sin(yaw),y+distance*Math.sin(pitch),o.z+reach*Math.cos(yaw),yaw,-pitch)
+}
+function knitTrialLens(camera){
+ const b=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700&&innerHeight>510
+ const w=mobile?innerWidth:b.left,h=Math.max(100,(mobile?b.top:innerHeight)-92)
+ const t=T.MathUtils.smootherstep(draft.napTrial.at,.32,1.19)
+ const scale=Math.max(draft.g.scale.x,draft.g.scale.z)*.68
+ const wide=Math.max(2.28/w,1.49/h)/4.7
+ const margin=draft.napOverhead?1:1.19
+ const near=margin*Math.max((scale+.34)/w,Math.max(1.12,scale+.14)/h)/(save.pet===1?3.28:2.9)
+ camera.fov=360/pi*Math.atan(innerHeight*T.MathUtils.lerp(wide,near,t))
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-92,innerWidth,innerHeight)
+}
+function softNestJob(){
+ const piece=life.furniture.find(q=>q.kind==='knit'&&q.room>=0)
+ const edit=()=>{
+  closePanel()
+  if(resting)standUp()
+  planner(piece?{...piece}:{...newPouf(),id:life.next,kind:'knit',room:0,tint:0},true)
+  $('[data-piece=nap]')?.click()
+ }
+ return {id:'softNest',name:'A soft spot',place:'Needlework · Knitted pouf',prize:'1 yarn + 1 dye',
+  path:'M4 12c0-6 16-6 16 0v5c0 5-16 5-16 0zM4 12c0 5 16 5 16 0M6 5 4 2m14 3 2-3M10 4h4',
+  text:'Knit a pouf. In Nap, fit the cover to '+esc(companion().name)+' and change Give from 15 mm. Confirm &amp; invite, then let your companion fall asleep.',
+  tip:piece||life.knits.length?'Try a nap to watch the jump and turn before you commit. Only a real visit earns the reward.':'Choose Needlework and stitch the stars. Make a pouf and open Nap.',
+  actions:[...(piece||life.knits.length?[[piece?'Fit pouf':'Make pouf',edit]]:[]),['Needlework',()=>openApp('knit')]]}
 }
 
 // Fold the binding over the actual long edges. The knot repeat is in mm,
@@ -140963,6 +141158,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(draft?.napTrial)return knitTrialLens(camera)
  if(refit?.damask)return damaskLens(camera)
  if(refit?.view==='landing')return landingLens(camera)
  if(keySong)return keySongLens(camera)
