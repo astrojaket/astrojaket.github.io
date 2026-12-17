@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "15ca184e3424fc6b602fe05239dcaa68af3ee9a8329f84750eb400f98d59d024",
+    "title": "The sound of home",
+    "note": "Your companion stirs on the sofa as you come aboard, turns towards you and gives a slow blink. Write a short tune for each pet and choose whether it plays on your return. Aster now prepares their coats while it builds the cabin.",
+    "tip": "Choose your companion’s name in Cabin, then Call tune. Try D, G, A, E, B. Turn on the speaker, tap Listen, select Play when I board and Save. Switch to Flight, then back to Cabin. Use Call pet to invite your companion over.",
+    "alt": "An orange tabby sits on the cabin sofa beside a five-note call tune, tempo control and the selected Play when I board option.",
+    "date": "2026-12-17",
+    "build": "15ca184e3424",
+    "number": 89,
+    "mb": 42.9,
+    "image": "15ca184e3424.jpg"
+  },
+  {
     "sha256": "379f7c0bc3531b6ce702e8e24b037685d22a2dca3c2938866500397df91197e4",
     "title": "Pool of light",
     "note": "Weave a shade for the floor lamp. Shape the pleats, colour the binding and adjust how much light passes through the cloth. Try a soft amber glow for evening and a brighter light for reading during the day.",
