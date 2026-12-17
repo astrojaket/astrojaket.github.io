@@ -2544,6 +2544,9 @@ body.shoot:has(#finder.tripod)::after{
  .viewDial{margin-top:8px;gap:3px}
  #viewHint{margin:8px 0}
 }
+#shop.beamLab #fitNote{display:block;line-height:1.3;min-height:34px;color:#c3e4de;margin:0}
+#shop.beamLab .periods button{flex:1;padding:0 4px;min-height:34px;font-size:13px}
+#shop.beamLab .dial{margin:9px 0}
 #shop.inlayLab #fitNote{display:block;min-height:36px;line-height:1.35;color:#c8dedb;padding:4px 0}
 #shop.inlayLab .dieRows{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:6px 0 10px}
 #shop.inlayLab .dieRows button{min-height:34px;text-transform:capitalize;border-radius:6px;font-size:13px}
@@ -99852,6 +99855,11 @@ function homeProjects(){
    actions:[['Survey lamp',edit(draftLightID)],['Field journal',()=>{
     closePanel();useObject(deskJournal.root.userData.use)
    }],['Hand loom',weave]]},
+  {id:'sunBreakfast',name:'Breakfast light',place:'Galley · Window light',prize:'1 flax + 1 daily seed',
+   path:'M3 15h18M6 15a6 6 0 0 1 12 0M12 2v3M3 6l2 2m14 0 2-2M5 19h14',
+   text:'Use Day in Window light. Aim the beam at the table, adjust the blind to taste and save. Serve a coffee in daylight for a daily seed and a first-time flax bonus.',
+   tip:!galleyBuilt?'Install the galley first.':!breakfastReady()?'Choose Aim at table or tap the tabletop, then look for Table lit.':cabinEvening()?'Switch to Day lights to serve.':life.beamDay===puzzleDay()?'Seed collected. Come back tomorrow.':'Table lit · Serve at the Coffee bar or the espresso machine.',
+   actions:galleyBuilt?[['Window light',edit('kitchen:glass','beamOpen')],[cabinEvening()?'Day lights':'Evening lights',()=>{changeLight();cabinJobs('sunBreakfast')}],['Coffee bar',()=>coffee()]]:[['Rooms +',()=>backHome('rooms')]]},
   {id:'houseBlend',name:'House blend',place:'Galley · Brewer dials',prize:'1 seed + 1 dye',
    path:'M3 11a9 9 0 1 1 18 0v5H3zM12 12l5-6M6 12h1m5-8v2M7 7l1 1m9 4h1M6 20h12',
    text:'Choose a coffee. Set the two coloured markers to its grind and heat. Save, brew that recipe at the machine with both needles on the marks, then draw and serve your foam art.',
@@ -110030,7 +110038,7 @@ function serveCoffee(recipe,pours,atMachine=false,traced=false,brew=null){
  life.pours??={}
  life.pours[recipe]=pours
  useMug(recipe)
- reward(save.rooms.includes('kitchen')?35:20,coffeeMenu[recipe][0]+' · Mug equipped'+(traced?tracePrize():'')+teaMorning()+(atMachine?coffeeCornerPrize():'')+regulatorPrize(brew))
+ reward(save.rooms.includes('kitchen')?35:20,coffeeMenu[recipe][0]+' · Mug equipped'+(traced?tracePrize():'')+teaMorning()+sunlightPrize()+(atMachine?coffeeCornerPrize():'')+regulatorPrize(brew))
  if(panel)closePanel()
 }
 function coffee(recipe=0,table=null){
@@ -120752,6 +120760,11 @@ function registerTableLight(){
     float occluded(float d,float w){
      return exp2(-max(0.,d)/w);
     }
+    // Cosine-weighted coverage of a disk at height h above the wood.
+    float plateCoverage(float d,float r,float h){
+     float a=d*d+h*h-r*r;
+     return .5*(1.-a*inversesqrt(a*a+4.*r*r*h*h));
+    }
     float utensil(vec2 p,float ground){
      vec2 span=spoonGrip.xy-spoonTip.xy;
      float s=clamp(dot(p-spoonTip.xy,span)/max(.00001,dot(span,span)),0.,1.);
@@ -120774,7 +120787,8 @@ function registerTableLight(){
      // Charger foot at radius 141 mm, flared rim 34 mm above
      // the timber. The foot has a sharp contact and the lip a soft one.
      float dPlate=length(q-vec2(.216,.123));
-     float saucer=.71*occluded(dPlate-.181,.046)+.21*occluded(dPlate-.233,.031);
+     float saucer=max(.93*plateCoverage(dPlate,.177,.008),
+                      max(.84*plateCoverage(dPlate,.217,.016),.68*plateCoverage(dPlate,.260,.034)));
      float linen=clothEdge(q-vec2(.253,.562),vec2(.088,.139),.009);
      float hem=.5*occluded(linen,.005)+.2*occluded(linen,.019);
      float place=.61*occluded(dMat-.236,.006)+.16*occluded(dMat-.236,.025);
@@ -135489,6 +135503,7 @@ function changeFinish(patch){
  if(isFilm(id)){
   // A live drag changes only this pane and its daylight, not the furniture.
   setWindowFilm(fittingsByName.get(id).room)
+  if(refit.view==='wingGuide')$('#fitNote').textContent=beamHint()
   if(silverView()){
    if(patch.mirrorX!=null)frameSilver()
    if(patch.silver!=null){
@@ -135626,6 +135641,7 @@ function refitPanel(){
  const mat=s.targets[0]?.userData.baseGlaze||s.targets[0]?.material,hex=isPlanter(id)?potSlip(v,s.copies.keys().next().value).base:id==='deskMug'?mugRecipe(v).base:id==='lamplight'?lampTint(v):id==='keycaps'?capColour(v,refit.keyScope??'letters'):v.color||'#'+(mat||strip).color.getHexString()
  const btn=(action,name,cls='sub',attr='')=>button('refit',name,cls,'data-cmd="'+action+'" '+attr)
  const select=(key,choices,value,name)=>'<select aria-label="'+name+'" id="'+key+'">'+Object.entries(choices).map(([k,label])=>'<option value="'+k+'" '+(k===value?'selected':'')+'>'+label+'</option>').join('')+'</select>'
+ if(isFilm(id)&&refit.view==='wingGuide')return wingGuidePanel(btn)
  if(isFilm(id)&&refit.view==='silverInlay')return inlayPanel(v,btn)
  if(isFilm(id)&&silverView())return silverPanel(v,btn)
  if(s.kind==='wax')return waxPanel(btn)
@@ -136052,7 +136068,7 @@ function refitCommand(el){
  if(scatters.has(id)&&needleCommand(cmd,el))return
  if(tailorable(id)&&runnerAction(cmd))return
  if(isFilm(id)){
-  if(silverCommand(cmd))return
+  if(wingGuideCommand(cmd)||silverCommand(cmd))return
   if(cmd==='noPrint'){recordFinish();changeFinish({marks:null,source:null});return refitPanel()}
   if(['glassAisle','glassRim','glassSide'].includes(cmd)){refitView(cmd);return refitPanel()}
  }
@@ -136322,7 +136338,7 @@ function selectFitting(e){
  if(arrangingKeys())return boardDrag(e,true)
  if(watchingDesk())return grabEncoder(e)
  if(refit.id==='manuals')return pickVolume(e)
- if(silverView())return
+ if(silverView()||refit.view==='wingGuide')return
  if(refit.id===croftID)return grabCroft(e)
  if(refit.id===cookRailID)return grabUtensil(e)
  if(refit.view==='wax')return
@@ -136542,6 +136558,14 @@ function refitLens(camera){
  if(watchingDesk())return watchLens(camera)
  if(refit?.id==='manuals')return volumeLens(camera)
  if(arrangingPaper())return paperLens(camera)
+ if(refit?.view==='wingGuide'){
+  const panel=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+  const top=phone?panel.top:innerHeight
+  camera.fov=refit.guideSeat==='sill'?44:65
+  if(phone)camera.fov=360/pi*Math.atan(Math.tan(camera.fov*pi/360)*innerHeight/Math.max(196,top-84)*.76)
+  camera.setViewOffset(innerWidth,innerHeight,phone?0:(innerWidth-panel.left)*.5,phone?(innerHeight-top-84)*.5:-23,innerWidth,innerHeight)
+  return
+ }
  if(silverView()){
   const panel=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
   const w=phone?innerWidth:panel.left,h=Math.max(180,(phone?panel.top:innerHeight)-88)
@@ -150561,6 +150585,7 @@ function lightBerth(p){
 function daylightAnchor(){
  const p=cabinEye.position,i=wingAt(p.x,p.z)
  for(const shell of cheekShells)shell.visible=p.z<foreDoor&&i>0&&Math.sign(p.x)===Math.sign(shell.position.x)
+ behindStop=null
  roomCover.color.set(0xffebd0)
  lightBerth(p)
  aimPendant(p)
@@ -150572,12 +150597,21 @@ function daylightAnchor(){
   roomCover.target.position.copy(deckPoint(i,0,.86,2.7))
   roomCover.position.copy(deckPoint(i,4.8,5.5,11.6))
   // The crossway shares a wing index but has no room window.
-  const pane=panes.get(save.rooms[i-1]||staging)?.material.uniforms
+  const glass=panes.get(save.rooms[i-1]||staging)
+  const pane=glass?.material.uniforms,guide=glass?.userData.guide
+  if(guide){
+   const {ray,v,tint}=guide
+   roomCover.position.copy(roomCover.target.position).addScaledVector(V(ray.x*b.sign,ray.y,ray.z*b.sign),beamLength)
+   roomCover.color.copy(tint)
+   roomCover.shadow.radius=-(.00375+.00015*v.soft)
+   roomCover.intensity*=v.output*.01
+  }
+  if(pane&&bayModels[save.rooms[i-1]||staging]?.visible)behindStop=stopShadow(b,roomCover.position,roomCover.target.position)
   const dim=pane?.absorption.value??0
   if(dim)roomCover.color.lerp(pane.ink.value,.33*dim)
   roomCover.intensity*=(1-dim)*T.MathUtils.smoothstep((p.z-b.z)*b.sign,-1.8,.18)
   if(save.rooms[i-1]==='bedroom')roomCover.intensity*=T.MathUtils.smoothstep(bedOpening().half,0,.065)
-  if(pane&&!inGallery(p))return 1-dim
+  if(pane&&!inGallery(p))return (1-dim)*(.2+.8*(guide?.sky??1))
  }else{
   roomCover.target.position.set(0,.84,0)
   roomCover.position.copy(roomCover.target.position).addScaledVector(portBlind.incoming,10.23)
@@ -150606,7 +150640,9 @@ function filmSettings(style){
 }
 function setWindowFilm(room){
  const pane=panes.get(room),u=pane.material.uniforms
- const v=filmSettings(refitDefaults()[room+':glass'])
+ const style=refitDefaults()[room+':glass']
+ setWingGuide(pane,style?.[cabinEvening()?'evening':'day'])
+ const v=filmSettings(style)
  setSilver(pane,v)
  u.coating.value=v.coating/100
  u.absorption.value=v.filter/100
@@ -150723,7 +150759,7 @@ function glassTools(v,btn){
   btn(key,label,'sub','aria-pressed="'+(current===key)+'"')).join('')+'</div>'
  return tabs({day:'Day',evening:'Evening'},cabinEvening()?'evening':'day')+
   tabs({glassAisle:'Aisle',glassSide:'Oblique',glassRim:'Edge'},refit.view)+
-  '<div class="refitNav">'+btn('silverFace','Silvered glass')+'</div>'+
+  '<div class="refitNav">'+btn('silverFace','Silvered glass')+btn('beamOpen','Window light')+'</div>'+
   finishDial('coating','Glare control',0,100,1,v.coating,1,'%')+
   finishDial('filter','Darkening',0,85,1,v.filter,1,'%')+
   '<div class="tiny">Ceramic border · Ink colour</div>'
@@ -150811,6 +150847,163 @@ function cladCommand(){
   g.traverse(m=>{m.userData.noShadow=true})
   g.visible=false
  }
+}
+
+// An adjustable optical guide steers cabin light only. The catalogue,
+// ship attitude and eclipse attenuation stay with the flight simulation.
+const windowAim={sill:[.813,1.412,5.534,pi,-.4],hob:[.9,1.56,4,-1.92,-.48],
+ table:[-.43,1.57,3.63,1.76,-.34],room:[0,1.61,.88,pi,-.126],
+ window:[0,1.61,3.28,pi,.068]}
+const tableCentre=V(-2.28,.881,3.97)
+const beamLength=Math.hypot(4.8,4.64,8.9)
+function guideState(style){
+ const a=style||{}
+ return {bearing:clamp(a.bearing??28,-47,47),fall:clamp(a.fall??25,6,45),
+  output:clamp(a.output??100,0,180),soft:clamp(a.soft??65,0,100),sunTint:a.sunTint||'#ffebd0',
+  rows:clamp(Math.round(a.rows??0),0,17),tilt:clamp(a.tilt??0,-68,68),slatTint:a.slatTint||'#bda57d'}
+}
+function guideRay(v){
+ const h=v.bearing*pi/180,a=v.fall*pi/180
+ return V(Math.sin(h)*Math.cos(a),Math.sin(a),Math.cos(h)*Math.cos(a))
+}
+function guideAngles(p){
+ const dz=6.495-p.z
+ if(dz<=.08)return
+ const bearing=Math.round(Math.atan2(-p.x,dz)*180/pi)
+ const fall=Math.round(Math.atan2(1.863-p.y,Math.hypot(p.x,dz))*180/pi)
+ if(Math.abs(bearing)<=47&&fall>=6&&fall<=45)return {bearing,fall}
+}
+// Reuse the Blender-formed aluminium crown, rail and weighted shoe.
+// The wing cassette is outboard of the smart glass and pressure seal.
+let wingStock
+function wingCassette(pane){
+ const stock=wingStock??=sewnStock(artData.blind)
+ const root=node(pane.parent,0,2.775,6.583)
+ const metal=new T.MeshStandardMaterial({metalness:.38,roughness:.37,vertexColors:true,side:T.DoubleSide})
+ const blade=new T.InstancedMesh(stock.louvre,metal,17)
+ const bottom=part(root,stock.shoe,metal,0,0,0)
+ const cap=part(root,stock.cassette,graphite,0,0,0)
+ bottom.scale.x=cap.scale.x=5.36/4.78
+ root.add(blade)
+ const cords=[]
+ for(const s of [-1,1])for(const edge of [-1,1])
+  cords.push(tube(root,titanium,1.683*s,0,edge*.059,.003,1))
+ root.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;m.raycast=()=>{}}})
+ return {root,blade,metal,bottom,cords}
+}
+function setWingGuide(pane,style){
+ const v=guideState(style)
+ // Preserve the original direction at full precision for unedited saves.
+ const ray=style?.bearing!=null||style?.fall!=null?guideRay(v):V(4.8,4.64,8.9).normalize()
+ const a=v.tilt*pi/180
+ const sky=1-v.rows/17*slatCoverage(a,.34)
+ pane.userData.guide={ray,sky,v,tint:new T.Color(v.sunTint)}
+ let blind=pane.userData.louvres
+ if(!v.rows){if(blind)blind.root.visible=false;return}
+ blind??=pane.userData.louvres=wingCassette(pane)
+ const {root,blade,metal,bottom,cords}=blind
+ root.visible=true;metal.color.set(v.slatTint);blade.count=v.rows
+ const mat=new T.Matrix4().makeRotationX(-a)
+ mat.scale(V(5.36/4.78,1,1))
+ for(let j=0;j<v.rows;j++)blade.setMatrixAt(j,mat.setPosition(0,-.063-j*bladePitch,0))
+ blade.instanceMatrix.needsUpdate=true;blade.computeBoundingSphere()
+ const drop=.037+v.rows*bladePitch
+ bottom.position.y=-drop
+ for(const c of cords){
+  c.position.z=Math.sign(c.position.z)*(.059*Math.cos(a)+.003)
+  c.position.y=-drop*.5;c.scale.y=drop
+ }
+}
+function currentGuide(){
+ return guideState(refit.parts[refit.id]?.[cabinEvening()?'evening':'day'])
+}
+function wingLens(){
+ const id=fittingsByName.get(refit.id).room
+ const pose=windowAim[refit.guideSeat]||windowAim.room
+ faceRoom(save.rooms.indexOf(id)+1,...pose)
+}
+function tableBeam(style){
+ if(style?.bearing==null||style?.fall==null)return false
+ const v=guideState(style),ray=guideRay(v)
+ const p=tableCentre.clone().addScaledVector(ray,(6.495-tableCentre.z)/ray.z)
+ const slats=slatCoverage(v.tilt*pi/180,ray.y/ray.z)
+ return Math.abs(p.x)<.85&&Math.abs(p.y-1.863)<.42&&v.output>=40&&
+  (style.filter??0)<70&&(v.rows<6||slats<.8)
+}
+function breakfastReady(){
+ return save.rooms.includes('kitchen')&&tableBeam(save.interiors?.['kitchen:glass']?.day)
+}
+function sunlightPrize(){
+ if(!breakfastReady()||cabinEvening()||life.beamDay===puzzleDay())return ''
+ life.beamDay=puzzleDay();save.seeds++
+ if(life.jobs.includes('sunBreakfast'))return ' · Breakfast light +1 seed'
+ life.jobs.push('sunBreakfast');save.loom.flax++
+ return ' · Breakfast light +1 seed +1 flax'
+}
+function beamHint(){
+ const room=fittingsByName.get(refit.id).room
+ const s=refit.parts[refit.id]?.[cabinEvening()?'evening':'day']
+ const v=guideState(s)
+ if(!v.output)return 'Beam off · Raise brightness to see direct light.'
+ if(room==='kitchen'&&!cabinEvening()){
+  if(tableBeam(s))return 'Table lit · Save, then serve coffee with Day lights on.'
+  if((s?.filter??0)>=70)return 'Lower Darkening under Glass to let the light through.'
+  if(v.output<40)return 'Set brightness to at least 40% for breakfast.'
+  if(v.rows>=6&&slatCoverage(v.tilt*pi/180,guideRay(v).y/guideRay(v).z)>=.8)return 'Open the slats to let light reach the table.'
+ }
+ return 'Tap a surface to aim the cabin light. The sky stays fixed.'
+}
+function wingGuidePanel(btn){
+ const r=refit,kitchen=fittingsByName.get(r.id).room==='kitchen',night=cabinEvening(),v=currentGuide()
+ const nav=(...buttons)=>'<div class="refitNav periods">'+buttons.join('')+'</div>'
+ const tab=(k,name,on)=>btn(k,name,'sub','aria-pressed="'+on+'"')
+ const eye=(k,name)=>tab('beamView'+k,name,r.guideSeat===k)
+ const color=(k,label)=>'<label class="finishLine">'+label+'<input aria-label="'+label+'" type="color" data-seam="'+k+'" value="'+v[k]+'"></label>'
+ card('Window light',nav(btn('glassAisle','Glass'),btn('undo','Undo','sub','id="undoFinish" '+(r.past.length?'':'disabled')),btn('beamReset','Reset light'))+
+  nav(tab('day','Day',!night),tab('evening','Evening',night))+
+  nav(eye('room','Room'),eye('window','Pane'),...(kitchen?[eye('hob','Hob'),eye('table','Table'),eye('sill','Sill')]:[]))+
+  '<small id="fitNote" role="status">'+beamHint()+'</small><div class="refitBody">'+
+  (kitchen?nav(btn('beamTable','Aim at table'),btn('beamHob','Aim at hob')):'')+
+  finishDial('bearing','Across',-47,47,1,v.bearing,1,'°')+finishDial('fall','Down',6,45,1,v.fall,1,'°')+
+  finishDial('output','Brightness',0,180,1,v.output,1,'%')+color('sunTint','Light colour')+
+  finishDial('soft','Soft edges',0,100,1,v.soft,1,'%')+
+  finishDial('rows','Lower blind',0,17,1,v.rows,1,' slats')+
+  finishDial('tilt','Slat tilt',-68,68,1,v.tilt,1,'°')+color('slatTint','Brushed metal')+
+  '</div><div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design'+oilCost(r.parts),'primary')+'</div>','bespoke atelier beamLab')
+ wireFinishInputs($('#shop'));wingLens()
+}
+function aimWing(p){
+ const angles=p&&guideAngles(p)
+ if(!angles){$('#fitNote').textContent='Out of range · Try a lower point further from the window.';return}
+ recordFinish();changeFinish(angles);refitPanel()
+}
+function pointWing(e){
+ const room=fittingsByName.get(refit.id).room,root=bayModels[room]
+ const ray=new T.Raycaster()
+ ray.setFromCamera({x:e.clientX*2/innerWidth-1,y:1-e.clientY*2/innerHeight},cabinEye)
+ const hit=ray.intersectObject(root,true).find(h=>{
+  if(!h.object.material||h.object.material.transparent||h.object.material.colorWrite===false)return false
+  for(let m=h.object;m;m=m.parent)if(!m.visible)return false
+  return true
+ })
+ aimWing(hit&&root.worldToLocal(hit.point))
+}
+function wingGuideCommand(cmd){
+ const r=refit
+ if(cmd==='beamOpen'){
+  r.view='wingGuide';r.guideSeat='room'
+ }else if(r.view!=='wingGuide')return false
+ else if(cmd.startsWith('beamView'))r.guideSeat=cmd.slice(8)
+ else if(cmd==='beamTable'||cmd==='beamHob'){
+  const table=cmd==='beamTable'
+  r.guideSeat=table?'table':'hob'
+  aimWing(table?tableCentre:V(2.1,1.04,4.32))
+  return true
+ }else if(cmd==='beamReset'){
+  recordFinish()
+  changeFinish({...guideState(),bearing:null,fall:null})
+ }else return false
+ refitPanel();return true
 }
 
 // Positions use percent of the plate's half extents. Radii use the
@@ -166963,6 +167156,27 @@ function materials(){
  cloth=finishSurface(new T.MeshStandardMaterial({map:linenMap,roughness:.93}),linenMap,.00185)
  pillowPaint=cloth.clone()
 }
+// In wing rooms the physical window stop is the first surface in
+// the directional depth map. Reject a sphere only when its entire
+// projection lands on opaque metal, within the stop's outer edges
+// and behind its sun-facing plane. Preserve the stop itself.
+let behindStop
+function stopShadow(b,source,target){
+ const n=source.clone().sub(target).normalize()
+ if(n.z*b.sign<.4)return
+ const z=b.z+6.495*b.sign,rx=Math.hypot(1,n.x/n.z),ry=Math.hypot(1,n.y/n.z)
+ const near=roomCover.shadow.camera.near+.03
+ return sphere=>{
+  const p=sphere.center,r=sphere.radius+.016
+  const dz=(z-p.z)*b.sign
+  if(dz<=r)return false
+  const t=dz/Math.abs(n.z)
+  const x=p.x+t*n.x,y=p.y+t*n.y
+  const u=Math.abs(x-b.x),v=Math.abs(y-1.863),a=r*rx,h=r*ry
+  if(u+a>=6.98||v+h>=5.98||u-a<=2.645&&v-h<=.898)return false
+  return (source.x-x)*n.x+(source.y-y)*n.y+(source.z-z)*n.z>near+r/Math.abs(n.z)
+ }
+}
 // A ray that misses the command window contributes no direct sun.
 // Test the shadow caster sphere in the same aperture coordinates as
 // the fragment shader. Extend each bound by the projected radius, the
@@ -166971,6 +167185,7 @@ function limitSunlight(shadow){
  const frustum=shadow.getFrustum(),inside=frustum.intersectsSphere
  frustum.intersectsSphere=function(s){
   if(!inside.call(this,s))return false
+  if(shadow.radius<0&&behindStop)return !behindStop(s)
   const dir=portBlind?.incoming,p=s.center
   if(!dir||shadow.radius<=0||shadow.radius>.03||dir.z>=-.4||p.z-s.radius< -4.362)return true
   const run=(p.z+4.362)/-dir.z
@@ -171669,6 +171884,7 @@ for(let b of document.querySelectorAll('[data-key]')){
  b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
 $('#view').onpointerdown=e=>{
+ if(refit?.view==='wingGuide')return pointWing(e)
  if(refit?.view==='silverInlay')return touchInlay(e,'down')
  if(gesture?.kind==='curtainPull')return pullPointer(gesture,e,true)
  if(bootEdit&&!panel)return bootPointer(e,'down')
