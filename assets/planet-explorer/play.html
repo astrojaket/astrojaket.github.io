@@ -2643,6 +2643,16 @@ body:has(#doing.passage) header{display:none}
    size.textContent=pc+'% of 52.3 MB'
   }
  }
+ screen.board=(label,index,total)=>{
+  if(!retry.hidden)return
+  note.textContent=label
+  bar.hidden=size.hidden=false
+  bar.max=total
+  bar.value=index-1
+  bar.setAttribute('aria-label','Cabin preparation')
+  bar.setAttribute('aria-valuetext',label+' · step '+index+' of '+total)
+  size.textContent='ASTER  ·  '+index+' / '+total
+ }
  screen.ready=()=>{
   if(!retry.hidden)return
   document.documentElement.removeAttribute('data-boot')
@@ -82144,6 +82154,9 @@ function reflectedCabin(){
  scene.background=new T.Color(0x151823)
  let key
  const atlas=roomAtlas()
+ // Compile the same environment variant used on the first draw. The
+ // probe fills this target in place before the deck is rendered.
+ deck.environment=atlas.sheet.texture
  cabinProbe={atlas,dirty:true,output:null,update(){
   atlas.update(this.dirty)
   const moved=movedOutside()
@@ -82180,7 +82193,6 @@ function reflectedCabin(){
   this.count=capture(night)
   const out=bake.fromScene(scene,0,.055,12,{size:128,position})
   atlas.transfer(out,0)
-  deck.environment=atlas.sheet.texture
   this.output?.dispose()
   this.output=out
   key=hash
@@ -82910,7 +82922,39 @@ function display(words,colour='#83eee3'){
  for(let i=0;i<9;i++)c.fillRect(294,78+i*19,35+((i*177)%145),6)
  return new T.MeshBasicMaterial({map:texture(c)})
 }
+// Only the player's first boarding yields between stations. A job can
+// also open the cabin and position a tool immediately in the same call.
+let boarding=false
+async function boardCabin(){
+ if(boarding)return
+ boarding=true
+ launchScreen.hidden=false
+ document.documentElement.setAttribute('data-boot','')
+ keys.clear()
+ let station=0
+ const step=label=>{
+  launchScreen.board(label,++station,9)
+  return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+ }
+ try{
+  for(const label of cabinAssembly())await step(label)
+  enterCabin()
+  await surfacesReady
+  await step('Lighting the cabin')
+  await prepareDeckPrograms()
+  await step('Bringing the view into focus')
+  boarding=false
+  requestAnimationFrame(()=>requestAnimationFrame(launchScreen.ready))
+ }catch(error){
+  window.onerror(String(error))
+  console.error(error)
+ }
+}
 function makeCabin(){
+ for(const _ of cabinAssembly()){}
+}
+function* cabinAssembly(){
+ yield 'Opening the command cabin'
  materials()
  const panel=wallPaint,trim=graphite,oak=woodPaint,brass=0xb47641
  strip=bright(0xffe6b5)
@@ -82936,6 +82980,7 @@ function makeCabin(){
   if(s>0)box(deck,trim,s*2.945,2.9,0,.39,.73,8.85)
   overheadBins(s)
  }
+ yield 'Setting up the science desk'
  // Science desk and inset keyboard
  makeStow();buildFieldRack();buildStepLight()
  stationDesk();buildCaseBank()
@@ -82944,11 +82989,15 @@ function makeCabin(){
   if(side===1)for(let y of [1.81,1.9,1.99,2.08,2.17])box(deck,trim,3.08*side,y,1.29,.051,.019,.82)
  }
  fieldManuals()
+ yield 'Unpacking the window seat'
  // Upholstered window couch
  const sofa=usable(node(deck),"Sit on the couch","sit")
  const seatStock=sewnStock(artData.settee)
  sofaPlinth(sofa,oak,trim,seatStock)
  stitchSofa(sofa,seatStock)
+ yield 'Welcoming the crew'
+ applyPet()
+ yield 'Preparing the garden and berth'
  coziness()
  garden=node(deck);model=makePlanetarium();carpet=node(deck)
  buildHerbs()
@@ -82957,7 +83006,10 @@ function makeCabin(){
  usable(throwRug,'Sit on the couch','sit')
  usable(displayGlobe,'Arrange keepsakes','collection')
  for(const plant of plantLeaves)usable(plant.parent,'Tend the window garden','garden')
- cabinDetails();wallAtlas();interiorJoinery();deskControls();restoreSalver();makeExplorer();lightCabin();bindCabin();cladCommand();makeDraught();makeOrchidShelf();configureBays();shadeParts(deck)
+ yield 'Fitting the cabin panels'
+ cabinDetails();wallAtlas();interiorJoinery();deskControls();restoreSalver();makeExplorer();lightCabin();bindCabin();cladCommand();makeDraught();makeOrchidShelf()
+ yield 'Restoring your finishes'
+ configureBays();shadeParts(deck)
 }
 function equipped(id){
  const opt=options.find(o=>o[0]===id),trial=options.find(o=>o[0]===preview)
@@ -87592,11 +87644,15 @@ function companionModel(k){
  for(let part of body)part.userData.restHeight=part.position.y
  const legs=rigPet(root,fur,k)
  usable(root,'Visit companion','pets');root.userData.pet=k
- petModels.push({root,head,tail,eyes,ears,fur,mark,body,legs,scarf,field,bands:[leather,silk,field.band],thread,disc,items:[collar,bow,hat]})
+ petModels[k]={root,head,tail,eyes,ears,fur,mark,body,legs,scarf,field,bands:[leather,silk,field.band],thread,disc,items:[collar,bow,hat]}
+ if(explorer){shadeParts(root);dressFieldWear(petModels[k])}
 }
 function matClone(c){return mat(c).clone()}
 function applyPet(){
  const k=petTrial?.index??save.pet,p=petTrial||companion()
+ // Keep the species index stable even when the rabbit boards before
+ // the dog. The cat also owns the shared berth and headwear fixtures.
+ for(const i of new Set([0,k,...aboard()]))if(!petModels[i])companionModel(i)
  petModels.forEach((m,i)=>{
   const data=i===k?p:save.pets[i]
   m.root.visible=i===k||(!petTrial&&!!save.life?.crew.includes(i))
@@ -87610,8 +87666,6 @@ function applyPet(){
  if(typeof refreshDish==='function')refreshDish()
 }
 function coziness(){
- for(let k=0;k<3;k++)companionModel(k)
- applyPet()
  makeFestoon()
  buildIvy()
  buildSill()
@@ -97709,6 +97763,7 @@ function stepPet(dt){
   })
  }
  for(const [i,m] of petModels.entries()){
+  if(!m)continue
   // A fitting-room preview has its own route and pose. The cat can
   // return to the same step or nap after cancelling or saving a design.
   const fitting=petTrial&&i===k&&wardrobe?.[i]
@@ -98877,7 +98932,7 @@ function updateInteraction(){
   let left=clamp(dx,108,innerWidth-108),top=clamp(dy,96,innerHeight-116)
   // The reticle can pick a cabinet behind a companion's face.
   if(!label.hidden)for(const [k,m] of petModels.entries()){
-   if(!m.root.visible||m.root.position.distanceToSquared(cabinEye.position)>picker.far**2)continue
+   if(!m?.root.visible||m.root.position.distanceToSquared(cabinEye.position)>picker.far**2)continue
    ;[left,top]=petPrompt(k,x,y,label,[left,top])
   }
   label.style.left=left+'px'
@@ -114535,7 +114590,7 @@ function loadPetCushion(k,occupied,rest,phase){
   p.setY(j,h-edge*(sink+local*.0021))
  }
  p.needsUpdate=true;c.needsUpdate=true;panNormals(g,seat.userData.joins)
- for(const pet of petModels)for(const {foot} of pet.legs)foot.userData.contact=null
+ for(const pet of petModels)if(pet)for(const {foot} of pet.legs)foot.userData.contact=null
 }
 
 // The Blender drape is the cutting surface. Carry a second layer under
@@ -135123,6 +135178,10 @@ function applyLayer(m,original,style,id){
  if(previousShader&&previousShader!==m.onBeforeCompile){m.dispose();m.needsUpdate=true}
  if(id==='kitchen:tile'||id==='kitchen:counter')tuneGalleyFinish(m,id,style)
 }
+function dressFieldWear({field}){
+ for(const mat of [field.felt,field.peak])changeGrain(mat,finishMaps.get('linen'),{scale:49},'cap')
+ for(const mat of [field.band,field.knot])changeGrain(mat,finishMaps.get('linen'),{scale:35},'ribbon')
+}
 function finishCabin(){
  if(typeof cabinProbe!=='undefined'&&cabinProbe)cabinProbe.dirty=true
  const d=refitDefaults()
@@ -135142,10 +135201,7 @@ function finishCabin(){
  }
  if(typeof dressAwards==='function'&&parlour){dressAwards(d[awardZone]);parlour.units.forEach(dressClub)}
  if(typeof setBreakfast==='function')setBreakfast(d)
- for(const {field} of petModels){
-  for(const mat of [field.felt,field.peak])changeGrain(mat,finishMaps.get('linen'),{scale:49},'cap')
-  for(const mat of [field.band,field.knot])changeGrain(mat,finishMaps.get('linen'),{scale:35},'ribbon')
- }
+ petModels.forEach(dressFieldWear)
  if(explorer){
   changeGrain(explorer.suit,finishMaps.get('linen'),{},'sleeve')
   changeGrain(explorer.uniform.sleeve,finishMaps.get('linen'),{},'sleeve')
@@ -144795,7 +144851,7 @@ function gatherWalkers(){
  neighbours.length=0
  if(petTrial||panel||staging)return
  for(const [i,m] of petModels.entries()){
-  if(!m.root.visible)continue
+  if(!m?.root.visible)continue
   const w=i===save.pet?walker:friendsWalk[i]
   if(w.state==='walk')neighbours.push(w)
  }
@@ -147808,7 +147864,7 @@ function advanceMeasure(j,dt){
   const b=berthFor(j.room)
   let wait=false
   for(let k=0;k<petModels.length;k++){
-   if(!petModels[k].root.visible)continue
+   if(!petModels[k]?.root.visible)continue
    const w=k===save.pet?walker:friendsWalk[k]
    const x=(w.x-b.x)*b.sign,z=(w.z-b.z)*b.sign
    if(w.state!=='walk'||x< -1.78||x>-.19||z<.48||z>2.58)continue
@@ -151654,6 +151710,31 @@ function mirrorThroughDoor(p){
  if(!id||!panes.get(id)?.material.uniforms.silver.value.w)return 0
  const b=berthFor(i),run=Math.abs(p.z-b.z)
  return Math.abs(p.x-b.x)*6.479<1.13*(run+6.479)+2.7*run?i:0
+}
+// Queue the first room's programs together so the driver can link them
+// concurrently. Match the linear offscreen pass and its reserved lamps.
+// Traversing the entire deck here would compile uninstalled fittings too.
+function prepareDeckPrograms(){
+ const target=renderer.getRenderTarget()
+ try{
+  renderer.setRenderTarget(wideGlass)
+  deck.onBeforeRender(renderer,deck,cabinEye)
+  const wings=new Set(Object.values(bayModels))
+  const visible={
+   traverseVisible(){}, // Three gathers all lights from the target scene.
+   traverse(fn){
+    // The first view faces the command window. Leave fitted rooms
+    // beyond the crossway to their own first visit.
+    function visit(m){
+     if(!m.visible||wings.has(m))return
+     if(m.isMesh&&m.layers.test(cabinEye.layers)&&m.material.visible)fn(m)
+     for(const child of m.children)visit(child)
+    }
+    visit(deck)
+   }
+  }
+  return renderer.compileAsync(visible,cabinEye,deck)
+ }finally{renderer.setRenderTarget(target)}
 }
 function reflectPort(){
  const p=cabinEye.position
@@ -169393,7 +169474,7 @@ function companionContact(uniforms){
   }else foot.set(0,10,0,0)
   let n=0
   for(const m of petModels){
-   if(m===lapAnimal||!m.root.visible||m.root.position.distanceToSquared(cabinEye.position)>100)continue
+   if(m===lapAnimal||!m?.root.visible||m.root.position.distanceToSquared(cabinEye.position)>100)continue
    const tail=m.tail.children[0].children[0]
    const tube=tail.geometry.parameters
    const offset=n*7
@@ -173791,15 +173872,8 @@ function dispatch(a,el){
   if(travel)finishTravel(true)
   cruise(o,a==='field');break
  case 'cabin':
-  if(!cloth&&!travel){
-   launchScreen.hidden=false
-   launchScreen.stage('Opening the command cabin')
-   document.documentElement.setAttribute('data-boot','')
-   // Keep the original synchronous transition so jobs can immediately
-   // position the player. Reveal the cabin after its first paint.
-   enterCabin()
-   surfacesReady.then(()=>requestAnimationFrame(()=>requestAnimationFrame(launchScreen.ready)))
-  }else enterCabin()
+  if(!cloth&&!travel)boardCabin()
+  else if(!boarding)enterCabin()
   break
  case 'action':action();break
  case 'relic':if(o&&found(o))previewRelic(o.id===299?'venus':'crystal',o);break
@@ -174321,6 +174395,7 @@ function radar(){
  g.restore()
 }
 function frame(now){
+ if(boarding){last=now;requestAnimationFrame(frame);return}
  const elapsed=clamp((now-last)/1000,.0001,1),dt=Math.min(elapsed,.2);last=now;time+=dt
  tick(elapsed);lifeTick(dt);campaignTick(dt)
  if(finder){renderFinder(dt);requestAnimationFrame(frame);return}
