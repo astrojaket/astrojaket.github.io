@@ -2707,6 +2707,15 @@ body:has(#doing.passage) header{display:none}
 #shop.landingBench .stampTray button span{display:block;width:27px;height:27px;border-radius:50%;box-shadow:inset 1px 2px 5px #0006}
 #shop.landingBench .refitNav label{display:flex;align-items:center;gap:8px;margin:0}
 #shop.landingBench .refitNav button{padding-inline:9px}
+#shop.pets .ringRuler{display:flex;gap:1px;margin:4px 0 9px}
+#shop.pets .ringRuler button{min-width:0;position:relative;background:var(--ground);height:52px;padding:0;border:0;border-radius:3px;flex:1;overflow:hidden}
+#shop.pets .ringRuler button i{height:100%;display:block;margin:auto}
+#shop.pets .ringRuler button b{position:absolute;inset:auto 0 0;text-align:center;background:#111e29bb;padding:3px 0;color:white;font:600 11px monospace}
+#shop.pets .ringRuler [aria-pressed=true]{outline:2px solid var(--mint);z-index:1;outline-offset:-2px}
+#shop.pets .ringStudio .row label{display:flex;align-items:center;gap:8px;justify-content:center;flex:1;white-space:nowrap}
+#shop.pets .ringStudio #ringTone{width:66px;min-width:36px}
+#shop.pets #ringThreads{display:flex;overflow:hidden;height:15px;border-radius:4px;margin:4px 0}
+#ringThreads i{flex:1;box-shadow:inset -1px 0 #0003,inset 1px 0 #fff3}
 </style></head>
 <body>
 <div id="launch">
@@ -83281,6 +83290,7 @@ function drawCabin(dt){
  else if(petTrial&&coatDetail==='field')frameHeadwear()
  else if(petTrial&&coatDetail==='collar')frameCollar()
  else if(petTrial&&coatDetail==='scarf')frameScarf()
+ else if(petTrial&&coatDetail==='bands')frameRings()
  else if(petTrial&&coatDetail==='tail')frameTail()
  const glazeLens=refit?.wheel&&lustreLens()
  const coverLens=rollDraft?.detail&&sampleLens(rollDraft)
@@ -83868,6 +83878,7 @@ function coatMaterial(fur,mark,k){
  fur.pattern=new T.Vector4(.5,.5,.5,.16)
  fur.cut=new T.Vector2(1,1)
  fur.band=new T.Vector3()
+ if(!k)fur.rings=Array.from({length:12},()=>new T.Vector4(0,0,0,-1))
  fur.plume=new T.Vector2(1,1)
  fur.tip=new T.Color()
  if(!k){
@@ -83926,17 +83937,19 @@ function coatMaterial(fur,mark,k){
   shader.uniforms.coatCut={value:fur.cut}
   shader.uniforms.tailPlume={value:fur.plume}
   shader.uniforms.tailBand={value:fur.band}
+  if(!k)shader.uniforms.ringInk={value:fur.rings}
   shader.uniforms.tailTip={value:fur.tip}
   if(k===2)shader.uniforms.rabbitCoat={value:fur.rabbit}
   if(k===1)shader.uniforms.retriever={value:fur.retriever}
   shader.uniforms.baseCoat={value:fur.color}
   shader.uniforms.guard={value:mark.color}
-  shader.vertexShader='uniform vec3 faceDye; varying vec3 dyeChange; varying float earLight; attribute vec4 furInk, follicle, brushLay; varying vec4 laid; flat varying float region; uniform vec4 coatPattern,sockHeight; uniform vec2 coatCut; uniform vec3 retriever; varying vec3 groom; uniform vec3 baseCoat, guard, vest, tailBand, tailTip; uniform float definition;\n'+shader.vertexShader.replace('#include <common>',`
+  shader.vertexShader='#ifdef TAIL_CHAIN\nattribute vec3 tailLock;\n#endif\nuniform vec3 faceDye; varying vec3 dyeChange; varying float earLight; attribute vec4 furInk, follicle, brushLay; varying vec4 laid; flat varying float region; uniform vec4 coatPattern,sockHeight; uniform vec2 coatCut; uniform vec3 retriever; varying vec3 groom; uniform vec3 baseCoat, guard, vest, tailBand, tailTip; uniform float definition;\n'+shader.vertexShader.replace('#include <common>',`
    #include <common>
    #ifdef TABBY
     uniform vec4 topcoat;
     uniform vec2 loft;
     uniform vec3 ruffLay;
+    uniform vec4 ringInk[12];
     uniform vec3 legBands;
     uniform vec4 catStride;
     // Two pairs of soft muscle volumes. The same displacement follows
@@ -84194,6 +84207,9 @@ function coatMaterial(fur,mark,k){
      #ifdef GUARD_HAIR
       #ifndef USE_MORPHTARGETS
        root=groom;
+       #ifdef TAIL_CHAIN
+        root=position-tailLock;
+       #endif
       #endif
       #if defined(USE_SKINNING) && !defined(USE_MORPHTARGETS)
        root.y-=.186;
@@ -84294,17 +84310,26 @@ function coatMaterial(fur,mark,k){
     float t=fract(follicle.w)*2.;
     float tuft=sin(groom.x*108.+groom.y*42.)*.008+cos(groom.z*186.+groom.x*305.)*.004;
     float edge=t+tuft+.002*sin(groom.y*786.);
+    vec3 ringTint=guard;
+    float ringWidth=tailBand.y;
     float phase=edge*tailBand.x+.16*sin(19.*t)+.053*sin(47.*t);
     #ifdef TABBY
      float arc=atan(groom.y+.00001,groom.x+.00001);
      float sweep=.038*sin(arc+21.*t)+.026*cos(3.*arc-15.*t);
      phase+=sweep+.039*sin(74.*t+1.3*cos(arc));
-     float width=tailBand.y*.46*(1.+.19*sin(28.*t+arc)+.15*cos(47.*t-arc));
+     if(ringInk[0].w>=0.){
+      // Place the selected sequence between the haunch and tip.
+      phase=clamp((edge-.23)/max(.05,.77-tailBand.z)*tailBand.x+sweep*.7,0.,tailBand.x-.001);
+      vec4 paint=ringInk[int(phase)];
+      ringTint=paint.rgb;
+      ringWidth=paint.w;
+     }
+     float width=ringWidth*.46*(1.+.19*sin(28.*t+arc)+.15*cos(47.*t-arc));
      float band=1.-smoothstep(width*.24,width+.129,abs(fract(phase)-.5));
     #else
      float band=1.-smoothstep(tailBand.y*.46-.09,tailBand.y*.46+.09,abs(fract(phase)-.5));
     #endif
-    band*=smoothstep(0.,.08,tailBand.y);
+    band*=smoothstep(0.,.08,ringWidth);
     #ifdef RETRIEVER
      band=mix(.15,band,smoothstep(0.,.11,tailBand.y));
     #endif
@@ -84314,7 +84339,7 @@ function coatMaterial(fur,mark,k){
      float ends=smoothstep(.8,.99,t);
      tip*=1.-ends*(.12+.09*sin(366.*groom.x+611.*groom.y+463.*groom.z));
     #endif
-    vec3 strands=mix(baseCoat,guard,definition*band);
+    vec3 strands=mix(baseCoat,ringTint,definition*band);
     vec3 rootDye=baseCoat*vColor.r+mix(baseCoat,guard,definition)*vColor.g+vest*vColor.b;
     vColor.rgb=mix(mix(strands,tailTip,tip)*value,rootDye,tailRoot);
    }else{
@@ -84520,6 +84545,9 @@ function coatMaterial(fur,mark,k){
       #endif
      }
      vec3 delta=position-groom;
+     #ifdef TAIL_CHAIN
+      delta=tailLock;
+     #endif
      vec3 bent=delta;
      float force=min(1.,length(laid.xyz));
      if(force>.001){
@@ -85610,7 +85638,6 @@ function coatMesh(root,geo,fur,zone,count,len,k,paw=0){
  }))
  const tailU=zone==='tail'?geo.attributes.uv:null
  const tailRoots=tailU?new Float32Array(count):null
- const twist=new T.Quaternion(),forward=V(),swept=V(),across=V()
  const paint=geo.userData.paintSpace
  const inkRoots=paint?new T.BufferAttribute(new Float32Array(count*3),3):null
  const combRotation=new T.Quaternion(),pivot=V(),tilt=V(),guide=V()
@@ -85847,18 +85874,6 @@ function coatMesh(root,geo,fur,zone,count,len,k,paw=0){
    pivot.fromBufferAttribute(target,i0).multiplyScalar(a).addScaledVector(b.fromBufferAttribute(target,i1),d).addScaledVector(c.fromBufferAttribute(target,i2),e)
    tilt.fromBufferAttribute(slope,i0).multiplyScalar(a).addScaledVector(b.fromBufferAttribute(slope,i1),d).addScaledVector(c.fromBufferAttribute(slope,i2),e).normalize()
    combRotation.setFromUnitVectors(normal,tilt)
-   if(tailU){
-    // Matching normals leaves a free turn about the strand root. Carry
-    // the forward comb around the bend using the posed longitudinal edge.
-    const stride=geo.parameters.radialSegments+1
-    const next=i0+stride<target.count?i0+stride:i0
-    forward.fromBufferAttribute(target,next).sub(across.fromBufferAttribute(target,next-stride))
-    forward.addScaledVector(tilt,-forward.dot(tilt)).normalize()
-    swept.copy(geo.tangents[Math.round(tailRoots[j]*(geo.tangents.length-1))]).applyQuaternion(combRotation)
-    swept.addScaledVector(tilt,-swept.dot(tilt)).normalize()
-    const angle=Math.atan2(across.crossVectors(swept,forward).dot(tilt),swept.dot(forward))
-    combRotation.premultiply(twist.setFromAxisAngle(tilt,angle))
-   }
    for(let f=9*j;f<9*j+9;f+=3){
     guide.fromArray(pos,f).sub(v).applyQuaternion(combRotation).add(pivot).toArray(points,f)
     tilt.toArray(normals,f)
@@ -86722,6 +86737,120 @@ function muzzleStrands(head,curves,down=false){
   attr.needsUpdate=true;geo.computeBoundingSphere()
  }
 }
+// Interpolate the bearings of equal-length links, not positions on
+// opposite sides of a curl. Keep the skin and every fibre in the same
+// moving frame so the bands stay at fixed distances from the root.
+function tabbyTail(group,curves){
+ const rows=128,span=.803,link=span/rows
+ const right=V(),normal=V(),axis=V(),point=V()
+ function sample(path,rest){
+  // The wrapped guide continues inside the rump. Measure back from
+  // the tip to keep the last bend precisely under the sleeping jaw.
+  const start=rest?Math.max(0,1-span/path.getLength()):0
+  const line=Array.from({length:rows+1},(_,j)=>path.getPointAt(start+(1-start)*j/rows))
+  const yaw=[],pitch=[]
+  for(let j=0;j<rows;j++){
+   axis.subVectors(line[j+1],line[j]).normalize()
+   const a=Math.atan2(-axis.x,-axis.z),prev=yaw[j-1]??0
+   yaw.push(prev+Math.atan2(Math.sin(a-prev),Math.cos(a-prev)))
+   pitch.push(Math.asin(axis.y))
+  }
+  return {line,yaw,pitch,start}
+ }
+ const guides=curves.map((c,i)=>sample(c.parameters.path,i===2))
+ const frames=Array.from({length:rows+1},()=>new T.Matrix4())
+ const posed=guides[0].line.map(v=>v.clone())
+ const up=V(0,1,0),side=V()
+ function frame(line,i){
+  axis.subVectors(line[Math.min(i+1,rows)],line[Math.max(i-1,0)]).normalize()
+  right.crossVectors(axis,up).normalize()
+  normal.crossVectors(axis,right)
+  return frames[i].makeBasis(right,normal,axis).setPosition(line[i])
+ }
+ for(let i=0;i<=rows;i++)frame(posed,i).invert()
+ const layers=group.children.map(mesh=>{
+  const g=mesh.geometry,{position,normal,follicle}=g.attributes
+  const row=new Uint8Array(position.count)
+  const local=position.array.slice(),slope=normal.array.slice()
+  for(let j=0;j<position.count;j++){
+   const i=row[j]=Math.round((follicle.getW(j)-6)*2*rows)
+   point.fromBufferAttribute(position,j).applyMatrix4(frames[i]).toArray(local,3*j)
+   point.fromBufferAttribute(normal,j).transformDirection(frames[i]).toArray(slope,3*j)
+  }
+  position.setUsage(T.DynamicDrawUsage);normal.setUsage(T.DynamicDrawUsage)
+  g.boundingSphere=new T.Sphere(V(),1.05)
+  let hair
+  if(mesh.userData.fibres){
+   // Dye coordinates stay in the original pose. Combing and the cut
+   // need the vector from the actual moving root to the end of the tuft.
+   hair=new T.BufferAttribute(new Float32Array(position.count*3),3).setUsage(T.DynamicDrawUsage)
+   g.setAttribute('tailLock',hair)
+   const source=mesh.material
+   mesh.material=source.clone()
+   mesh.material.defines={...source.defines,TAIL_CHAIN:1}
+   mesh.material.onBeforeCompile=source.onBeforeCompile
+   mesh.material.onBeforeRender=source.onBeforeRender
+  }
+  return {position,normal,row,local,slope,hair}
+ })
+ const weights=[0,0,0,0,0],dir=V()
+ let lastSit,lastFold,lastFlick,lastSweep
+ return (sit,fold,sweep,flick)=>{
+  if(sit===lastSit&&fold===lastFold&&sweep===lastSweep&&flick===lastFlick)return
+  lastSit=sit;lastFold=fold;lastSweep=sweep;lastFlick=flick
+  const loose=(1-fold)*(1-sweep)
+  weights[0]=loose*(1-sit)*(1-flick)
+  weights[1]=loose*sit
+  weights[2]=fold
+  weights[3]=(1-fold)*sweep
+  weights[4]=loose*(1-sit)*flick
+  posed[0].set(0,0,0)
+  for(let k=0;k<5;k++)posed[0].addScaledVector(guides[k].line[0],weights[k])
+  for(let i=0;i<rows;i++){
+   let a=0,b=0
+   for(let k=0;k<5;k++){
+    a+=weights[k]*guides[k].yaw[i]
+    b+=weights[k]*guides[k].pitch[i]
+   }
+   const h=Math.cos(b)
+   dir.set(-h*Math.sin(a),Math.sin(b),-h*Math.cos(a))
+   posed[i+1].copy(posed[i]).addScaledVector(dir,link)
+  }
+  const ease=T.MathUtils.smoothstep
+  for(let i=0;i<=rows;i++){
+   const mat=frame(posed,i)
+   // The bend flattens slightly between the chin and the cushion.
+   const u=i/rows,t=guides[2].start+(1-guides[2].start)*u
+   const roll=ease(t,.30,.5)*(1-ease(t,.54,.71)),end=ease(t,.84,.99)
+   const taper=1+fold*((1-.432*t**1.52)/(1-.432*u**1.52)-1)
+   mat.scale(side.set(taper*(1+fold*(.126*roll+.16*end)),taper,1))
+   mat.elements[13]-=fold*(.0032*roll+.0025*end+.0038*ease(t,.952,1))
+  }
+  for(const {position,normal,row,local,slope,hair} of layers){
+   const p=position.array,n=normal.array
+   for(let j=0,f=0;j<row.length;j++,f+=3){
+    const m=frames[row[j]].elements,x=local[f],y=local[f+1],z=local[f+2]
+    p[f]=m[0]*x+m[4]*y+m[8]*z+m[12]
+    p[f+1]=m[1]*x+m[5]*y+m[9]*z+m[13]
+    p[f+2]=m[2]*x+m[6]*y+m[10]*z+m[14]
+    const a=slope[f],b=slope[f+1],c=slope[f+2]
+    n[f]=m[0]*a+m[4]*b+m[8]*c
+    n[f+1]=m[1]*a+m[5]*b+m[9]*c
+    n[f+2]=m[2]*a+m[6]*b+m[10]*c
+   }
+   if(hair){
+    const d=hair.array
+    for(let f=0;f<p.length;f+=9)for(let i=f;i<f+3;i++){
+     const root=(p[i]+p[i+3])*.5
+     d[i]=p[i]-root;d[i+3]=p[i+3]-root;d[i+6]=p[i+6]-root
+    }
+    hair.needsUpdate=true
+   }
+   position.needsUpdate=normal.needsUpdate=true
+  }
+ }
+}
+
 function animal(root,fur,mark,k){
  const dog=k===1,rabbit=k===2,shape=anatomy(k)
  coatMaterial(fur,mark,k)
@@ -86983,21 +87112,22 @@ function animal(root,fur,mark,k){
   // Carry one continuous tapered tail from the standing sweep through
   // the landing to the closer wrap around the haunch and forepaws.
   const upright=dog?[[0,.302,-.271],[-.014,.289,-.404],[-.034,.26,-.573],[.01,.345,-.747],[.101,.409,-.791]]:[[0,.302,-.238],[-.012,.292,-.383],[-.039,.32,-.534],[-.022,.434,-.667],[.042,.513,-.737],[.101,.496,-.76]]
-  const perch=!dog?[[0,.166,-.171],[-.103,.103,-.268],[-.198,.054,-.206],[-.222,.046,-.086],[-.212,.043,.062],[-.171,.043,.158]]:[[0,.181,-.256],[-.097,.123,-.351],[-.203,.073,-.304],[-.245,.052,-.148],[-.244,.045,.002],[-.199,.047,.116]]
+  const perch=!dog?[[0,.166,-.171],[-.106,.116,-.298],[-.206,.06,-.234],[-.222,.051,-.085],[-.212,.05,.081],[-.166,.049,.231]]:[[0,.181,-.256],[-.097,.123,-.351],[-.203,.073,-.304],[-.245,.052,-.148],[-.244,.045,.002],[-.199,.047,.116]]
   const wrapped=dog?[[.003,.153,-.287],[-.122,.096,-.366],[-.207,.055,-.286],[-.219,.047,-.137],[-.212,.039,.017],[-.178,.036,.123]]:
-   [[-.025,.161,-.248],[-.119,.111,-.291],[-.184,.071,-.246],[-.207,.052,-.158],[-.201,.043,-.011],[-.208,.038,.143],[-.179,.041,.27],[-.105,.036,.32],[-.066,.036,.317]]
+   [[-.059,.143,-.225],[-.125,.111,-.274],[-.184,.071,-.246],[-.207,.052,-.158],[-.201,.043,-.011],[-.208,.038,.143],[-.179,.041,.27],[-.105,.036,.32],[-.066,.036,.317]]
   // Unwind around the flank. A direct blend from the curl to the
   // straight tail collapses its middle into the pelvis during a leap.
   const sweep=dog?[[0,.254,-.257],[-.053,.247,-.357],[-.19,.21,-.452],[-.363,.201,-.475],[-.512,.217,-.388]]:
    [[0,.185,-.226],[-.082,.15,-.335],[-.223,.142,-.388],[-.409,.171,-.389],[-.528,.228,-.281]]
   const [geometry,parked,rest,unwind]=[upright,perch,wrapped,sweep].map(petTail)
-  for(const key of ['position','normal'])geometry.morphAttributes[key]=[parked.attributes[key],rest.attributes[key],unwind.attributes[key]]
+  if(dog)for(const key of ['position','normal'])geometry.morphAttributes[key]=[parked.attributes[key],rest.attributes[key],unwind.attributes[key]]
   if(!dog){
    // Keep the tail root and initial tangent fixed while the tip hooks
    // against the pelvic swing. Sample the whole curve by arc length so
    // dyed rings and brushed fibres stay attached to the moving surface.
    const hook=petTail([...upright.slice(0,3),[-.066,.419,-.681],[-.019,.503,-.759],[.031,.528,-.73]])
-   for(const key of ['position','normal'])geometry.morphAttributes[key].push(hook.attributes[key])
+   const coat=coatMesh(tail,geometry,fur,'tail',13200,.019,k)
+   tail.userData.bend=tabbyTail(coat,[geometry,parked,rest,unwind,hook])
   }
   if(dog){
    const group=node(tail),p=geometry.attributes.position,uv=geometry.attributes.uv
@@ -87014,7 +87144,7 @@ function animal(root,fur,mark,k){
    geometry.setAttribute('brushLay',new T.Int8BufferAttribute(p.count*4,4,true))
    part(group,geometry,fur.wool,0,0,0)
    retrieverPlume(group,geometry,fur)
-  }else coatMesh(tail,geometry,fur,'tail',13200,.019,k)
+  }
   function petTail(waypoints){
    const path=new T.CatmullRomCurve3(waypoints.map(([x,y,z])=>V(x,y-.157,z+.27)))
    const g=new T.TubeGeometry(path,128,.04,20)
@@ -87034,16 +87164,6 @@ function animal(root,fur,mark,k){
      const length=Math.hypot(rim,slope)
      n.setXYZ(l,(v.x*rim+tangent.x*slope)/length,(v.y*rim+tangent.y*slope)/length,(v.z*rim+tangent.z*slope)/length)
      v.multiplyScalar(taper*rim*tufts)
-     if(!dog&&waypoints===wrapped){
-      // The heavy middle of the curl spreads on the upholstery. Carry
-      // volume into the short hairs around the cap, under the chin.
-      const low=T.MathUtils.smoothstep(-v.y,0,.019)
-      const roll=T.MathUtils.smoothstep(t,.30,.5)*(1-T.MathUtils.smoothstep(t,.54,.71))
-      const end=T.MathUtils.smoothstep(t,.84,.99)
-      v.addScaledVector(side,side.dot(v)*(.126*roll+.16*end))
-      v.y-=low*(.0032*roll+.0025*end)
-      v.y-=.0038*T.MathUtils.smoothstep(t,.952,1)
-     }
      v.add(centre)
      p.setXYZ(l,...v.toArray())
     }
@@ -87562,7 +87682,7 @@ function naturalCoat(p){
 }
 function tailPattern(p,k){
  const read=(key,initial,min=0,max=100)=>clamp(Number.isFinite(p[key])?Math.round(p[key]):initial,min,max)
- return {fullness:read('fullness',100,30,165),feathering:read('feathering',100,0,200),rings:read('rings',7,2,12),bandWidth:read('bandWidth',k?0:42),
+ return {ringPaint:k===0&&Array.isArray(p.ringPaint)?p.ringPaint:null,fullness:read('fullness',100,30,165),feathering:read('feathering',100,0,200),rings:read('rings',7,2,12),bandWidth:read('bandWidth',k?0:42),
   tipLength:read('tipLength',k?19:11),tipDye:p.tipDye??(k?'#ffefdb':'#633526')}
 }
 function irisPatch(p,right){
@@ -87666,6 +87786,14 @@ function dyePet(m,p,k){
  }
  m.fur.facePattern.set(d.patchLeft/100,d.patchRight/100,d.freckles/100,d.spotSize/100)
  m.fur.band.set(d.rings,d.bandWidth/100,d.tipLength/100)
+ if(!k){
+  const custom=hasRings(d),rgb=new T.Color()
+  m.fur.rings.forEach((slot,i)=>{
+   const v=ringStyle(d,i)
+   rgb.set(v.colour)
+   slot.set(rgb.r,rgb.g,rgb.b,custom?v.width/100:-1)
+  })
+ }
  m.fur.tip.set(d.tipDye)
  m.fur.plume.set(d.fullness/100,d.feathering/100)
  m.fur.cut.set(d.lengthBody/100,d.ruff/100)
@@ -88397,14 +88525,15 @@ function petCard(){
     range('earLength','Ear length',75,120)+range('earLeft','Left tilt')+range('earRight','Right tilt')+
     '<small>Left and right are your rabbit’s own. Increase the tilt to let an ear lean outwards.</small>'+
     '<div class="row">'+button('rabbitDetail','Back to coat','sub')+button('resetRabbit','Reset shape','sub')+'</div></div>'+actions,'pets')
-  }else if(coatDetail==='tail'){
+  }else if(coatDetail==='bands')ringCard(p,d,actions)
+  else if(coatDetail==='tail'){
    card('Tail markings','<div id="petOptions" class="furStudio tailStudio">'+
     '<div class="row filters">'+button('coatView','Side','sub','data-n="1"')+button('coatView','Back','sub','data-n="2"')+'</div>'+
     (p.index===1?range('fullness','Fullness',30,165)+range('feathering','Feathering',0,200):'')+
     range('bandWidth','Band width')+range('rings','Rings',2,12)+range('tipLength','Tip length')+
     '<div class="dyeRow">'+picker('mark','Body markings & rings')+picker('tipDye','Tail tip')+'</div>'+
-    '<small>Set band width to 0% for a plain tail.</small>'+
-    '<div class="row">'+button('resetTail','Reset tail','sub')+button('tailDetail','Back to coat')+'</div></div>'+actions,'pets')
+    (p.index?'<small>Set band width to 0% for a plain tail.</small>':'')+
+    '<div class="row">'+(p.index?'':button('editRings','Ring by ring','sub'))+button('resetTail',p.index?'Reset tail':'Reset','sub')+button('tailDetail',p.index?'Back to coat':'Coat')+'</div></div>'+actions,'pets')
   }else if(coatDetail==='paws'){
    const side=(n,label)=>button('coatView',label,'sub','data-n="'+n+'"')
    const gait=wardrobe[p.index]
@@ -88896,6 +89025,7 @@ function homeAction(a,el){
   pose('pet');petCard();$('#petOptions').scrollTop=0;break
  case 'resetRabbit':
   rememberLook();Object.assign(petTrial,rabbitDefaults);petCard();break
+ case 'editRings':editRings();break
  case 'tailDetail':
   coatDetail=coatDetail==='tail'?true:'tail';petAngle=pi/2
   pose('pet');petCard();$('#petOptions').scrollTop=0;break
@@ -88984,6 +89114,84 @@ function homeAction(a,el){
  case 'cancel':sillClose();break
  default:activity(a,el)
  }
+}
+
+// Individual rings inherit the coat colour and width until edited.
+// Replace the changed slot and array together. Wardrobe drafts and
+// undo history intentionally share the untouched records.
+function ringStyle(look,i){
+ const item=look.ringPaint?.[i]
+ return {colour:/^#[0-9a-f]{6}$/i.test(item?.colour)?item.colour:look.mark,
+  width:Number.isFinite(item?.width)?clamp(item.width,0,100):look.bandWidth}
+}
+function hasRings(look){
+ return Array.isArray(look.ringPaint)&&look.ringPaint.slice(0,look.rings).some(Boolean)
+}
+function editRings(){
+ coatDetail='bands'
+ petAngle=-.23
+ pose('pet');petCard()
+ $('#petOptions').scrollTop=0
+}
+function ringCard(p,d,actions){
+ const studio=wardrobe[0]
+ const n=studio.number=clamp(studio.number??Math.floor(d.rings*.5),0,d.rings-1)
+ const selected=ringStyle(d,n)
+ const slots=Array.from({length:d.rings},(_,i)=>{
+  const v=ringStyle(d,i)
+  return '<button data-ring="'+i+'" aria-label="Ring '+(i+1)+'" aria-pressed="'+(i===n)+'" style="--ground:'+d.base+'"><i style="background:'+v.colour+';width:'+v.width+'%"></i><b>'+(i+1)+'</b></button>'
+ }).join('')
+ const range=(id,title,value)=>'<label class="marking"><span>'+title+'</span><input type="range" id="'+id+'" value="'+value+'" min="0" max="100"><output>'+value+'%</output></label>'
+ card('Ring by ring','<div id="petOptions" class="furStudio tailStudio ringStudio">'+
+  '<div class="ringRuler">'+slots+'</div>'+
+  '<div class="row"><label>Ring '+(n+1)+' <input id="ringTone" aria-label="Ring colour" type="color" value="'+selected.colour+'"></label>'+
+  '<button class="sub" id="ringInherit">Match coat</button></div>'+
+  range('ringWidth','Ring width',selected.width)+range('ringRest','Curl up',studio.curl??0)+
+  '<div id="ringThreads" role="img" aria-label="32 thread loom preview"></div>'+
+  '<small>'+(d.tipLength>55?'Shorten the tip under Tail markings to make room for more visible rings.':!d.definition?'Raise coat contrast to see your markings.':'Loom preview · Save and brush to collect the 32 threads above.')+'</small>'+
+  '<div class="row">'+button('tailDetail','Tail markings','sub')+'<button id="plainRings" class="sub">Reset rings</button></div></div>'+actions,'pets')
+ const threads=look=>{
+  $('#ringThreads').innerHTML=(sampleBands(look)||Array(32).fill(look.base)).map(colour=>'<i style="background:'+esc(colour)+'"></i>').join('')
+ }
+ threads(d)
+ const update=patch=>{
+  const list=p.ringPaint?.slice()||[]
+  list[n]=patch?{...list[n],...patch}:null
+  p.ringPaint=list
+  const look=coatDyes(p,0),v=ringStyle(look,n)
+  threads(look)
+  const stripe=$('.ringRuler [aria-pressed=true] i')
+  stripe.style.background=v.colour;stripe.style.width=v.width+'%'
+  dyePet(petModels[0],p,0)
+ }
+ for(const b of document.querySelectorAll('#petOptions [data-ring]'))b.onclick=()=>{
+  studio.number=+b.dataset.ring;petCard()
+ }
+ for(const el of [$('#ringTone'),$('#ringWidth')]){
+  let begun=false
+  el.oninput=()=>{
+   if(!begun){rememberLook();begun=true}
+   if(el.type==='color')update({colour:el.value})
+   else{update({width:+el.value});el.nextElementSibling.textContent=el.value+'%'}
+  }
+  el.onchange=el.onblur=()=>begun=false
+ }
+ $('#ringRest').oninput=e=>{
+  studio.curl=+e.target.value
+  e.target.nextElementSibling.textContent=studio.curl+'%'
+ }
+ $('#ringInherit').onclick=()=>{rememberLook();update(null);petCard()}
+ $('#plainRings').onclick=()=>{rememberLook();delete p.ringPaint;petCard()}
+}
+function frameRings(){
+ const cat=petModels[0],nap=wardrobe[0].curl*.01||0
+ // Ease out far enough to clear the ears and the navigation when
+ // the model sits up. Keep the narrower curled pose close to the lens.
+ const seated=1-T.MathUtils.smootherstep(nap,0,1)
+ const point=cat.root.localToWorld(V(-.11,.128+.164*seated,-.022+nap*.064))
+ const distance=innerWidth<=700?1.41+.28*seated:1.04+.192*seated
+ const x=point.x-.58*distance,y=point.y+.329*distance,z=point.z-.42*distance
+ standAt(x,y,z,Math.atan2(x-point.x,z-point.z),-.431)
 }
 
 // The little chart is a frozen tangent-plane view from the ship. Project
@@ -98707,6 +98915,7 @@ function stepPet(dt){
   // even if the player hasn't opened a wardrobe on this voyage.
   const studio=petTrial&&i===k&&{state:'seat',x:1.99,z:sofaPetZ,angle:petAngle-.68,
    phase:0,wait:10,previewRest:pose?fitting.rest*.01:null}
+  if(fitting&&!i&&coatDetail==='bands')studio.previewRest=(fitting.curl??0)*.01
   // Turn the fitting model as the head tucks into the chest, so
   // Front and the side views keep the same anatomical bearing.
   if(fitting&&!i&&coatDetail==='guard'&&fitting.ruffView)
@@ -99361,7 +99570,7 @@ function walkFriend(dt,k){
   // The tip trails the base. Use the same curve on both the pelt
   // and the guard hairs so their shadow and the contact pass follow.
   const flick=.48+.31*Math.sin(w.phase-1.15)+.17*Math.cos(2.38*time)
-  for(const layer of tail.children[0].children)layer.morphTargetInfluences[3]=carry*flick
+  tail.userData.hook=carry*flick
  }
  if(k===2){
   tail.position.y=blend(tail.position.y,.107,tucked)
@@ -99397,7 +99606,8 @@ function walkFriend(dt,k){
    tail.rotation.x*=1-parked
    tail.position.y+=.025*parked*smooth(t,0,.137)
   }
-  for(const layer of tail.children[0].children){
+  if(!k)tail.userData.bend(parked,tucked,sweep,tail.userData.hook)
+  else for(const layer of tail.children[0].children){
    layer.morphTargetInfluences[0]=parked*(1-sweep)*(1-tucked)
    layer.morphTargetInfluences[1]=tucked
    layer.morphTargetInfluences[2]=sweep*(1-tucked)
@@ -100779,6 +100989,11 @@ function homeProjects(){
    text:'Make a tune for '+esc(pet.name)+' with three or more notes and at least two pitches. Save and choose Call pet in the cabin. Wait for your companion to reach you.',
    tip:callLearned(callScore(pet))?pet.callDay===puzzleDay()?'Another call is always welcome. Come back tomorrow for a heart and a seed.':'Use Call pet and watch the ears turn. The first reunion each day earns a heart and a seed.':'Tap the keys to write a phrase. Pick a beat to replace a note. Use the speaker at the top for sound.',
    actions:[['Call tune',()=>{backHome('pets');editCall()}],...(callLearned(callScore(pet))?[['Call pet',()=>backHome('call')]]:[])]},
+  {id:'catRings',name:'Ring by ring',place:'Cat · Hand loom',prize:'1 yarn + 1 dye',
+   path:'M3 19C13 23 22 15 20 8S9 1 8 7C7 12 13 12 14 9M4 15c7 1 13-3 12-8M7 16l1 4M12 15l3 3M16 12l4 1M16 5l-3 2',
+   text:'Give a tail ring its own colour. Save and brush '+esc(save.pets[0].name)+'. At the loom, select their brushed yarn, choose Use tail stripes and weave a check.',
+   tip:save.pets[0].ringSample?'Keep one row of stripes intact. Choose a seat or cushion and select Weave & try. The cloth is yours even if you cancel the fitting.':'Widen a middle ring and pick a colour different from the coat, markings and tip. The loom samples 32 threads. Harvest mint if you need dye.',
+   actions:[['Tail rings',()=>{backHome('pets');if(save.pet)pets(0);editRings()}],...(save.pet?[]:[['Brush coat',groom]]),['Hand loom',weave]]},
   {id:'silverTips',name:'Silver tips',place:'Cat · Coat detail',prize:'1 dye',
    path:'M4 21Q6 15 14 8M6 17C3 7 13 4 21 3L18 10L14 11L17 12Q13 18 6 17ZM4 5H8M6 3V7M16 19H20M18 17V21',
    text:'Tint the outer hairs of your cat’s coat. Save, then brush your cat to wind that shade onto a skein.',
@@ -108293,9 +108508,25 @@ function sampleBands(look){
  const bands=Array.from({length:32},(_,i)=>{
   const t=(i+.5)/32
   if(1-t<look.tipLength/100)return look.tipDye
+  if(hasRings(look)){
+   const at=(t-.23)/Math.max(.05,.77-look.tipLength/100)*look.rings
+   if(at<0||at>=look.rings)return look.base
+   const v=ringStyle(look,Math.floor(at))
+   return Math.abs(at%1-.5)<v.width/200?v.colour:look.base
+  }
   const phase=t*look.rings
   return Math.abs(phase-Math.round(phase))<look.bandWidth/200?look.mark:look.base
  })
+ // Give a very fine ring one thread when it falls between samples.
+ // Do this only in its own interval, preserving its neighbours.
+ if(hasRings(look)){
+  const reach=.77-look.tipLength/100
+  for(let i=0;i<look.rings;i++){
+   const v=ringStyle(look,i)
+   const j=Math.floor(32*(.23+reach*(i+.5)/look.rings))
+   if(reach>0&&v.width>0&&Math.floor(((j+.5)/32-.23)/reach*look.rings)===i)bands[j]=v.colour
+  }
+ }
  return new Set(bands).size>1?bands:null
 }
 function weaveMap(design){
@@ -108405,6 +108636,10 @@ function sampleYarn(k){
  pet.skein=[...new Set(colours)].slice(0,(!k&&pet.stripeDye?7:6)+(tipped?1:0))
  // Keep this brushing's colours, even after a trip to the wardrobe.
  if(k!==2)pet.tailBands=sampleBands(d)
+ if(!k){
+  pet.ringSample=hasRings(d)&&pet.tailBands?.some(hex=>hex!==d.mark&&hex!==d.base&&hex!==d.tipDye)||false
+  if(pet.ringSample)pet.skein=[...new Set([...pet.skein,...pet.tailBands])]
+ }
  pet.coatRepeat=brushedRepeat(petModels[k],k)
  if(!k)pet.flankRepeat=brushedRepeat(petModels[k],k,1)
 }
@@ -108660,6 +108895,13 @@ function loom(print){
    reward(85,'Commission delivered · Cloth retained')
   }else if(hand||fresh){
    persist();tell(hand?'Handwoven · Grip wrap unlocked':'New cloth woven · Use it on any textile')
+  }
+  // Credit a checked fabric made with the saved brushed sample. Keep
+  // one axis editable for a personal weft. A reused roll also qualifies.
+  if(!life.jobs.includes('catRings')&&cat.ringSample&&cat.tailBands?.length===32&&
+    design.stripes?.some(row=>cat.tailBands.every((hex,i)=>hex===row[i]))){
+   life.jobs.push('catRings');w.yarn++;w.dye++;persist()
+   tell('Ring by ring · +1 yarn · +1 dye')
   }
   fit(index,target)
  }
