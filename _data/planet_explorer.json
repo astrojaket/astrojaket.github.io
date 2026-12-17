@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f9495d19357ee0e19068b7ede24f5cda5d3a35501344778edcc8cfbe5c171b8c",
+    "title": "Across the years",
+    "note": "Fit a brass star reader to your cabin chart. Drag it between stars and compare the time their light has spent travelling to the Sun. Choose your own enamel, rim and crosshair colours, then leave the lens on a favourite star.",
+    "tip": "Open Missions → Cabin jobs → Across the years → Star reader. Link Sirius, search for Capella, choose Inspect and link it too. Save the pair for flax and dye. Link a third star under Edit chart to try the pattern on your sofa.",
+    "alt": "The brass star reader at four times magnification, centred on Sirius with a mint crosshair. The panel compares the light travel times of Sirius and Capella.",
+    "date": "2026-12-17",
+    "build": "f9495d19357e",
+    "number": 19,
+    "mb": 50.3,
+    "image": "f9495d19357e.jpg"
+  },
+  {
     "sha256": "19f6e972e29ca4725e9724670b737f27592c065c8ccc43cbc354f146ade8c7ef",
     "title": "A steady hand",
     "note": "Your explorer holds the pen as you sketch. Watch the glove curl around the barrel and the shadow soften as you lift the nib. Draw with either hand or use Pen only for a clearer view.",
