@@ -903,6 +903,34 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
  #shop.atelier .yarnKeys i{height:12px}
 }
 
+#shop.damask .refitNav button.chosen{background:#174043;border-color:#78c1b8;color:#b6f5e8}
+#shop.damask .refitNav button{padding:0 4px;font-size:13px;min-height:34px}
+#shop.damask .refitBody>.refitNav{margin:7px 0}
+#shop.damask .refitBody>.refitNav:first-child{margin-top:0}
+#shop.damask .refitBody>button{width:100%;margin-top:6px}
+#shop.damask .refitBody .dial input{height:20px}
+.loomFlowers{display:flex;gap:7px;overflow:auto;margin:8px 0;padding-bottom:3px}
+.loomFlowers button{background:#dfd4c0;flex:none;width:58px;height:58px;padding:3px;border:2px solid #0003;border-radius:8px}
+.loomFlowers button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #153839;border:2px solid #81ecdb}
+.loomFlowers canvas{width:100%;height:100%;pointer-events:none}
+.petalYarns,.petalInks{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.petalYarns label{display:grid;justify-items:center;flex:1}
+.petalYarns input[type=color]{width:100%}
+.petalInks button{height:36px;flex:1 0 37px;max-width:60px;padding:0}
+.petalPrice{display:flex;flex-direction:column;gap:2px;font-size:14px;color:#e6c799}
+.petalPrice small{font-size:13px}
+#shop.damask #petalCompare[aria-pressed=true]{color:var(--mint)}
+@media(max-width:700px){#shop.damask{max-height:54dvh}}
+@media(max-width:700px),(max-height:768px){
+ #shop.damask .dial{display:grid;grid-template-columns:88px minmax(36px,1fr) 40px;gap:4px;align-items:center;margin:0;padding:0}
+ #shop.damask .dial output{grid-column:3;grid-row:1;text-align:right}
+ #shop.damask .refitBody .dial input{grid-column:2;grid-row:1;height:19px;margin:3px 0}
+ #shop.damask .refitBody{scrollbar-width:thin}
+ #shop.damask .refitBody>.refitNav{margin:3px 0}
+ #shop.damask .petalPrice{flex-flow:row wrap;justify-content:space-between}
+ #shop.damask .refitBody,.loomFlowers{margin:2px 0}
+ .loomFlowers button{height:48px;width:48px}
+}
 .mistRead{display:flex;margin:10px 0 4px;background:#091319;border:1px solid #354448;border-radius:8px;padding:8px}
 .mistRead span{flex:1;text-align:center;color:#c9d8e0;font-size:12px}
 .mistRead b{display:block;color:#94e0ca;font:18px monospace}
@@ -2763,7 +2791,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">42.8 MB</small>
+ <small id="launchSize">42.9 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -2799,7 +2827,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 42.8 MB'
+   size.textContent=pc+'% of 42.9 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -83221,6 +83249,7 @@ function cancelPreview(){
  if(typeof suitDraft!=='undefined'&&suitDraft){suitDraft=null;refreshJacket()}
  if(typeof seedTray!=='undefined'&&seedTray){seedTray=null;syncNursery()}
  if(typeof refit!=='undefined'&&refit){
+  if(refit.damask)removeDamask(refit.damask)
   if(refit.mintIndex!=null)lightMint()
   if(refit.slideBook)closeSlideView()
   if(refit.oil?.rub)endRub(refit.oil)
@@ -83292,6 +83321,7 @@ function drawCabin(dt){
  mountCuttingBench()
  if(refit?.mount)inspectMount()
  if(refit?.trim)frameFringe()
+ if(refit?.damask)damaskView()
  if(refit?.needle)frameScatter()
  updateCellMotion(dt);sprayMint(dt)
  if(!sillRig)liftRests()
@@ -90484,6 +90514,7 @@ function windowCare(preserve=false){
   (!crop&&!stored?button('flowerCmd','Nameplate','sub','data-flower="marker"'):'')+
   (!crop?'<div class="refitNav">'+(save.fitted.includes('ivy')?button('ivyCare',save.ivy?.glass&&ivyGrown(save.ivy.glass)?'Ivy · Rooted':'Trailing ivy','sub'):'')+button('filterCare','Garden filter'+(lotsLeft()?' · '+lotsLeft()+' ready':''),'sub')+'</div>':'')+
   (!save.seeds&&!crop?'<p>Earn seeds by surveying or playing with your companion.</p>':'')+
+  (!crop&&save.pressings?.length?button('app','Bloom damask · Try on sofa','sub','data-app="damask"'):'')+
   '</div><div class="refitFoot">'+button('app','Hand loom','sub','data-app="loom"')+button('app','Cross flowers','sub','data-app="grow"')+'</div>','bespoke windowCare')
 }
 function gardenView(){
@@ -100932,6 +100963,11 @@ function homeProjects(){
    text:'Fit a leather handrest to a planter. Change its height or stitching and save. Harvest from that planter.',
    tip:'Plant a seed and light all nine keys in Window garden. Choose Side view to watch the grip rise.',
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
+  {id:'petalLoom',name:'Bloom damask',place:'Hand loom · Sofa cushions',prize:'1 yarn + 1 seed',
+   path:'M12 10C4 1 20 1 12 10M14 12C23 4 23 20 14 12M12 14C20 23 4 23 12 14M10 12C1 20 1 4 10 12M12 10a2 2 0 1 0 .01 0',
+   text:'Harvest a window flower and weave its shape into a sofa cushion. Keep the flower yarn matched to its petals, then fit the cover.',
+   tip:!paperFlowers({}).length?'Plant a seed and light all nine cells to collect a pressing.':'Choose Threads to inspect the weave. Match pressed flower in Yarn restores the original petal colour.',
+   actions:[['Window garden',()=>backHome('garden')],...(paperFlowers({}).length?[['Bloom damask',()=>openApp('damask')]]:[]),['Hand loom',()=>loom()]]},
   {id:'mistBalance',name:'Morning dew',place:'Window garden · Mint',prize:'1 seed + 2 yarn',
    path:'M12 2Q5 10 5 14a7 7 0 0 0 14 0Q19 10 12 2ZM8 14q0 4 4 4',
    text:'Plant a seed and choose Aim spray. Land at least 12 drops on mint and 12 on soil. Fit the nozzle, water the crop and light all nine keys.',
@@ -108570,7 +108606,7 @@ function threadCount(design){
  return design.density|| (design.stripes?256:64)
 }
 function crossing(design,x,y,threads){
- const thread=design.rows[y%8]>>(x%8)&1
+ const thread=loomFace(design,x,y)
  const at=Math.floor((thread?y:x)*32/threads)
  if(thread&&design.rowDyes?.[y%8])return design.rowDyes[y%8]
  return design.stripes?.[thread][at]||design.colors[thread]
@@ -108580,7 +108616,7 @@ function drawSwatch(ctx,design,pixels){
  const width=threads*pixels,rgb=ctx.createImageData(width,width)
  for(let y=0;y<threads;y++)for(let x=0;x<threads;x++){
   const col=parseInt(crossing(design,x,y,threads).slice(1),16)
-  const thread=design.rows[y%8]>>(x%8)&1
+  const thread=loomFace(design,x,y)
   for(let j=0;j<pixels;j++)for(let i=0;i<pixels;i++){
    const at=4*((y*pixels+j)*width+x*pixels+i)
    const shade=pixels>1&&(thread?j:i)===0?.76:.96
@@ -108592,6 +108628,7 @@ function drawSwatch(ctx,design,pixels){
  for(let i=0;i<ctx.canvas.width;i+=width)ctx.putImageData(rgb,i,0)
 }
 function sameFabric(a,b){
+ if(a.damask||b.damask)return equalDamask(a,b)
  const threads=threadCount(a)
  if(threads!==threadCount(b)||!a.rows.every((row,i)=>row===b.rows[i]))return false
  // The shed repeats after eight yarns. Compare each visible warp and
@@ -108629,11 +108666,12 @@ function sampleBands(look){
  return new Set(bands).size>1?bands:null
 }
 function weaveMap(design){
+ if(design.damask)return damaskMap(design)
  const threads=threadCount(design),px=threads===64?8:4,size=threads*px
  const c=canvas(size),h=canvas(size),rand=seed(6501)
  const rgb=c.createImageData(size,size),relief=h.createImageData(size,size)
  for(let y=0;y<threads;y++)for(let x=0;x<threads;x++){
-  const thread=design.rows[y%8]>>(x%8)&1
+  const thread=loomFace(design,x,y)
   const hex=parseInt(crossing(design,x,y,threads).slice(1),16)
   const red=hex>>16,green=hex>>8&255,blue=hex&255
   // The strand dips under at a change of shed. Straight runs retain
@@ -108841,6 +108879,8 @@ function pourRepeat(recipe,strokes){
  return {name:coffeeMenu[recipe][0]+' · milk art',pour:recipe,trace,crossings,swatches}
 }
 function loom(print){
+ const roll=save.textiles[print?.shelf?.bolt]
+ if(roll?.damask)return openDamask(roll)
  const w=save.loom
  const dyes=['#253634','#ae613d','#baa47d','#e1d3b8','#363d49',...life.flowers]
  const palettes=[{name:'Garden & studio',swatches:dyes.slice(-10)}]
@@ -109181,7 +109221,7 @@ function loom(print){
  page('Hand loom',
  '<div class="loomGrid"><div><div class="tiny">Draw your repeat</div><canvas id="repeat" aria-label="Eight by eight pattern" width="320" height="320"></canvas>'+
  row(tap('Mirror',()=>{mirror=!mirror;$('#mirror').textContent=mirror?'Mirror on':'Mirror'},'sub','id="mirror"'),tap('Clear',()=>{remember();w.rows.fill(0);redrawWeave();persist()}),tap('Undo',undoWeave,'sub','id="undoWeave" disabled'))+traceCard()+
- '<div class="handLoomAction">'+manual+'</div>'+
+ '<div class="handLoomAction">'+manual+(paperFlowers({}).length?tap('Bloom damask',()=>openDamask(),'sub','id="loomBloom"')+'<small>Fit a flower weave on the sofa before spending yarn.</small>':'')+'</div>'+
  '</div><div><div class="tiny">Cloth preview</div><canvas id="bolt" width="576" height="192"></canvas>'+
  '<button class="sub" id="resetDyes" hidden>Use base weft on all rows</button>'+samples+'<button id="tailStripe" class="sub" hidden>Use tail stripes</button>'+stripePanel()+w.colors.map((col,i)=>'<label class="yarn">'+['Warp','Weft'][i]+'<input aria-label="'+['Warp','Weft'][i]+'" type="color" value="'+col+'" id="thread'+i+'"><span id="chips'+i+'">'+chips(i,palettes[0].swatches)+'</span>'+'</label>').join('')+
  '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
@@ -109214,6 +109254,7 @@ function loom(print){
   drawSwatch(tile.getContext('2d'),save.textiles[+tile.dataset.cloth],1)
  }
  function copyFabric(t){
+  if(t.damask)return openDamask(t)
   remember()
   if(t.density)w.density=t.density
   else delete w.density
@@ -109490,6 +109531,378 @@ function pawDay(){
 }
 apps.pawDay=pawDay
 
+
+// Each repeat has its own lift plan. The two faces exchange long and
+// short floats along the petal edge. Keep the plan out of player saves.
+// A curved stem runs between each bloom and the quarter-repeat in
+// the corner. The leaf mask lifts fewer threads than the flowers.
+function damaskLeaves(n,amount){
+ if(!amount)return
+ const c=canvas(n)
+ c.translate(n/2,n/2);c.scale(n/256,n/256)
+ for(let arm=0;arm<4;arm++){
+  c.rotate(pi/2)
+  c.fillStyle=c.strokeStyle='#fff'
+  c.lineWidth=2
+  c.beginPath();c.moveTo(0,0)
+  c.bezierCurveTo(98,-26,47,-99,128,-128);c.stroke()
+  const leaf=(x,y,a,l,w)=>{
+   c.save();c.translate(x,y);c.rotate(a)
+   c.scale(l,amount*w*.01)
+   c.beginPath();c.moveTo(0,0);c.bezierCurveTo(.39,-.92,.67,-.38,1,0)
+   c.bezierCurveTo(.58,-.08,.3,.91,0,0);c.fill()
+   c.globalCompositeOperation='destination-out';c.lineWidth=.1
+   c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(.24,-.06,.69,-.11);c.stroke()
+   c.restore()
+  }
+  leaf(58,-45,.18,56,20);leaf(63,-56,-.33,42,14)
+  leaf(70,-72,-2.89,45,18);leaf(76,-84,-2.41,40,14)
+  leaf(53,-37,.79,37,15)
+ }
+ return c.getImageData(0,0,n,n).data
+}
+// Shape each pick like a spun yarn. A short crossing dips under
+// both neighbours. The recessed edges pick up colour from below.
+function damaskMap(design){
+ const plan=flowerLift(design),n=design.density,w=4*n
+ const c=canvas(w),h=canvas(w),rgb=c.createImageData(w,w),bump=h.createImageData(w,w)
+ const inks=design.colors.map(s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)))
+ const rng=seed(415),sides=[.67,.98,1,.81],shade=[.72,.93,1,.84]
+ const yarn=Float32Array.from({length:n*2},()=>.91+.13*rng())
+ const twist=Float32Array.from({length:256},(_,i)=>.044*Math.sin(i*tau/16))
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+  const face=plan[j*n+i],a=inks[face],b=inks[1-face]
+  const x=face?i:j,y=face?j:i
+  const cut=k=>face!==plan[face?j*n+(k+n)%n:(k+n)%n*n+i]
+  const start=cut(x-1),end=cut(x+1)
+  const tone=yarn[y+n*face]+.045*Math.sin(y*157+tau*x/n)
+  const knot=start&&end
+  for(let f=0;f<4;f++)for(let s=0;s<4;s++){
+   const p=4*((j*4+(face?s:f))*w+i*4+(face?f:s))
+   const groove=sides[s]*(start&&f<2?shade[f]:end&&f>1?shade[3-f]:1)
+   const fuzz=twist[(x*4+f+s*6+y*17)%256]+(rng()-.5)*.105
+   const k=groove+fuzz
+   const lift=(knot?.56:.86)+.14*groove
+   const light=tone*(.5+.5*k),over=light*lift,under=light-over
+   rgb.data[p]=a[0]*over+b[0]*under
+   rgb.data[p+1]=a[1]*over+b[1]*under
+   rgb.data[p+2]=a[2]*over+b[2]*under
+   bump.data[p]=bump.data[p+1]=bump.data[p+2]=k*210
+   rgb.data[p+3]=bump.data[p+3]=255
+  }
+ }
+ c.putImageData(rgb,0,0);h.putImageData(bump,0,0)
+ const map={colour:texture(c),bump:texture(h)}
+ map.bump.colorSpace=T.NoColorSpace
+ for(const t of Object.values(map)){t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8}
+ return map
+}
+const flowerLifts=new WeakMap()
+function flowerLift(t){
+ if(flowerLifts.has(t))return flowerLifts.get(t)
+ const {kind,turn,radius,open,rim}=t.damask
+ const n=t.density,plan=new Uint8Array(n*n)
+ const leaves=damaskLeaves(n,t.damask.leaves)
+ const count=[4,8,18,5][kind],angle=turn*pi/180
+ const lobes=Array.from({length:count},(_,k)=>{
+  const a=k*tau/count+angle+.047*Math.sin(13*k+kind)
+  const length=1+.086*Math.sin(k*37.2+kind)
+  const width=[.64,.329,.142,k<3?.312:.48][kind]*(.66+.005*open)
+  return {s:Math.sin(a),c:Math.cos(a),length,width}
+ })
+ // Sample the flower on a diagonal lattice. The second centre lies
+ // exactly on the tile corners, so all four quarters meet across repeats.
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+  let x=(i+.5)/n-.5,y=(j+.5)/n-.5
+  if(Math.abs(x)+Math.abs(y)>.5){
+   x-=Math.sign(x)*.5;y-=Math.sign(y)*.5
+   const u=x;x=y;y=-u
+  }
+  x*=100/radius;y*=100/radius
+  const warp=1+.029*Math.cos(27*x-13*y)+.022*Math.sin(31*y+3*x)
+  x*=warp;y*=warp
+  const d=Math.hypot(x,y),disc=[.189,.174,.277,.2][kind]
+  let light=false
+  if(d<disc)light=d>disc-.043||((i+2*j)%3===0)
+  else if(d<1.22){
+   let depth=-1,vein=0,ridges=0
+   for(const {c,s,length,width} of lobes){
+    const u=(c*x+s*y)/length
+    if(u<0||u>1)continue
+    const v=Math.abs(c*y-s*x)/(width*(.26+.74*u))
+    const q=1-((u-.49)/.51)**2-v*v
+    if(q>depth){
+     depth=q;vein=v
+     ridges=Math.abs(Math.sin(v*10+u*.67))
+    }
+   }
+   // A narrow reversed band echoes the margin of two-tone flowers.
+   light=depth>0&&!(rim&&depth>.08&&depth<.08+rim*.011)&&!(d<.68&&vein<.032)&&!(d<.58&&ridges<.115)
+  }
+  const phase=(i+3*j)%8
+  const leaf=d>1.02&&leaves?.[4*(j*n+i)+3]>127
+  plan[j*n+i]=light?+(phase!==0):leaf?+(phase<4):+(phase===4)
+ }
+ flowerLifts.set(t,plan)
+ return plan
+}
+function loomFace(t,x,y){
+ if(t.damask)return flowerLift(t)[(y%t.density)*t.density+(x%t.density)]
+ return t.rows[y%8]>>(x%8)&1
+}
+function equalDamask(a,b){
+ if(!a.damask||!b.damask||a.density!==b.density||a.colors.some((c,i)=>c!==b.colors[i]))return false
+ const lifts=flowerLift(b)
+ return flowerLift(a).every((bit,i)=>bit===lifts[i])
+}
+function damaskCloth(v){
+ // Small devices with an eight-pin punch card read the base satin.
+ return {colors:[v.ground,v.petals],density:256,rows:[16,2,64,8,1,32,4,128],
+  damask:{kind:v.bloom.kind,turn:v.turn,open:v.open,radius:v.radius,rim:v.rim,leaves:v.leaves,bloom:structuredClone(v.bloom)}}
+}
+function damaskSource(pad,roll){
+ const v=save.interiors?.[pad.id]||{}
+ const t=roll||((v.finish==='hand'&&save.textiles[v.pattern]?.damask)?save.textiles[v.pattern]:null)
+ const b=t?.damask.bloom||save.pressings?.[0]||life.orchidPress?.[0]
+ if(!b)return
+ return {bloom:structuredClone(b),ground:t?.colors[0]||'#234044',petals:t?.colors[1]||b.tint,
+  welt:v.welt||pad.welt,radius:t?.damask.radius??28,turn:t?.damask.turn??0,
+  leaves:t?.damask.leaves??74,open:t?.damask.open??b.opening??65,rim:t?.damask.rim??Math.min(40,b.border||0),
+  scale:v.finish==='hand'?v.scale??65:65,grain:v.finish==='hand'?v.grain??0:0,
+  across:v.damaskX??0,down:v.damaskY??0}
+}
+function damaskStyle(e){
+ const v=e.v
+ return {finish:'hand',color:'#ffffff',rough:.91,scale:v.scale,grain:v.grain,
+  damaskX:v.across,damaskY:v.down,welt:v.welt}
+}
+function damaskView(){
+ const {id,damask:e}=refit,pad=scatters.get(id)
+ if(e.view==='sofa')return standAt(-.68,1.56,-.66,-pi/2,-.253)
+ const {position:p,rotation:r}=pad.frame
+ const a=r.y+(e.view==='detail'?(pad.j===2?-.28:.28):0)
+ const d=e.view==='detail'?.548:1.18
+ standAt(p.x-d*Math.cos(a),p.y+.21*d,p.z+d*Math.sin(a),a-pi/2,-.218)
+}
+function damaskLens(camera){
+ const b=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const w=phone?innerWidth:b.left,h=Math.max(98,(phone?b.top:innerHeight)-90)
+ const frame=refit.damask.view
+ const ratio=frame==='sofa'?Math.max(5.91/w,2.4/h)/5.74:
+  frame==='detail'?Math.max(.218/w,.178/h)/.78:Math.max(1.04/w,.85/h)/2.13
+ camera.fov=360/pi*Math.atan(innerHeight*ratio)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-90,innerWidth,innerHeight)
+}
+function removeDamask(e){
+ if(!e?.maps)return
+ e.maps.colour.dispose();e.maps.bump.dispose();e.maps=null
+}
+function damaskPrice(t){
+ const w=save.loom,index=save.textiles.findIndex(q=>sameFabric(t,q))
+ if(t.colors[0]===t.colors[1])return {error:'Choose different field and flower colours.'}
+ if(index>=0)return {index,label:'Cloth '+(index+1)+' · Free to reuse'}
+ if(!w.dye)return {error:'No dye left. Harvest a window crop.'}
+ if(!w.yarn&&!w.flax)return {error:'Brush a pet for yarn or harvest fruit for flax.'}
+ const fibre=w.yarn?'yarn':'flax'
+ return {index,fibre,label:'1 dye + 1 '+fibre}
+}
+function damaskApply(){
+ const {id,damask:e}=refit
+ const original=save.interiors?.[id]||{}
+ const pad=scatters.get(id),s=fittingsByName.get(id)
+ const shown=e.compare?original:{...original,...damaskStyle(e)}
+ const maps=e.compare?null:e.maps
+ for(const [source,m] of s.copies)applyLayer(m,source,shown,id,maps)
+ pad.style=shown;pad.trim.color.set(shown.welt||pad.welt)
+}
+function damaskPreview(){
+ const e=refit.damask
+ const t=damaskCloth(e.v)
+ if(e.t&&JSON.stringify(t)===JSON.stringify(e.t))flowerLifts.set(t,flowerLift(e.t))
+ if(!e.t||!sameFabric(t,e.t)){
+  removeDamask(e)
+  const i=save.textiles.findIndex(other=>sameFabric(other,t))
+  e.maps=weaveMap(i<0?t:save.textiles[i])
+ }
+ e.t=t;e.compare=false
+ damaskApply()
+ const price=damaskPrice(t)
+ $('#petalCost').textContent=price.error||price.label
+ $('#petalStock').textContent=skeinCount()
+ $('#petalFit').disabled=!!price.error
+ $('#petalFit').textContent=price.index>=0?'Fit cloth':'Weave & fit'
+ $('#petalUndo').disabled=!e.past.length
+ $('#petalCompare').setAttribute('aria-pressed','false')
+ $('#petalCompare').textContent='Before'
+}
+function commitDamask(){
+ const {id,damask:e}=refit
+ if(e.compare||!e.t)return
+ const current=save.interiors?.[id]||{}
+ if(current.away)return tell('Restore this cushion in Decorate first.')
+ const {error,index,fibre}=damaskPrice(e.t)
+ if(error)return tell(error)
+ const roll=index>=0?index:save.textiles.length,w=save.loom
+ if(index<0){
+  save.textiles.push(e.t);w.dye--;w[fibre]--
+ }
+ // The cover stays on the same cushion. Do not reset its pose, fill,
+ // hand folds or embroidered paths when changing the surface.
+ save.interiors??={}
+ save.interiors[id]={...current,...damaskStyle(e),pattern:roll}
+ let reward=''
+ if(!life.jobs.includes('petalLoom')&&e.v.petals===e.v.bloom.tint){
+  life.jobs.push('petalLoom');w.yarn++;save.seeds++
+  reward=' · +1 yarn · +1 seed'
+ }
+ if(index<0){refreshBolt();dressStock()}
+ persist();leaveActivity();ping(784,.25)
+ tell(storage?'Cloth '+(roll+1)+' fitted · '+(index>=0?'Reused':('−1 dye · −1 '+fibre))+reward:'Fitted for this session · Storage unavailable')
+}
+function openDamask(roll){
+ if(mode!=='cabin'){
+  if(travel)finishTravel(true)
+  if(!cloth){
+   closePanel()
+   if(!boarding)boardCabin().then(()=>{if(mode==='cabin')openDamask(roll)})
+   return
+  }
+  enterCabin()
+ }
+ closePanel()
+ if(resting)standUp()
+ const id=sofaCushion()
+ if(!id)return tell('Restore a sofa cushion in Decorate first.')
+ const v=damaskSource(scatters.get(id),roll)
+ if(!v){homeAction('garden',{});return tell('Harvest a flower to start weaving.')}
+ if(!viewBefore)viewBefore=snapshot()
+ openRefit(id)
+ refit.damask={v,past:[],tab:'Bloom',view:'cover',compare:false}
+ damaskPanel()
+}
+apps.damask=()=>openDamask()
+// Shift the cut in fabric coordinates, not along the camera axes.
+// UVs already include seams and the deformed crown. Use the texture's
+// linear transform so the same point stays under a finger on a bias cut.
+function damaskDrag(event,phase){
+ const {id,damask:e}=refit,v=e.v,d=e.drag
+ if(phase==='down'?d||e.compare||e.tab!=='Fit'||event.button!==0:!d||event.pointerId!==d.pointer)return
+ if(phase==='lost'||phase==='up'){
+  e.drag=null
+  if(phase==='lost'){
+   Object.assign(v,d.v);damaskPanel()
+  }else if(v.across!==d.v.across||v.down!==d.v.down){
+   e.past.push({id,v:d.v})
+   if(e.past.length>36)e.past.shift()
+   $('#petalUndo').disabled=false
+  }
+  return
+ }
+ aimRefit(event)
+ const hit=picker.intersectObjects(scatters.get(id).faces,false)[0]
+ if(!hit?.uv)return
+ const map=hit.object.material.map
+ if(phase==='down'){
+  map.updateMatrix()
+  e.drag={pointer:event.pointerId,v:structuredClone(v),uv:hit.uv,linear:map.matrix.clone()}
+  $('#view').setPointerCapture(event.pointerId)
+  return
+ }
+ const shift=d.uv.clone().applyMatrix3(d.linear).sub(hit.uv.applyMatrix3(d.linear))
+ for(const [k,delta] of [['across',shift.x],['down',shift.y]]){
+  v[k]=T.MathUtils.euclideanModulo(Math.round(d.v[k]+delta*100)+50,100)-50
+  const input=$('[data-draft="'+k+'"]')
+  input.value=v[k];input.previousElementSibling.textContent=v[k]+'%'
+ }
+ damaskApply()
+}
+function damaskPanel(){
+ const r=refit,e=r.damask,v=e.v
+ e.drag=null
+ const options=paperFlowers(v)
+ const action=(k,name,selected=false)=>'<button data-damask="'+k+'" class="sub'+(selected?' chosen':'')+'" aria-pressed="'+selected+'">'+name+'</button>'
+ const dial=(key,name,min,max,unit='%')=>'<label class="dial">'+name+'<output>'+v[key]+unit+'</output><input type="range" aria-label="'+name+'" data-draft="'+key+'" min="'+min+'" max="'+max+'" value="'+v[key]+'" data-unit="'+unit+'"></label>'
+ const dye=(k,name)=>'<label class="finishLine">'+name+'<input data-draft="'+k+'" aria-label="'+name+'" type="color" value="'+v[k]+'"></label>'
+ const flowers='<div class="loomFlowers">'+options.map((b,i)=>{
+  const title=flowerLabel(b)
+  return '<button data-petal="'+i+'" class="specimen" title="'+esc(title)+'" aria-label="'+esc(title)+'" aria-pressed="'+sameFlower(v.bloom,b)+'"><canvas width="112" height="112"></canvas></button>'
+ }).join('')+'</div>'
+ const yarns=[...new Set([v.bloom.tint,v.bloom.rim,v.bloom.lip,...(save.petalDyes||[]),'#234044','#47302a','#d6bb91','#eedfba'].filter(Boolean))]
+ const body=e.tab==='Bloom'?'<small>Choose a pressing · '+(flowerNames[v.bloom.kind]||'Moth orchid')+'</small>'+flowers+
+  dial('radius','Flower size',14,32)+dial('open','Petal width',15,100)+dial('rim','Inner border',0,40)+dial('turn','Flower angle',-180,180,'°')+dial('leaves','Leaves',0,100):
+  e.tab==='Yarn'?'<div class="petalYarns">'+dye('ground','Field')+dye('petals','Flower')+dye('welt','Piping')+'</div>'+
+   '<small>Apply a garden or studio colour to</small><div class="refitNav">'+['ground','petals','welt'].map((k,i)=>action(k,['Field','Flower','Piping'][i],(e.paint||'ground')===k)).join('')+'</div>'+
+   '<div class="petalInks">'+yarns.map(t=>'<button aria-label="Dye '+t+'" data-pigment="'+t+'" style="background:'+t+'"></button>').join('')+'</div>'+
+   action('match','Match pressed flower')+action('flip','Swap yarns'):
+   '<small>Drag the pattern across the cushion, or adjust the cut below.</small>'+
+   '<div class="refitNav">'+[...scatters].map(([id,p])=>'<button data-cover="'+id+'" class="sub'+(id===r.id?' chosen':'')+'" '+(save.interiors?.[id]?.away?'disabled':'')+'>'+['Window','Centre','Aft'][p.j]+'</button>').join('')+'</div>'+
+   dial('scale','Repeat scale',25,220)+dial('grain','Cut angle',-180,180,'°')+dial('across','Across',-50,50)+dial('down','Down',-50,50)
+ card('Bloom damask','<div class="refitNav">'+action('sofa','Sofa',e.view==='sofa')+action('cover','Cushion',e.view==='cover')+action('detail','Threads',e.view==='detail')+'</div>'+
+  '<div class="refitBody"><div class="refitNav">'+['Bloom','Yarn','Fit'].map(k=>action(k,k,e.tab===k)).join('')+'</div>'+body+
+  '</div><div class="refitNav"><button class="sub" id="petalCompare">Before</button><button class="sub" id="petalUndo">Undo</button></div>'+
+  '<div class="petalPrice" aria-live="polite"><strong id="petalCost"></strong><small id="petalStock"></small></div>'+
+  '<div class="refitFoot"><button class="sub" id="petalCancel">Cancel</button><button class="primary" id="petalFit">Weave & fit</button></div>','bespoke damask')
+ const shop=$('#shop')
+ const remember=()=>{
+  e.past.push({id:r.id,v:structuredClone(v)})
+  if(e.past.length>36)e.past.shift()
+ }
+ const switchTo=id=>{
+  if(id===r.id)return
+  e.compare=true;damaskApply()
+  r.id=id
+ }
+ for(const el of shop.querySelectorAll('[data-cover]'))el.onclick=()=>{
+  if(el.dataset.cover===r.id)return
+  remember();switchTo(el.dataset.cover);damaskPanel()
+ }
+ for(const el of shop.querySelectorAll('[data-petal]')){
+  const bloom=options[+el.dataset.petal]
+  printPressing(el.firstElementChild.getContext('2d'),{bloom,foil:'#d4a955'},56,56,.433)
+  el.onclick=()=>{
+   remember();v.bloom=structuredClone(bloom);v.petals=bloom.tint
+   v.open=bloom.opening??65;v.rim=Math.min(40,bloom.border||0)
+   damaskPanel()
+  }
+ }
+ for(const el of shop.querySelectorAll('[data-pigment]'))el.onclick=()=>{
+  remember();v[e.paint||'ground']=el.dataset.pigment;damaskPanel()
+ }
+ for(const el of shop.querySelectorAll('[data-damask]'))el.onclick=()=>{
+  const k=el.dataset.damask
+  if(k==='match'){remember();v.petals=v.bloom.tint}
+  else if(k==='flip'){remember();[v.ground,v.petals]=[v.petals,v.ground]}
+  else if(['ground','petals','welt'].includes(k))e.paint=k
+  else if(['Bloom','Fit','Yarn'].includes(k))e.tab=k
+  else e.view=k
+  damaskPanel()
+ }
+ for(const el of shop.querySelectorAll('[data-draft]')){
+  let editing=false
+  el.oninput=()=>{
+   if(!editing){remember();editing=true}
+   v[el.dataset.draft]=el.type==='color'?el.value:+el.value
+   if(el.type==='range')el.previousElementSibling.textContent=el.value+el.dataset.unit
+   damaskPreview()
+  }
+  el.onchange=el.onblur=()=>{editing=false}
+ }
+ $('#petalCancel').onclick=leaveActivity
+ $('#petalCompare').onclick=()=>{
+  if(e.compare)return damaskPreview()
+  e.compare=true;damaskApply()
+  $('#petalCompare').textContent='After'
+  $('#petalCompare').setAttribute('aria-pressed','true')
+  $('#petalFit').disabled=true
+ }
+ $('#petalUndo').onclick=()=>{
+  const last=e.past.pop()
+  if(!last)return
+  switchTo(last.id);e.v=last.v;damaskPanel()
+ }
+ $('#petalFit').onclick=commitDamask
+ damaskPreview();damaskView()
+}
 
 // The front of the reed is local +Z. The uprights and shuttle track
 // share an incline, so a single pose works at every desk rail location.
@@ -138754,7 +139167,7 @@ function bindCabin(){
 function refitDefaults(){
  return refit?.parts||save.interiors||{}
 }
-function applyLayer(m,original,style,id){
+function applyLayer(m,original,style,id,trial){
  if(id==='slats')style=linePanel(original,style)
  if(id==='kitchen:block'){
   m.onBeforeCompile=worktopContact
@@ -138766,7 +139179,7 @@ function applyLayer(m,original,style,id){
  const family=style.finish
  const scan=finishMaps.get(surfaceFamily(id,family))
  const print=family==='hand'||family==='twill'||(!family&&id==='throw')
- const key=[family,scan?.name,style.pattern,original.map?.uuid,print||!scan?style.scale:null].join(':')
+ const key=[family,scan?.name,trial?.colour.uuid||style.pattern,original.map?.uuid,print||!scan?style.scale:null].join(':')
  changeGrain(m,scan,style,id)
  if(isPlanter(id)&&family==='glazed')return applyPlanterGlaze(m,original,style)
  if(scan?.name==='timber'&&sawnParts.has(id)){
@@ -138789,8 +139202,8 @@ function applyLayer(m,original,style,id){
    if(m.bumpMap&&m.bumpMap!==original.bumpMap)m.bumpMap.dispose()
   }
   const input=machined?null:family==='ceramic'?tileTransfer(style.pattern):scan&&!print?null:family==='timber'?oakMap:family==='linen'?linenMap:family==='metal'?titanium.map:
-   family==='paint'?fineGrain:family==='hand'?loomTexture(style.pattern):family?fabricMap(family):original.map
-  const relief=machined?null:family==='hand'?wovenMap(style.pattern).bump:scan||family==='ceramic'?null:family?input:original.bumpMap
+   family==='paint'?fineGrain:family==='hand'?(trial?.colour||loomTexture(style.pattern)):family?fabricMap(family):original.map
+  const relief=machined?null:family==='hand'?(trial?.bump||wovenMap(style.pattern).bump):scan||family==='ceramic'?null:family?input:original.bumpMap
   m.map=input?.clone()||null
   m.bumpMap=relief?.clone()||null
   if(m.bumpMap)m.bumpMap.colorSpace=T.NoColorSpace
@@ -138824,6 +139237,7 @@ function applyLayer(m,original,style,id){
  for(const t of [m.map,m.bumpMap])if(t){
   t.center.setScalar(style.grain?.5:0)
   t.rotation=(style.grain??0)*pi/180
+  if(scatters.has(id)&&family==='hand')t.offset.set((style.damaskX||0)/100,(style.damaskY||0)/100)
  }
  m.color.set(style.color??original.color)
  m.roughness=style.rough??(!family&&scan?.name==='hide'?.58:{ceramic:.31,metal:.34,paint:.53,timber:.41,hide:.56,stone:.67}[family]??(family?.96:original.roughness))
@@ -139541,6 +139955,7 @@ function fitSelection(id,focus=false){
 }
 const finishDial=(k,name,lo,hi,step,value,factor=1,unit='')=>'<label class="dial">'+name+' <output>'+(step*factor<1&&factor===1?value:Math.round(value*factor))+unit+'</output><input aria-label="'+name+'" data-prop="'+k+'" type="range" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+value+'" data-k="'+factor+'" data-unit="'+unit+'"></label>'
 function refitPanel(){
+ if(refit.damask)return damaskPanel()
  if(refit.view==='landing'&&refit.id==='seatCover2')return landingPanel()
  if(refit.id===stepID)return deckLightPanel()
  if(refit.id===rackID)return rackPanel()
@@ -139831,6 +140246,7 @@ function wireFinishInputs(shop){
  }
 }
 function refitCommand(el){
+ if(refit?.damask)return el.dataset.cmd==='cancel'?leaveActivity():undefined
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
  if(id===stepID&&cmd.startsWith('punch'))return deckPattern(cmd,el.dataset.n)
@@ -140329,6 +140745,7 @@ function aimRefit(e){
  picker.far=11
 }
 function selectFitting(e){
+ if(refit.damask)return
  if(refit.id===stepID)return
  if(refit.id===rackID)return pickPocket(e)
  if(refit.view==='washEdit'||refit.view==='cast')return
@@ -140546,6 +140963,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(refit?.damask)return damaskLens(camera)
  if(refit?.view==='landing')return landingLens(camera)
  if(keySong)return keySongLens(camera)
  if(refit?.needle?.plump)return plumpLens(camera)
@@ -180212,6 +180630,7 @@ for(let b of document.querySelectorAll('[data-key]')){
  b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
 $('#view').onpointerdown=e=>{
+ if(refit?.damask&&!panel)return damaskDrag(e,'down')
  if(keySong&&!panel)return keySongPoint(e)
  if(refit?.rose&&!panel){
   if(sunRose?.root.visible){
@@ -180305,6 +180724,7 @@ $('#view').onpointerdown=e=>{
  pressStart=[e.clientX,e.clientY];e.target.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]
 }
 $('#view').onpointerup=e=>{
+ if(refit?.damask&&!panel)return damaskDrag(e,'up')
  if(keySong)return
  if(refit?.pieces)return refit.pieces.release(e)
  if(gesture?.kind==='washstand'&&!panel)return guideWash(gesture,e,'end')
@@ -180371,6 +180791,7 @@ $('#view').onpointerup=e=>{
  pressStart=null;drag=null
 }
 $('#view').onlostpointercapture=e=>{
+ if(refit?.damask&&!panel)return damaskDrag(e,'lost')
  if(refit?.pieces)return refit.pieces.release(e)
  if(gesture?.kind==='washstand')guideWash(gesture,e,'end')
  if(refit?.clothPage==='sunMat')return sunTouch(e,'lost')
@@ -180416,6 +180837,7 @@ $('#view').onlostpointercapture=e=>{
  drag=null;if(refit?.stow?.kit)pocketPointer(e,'end');if(refit?.stow?.guard)traceGuard(e,'lost');if(refit?.stow?.carve)inlayPointer(e,'end');if(refit?.paperDrag)dragSheet(e,'end');if(refit?.mount)dragPrint(e,'end');if(refit?.needle)needlePointer(e,'lost');if(planters[gardenSeat]?.pod.held?.id===e.pointerId)withdrawCell(planters[gardenSeat].pod.held);if(flowerEdit)releaseBloom(e,true);if(polishing)polishing.drag=null;if(draft?.grip?.id===e.pointerId)draft.grip=null;if(markTrial?.drawing)finishInk(e,true)}
 $('#view').onpointerleave=()=>{cursor=null;if(fieldRead?.sketch&&!fieldRead.sketch.drag)dockNib(fieldRead.book);if(markTrial)markTrial.ring.hidden=true}
 $('#view').onpointermove=e=>{
+ if(refit?.damask&&!panel)return damaskDrag(e,'move')
  if(refit?.pieces&&!panel)return refit.pieces.point(e,false)
  if(gesture?.kind==='washstand'&&!panel)return guideWash(gesture,e,'move')
  if(refit?.clothPage==='sunMat')return sunTouch(e,'move')
