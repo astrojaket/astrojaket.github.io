@@ -903,6 +903,24 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
  #shop.atelier .yarnKeys i{height:12px}
 }
 
+.mistRead{display:flex;margin:10px 0 4px;background:#091319;border:1px solid #354448;border-radius:8px;padding:8px}
+.mistRead span{flex:1;text-align:center;color:#c9d8e0;font-size:12px}
+.mistRead b{display:block;color:#94e0ca;font:18px monospace}
+.mistRead span:nth-child(n+3) b{color:#e9c590}
+#shop.mistBench #mistHint{min-height:40px;margin:4px 0}
+#shop.mistBench .dial input{width:100%;touch-action:pan-y}
+@media(max-width:700px),(max-height:660px){
+ #shop.mistBench .refitBody>.tiny{display:none}
+ .mistRead{margin:0;gap:6px;padding:5px 2px;position:sticky;top:0;background:#091319;z-index:1}
+ .mistRead b{display:inline;font-size:14px;margin-left:5px}
+ #shop.mistBench #mistHint{min-height:18px;line-height:18px;font-size:13px;margin-bottom:0}
+ #shop.mistBench .dial{display:grid;grid-template-columns:58px minmax(30px,1fr) 64px;align-items:center;gap:6px;margin:0;padding:0}
+ #shop.mistBench .dial input{grid-area:1/2;height:25px;margin:4px 0}
+ #shop.mistBench .dial output{grid-area:1/3;font-size:11px;text-align:right}
+ #shop.mistBench .finishLine{margin:2px 0}
+ #shop.mistBench .refitBody>.refitNav{margin:5px 0}
+ #shop.mistBench .refitBody small{font-size:12px;line-height:1.25}
+}
 #shop.windowCare .refitNav button{min-height:33px;padding:0 8px;font-size:13px}
 #shop.windowCare .refitBody>.refitNav{margin-top:10px}
 #shop.windowCare .refitBody>button{width:100%}
@@ -88800,6 +88818,8 @@ function water(n,show=gardenCard){
  if(moves.includes(n))moves.splice(moves.indexOf(n),1);else moves.push(n)
  if(grid.every(Boolean)){
   const watered=save.crop.watered
+  const dew=watered&&save.crop.rainPrize&&!life.jobs.includes('mistBalance')
+  if(dew){life.jobs.push('mistBalance');save.seeds++;save.loom.yarn+=2}
   const first=watered&&!life.jobs.includes('mintGlass')
   if(first)life.jobs.push('mintGlass')
   const yieldCount=(save.rooms.includes('orchard')?2:1)+(watered?1:0)
@@ -88822,6 +88842,7 @@ function water(n,show=gardenCard){
   if(pressed)notes.push('Leaf pressed · Pot finish → Shape & glaze')
   if(life.bowerSeed)notes.push(reapBower())
   if(twoTone)notes.push('Two-tone bloom · +1 seed · +1 yarn')
+  if(dew)notes.push('Morning dew · +1 seed · +2 yarn')
   if(first)notes.push('Engraving unlocked · Galley · Tap and glass trim')
   if(!notes.length)notes.push('Pressed for the passage herbarium')
   tell('Bloom '+save.blooms+' · +'+yieldCount+' dye and mint · +45 CR · '+notes.join(' · '))
@@ -90337,6 +90358,7 @@ function changeFlower(patch,sequence){
 }
 function flowerCommand(el){
  const cmd=el.dataset.flower
+ if(cmd==='mist')return mistBench()
  if(cmd==='kit')return openKit()
  if(cmd==='side'){
   if(!sillRig){
@@ -90467,9 +90489,10 @@ function windowCare(preserve=false){
 function gardenView(){
  const p=planters[gardenSeat].root.position
  if(!flowerEdit&&focusCells==='mint'&&planters[gardenSeat].mint.stock.visible&&planters[gardenSeat].root.visible){
-  const back=innerWidth<=700?.173:.128
-  const aim=save.crop ? .239+.003*save.crop.bestLit:.218
-  return standAt(p.x+.255*back,p.y+aim+.617*back,p.z+.082+.745*back,.33,-.664)
+  const nozzle=!!$('#shop.mistBench')
+  const back=nozzle?(innerWidth<=700?.155:.099):innerWidth<=700?.173:.128
+  const aim=nozzle?.246:save.crop ? .239+.003*save.crop.bestLit:.218
+  return standAt(p.x+.255*back-(nozzle?.026:0),p.y+aim+.617*back,p.z+.082+.745*back,.33,-.664)
  }
  if(tendingPanel()&&planters[gardenSeat].root.visible){
   const back=.72
@@ -94017,7 +94040,9 @@ function sillLens(camera){
  const r=sillRig,el=$('#shop')
  if(!el||!r)return
  const portrait=innerWidth<=700
- camera.setViewOffset(innerWidth,innerHeight,portrait?0:el.offsetWidth*.5*r.offset,
+ const mist=el.classList.contains('mistBench')&&!r.side
+ const shift=mist?(portrait?innerWidth:innerHeight)*.14*easeStep(r.zoom):0
+ camera.setViewOffset(innerWidth,innerHeight,(portrait?0:el.offsetWidth*.5*r.offset)-shift,
   portrait?(r.side?r.shift:el.offsetHeight*.45)*r.offset:0,innerWidth,innerHeight)
 }
 function sillFoot(foot,s,r){
@@ -100907,6 +100932,15 @@ function homeProjects(){
    text:'Fit a leather handrest to a planter. Change its height or stitching and save. Harvest from that planter.',
    tip:'Plant a seed and light all nine keys in Window garden. Choose Side view to watch the grip rise.',
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
+  {id:'mistBalance',name:'Morning dew',place:'Window garden · Mint',prize:'1 seed + 2 yarn',
+   path:'M12 2Q5 10 5 14a7 7 0 0 0 14 0Q19 10 12 2ZM8 14q0 4 4 4',
+   text:'Plant a seed and choose Aim spray. Land at least 12 drops on mint and 12 on soil. Fit the nozzle, water the crop and light all nine keys.',
+   tip:!galleyBuilt?'Install a Galley. Your first room is free.':save.crop?.watered?save.crop.rainPrize?'Harvest this crop to finish.':'Try the nozzle on your next planting.':!life.reserve?'Align the galley tap, then fill the reservoir.':'Try a wider spray. The free preview follows the leaves.',
+   actions:!galleyBuilt?[['Rooms +',()=>backHome('rooms')]]:[['Garden water',()=>{
+    if(mode!=='cabin'){if(travel)finishTravel(true);enterCabin()}
+    closePanel();if(resting)standUp()
+    useObject(galleyRig.feed.frame.userData.use)
+   }],['Window garden',()=>backHome('garden')],['Hand loom',weave]]},
   {id:'seedTag',name:'Seed keeper',place:'Window garden · Nameplate',prize:'1 seed + 1 yarn',
    path:'M2 6h20v12H2zM6 10l2 2-2 2-2-2zM11 10h8m-8 4h5',
    text:'Harvest a flower in Window garden. Give a planter a name, stamp its plate with a pressing and save.',
@@ -149380,67 +149414,194 @@ function dampMint(p,watered){
  const s=Math.sin(a),c=Math.cos(a)
  for(let j=0;j<position.count;j++){
   const x=position.getX(j),z=position.getZ(j)
-  const dx=c*x+s*z+.017,dz=c*z-s*x-.079
+  const dx=c*x+s*z-(d.print?.x??-.017),dz=c*z-s*x-(d.print?.z??.079)
   const r=Math.hypot(.84*dx,dz)+.003*Math.sin(x*480)*Math.sin(z*330)
   const k=base.getX(j)*(.35+.65*T.MathUtils.smoothstep(r,.014,.05))
   color.setXYZ(j,k*.98,k,k*1.02)
  }
  color.needsUpdate=true
 }
-function mistBed(p){
- if(!p.drip){
-  const base=node(p.pod.carrier)
-  rolled(base,titanium,[[-.12,.039,.121],[-.12,.154,.121],[-.111,.227,.123],[-.078,.255,.112],[-.063,.252,.094]],.004)
-  tube(base,brassHome,-.12,.049,.121,.006,.019)
-  const nozzle=node(base,-.063,.252,.094)
-  nozzle.quaternion.setFromUnitVectors(V(0,1,0),V(-.65,.35,.17).normalize())
-  tube(nozzle,brassHome,0,-.007,0,.009,.015)
-  tube(nozzle,graphite,0,-.015,0,.007,.003)
-  for(const y of [-.013,-.01,-.003])tube(nozzle,titanium,0,y,0,.0096,.0012)
-  const outlet=V(0,-.016,0).applyQuaternion(nozzle.quaternion).add(nozzle.position)
-  const dew=new T.MeshPhysicalMaterial({color:0xc9f1f2,emissive:0x1a3034,metalness:.28,roughness:.095,clearcoat:.92})
-  const spray=new T.InstancedMesh(new T.SphereGeometry(.00078,8,6),dew,34)
-  base.add(spray);spray.visible=false;spray.frustumCulled=false
-  // Fasten the beads to upward-facing leaf vertices in the actual mint mesh.
-  const beads=node(p.tip),{position,normal}=p.tip.geometry.attributes
-  const drop=new T.MeshPhysicalMaterial({color:0x719947,transparent:true,opacity:.66,depthWrite:false,roughness:.058,clearcoat:1,clearcoatRoughness:.04,ior:1.33})
-  const sampled=[],rnd=seed(1973)
-  for(let i=0;i<500&&sampled.length<21;i++){
-   const k=Math.floor(rnd()*position.count),v=V().fromBufferAttribute(position,k)
-   if(v.y<.019||Math.abs(normal.getY(k))<.54||sampled.some(q=>q.distanceToSquared(v)<.000022))continue
-   const s=.00048+rnd()**2*.00107
-   const n=V().fromBufferAttribute(normal,k).normalize().multiplyScalar(Math.sign(normal.getY(k)))
-   const q=v.clone().addScaledVector(n,s*.27)
-   const bead=oval(beads,drop,q.x,q.y,q.z,s,s*.68,s)
-   bead.quaternion.setFromUnitVectors(V(0,1,0),n)
-   sampled.push(v)
-  }
-  p.drip={base,spray,beads,outlet,particle:new T.Object3D(),velocity:V()}
+const mistDefault={pitch:-31,yaw:-9,fan:10,ink:'#346463'}
+const mistCount=48
+function mistSetting(p){
+ const v=save.misters?.[p.pod.i]
+ const range=(k,min,max)=>Number.isFinite(v?.[k])?clamp(v[k],min,max):mistDefault[k]
+ return {pitch:range('pitch',-52,8),yaw:range('yaw',-35,23),fan:range('fan',3,22),
+  ink:/^#[0-9a-f]{6}$/i.test(v?.ink)?v.ink:mistDefault.ink}
+}
+function mistHead(p){
+ const base=node(p.pod.carrier)
+ rolled(base,titanium,[[-.12,.039,.121],[-.12,.154,.121],[-.111,.227,.123],[-.09,.261,.108],[-.068,.264,.094]],.004)
+ tube(base,brassHome,-.12,.049,.121,.006,.019)
+ const enamel=new T.MeshPhysicalMaterial({color:mistDefault.ink,roughness:.31,clearcoat:.75,clearcoatRoughness:.18})
+ const black=new T.MeshStandardMaterial({color:0x111719,roughness:.41})
+ const brass=new T.MeshStandardMaterial({color:0xdea962,metalness:.79,roughness:.32})
+ const nozzle=node(base,-.068,.264,.094)
+ oval(nozzle,titanium,0,0,0,.007,.007,.007)
+ tube(nozzle,black,0,-.005,0,.0074,.004)
+ tube(nozzle,brass,0,-.008,0,.0094,.004,.0078)
+ tube(nozzle,enamel,0,-.013,0,.0094,.007)
+ const grip=node(nozzle,0,-.018,0)
+ tube(grip,brass,0,0,0,.0094,.004)
+ const ridges=new T.InstancedMesh(cube,brass,42),o=new T.Object3D()
+ for(let i=0;i<ridges.count;i++){
+  const a=i*tau/ridges.count
+  o.rotation.y=a;o.position.set(.0094*Math.sin(a),0,.0094*Math.cos(a))
+  o.scale.set(.00065,.0034,.00065);o.updateMatrix();ridges.setMatrixAt(i,o.matrix)
  }
- const active=!!save.crop&&(save.crop.seat??0)===p.pod.i
- const wet=active&&save.crop.watered
+ grip.add(ridges)
+ box(grip,black,0,0,.00984,.001,.003,.0003)
+ box(nozzle,brass,0,-.013,.00941,.00055,.004,.00024)
+ for(const y of [-.0096,-.016,-.02])tube(nozzle,titanium,0,y,0,.0097,.00065)
+ tube(nozzle,black,0,-.021,0,.0074,.0017,.0084)
+ tube(nozzle,brass,0,-.022,0,.0044,.0014)
+ tube(nozzle,black,0,-.0228,0,.002,.00036)
+ const water=new T.MeshPhysicalMaterial({color:0xaccdcc,emissive:0x243a43,metalness:.24,roughness:.08,clearcoat:1})
+ const spray=new T.InstancedMesh(new T.SphereGeometry(.00058,10,7),water,mistCount)
+ base.add(spray);spray.visible=false;spray.frustumCulled=false
+ const drop=new T.MeshPhysicalMaterial({color:0x88b590,transparent:true,opacity:.84,depthWrite:false,roughness:.047,clearcoat:1,clearcoatRoughness:.04,ior:1.33})
+ const beadGeo=new T.SphereGeometry(1,14,10)
+ const beads=[p.mint.stock,p.tip].map(m=>{
+  const b=new T.InstancedMesh(beadGeo,drop,mistCount)
+  b.frustumCulled=false;b.count=0;m.add(b);return b
+ })
+ return {base,nozzle,enamel,grip,spray,beads,particle:new T.Object3D(),velocity:V()}
+}
+function aimMist(d,v){
+ const tilt=v.pitch*pi/180,turn=v.yaw*pi/180
+ const axis=V(Math.cos(tilt)*Math.cos(turn),Math.sin(tilt),Math.cos(tilt)*Math.sin(turn))
+ d.nozzle.quaternion.setFromUnitVectors(V(0,-1,0),axis)
+ d.grip.rotation.y=(v.fan-12)*.15
+ d.enamel.color.set(v.ink)
+ d.outlet=d.nozzle.position.clone().addScaledVector(axis,.023)
+ return axis
+}
+function mistPoint(d,r,t,out){
+ out.copy(d.outlet).addScaledVector(r.v,t)
+ out.y-=4.905*t*t
+ return out
+}
+// Clip each ballistic path to the first triangle. In the pod frame all
+// jets move forward in X. Reject facets outside each path's bounds before
+// testing short chords (maximum sag below 0.08 mm).
+function traceMist(p,v){
+ const d=p.drip,axis=aimMist(d,v)
+ const lateral=V().crossVectors(axis,V(0,1,0)).normalize()
+ const up=V().crossVectors(lateral,axis)
+ const rays=Array.from({length:mistCount},(_,i)=>{
+  const a=i*2.399963,r=Math.tan(v.fan*pi/180)*Math.sqrt((i+.5)/mistCount)
+  const vel=axis.clone().addScaledVector(lateral,r*Math.cos(a)).addScaledVector(up,r*Math.sin(a)).normalize().multiplyScalar(.73)
+  const t=(vel.y+Math.sqrt(vel.y*vel.y+19.62*(d.outlet.y-.179)))/9.81
+  return {v:vel,t,kind:'miss'}
+ })
+ p.root.updateWorldMatrix(true,true)
+ const toPod=d.base.matrixWorld.clone().invert(),a=V(),b=V(),c=V(),hit=V(),line=new T.Ray(),end=V()
+ const scan=(mesh,kind)=>{
+  if((!mesh.visible&&mesh!==p.tip)||!mesh.geometry.attributes.position)return
+  const {index,attributes:{position}}=mesh.geometry
+  const local=mesh.matrixWorld.clone().premultiply(toPod)
+  if(mesh===p.tip){
+   // Preview the fully opened shoot even during the short unfurl animation.
+   const k=p.mint.target
+   local.copy(mesh.parent.matrixWorld).premultiply(toPod).multiply(new T.Matrix4().compose(V(0,p.mint.joint,0),new T.Quaternion(),V(k**.68,k,k**.68)))
+  }
+  const xyz=new T.BufferAttribute(position.array.slice(),3)
+  xyz.applyMatrix4(local)
+  const idx=index?.array,n=idx?.length||position.count
+  for(let j=0;j<n;j+=3){
+   a.fromBufferAttribute(xyz,idx?idx[j]:j);b.fromBufferAttribute(xyz,idx?idx[j+1]:j+1);c.fromBufferAttribute(xyz,idx?idx[j+2]:j+2)
+   const x0=Math.min(a.x,b.x,c.x)-d.outlet.x,x1=Math.max(a.x,b.x,c.x)-d.outlet.x
+   if(x1<0||x0>.19||Math.max(a.z,b.z,c.z)<-.035||Math.min(a.y,b.y,c.y)>.285)continue
+   const y0=Math.min(a.y,b.y,c.y)-d.outlet.y-.0001,y1=Math.max(a.y,b.y,c.y)-d.outlet.y+.0001
+   const z0=Math.min(a.z,b.z,c.z)-d.outlet.z,z1=Math.max(a.z,b.z,c.z)-d.outlet.z
+   for(const ray of rays){
+    const w=ray.v,t0=Math.max(0,x0/w.x),t1=Math.min(ray.t,x1/w.x)
+    if(t0>t1||Math.min(t0*w.z,t1*w.z)>z1||Math.max(t0*w.z,t1*w.z)<z0)continue
+    const apex=clamp(w.y/9.81,t0,t1)
+    if((w.y-4.905*apex)*apex<y0||Math.min((w.y-4.905*t0)*t0,(w.y-4.905*t1)*t1)>y1)continue
+    for(let h=Math.floor(t0/.008);h*.008<=t1;h++){
+     mistPoint(d,ray,h*.008,line.origin)
+     line.direction.subVectors(mistPoint(d,ray,(h+1)*.008,end),line.origin).normalize()
+     if(!line.intersectTriangle(a,b,c,false,hit))continue
+     const t=(hit.x-d.outlet.x)/w.x
+     if(t>ray.t||t>(h+1)*.008)continue
+     ray.t=t;ray.kind=kind;ray.point=hit.clone()
+     if(typeof kind==='number'){
+      ray.normal=T.Triangle.getNormal(a,b,c,V())
+      if(ray.normal.dot(line.direction)>0)ray.normal.negate()
+      ray.local=local
+     }
+     break
+    }
+   }
+  }
+ }
+ scan(p.mint.stock,0);scan(p.tip,1);scan(p.base,'other')
+ for(const f of p.stems)if(f.head.visible)for(const m of [f.stalk,f.shoot,f.heart,f.petals])scan(m,'other')
+ scan(p.bed.soil,'soil')
+ const soil=rays.filter(r=>r.kind==='soil'),mint=rays.filter(r=>typeof r.kind==='number')
+ const centre=soil.reduce((s,r)=>s.add(r.point),V()).divideScalar(soil.length||1)
+ const leaves=mint.length,roots=soil.length,miss=rays.filter(r=>r.kind==='miss').length
+ d.paths={rays,centre,leaves,roots,miss,balanced:leaves>=12&&roots>=12&&!miss}
+ return d.paths
+}
+// Keep actual strike positions in the leaf's rest coordinates. They
+// travel with the shoot as further puzzle moves open the leaves.
+function mistPrint(paths){
+ const kept=[],points=[],up=V(0,1,0),o=new T.Object3D()
+ for(const r of paths.rays){
+  if(typeof r.kind!=='number'||points.some(q=>q.distanceToSquared(r.point)<.000006))continue
+  points.push(r.point)
+  const size=.00061+.00059*Math.sin(points.length*31.9)**2
+  o.position.copy(r.point).addScaledVector(r.normal,size*.28)
+  o.quaternion.setFromUnitVectors(up,r.normal);o.scale.set(size,.68*size,size);o.updateMatrix()
+  kept.push([r.kind,...o.matrix.premultiply(r.local.clone().invert()).toArray().map(n=>+n.toFixed(7))])
+ }
+ const q=paths.centre
+ return {kept,x:paths.roots?q.x:-.017,z:paths.roots?q.z:.079}
+}
+function mistBeads(d,print){
+ for(const mesh of d.beads)mesh.count=0
+ if(print){
+  const m=new T.Matrix4()
+  for(const [i,...matrix] of print.kept){
+   const b=d.beads[i]
+   b.setMatrixAt(b.count++,m.fromArray(matrix));b.instanceMatrix.needsUpdate=true
+  }
+ }
+}
+function mistBed(p){
+ const d=p.drip??=mistHead(p)
+ const active=!!save.crop&&(save.crop.seat??0)===p.pod.i,wet=active&&save.crop.watered
+ d.base.visible=active
+ if(!d.editor?.isConnected){
+  aimMist(d,wet&&save.crop.standardSpray?mistDefault:mistSetting(p))
+  if(!wet)d.spray.visible=false
+  const print=wet?save.crop.dew:null
+  if(d.print!==print){
+   d.print=print;d.spin=null;mistBeads(d,print)
+  }
+ }
  dampMint(p,wet)
- p.drip.base.visible=active;p.drip.beads.visible=!!wet
- if(!wet)p.drip.spray.visible=false
 }
 function sprayMint(dt){
  for(const p of planters){
   const d=p.drip
-  if(!d?.spray.visible)continue
-  d.age+=dt
-  if(d.age>=2.5||!$('#shop.windowCare')){d.spray.visible=false;continue}
+  if(!d)continue
+  if(d.editor&&!d.editor.isConnected){
+   d.editor=null;d.print=undefined;mistBed(p)
+  }
+  if(!d.spray.visible)continue
+  if(!d.still)d.age+=dt
+  if(!$('#shop.windowCare')||(!d.editor&&d.age>=2.5)){d.spray.visible=false;continue}
   const o=d.particle,v=d.velocity,up=V(0,1,0)
   for(let i=0;i<d.spray.count;i++){
-   // A short fan with a common origin and independent flight times.
-   const a=i*2.4,spread=.12+.07*Math.sin(i*13)
-   const vx=.65+spread*Math.sin(a),vy=.35+.065*Math.cos(a*3),vz=-.17+spread*Math.cos(a)
-   const flight=(Math.sqrt(vy*vy+19.62*(d.outlet.y-.2))-vy)/9.81
-   const t=(d.age+.618*i*flight)%flight
-   o.position.copy(d.outlet).add(v.set(vx,0,vz).multiplyScalar(t))
-   o.position.y-=vy*t+4.905*t*t
-   o.quaternion.setFromUnitVectors(up,v.set(vx,-vy-9.81*t,vz).normalize())
-   const size=.68+.34*Math.cos(5*a)
-   o.scale.set(size,1.7*size,size);o.updateMatrix();d.spray.setMatrixAt(i,o.matrix)
+   const r=d.paths.rays[i],t=(d.age*(d.editor?.32:1)+.618*i*r.t)%r.t
+   mistPoint(d,r,t,o.position)
+   v.copy(r.v);v.y-=9.81*t
+   o.quaternion.setFromUnitVectors(up,v.normalize())
+   const size=.74+.29*Math.cos(i*12.1)
+   o.scale.set(size,2.2*size,size);o.updateMatrix();d.spray.setMatrixAt(i,o.matrix)
   }
   d.spray.instanceMatrix.needsUpdate=true
  }
@@ -149448,20 +149609,85 @@ function sprayMint(dt){
 function irrigateMint(show=windowCare){
  const p=planters[gardenSeat],crop=save.crop
  if(!crop||!p?.root.visible||(crop.seat??0)!==gardenSeat||crop.watered||!life.reserve||!p.drip)return
+ const d=p.drip
+ if(d.editor?.isConnected)return
+ // A saved aim can miss after a new planting. Retain the player's
+ // settings, using the standard downward aim for this dose if needed.
+ const paths=traceMist(p,mistSetting(p))
+ crop.rainPrize=!!save.misters?.[gardenSeat]&&paths.balanced
+ if(paths.miss||!paths.roots){
+  tell('New growth in the way · Using the standard spray this time')
+  crop.standardSpray=true;traceMist(p,mistDefault)
+ }
+ crop.dew=mistPrint(d.paths)
  crop.watered=true;life.reserve--
  syncCells();persist();ping(622,.26)
  if(galleyRig?.feed)feedPose(galleyRig.feed,0,life.reserve,false,0)
  focusCells='mint'
  if(sillRig)sillRig.side=false
- const d=p.drip
- d.age=0;d.spray.visible=!matchMedia('(prefers-reduced-motion: reduce)').matches
+ d.still=false;d.age=0;d.spray.visible=!matchMedia('(prefers-reduced-motion: reduce)').matches
  show()
 }
 function mintSupply(crop){
  if(!save.rooms.includes('kitchen'))return ''
- if(crop.watered)return '<small>Watered · One extra mint and dye at harvest</small>'
- if(!life.reserve)return '<small>Optional · Fill the galley reservoir for extra mint and dye.</small>'
- return button('irrigate','Water mint · 0.5 L','sub')+'<small>'+life.reserve+' doses left · Adds one mint and dye at harvest</small>'
+ if(crop.watered)return '<small>Watered · Extra mint and dye'+(crop.rainPrize&&!life.jobs.includes('mistBalance')?' · Morning dew at harvest':'')+'</small>'
+ const water=life.reserve?button('irrigate','Water · 0.5 L','sub'):''
+ return '<div class="refitNav">'+button('flowerCmd','Aim spray','sub','data-flower="mist"')+water+'</div>'+
+  '<small>'+(life.reserve?life.reserve+' doses left · Extra mint and dye at harvest':'Fill the galley reservoir for extra mint and dye.')+'</small>'
+}
+function mistBench(){
+ const p=planters[gardenSeat],d=p.drip
+ if(!d||save.crop?.watered||!save.crop||gardenSeat!==(save.crop.seat??0)||!p.root.visible)return
+ clearCellQueue();withdrawCell();focusCells='mint'
+ if(sillRig)sillRig.side=false
+ const saved=mistSetting(p),v={...saved}
+ const dial=(k,title,min,max)=>'<label class="dial">'+title+'<output id="mist'+k+'"></output><input type="range" data-jet="'+k+'" min="'+min+'" max="'+max+'" value="'+v[k]+'"></label>'
+ card('Aim spray','<div class="refitBody"><div class="tiny">'+gardenSeats[gardenSeat]+' · 48 drops</div>'+
+  '<div class="mistRead" aria-live="polite"></div><p id="mistHint"></p>'+
+  dial('pitch','Tilt',-52,8)+dial('yaw','Direction',-35,23)+dial('fan','Spread',3,22)+
+  '<label class="finishLine">Enamel<input type="color" data-jet="ink" value="'+v.ink+'"></label>'+
+  '<div class="refitNav"><button class="sub" id="mistUndo">Undo edits</button><button class="sub" id="mistReset">Factory aim</button></div>'+
+  '<small>Free preview · Aim for 12 or more on mint and 12 on soil. '+(life.jobs.includes('mistBalance')?'Water for extra mint and dye.':'Water and harvest for a seed and two yarn.')+'</small></div>'+
+  '<div class="refitFoot"><button class="sub" id="mistCancel">Cancel</button><button class="primary" id="mistSave">Fit nozzle</button></div>','bespoke windowCare mistBench')
+ d.editor=$('#shop');d.age=0;d.still=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const preview=()=>{
+  const paths=traceMist(p,v)
+  const {leaves,roots,balanced,miss}=paths
+  mistBeads(d,mistPrint(paths))
+  d.spray.visible=true
+  sprayMint(0)
+  for(const el of d.editor.querySelectorAll('[data-jet]')){
+   const k=el.dataset.jet
+   if(k==='ink')continue
+   $('#mist'+k).textContent=Math.abs(v[k])+'°'+(k==='fan'||!v[k]?'':(k==='pitch'?v[k]>0?' up':' down':v[k]>0?' forward':' back'))
+  }
+  $('.mistRead').innerHTML=[['Mint',leaves],['Soil',roots],['Other',mistCount-roots-leaves-miss],['Miss',miss]].map(([k,n])=>'<span>'+k+'<b>'+n+'</b></span>').join('')
+  $('#mistSave').disabled=!!miss||!roots
+  $('#mistHint').textContent=miss?'Spray escapes the bed. Tilt down or narrow the spread.':!roots?'Soil is dry. Tilt down to reach the roots.':balanced?'Balanced · Ready to water':leaves<12?'Aim higher or turn towards the mint.':'Tilt down or widen the spray for more soil.'
+ }
+ const inputs=d.editor.querySelectorAll('[data-jet]')
+ for(const el of inputs)el.oninput=()=>{
+  const k=el.dataset.jet
+  if(k==='ink'){v.ink=el.value;d.enamel.color.set(v.ink);return}
+  v[k]=+el.value;preview()
+ }
+ const restore=values=>{
+  Object.assign(v,values)
+  for(const el of inputs)el.value=v[el.dataset.jet]
+  preview()
+ }
+ $('#mistUndo').onclick=()=>restore(saved)
+ $('#mistReset').onclick=()=>restore({...mistDefault,ink:v.ink})
+ const close=()=>{
+  d.editor=null;d.print=undefined;mistBed(p);windowCare()
+ }
+ $('#mistCancel').onclick=close
+ $('#mistSave').onclick=()=>{
+  if(!d.paths.roots||d.paths.miss)return
+  save.misters??={};save.misters[gardenSeat]={...v}
+  persist();ping(784,.18);close()
+ }
+ preview()
 }
 function glassOptions(v){
  if(!life.jobs.includes('mintGlass'))return '<small>Harvest mint with water from the sink to unlock glass engraving.</small>'
