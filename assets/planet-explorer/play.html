@@ -962,7 +962,7 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
 .petalPrice small{font-size:13px}
 #shop.damask #petalCompare[aria-pressed=true]{color:var(--mint)}
 @media(max-width:700px){#shop.damask{max-height:54dvh}}
-@media(max-width:700px),(max-height:768px){
+@media(max-width:700px),(max-height:900px){
  #shop.damask .dial{display:grid;grid-template-columns:88px minmax(36px,1fr) 40px;gap:4px;align-items:center;margin:0;padding:0}
  #shop.damask .dial output{grid-column:3;grid-row:1;text-align:right}
  #shop.damask .refitBody .dial input{grid-column:2;grid-row:1;height:19px;margin:3px 0}
@@ -83883,7 +83883,49 @@ function anatomy(k){
   }
   if(offset!==stream.byteLength)throw Error('Unexpected companion mesh layout')
  }
+ if(k===2&&!animalShapes[k].hip.morphAttributes.position)rabbitKeys(animalShapes[k])
  return animalShapes[k]
+}
+// Two muscle shapes on the Blender rest mesh. Generate these before
+// growing the coat so the fur roots follow the changing surface normals.
+function rabbitKeys(shape){
+ const smooth=T.MathUtils.smoothstep
+ function key(g,sculpt){
+  const p=g.attributes.position.clone()
+  for(let j=0;j<p.count;j++)sculpt(p,j,p.getX(j),p.getY(j),p.getZ(j))
+  const posed=new T.BufferGeometry().setIndex(g.index).setAttribute('position',p)
+  posed.computeVertexNormals()
+  ;(g.morphAttributes.position??=[]).push(p)
+  ;(g.morphAttributes.normal??=[]).push(posed.attributes.normal)
+ }
+ key(shape.hip,(p,i,x,y,z)=>{
+  // Anchor the lumbar crest. Pull the stifle rearwards and down as
+  // the heel swings out. Taper the lower end into the calf.
+  const low=smooth(-y,-.126,.133)
+  const flank=smooth(x,-.014,.071)
+  const shin=smooth(-y,-.013,.149)
+  const crease=Math.exp(-(((z+.064-.37*y)/.038)**2))
+  p.setXYZ(i,x*(1-.19*shin)+flank*low*(.009-.014*crease),
+   y-low*(.052-.022*smooth(z,.01,.147)),z*(1-.26*shin)-low*(.069+.024*shin))
+ })
+ key(shape.hip,(p,i,x,y,z)=>{
+  // On compression the knee comes forward over the folded foot.
+  const low=smooth(-y,-.083,.148),knee=smooth(z,-.075,.105)
+  p.setXYZ(i,x*(1+.098*low),y+low*(.017+.021*knee),z+.039*low*knee)
+ })
+ for(const [g,dy] of [[shape.hind,0],[shape.hock,.186]]){
+  // The toe caps and the lower leg share the same coordinates from
+  // the ankle down. Keep the plantar surface level under weight.
+  key(g,(p,i,x,y,z)=>{
+   const fan=smooth(z,.055,.159)*(1-smooth(y+dy,-.025,.008))
+   p.setXYZ(i,x*(1+.16*fan),y-.098*fan*(y+dy+.061),z+.002*fan)
+  })
+  key(g,(p,i,x,y,z)=>{
+   const h=y+dy+.043,a=.49*smooth(z,.065,.165)*(1-smooth(y+dy,-.022,.009))
+   const c=Math.cos(a),s=Math.sin(a)
+   p.setXYZ(i,x*(1-.16*a),y+h*(c-1)-(z-.088)*s,z+(z-.088)*(c-1)+h*s)
+  })
+ }
 }
 // Pigment channels give the proportions of base fur, dark guard hairs and
 // pale undercoat. Changing a pet's coat updates the whole groom in one step.
@@ -85840,7 +85882,7 @@ function startCoats(){
  if(!source||typeof Worker==='undefined'||typeof structuredClone==='undefined')return
  let task,url
  try{
-  const fns=[expandStock,stockBytes,anatomy,orbitDistance,coatTint,templeFur,coatLayout,growCoat,spinCoats]
+  const fns=[expandStock,stockBytes,rabbitKeys,anatomy,orbitDistance,coatTint,templeFur,coatLayout,growCoat,spinCoats]
   const script=new Blob([source.textContent,
    '\nconst T=THREE,V=(...p)=>new T.Vector3(...p),pi=Math.PI,tau=2*pi;let animalShapes,artData;\n',
    fns.join('\n'),'\nonmessage=spinCoats;'],{type:'text/javascript'})
@@ -99403,6 +99445,15 @@ function boundLook(w,k,air,t,pitch){
  return {u,down,dog,weight,launch,brake,turn,pitch:aim-pitch,
   nod:(down?1:-1)*((dog?.041:.031)*launch+.018*brake)}
 }
+// A rabbit opens the stifle first, then the long hind foot rolls
+// past the heel. Draw in the hock before the toes open for contact.
+// Replay uses the same clock, including reverse scrubbing.
+function rabbitSpring(t,bound,air){
+ if(!air||!bound||bound.dog)return null
+ const span=(a,b,c,d)=>T.MathUtils.smoothstep(t,a,b)*(1-T.MathUtils.smoothstep(t,c,d))
+ return {thigh:span(.196,.442,.551,.808),ankle:span(.326,.494,.564,.831),
+  curl:span(.377,.557,.599,.808),clearance:span(.535,.634,.683,.811),brace:span(.777,.918,.946,1)}
+}
 function flightEars(ear,i,motion){
  let flex=0
  if(motion){
@@ -99587,6 +99638,7 @@ function walkFriend(dt,k){
  const sofaJump=air&&!k&&!w.bunk&&!w.quilt&&!w.pouf&&w.bed==null
  const sofaDescent=sofaJump&&w.state==='down'
  const bound=boundLook(w,k,air,t,transit?.pitch??0)
+ const spring=rabbitSpring(t,bound,air)
  const leap=transit?.reach??0
  const y=seated?landing:air?transit.y:ground
  const cycle=w.phase/tau%1
@@ -99848,6 +99900,14 @@ function walkFriend(dt,k){
     hip.rotation.y=-s*(.082+.053*tucked)
     hip.scale.y=blend(1+.095*crouch,.939,tucked)
     hip.scale.z=blend(.915+.21*crouch,1.09,tucked)
+    const open=spring?.thigh??(air||seated?0:hop*.53)
+    const flex=(1-open)*Math.max(.78*gather,spring?.brace??0)
+    for(const layer of hip.children){
+     layer.morphTargetInfluences[0]=open
+     layer.morphTargetInfluences[1]=flex
+    }
+    hip.rotation.x+=.36*open-.096*flex
+    hip.position.z-=.009*open
     // Spread the loaded thigh into the hollows of the cushion. Retain
     // the upper overlap at the lumbar crest while the heel settles.
     if(!w.quilt&&!w.bunk&&w.bed==null&&loadSeat&&sofaSeats.length){
@@ -99901,6 +99961,7 @@ function walkFriend(dt,k){
    foot.position.z+=fore?reach*(bound.dog?.055+.026*leadSide:.056+.009*leadSide):
     -(bound.dog?.054+.016*leadSide:.078)*push+.032*reach*smooth(t,.495,.666)
   }
+  if(spring&&!fore)foot.position.z-=.083*spring.ankle
   let turnLift=0
   if(sun&&sun<.47){
    // Draw in one hind foot at a time, keeping the other pad planted.
@@ -100215,6 +100276,21 @@ function walkFriend(dt,k){
    const reach=smooth(t,.41,.621)*(1-smooth(t,.654,.805))
    foot.rotation.x+=fore?.43*fold-.26*reach:(bound.dog?.66:.83)*fold
    foot.position.y+=fore?.015*fold-.041*reach+.008*s*fold:.014*fold
+  }
+  if(k===2&&!fore){
+   const roll=spring?.curl??0
+   foot.rotation.x+=.86*roll
+   // Lift the long toes over the welt before dropping to the deck.
+   if(spring)foot.position.y+=.018*spring.clearance-.03*roll
+   // Bend both toe surfaces and their fur together. The foot widens
+   // against the runner and narrows again while clear of the floor.
+   const clear=air?release*(1-caught):smooth(far+.119*hop+turnLift,0,.042)
+   const load=(1-clear)*(1-tucked)*(.58+.42*Math.max(gather,upright,spring?.brace??0))
+   const flex=air?.63*roll:.41*clear
+   for(const group of [layers,foot.children[0].children])for(const layer of group){
+    layer.morphTargetInfluences[0]=load
+    layer.morphTargetInfluences[1]=flex
+   }
   }
   if(walking)rollCatPaw(foot,fore,walking)
   if(!k&&foot.userData.arrival){
@@ -101475,6 +101551,11 @@ function homeProjects(){
    text:'Photograph '+esc(pet.name)+' jumping from the sofa. Keep a print with the face and all four paws inside the frame while airborne.',
    tip:'Play slowly or drag the replay. Choose your colours in the darkroom, then weave with them or hang the print.',
    actions:[['Action camera',()=>actionCamera()],['Photo studio',()=>studio()]]},
+  {id:'pictureWeave',name:'Woven photographs',place:'Photo studio · Sofa cushions',prize:'1 dye + 1 seed',
+   path:'M3 4h18v16H3zM3 16l6-7 5 6 3-3 4 4M7 4v16m5-16v16m5-16v16',
+   text:'Turn a saved picture into a two-colour weave. Fit it to a sofa cushion to earn dye and a seed.',
+   tip:'Keep a print, then choose Weave photograph. Adjust the crop and yarns. Try the Threads view before fitting. A first midair portrait earns enough to weave.',
+   actions:[['Photo studio',()=>studio()],['Action camera',()=>actionCamera()],['Hand loom',()=>loom()]]},
   {id:'softLanding',name:'Soft landing',place:'Window sofa · Seat 03',prize:'1 seed + 1 yarn',
    path:'M2 13Q5 11 12 13Q19 11 22 13V20Q17 22 12 20Q7 22 2 20ZM8 8Q12 1 16 8Q16 11 12 10Q8 11 8 8M6 5v1m4-4v1m4-1v1m4 2v1',
    text:'Quilt a favourite spot for '+esc(companion().name)+'. Choose a flower dye or companion yarn, set Give and Rebound, then save the seat.',
@@ -108762,6 +108843,7 @@ function keepPrint(d,el,frame=false){
  }catch{return tell('Storage full · download or remove older prints first')}
  else memoryPhotos.set(id,data)
  const print={id,title:d.title,date:d.date,meta:d.meta}
+ if(d.stencil)print.stencil=d.stencil
  if(d.tripod)print.tripod=true
  if(d.closeLens)life.closeLens=d.closeLens
  if(layers)print.layers=layers
@@ -108818,7 +108900,7 @@ function studio(){
 function albumPage(p,confirm=false){
  const data=getPhoto(p.id)
  page(esc(p.title),'<img class="proof" alt="Saved print" src="'+(data||'')+'"><small>'+p.date+' · '+p.meta+'</small>'+
- (data?row(tap('Preview by sofa',()=>tryLandscape(p)),tap('Preview on arcade',()=>newEcho(null,p))):'')+
+ (data?row(tap('Weave photograph',()=>weavePicture(p),'primary'),tap('Preview by sofa',()=>tryLandscape(p)),tap('Preview on arcade',()=>newEcho(null,p))):'')+
  (p.inks?row(tap('Use on fittings',()=>colourFromPhoto(p),'primary'),tap('Weave print colours',()=>loom(p)),
   ...p.inks.map(hex=>'<span class="portraitYarn" style="background:'+hex+'"></span>')):'')+
  (p.eyeThreads?row(tap('Weave these colours',()=>loom({...p,inks:null}),'primary'),
@@ -110296,13 +110378,91 @@ function damaskMap(design){
  }
  c.putImageData(rgb,0,0);h.putImageData(bump,0,0)
  const map={colour:texture(c),bump:texture(h)}
+ if(design.damask.picture)map.colour.userData.picture=true
  map.bump.colorSpace=T.NoColorSpace
  for(const t of Object.values(map)){t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8}
  return map
 }
 const flowerLifts=new WeakMap()
+// A small monochrome study belongs to the roll. Deleting a print or
+// changing the album order must never leave a bare cushion. Retain the
+// original aspect ratio and sample positions for subsequent recuts.
+function pictureFrame(picture){
+ const {w,h,stencil}=picture
+ const full={framing:100,cropX:0,cropY:0}
+ if(!stencil)return full
+ const mask=atob(stencil)
+ let l=w,r=-1,t=h,b=-1
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask.charCodeAt((y*w+x)>>3)&(1<<(x%8))){
+  l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
+ }
+ if(r<l)return full
+ return {framing:Math.min(190,Math.round(71*Math.max(w,h)/Math.max(r-l+1,b-t+1))),
+  cropX:Math.round(50*(l+r+1-w)/w),cropY:Math.round(50*(t+b+1-h)/h)}
+}
+function weavePicture(p){
+ const image=$('img.proof')
+ if(!image?.naturalWidth)return tell('Wait for your print to load.')
+ const scale=192/Math.max(image.naturalWidth,image.naturalHeight)
+ const w=Math.max(1,Math.round(image.naturalWidth*scale)),h=Math.max(1,Math.round(image.naturalHeight*scale))
+ const c=canvas(w,h)
+ c.imageSmoothingQuality='high'
+ c.drawImage(image,0,0,w,h)
+ const rgb=c.getImageData(0,0,w,h).data
+ let values=''
+ for(let j=0;j<rgb.length;j+=4)values+=String.fromCharCode(Math.round(.213*rgb[j]+.715*rgb[j+1]+.072*rgb[j+2]))
+ const picture={w,h,bits:btoa(values),inks:p.inks||[],stencil:p.stencil}
+ openDamask({colors:['#202e36','#f2d7a7'],damask:{picture,...pictureFrame(picture),
+  backdrop:p.stencil?0:100,light:12,contrast:128,edge:10}})
+}
+function pictureLift(t){
+ const n=t.density,plan=new Uint8Array(n*n)
+ const {picture,framing,cropX,cropY,light,contrast,edge,backdrop}=t.damask
+ const {w,h,bits}=picture,pixels=atob(bits),mask=picture.stencil&&atob(picture.stencil)
+ // Use the middle 90% of the coat's values to preserve markings in
+ // backlit shots. Ignore sky and furnishings when finding that range.
+ let floor=0,range=1
+ if(mask){
+  const histogram=new Uint32Array(256)
+  let total=0
+  for(let i=0;i<pixels.length;i++)if(mask.charCodeAt(i>>3)&(1<<(i%8))){
+   histogram[pixels.charCodeAt(i)]++;total++
+  }
+  const quantile=q=>{
+   let sum=0
+   for(let j=0;j<256;j++)if((sum+=histogram[j])>=q*total)return j/255
+   return 1
+  }
+  floor=quantile(.05);range=Math.max(.18,quantile(.95)-floor)
+ }
+ const unit=Math.max(w,h)*100/(n*framing)
+ // Offset rows of eight picks, with a binding crossing at either
+ // extreme. The intervening six crossings model the tones of the print.
+ const order=[0,4,2,6,7,3,5,1]
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+  const x=Math.floor(w*(.5+cropX/100)+(i+.5-n/2)*unit)
+  const y=Math.floor(h*(.5+cropY/100)+(j+.5-n/2)*unit)
+  const phase=(i+3*j)%8
+  const depth=Math.min(i,j,n-1-i,n-1-j)
+  let value=0
+  if(x>=0&&x<w&&y>=0&&y<h){
+   const grey=pixels.charCodeAt(y*w+x)/255
+   value=clamp(.5+light/100+(grey-.5)*contrast/100,0,1)
+   if(mask){
+    const subject=mask.charCodeAt((y*w+x)>>3)&(1<<(x%8))
+    const portrait=subject?clamp(.49+light/100+((grey-floor)/range-.5)*contrast/175,.22,1):0
+    value+=(portrait-value)*(1-backdrop/100)
+   }
+  }
+  if(edge&&depth<edge+2)value=depth===edge+1||depth>=2&&depth<=edge/2?1:0
+  plan[j*n+i]=+(order[phase]<1+Math.round(6*value))
+ }
+ flowerLifts.set(t,plan)
+ return plan
+}
 function flowerLift(t){
  if(flowerLifts.has(t))return flowerLifts.get(t)
+ if(t.damask.picture)return pictureLift(t)
  const {kind,turn,radius,open,rim}=t.damask
  const n=t.density,plan=new Uint8Array(n*n)
  const leaves=damaskLeaves(n,t.damask.leaves)
@@ -110359,13 +110519,24 @@ function equalDamask(a,b){
  return flowerLift(a).every((bit,i)=>bit===lifts[i])
 }
 function damaskCloth(v){
+ if(v.picture){
+  const {picture,framing,cropX,cropY,light,contrast,edge,backdrop}=v
+  return {colors:[v.ground,v.petals],density:256,rows:[16,2,64,8,1,32,4,128],
+   damask:{picture,framing,cropX,cropY,light,contrast,edge,backdrop}}
+ }
  // Small devices with an eight-pin punch card read the base satin.
  return {colors:[v.ground,v.petals],density:256,rows:[16,2,64,8,1,32,4,128],
   damask:{kind:v.bloom.kind,turn:v.turn,open:v.open,radius:v.radius,rim:v.rim,leaves:v.leaves,bloom:structuredClone(v.bloom)}}
 }
 function damaskSource(pad,roll){
  const v=save.interiors?.[pad.id]||{}
- const t=roll||((v.finish==='hand'&&save.textiles[v.pattern]?.damask)?save.textiles[v.pattern]:null)
+ const fitted=v.finish==='hand'?save.textiles[v.pattern]:null
+ if(roll?.damask.picture){
+  const same=roll===fitted
+  return {...roll.damask,ground:roll.colors[0],petals:roll.colors[1],welt:v.welt||pad.welt,
+   scale:same?v.scale??100:100,grain:same?v.grain??0:0,across:same?v.damaskX??0:0,down:same?v.damaskY??0:0}
+ }
+ const t=roll||(fitted?.damask&&!fitted.damask.picture?fitted:null)
  const b=t?.damask.bloom||save.pressings?.[0]||life.orchidPress?.[0]
  if(!b)return
  return {bloom:structuredClone(b),ground:t?.colors[0]||'#234044',petals:t?.colors[1]||b.tint,
@@ -110402,7 +110573,7 @@ function removeDamask(e){
 }
 function damaskPrice(t){
  const w=save.loom,index=save.textiles.findIndex(q=>sameFabric(t,q))
- if(t.colors[0]===t.colors[1])return {error:'Choose different field and flower colours.'}
+ if(t.colors[0]===t.colors[1])return {error:t.damask.picture?'Choose different shadow and highlight yarns.':'Choose different field and flower colours.'}
  if(index>=0)return {index,label:'Cloth '+(index+1)+' · Free to reuse'}
  if(!w.dye)return {error:'No dye left. Harvest a window crop.'}
  if(!w.yarn&&!w.flax)return {error:'Brush a pet for yarn or harvest fruit for flax.'}
@@ -110454,7 +110625,11 @@ function commitDamask(){
  save.interiors??={}
  save.interiors[id]={...current,...damaskStyle(e),pattern:roll}
  let reward=''
- if(!life.jobs.includes('petalLoom')&&e.v.petals===e.v.bloom.tint){
+ if(e.v.picture&&!life.jobs.includes('pictureWeave')){
+  life.jobs.push('pictureWeave');w.dye++;save.seeds++
+  reward=' · +1 dye · +1 seed'
+ }
+ if(!e.v.picture&&!life.jobs.includes('petalLoom')&&e.v.petals===e.v.bloom.tint){
   life.jobs.push('petalLoom');w.yarn++;save.seeds++
   reward=' · +1 yarn · +1 seed'
  }
@@ -110480,7 +110655,7 @@ function openDamask(roll){
  if(!v){homeAction('garden',{});return tell('Harvest a flower to start weaving.')}
  if(!viewBefore)viewBefore=snapshot()
  openRefit(id)
- refit.damask={v,past:[],tab:'Bloom',view:'cover',compare:false}
+ refit.damask={v,past:[],tab:v.picture?'Picture':'Bloom',view:'cover',compare:false}
  damaskPanel()
 }
 apps.damask=()=>openDamask()
@@ -110522,7 +110697,8 @@ function damaskDrag(event,phase){
 function damaskPanel(){
  const r=refit,e=r.damask,v=e.v
  e.drag=null
- const options=paperFlowers(v)
+ const picture=v.picture,options=picture?[]:paperFlowers(v)
+ const labels=picture?['Shadows','Highlights','Piping']:['Field','Flower','Piping']
  const action=(k,name,selected=false)=>'<button data-damask="'+k+'" class="sub'+(selected?' chosen':'')+'" aria-pressed="'+selected+'">'+name+'</button>'
  const dial=(key,name,min,max,unit='%')=>'<label class="dial">'+name+'<output>'+v[key]+unit+'</output><input type="range" aria-label="'+name+'" data-draft="'+key+'" min="'+min+'" max="'+max+'" value="'+v[key]+'" data-unit="'+unit+'"></label>'
  const dye=(k,name)=>'<label class="finishLine">'+name+'<input data-draft="'+k+'" aria-label="'+name+'" type="color" value="'+v[k]+'"></label>'
@@ -110530,18 +110706,22 @@ function damaskPanel(){
   const title=flowerLabel(b)
   return '<button data-petal="'+i+'" class="specimen" title="'+esc(title)+'" aria-label="'+esc(title)+'" aria-pressed="'+sameFlower(v.bloom,b)+'"><canvas width="112" height="112"></canvas></button>'
  }).join('')+'</div>'
- const yarns=[...new Set([v.bloom.tint,v.bloom.rim,v.bloom.lip,...(save.petalDyes||[]),'#234044','#47302a','#d6bb91','#eedfba'].filter(Boolean))]
- const body=e.tab==='Bloom'?'<small>Choose a pressing · '+(flowerNames[v.bloom.kind]||'Moth orchid')+'</small>'+flowers+
+ const yarns=[...new Set([...(picture?[...picture.inks,'#202e36','#f2d7a7']:[v.bloom.tint,v.bloom.rim,v.bloom.lip]),...(save.petalDyes||[]),'#234044','#47302a','#d6bb91','#eedfba'].filter(Boolean))]
+ const body=e.tab==='Picture'?'<small>Weave your print with two yarns. Choose Fit to move the cloth on the cushion.</small>'+
+  (picture.stencil?dial('backdrop','Backdrop',0,100):'')+dial('framing','Zoom',65,240)+dial('cropX','Pan across',-50,50)+dial('cropY','Pan down',-50,50)+
+  dial('light','Light',-50,50)+dial('contrast','Contrast',30,250)+dial('edge','Border',0,24,'')+
+  action('reframe',picture.stencil?'Centre companion':'Fit full picture'):
+  e.tab==='Bloom'?'<small>Choose a pressing · '+(flowerNames[v.bloom.kind]||'Moth orchid')+'</small>'+flowers+
   dial('radius','Flower size',14,32)+dial('open','Petal width',15,100)+dial('rim','Inner border',0,40)+dial('turn','Flower angle',-180,180,'°')+dial('leaves','Leaves',0,100):
-  e.tab==='Yarn'?'<div class="petalYarns">'+dye('ground','Field')+dye('petals','Flower')+dye('welt','Piping')+'</div>'+
-   '<small>Apply a garden or studio colour to</small><div class="refitNav">'+['ground','petals','welt'].map((k,i)=>action(k,['Field','Flower','Piping'][i],(e.paint||'ground')===k)).join('')+'</div>'+
+  e.tab==='Yarn'?'<div class="petalYarns">'+dye('ground',labels[0])+dye('petals',labels[1])+dye('welt','Piping')+'</div>'+
+   '<small>Apply a garden or studio colour to</small><div class="refitNav">'+['ground','petals','welt'].map((k,i)=>action(k,labels[i],(e.paint||'ground')===k)).join('')+'</div>'+
    '<div class="petalInks">'+yarns.map(t=>'<button aria-label="Dye '+t+'" data-pigment="'+t+'" style="background:'+t+'"></button>').join('')+'</div>'+
-   action('match','Match pressed flower')+action('flip','Swap yarns'):
+   (picture?'':action('match','Match pressed flower'))+action('flip','Swap yarns'):
    '<small>Drag the pattern across the cushion, or adjust the cut below.</small>'+
    '<div class="refitNav">'+[...scatters].map(([id,p])=>'<button data-cover="'+id+'" class="sub'+(id===r.id?' chosen':'')+'" '+(save.interiors?.[id]?.away?'disabled':'')+'>'+['Window','Centre','Aft'][p.j]+'</button>').join('')+'</div>'+
    dial('scale','Repeat scale',25,220)+dial('grain','Cut angle',-180,180,'°')+dial('across','Across',-50,50)+dial('down','Down',-50,50)
- card('Bloom damask','<div class="refitNav">'+action('sofa','Sofa',e.view==='sofa')+action('cover','Cushion',e.view==='cover')+action('detail','Threads',e.view==='detail')+'</div>'+
-  '<div class="refitBody"><div class="refitNav">'+['Bloom','Yarn','Fit'].map(k=>action(k,k,e.tab===k)).join('')+'</div>'+body+
+ card(picture?'Woven photographs':'Bloom damask','<div class="refitNav">'+action('sofa','Sofa',e.view==='sofa')+action('cover','Cushion',e.view==='cover')+action('detail','Threads',e.view==='detail')+'</div>'+
+  '<div class="refitBody"><div class="refitNav">'+[picture?'Picture':'Bloom','Yarn','Fit'].map(k=>action(k,k,e.tab===k)).join('')+'</div>'+body+
   '</div><div class="refitNav"><button class="sub" id="petalCompare">Before</button><button class="sub" id="petalUndo">Undo</button></div>'+
   '<div class="petalPrice" aria-live="polite"><strong id="petalCost"></strong><small id="petalStock"></small></div>'+
   '<div class="refitFoot"><button class="sub" id="petalCancel">Cancel</button><button class="primary" id="petalFit">Weave & fit</button></div>','bespoke damask')
@@ -110573,10 +110753,11 @@ function damaskPanel(){
  }
  for(const el of shop.querySelectorAll('[data-damask]'))el.onclick=()=>{
   const k=el.dataset.damask
-  if(k==='match'){remember();v.petals=v.bloom.tint}
+  if(k==='reframe'){remember();Object.assign(v,pictureFrame(v.picture))}
+  else if(k==='match'){remember();v.petals=v.bloom.tint}
   else if(k==='flip'){remember();[v.ground,v.petals]=[v.petals,v.ground]}
   else if(['ground','petals','welt'].includes(k))e.paint=k
-  else if(['Bloom','Fit','Yarn'].includes(k))e.tab=k
+  else if(['Bloom','Picture','Fit','Yarn'].includes(k))e.tab=k
   else e.view=k
   damaskPanel()
  }
@@ -117910,6 +118091,32 @@ function mountBurst(d,process){
   strip.append(button)
  })
 }
+// Keep a one-bit stencil for weaving. Reproject exactly the exposure
+// rectangle with the posed animal alone, without changing its parent,
+// skin weights, dyes, lights, or the player's camera.
+const stencilYarn=new T.MeshBasicMaterial({side:T.DoubleSide})
+function petStencil(root,x,y,width,height){
+ const w=192,h=128,scene=new T.Scene(),cam=cabinEye.clone()
+ const lens=cam.view
+ cam.setViewOffset(innerWidth,innerHeight,x+(lens?.enabled?lens.offsetX:0),y+(lens?.enabled?lens.offsetY:0),width,height)
+ scene.matrixWorldAutoUpdate=false
+ scene.children.push(root)
+ scene.overrideMaterial=stencilYarn
+ scene.background=new T.Color(0)
+ const target=new T.WebGLRenderTarget(w,h),prev=renderer.getRenderTarget()
+ const pixels=new Uint8Array(w*h*4),bits=new Uint8Array(w*h/8)
+ try{
+  renderer.setRenderTarget(target)
+  renderer.render(scene,cam)
+  renderer.readRenderTargetPixels(target,0,0,w,h,pixels)
+ }finally{
+  renderer.setRenderTarget(prev)
+  target.dispose()
+ }
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++)
+  if(pixels[((h-1-j)*w+i)*4])bits[(j*w+i)>>3]|=1<<(i%8)
+ return btoa(String.fromCharCode(...bits))
+}
 function exposeJump(r){
  // Read the fresh colour buffer before the compositor takes it. The
  // guides and controls are separate DOM elements, outside the print.
@@ -117931,7 +118138,7 @@ function exposeJump(r){
  const flight={at:r.at,angle:r.angle,zoom:r.zoom,height:r.height,across:r.across,rise:r.rise,evening:cabinEvening(),ready:air&&fits}
  const advice=!air?'Catch the jump between push-off and touchdown':!fits?'Zoom out to include the face and paws':
   life.jobs.includes('midair')?'In full flight':'Keep for 1 dye + 1 flax'
- return {image:c.canvas,title:name+(air?' in flight':r.at>=1000?' on the runner':' at the sofa'),date:when(save.t),
+ return {image:c.canvas,stencil:petStencil(m.root,x,y,width,height),title:name+(air?' in flight':r.at>=1000?' on the runner':' at the sofa'),date:when(save.t),
   meta:'Action camera · '+advice,flight}
 }
 function actionPanel(){
@@ -140634,6 +140841,9 @@ function applyLayer(m,original,style,id,trial){
    t.wrapS=t.wrapT=T.RepeatWrapping
    t.repeat.multiplyScalar(100/(style.scale??100))
    if(family==='hand'){
+    // The cushion cut starts at its top seam. Only turn the cloned
+    // maps here so the bolt and every other fitting stay unchanged.
+    if(scatters.has(id)&&input.userData.picture)t.flipY=false
     if(knitIds.includes(id))t.repeat.x*=id==='bedroom:scarf'?1.94:1.51
     if(liningIds.includes(id)){
      const pad=bedroomShell.pads.find(p=>p.material===m)
