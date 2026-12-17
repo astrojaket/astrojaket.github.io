@@ -153536,6 +153536,22 @@ function paneGlass(root,x,y,z,w,h,id){
 // small changes of gaze between updates of the shared reflection.
 const portView=new T.Matrix4(),portMirror=new T.Matrix4(),paneBox=new T.Box3()
 const lastGlassLens=new T.Matrix4(),lastGlassGaze=new T.Quaternion()
+// The virtual camera looks squarely through the port, even while
+// the player turns. Keep a guard around the captured sight lines.
+// At distance r, rotating by a radians moves any point by at most
+// 2r sin(a/2) <= r*a. Expand the culling sphere for this test only.
+const turnSphere=new T.Sphere()
+let lastGlassTurn=0
+glassFrustum.intersectsSphere=function(s){
+ if(!lastGlassTurn)return T.Frustum.prototype.intersectsSphere.call(this,s)
+ turnSphere.copy(s)
+ turnSphere.radius+=lastGlassTurn*s.center.distanceTo(reflectionEye.position)
+ return T.Frustum.prototype.intersectsSphere.call(this,turnSphere)
+}
+function portTurn(id,d,quality,walking){
+ if(id||!walking||!freeView()||d<2.4||cabinEye.view?.enabled)return 0
+ return quality===2?.047:quality===0?.14:.105
+}
 const glassBatches=new Map(),glassParts=new T.Group(),glassHidden=[]
 const portSphere=new T.Sphere(),portSize=V(),portPose=new T.Matrix4()
 function hideFromGlass(m){
@@ -153984,6 +154000,7 @@ function reflectPort(){
  }
  const cam=reflectionEye,t=performance.now()
  const walking=(!gesture||gesture.kind==='roomWalk')&&!finder&&!refit&&!draft&&!brushing&&!sillRig
+ const turn=portTurn(id,d,quality,walking)
  const q=across?V(2*c.x-p.x,p.y,p.z):V(p.x,p.y,2*c.z-p.z)
  pane.material.uniforms.depthRange.value.set(0,0)
  if(lastPane===pane&&lastGlassLens.equals(cabinEye.projectionMatrix)){
@@ -153991,7 +154008,10 @@ function reflectPort(){
   // A fingertip alters only the heater mask. Reuse the stationary
   // glass behind it at the same cadence as an untouched window.
   const still=silver?50:id?150:quality===2?100:quality===0?260:184
-  if(travel<.000025&&!finder?.self&&t-lastGlint<still&&alignment>.99997&&(walking||refit?.view==='dew'))return
+  // Limit every turn against the original capture, never the last
+  // displayed frame. A hand, zoom, or new view needs its own capture.
+  const glance=turn>0&&lastGlassTurn>0&&alignment>Math.cos(.5*Math.min(turn,lastGlassTurn))
+  if(travel<.000025&&!finder?.self&&t-lastGlint<still&&(alignment>.99997||glance)&&(walking||refit?.view==='dew'))return
   // On the long command aisle the reflected wall can be over ten
   // metres from the virtual eye. Keep the off-axis depth and move
   // its image with the player between full room captures. Limit side
@@ -154000,7 +154020,7 @@ function reflectPort(){
   const forward=relaxed?Math.min(.58,d*.117):fine?Math.min(.215,d*.048):Math.min(.47,d*.095)
   if(!id&&d>(relaxed?1.4:fine?3.2:2.4)&&explorer.gait&&explorer.pace>.08&&walking&&
      t-lastGlint<(relaxed?290:fine?153:242)&&travel<forward*forward&&
-     Math.abs(cam.position.x-q.x)<(fine?.05:.096)&&alignment>.99994){
+     Math.abs(cam.position.x-q.x)<(fine?.05:.096)&&(alignment>.99994||glance)){
    stepReflection(pane,q,c,d,side)
    return
   }
@@ -154018,6 +154038,7 @@ function reflectPort(){
  portMirror.setPosition(across?2*c.x:0,0,across?0:2*c.z)
  glassFrustum.setFromProjectionMatrix(portView.multiply(portMirror))
  for(const plane of glassFrustum.planes)plane.constant+=.2
+ lastGlassTurn=turn
  cam.position.copy(q);cam.rotation.y=across?side*pi/2:side<0?pi:0
  const width=pane.geometry.parameters.width/film.paneScale.value
  const height=pane.geometry.parameters.height/film.paneScale.value
