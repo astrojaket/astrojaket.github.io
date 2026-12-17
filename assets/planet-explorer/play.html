@@ -83937,8 +83937,11 @@ function coatMaterial(fur,mark,k){
     // field below to release each follicle as the chin lifts.
     float nape=zone==5.?(1.-smoothstep(-.048,.047,groom.z))*(1.-smoothstep(.003,.085,groom.y)):0.;
     #ifdef TABBY
-     if(zone==5.)nape=max(nape,(1.-smoothstep(.028,.102,groom.z))*
-         (1.-smoothstep(-.097,-.014,groom.y)));
+     if(zone==5.){
+      float lock=.006*sin(238.*groom.x+63.*groom.z+2.*sin(88.*groom.y));
+      nape=max(nape,(1.-smoothstep(.037,.116,groom.z+lock))*
+          (1.-smoothstep(-.108,-.021,groom.y+lock)));
+     }
     #endif
     #ifdef RETRIEVER
      if(zone==5.){
@@ -84002,7 +84005,13 @@ function coatMaterial(fur,mark,k){
       float fringe=smoothstep(-.006,.048,groom.y+.008*lock);
       roll=max(roll,fold*fringe*(1.-smoothstep(.026,.091+.009*lock,d)));
      }
-     if(zone==5.)roll*=nape;
+     if(zone==5.){
+      #ifdef TABBY
+       float fringe=.007*sin(235.*groom.x+36.*groom.z+sin(110.*groom.y));
+       roll=1.-smoothstep(-.006,.069+fringe,d);
+      #endif
+      roll*=nape;
+     }
      if(zone==6.){
       tailRoot*=1.-smoothstep(-.003,.038,d);
       roll=tailRoot;
@@ -84045,7 +84054,10 @@ function coatMaterial(fur,mark,k){
       vColor.rgb*=1.-fold*.49*exp2(-max(0.,d)*35.);
       // Blend colour and light over the joint. Mixing unrelated UV
       // coordinates pinches the fine grain into rings around the hip.
-      #ifndef RETRIEVER
+      // On the tabby, groom is also the skull-local root for
+      // length, markings and combing. A point on the torso cannot
+      // replace that root, even where the pigments are identical.
+      #if !defined(RETRIEVER) && !defined(TABBY)
        if(zone==5.)groom=mix(groom,rest,roll);
       #endif
      }
@@ -84072,6 +84084,11 @@ function coatMaterial(fur,mark,k){
      band=mix(.15,band,smoothstep(0.,.11,tailBand.y));
     #endif
     float tip=smoothstep(1.-tailBand.z-.026,1.-tailBand.z+.012,edge)*smoothstep(0.,.033,tailBand.z);
+    #ifdef TABBY
+     // Loose, sunlit hairs break the sharp transition into the tip dye.
+     float ends=smoothstep(.8,.99,t);
+     tip*=1.-ends*(.12+.09*sin(366.*groom.x+611.*groom.y+463.*groom.z));
+    #endif
     vec3 strands=mix(baseCoat,guard,definition*band);
     vec3 rootDye=baseCoat*vColor.r+mix(baseCoat,guard,definition)*vColor.g+vest*vColor.b;
     vColor.rgb=mix(mix(strands,tailTip,tip)*value,rootDye,tailRoot);
@@ -84251,6 +84268,9 @@ function coatMaterial(fur,mark,k){
        side*=1.-smoothstep(.079,.139,groom.z);
        lengthScale=mix(1.,coatCut.y-.39*max(0.,coatCut.y-1.),side*(1.-smoothstep(.014,.079,groom.y)));
       #else
+       #ifdef TABBY
+        side=max(side,smoothstep(.037,.097,-groom.y)*(1.-smoothstep(.051,.105,groom.z)));
+       #endif
        lengthScale=mix(1.,coatCut.y,side*(1.-smoothstep(.014,.079,groom.y)));
       #endif
      }
@@ -84417,6 +84437,13 @@ function coatMaterial(fur,mark,k){
       float shade=poseWeights.y*(.51*exp2(-max(gap,0.)*108.)+.26*exp2(-max(gap,0.)*31.));
       vec3 light=1.-shade*vec3(.91,.98,1.);
       vColor.rgb*=light;dyeChange*=light;
+     }
+     if(zone==5.){
+      // Diffuse occlusion rolls from the lower jaw back to the bib.
+      float under=smoothstep(.025,.099,-groom.y)*(1.-smoothstep(.045,.119,groom.z));
+      float lock=sin(235.*groom.x+84.*groom.z+1.4*cos(59.*groom.y));
+      vec3 shade=1.-vec3(.38,.41,.43)*under*(.93+.07*lock);
+      vColor.rgb*=shade;dyeChange*=shade;
      }
      if(zone==1. && groom.z>.012){
       // Two overlapping falloffs in head space follow the curve of
@@ -85294,7 +85321,12 @@ function coatMesh(root,geo,fur,zone,count,len,k,paw=0){
     l*=(1-.962*margin)*(1+tuft*(1.22*chin+.84*throat+1.28*ruff+1.94*temple))
     u.z-=.61*ruff
     u.y-=.42*ruff
-    u.y-=.72*chin+.95*throat
+    // Longer locks fall down the sides of the throat and overlap
+    // the upper chest in the moving jaw frame.
+    l*=1+throat*(.87+.68*tuft)
+    u.x+=.37*throat*Math.tanh(x*64)
+    u.z+=throat*.31
+    u.y-=.72*chin+1.58*throat
     u.x*=1-.63*chin
    }
    if(k===1){
@@ -85402,7 +85434,8 @@ function coatMesh(root,geo,fur,zone,count,len,k,paw=0){
    // The underlying UV seam has duplicate vertices at zero and one.
    const azimuth=tau*(a*tailU.getY(i0)+d*tailU.getY(i1)+e*tailU.getY(i2))
    const ripple=Math.sin(6*azimuth+31*arc)+.54*Math.cos(12*azimuth-63*arc)
-   l*=1.09+.14*ripple
+   // Break up the rounded end with a fan of finer, longer hairs.
+   l*=1.09+.14*ripple+.42*T.MathUtils.smoothstep(arc,.837,.988)
    // The tube's tangent samples have uniform arc spacing.
    u.copy(geo.tangents[Math.round(arc*(geo.tangents.length-1))])
    u.addScaledVector(side.crossVectors(normal,u),.116*ripple)
@@ -86474,7 +86507,7 @@ function animal(root,fur,mark,k){
   const upright=dog?[[0,.302,-.271],[-.014,.289,-.404],[-.034,.26,-.573],[.01,.345,-.747],[.101,.409,-.791]]:[[0,.302,-.238],[-.012,.292,-.383],[-.039,.32,-.534],[-.022,.434,-.667],[.042,.513,-.737],[.101,.496,-.76]]
   const perch=!dog?[[0,.166,-.171],[-.103,.103,-.268],[-.198,.054,-.206],[-.222,.046,-.086],[-.212,.043,.062],[-.171,.043,.158]]:[[0,.181,-.256],[-.097,.123,-.351],[-.203,.073,-.304],[-.245,.052,-.148],[-.244,.045,.002],[-.199,.047,.116]]
   const wrapped=dog?[[.003,.153,-.287],[-.122,.096,-.366],[-.207,.055,-.286],[-.219,.047,-.137],[-.212,.039,.017],[-.178,.036,.123]]:
-   [[-.025,.161,-.248],[-.119,.111,-.291],[-.184,.071,-.246],[-.207,.052,-.158],[-.201,.043,-.011],[-.208,.038,.143],[-.179,.041,.27],[-.084,.036,.323]]
+   [[-.025,.161,-.248],[-.119,.111,-.291],[-.184,.071,-.246],[-.207,.052,-.158],[-.201,.043,-.011],[-.208,.038,.143],[-.179,.041,.27],[-.105,.036,.32],[-.066,.036,.317]]
   // Unwind around the flank. A direct blend from the curl to the
   // straight tail collapses its middle into the pelvis during a leap.
   const sweep=dog?[[0,.254,-.257],[-.053,.247,-.357],[-.19,.21,-.452],[-.363,.201,-.475],[-.512,.217,-.388]]:
@@ -86506,7 +86539,7 @@ function animal(root,fur,mark,k){
     const t=j/128,centre=path.getPointAt(t),tangent=path.getTangentAt(t)
     side.crossVectors(tangent,V(0,1,0)).normalize()
     up.crossVectors(tangent,side)
-    const cap=clamp((t-.946)/.054,0,1),rim=Math.sqrt(1-cap*cap)
+    const cap=clamp(1-(1-t)/(dog?.054:.084),0,1),rim=Math.sqrt(1-cap*cap)
     const taper=dog?.046*(1-.78*t**1.75):.038*(1-.432*t**1.52)
     for(let i=0;i<=20;i++){
      const a=i*pi/10,l=j*21+i
@@ -97431,6 +97464,7 @@ function pickStop(){
    end=bedArrival(k);w.visitedNest=true
   }else if(!i)end={x:-.63,z:-.74}
   else if(i===1)end={x:.49,z:-2.6}
+  else if(i%7===3&&!friendsWalk.includes(w)&&life.jobs.includes('sunCat')&&sunnyDay())end=sunDestination()
   else if(i%6===0&&!friendsWalk.includes(w))end={x:.44,z:.18,next:{x:.89,z:sofaPetZ,seat:true}}
   else{
    w.stop??=0
@@ -97723,7 +97757,8 @@ function walkFriend(dt,k){
  let velocity=0,pivot
  const jumping=w.state==='up'||w.state==='down'
  const calling=typeof finder!=='undefined'&&finder?.inside&&(finder.attention===k||finder.crew&&w.posed)&&time<finder.until
- const paused=w.sampleLamp||w.sampleSeat||calling||petTrial||staging||panel||(typeof nestEdit!=='undefined'&&nestEdit)||(!jumping&&gestureForPet(k))
+ const sun=sunRest(w,k,dt,calling),sit=T.MathUtils.smootherstep(sun,0,.47)
+ const paused=sun>0||w.sampleLamp||w.sampleSeat||calling||petTrial||staging||panel||(typeof nestEdit!=='undefined'&&nestEdit)||(!jumping&&gestureForPet(k))
  if(paused&&w.state==='walk'&&gestureForPet(k)&&gesture.kind==='pets'){
   // The player moves to the animal during a greeting. Re-evaluate
   // the route only after the last stroke or a cancelled approach.
@@ -97796,6 +97831,7 @@ function walkFriend(dt,k){
      else if(g.retrieve&&gesture?.owner===w&&k===gesture.k)arriveSanctuary(w,g)
      else if(g.fetch){w.route=g.fetch;w.carry=true;w.wait=.38}
      else if(g.portrait)turnToLens(w,g)
+     else if(g.sun&&!k&&sunnyDay())arriveSun(w)
      else if(g.called){w.wait=5;petTime=time;if(w.carry){w.carry=false;bondPoint('Fetch complete')}w.eating=g.bowl?time+3:0;
       if(g.bowl)tell(companion().name+' enjoys a treat')
       const face=g.bowl?berthFor(save.rooms.indexOf('kitchen')+1).yaw-pi/2:Math.atan2(cabinEye.position.x-w.x,cabinEye.position.z-w.z)
@@ -97880,7 +97916,7 @@ function walkFriend(dt,k){
   w.gather=(w.gather??aim)+clamp(aim-(w.gather??aim),-5*dt,3.5*dt)
   gather=T.MathUtils.smootherstep(w.gather,0,1)*(air?T.MathUtils.smootherstep(t,.905,1):seated?0:1)
  }
- const kinematicLift=transit?transit.lift:seated&&!showingFeet?-.009:.089+(k===2?-.024*(1-hop):.009*Math.sin(2*w.phase))*velocity
+ const kinematicLift=transit?transit.lift:seated&&!showingFeet?-.009:.089-.098*sit+(k===2?-.024*(1-hop):.009*Math.sin(2*w.phase))*velocity
  const lift=kinematicLift-gather*(.098-.034*velocity-.036*hop)
  // Move the torso with the stride while the stance paw stays on the floor.
  for(let child of m.body)child.position.y=child.userData.restHeight+lift
@@ -97898,8 +97934,9 @@ function walkFriend(dt,k){
  // transfer, with all four feet planted between turns.
  const reply=!k&&w.quilt&&seated&&!petTrial&&typeof folio!=='undefined'&&!folio?.visit?.back&&folio?.visit?.rhythm
  const goal=restingHere&&!calling&&!reply?1:0
- const loadSeat=!petTrial||w.previewRest!=null
- if(petTrial)m.settle=w.previewRest??0
+ const loadSeat=!sun&&(!petTrial||w.previewRest!=null)
+ if(sun)m.settle=clamp((sun-.49)/.51,0,1)
+ else if(petTrial)m.settle=w.previewRest??0
  else{
   m.settle??=goal
   m.settle+=clamp(goal-m.settle,-dt*2.2,dt*1.37)
@@ -97933,7 +97970,7 @@ function walkFriend(dt,k){
  // standing skin. The feet stay on the actual quilt while weight shifts.
  // Shift from the seated pelvis to the walking spine before leaving
  // the cushion. Both layers share the same rig and barycentric roots.
- const upright=showingFeet?0:seated?1:air?transit.seat:0
+ const upright=showingFeet?0:seated?1:air?transit.seat:sit
  for(const layer of torso.children){
   layer.morphTargetInfluences[0]=tucked
   if(k!==2)layer.morphTargetInfluences[1]=upright*(1-tucked)
@@ -98005,7 +98042,7 @@ function walkFriend(dt,k){
   foot.rotation.set(0,0,0,'YXZ')
   foot.position.x=0
   foot.position.z=span*step*velocity-protract+.011*perched+(k===1?.098:.077)*pelvis
-  if(seated&&tucked){
+  if((seated||sun)&&tucked){
    const alertX=s*(fore?.088+(k===1?.009:k===0?-.006:0):k===2?.108:.088)
    const alertZ=fore?k===2?.181:.192:k===0?-.002:k===1?-.024:-.181
    foot.position.x=blend(alertX,paw[0],curl)-leg.position.x
@@ -98067,7 +98104,7 @@ function walkFriend(dt,k){
     hip.position.y-=upright*blend(seatDrop,s>0?.007:.01,tucked)
     hip.scale.y+=upright*blend(.216,s>0?.079:.105,tucked)
    }
-   if(!k&&w.quilt&&!petTrial){
+   if(!k&&(w.quilt||sun)&&!petTrial){
     // Smoothly transfer the seated load from the back of the
     // haunch to its side. Keep the upper contour inside the flank.
     const load=upright*(1-tucked)
@@ -98114,6 +98151,13 @@ function walkFriend(dt,k){
   }
   foot.position.z+=leap*(fore?.073:-.063)
   let turnLift=0
+  if(sun&&sun<.47){
+   // Draw in one hind foot at a time, keeping the other pad planted.
+   const step=fore?0:smooth(sun,s<0?.03:.224,s<0?.22:.44)
+   foot.position.x=(fore?.088:.108)*s-leg.position.x-(fore?0:.02*s*step)
+   foot.position.z=(fore?.181:-.181+.179*step)-leg.position.z
+   turnLift=.031*Math.sin(pi*step)
+  }
   if(air&&t<.38){
    const start=fore?s<0?.005:.081:s>0?.009:.134
    const end=fore?s<0?.132:.222:s>0?.167:.282
@@ -98201,7 +98245,7 @@ function walkFriend(dt,k){
  }
  const wag=Math.sin(time*(pet||k===1?6:2.11))
  tail.rotation.y=(seated?.165:k===1?.41:.19)*wag*(1-.965*tucked)
- tail.rotation.x=seated?0:k===2?.23:.08*Math.sin(time*2)
+ tail.rotation.x=seated?0:k===2?.23:.08*(1-sit)*Math.sin(time*2)
  if(!k){
   const sway=m.fur.stride.z-m.fur.stride.w
   tail.rotation.y+=.053*sway
@@ -98235,8 +98279,8 @@ function walkFriend(dt,k){
   // Inside an individual berth the tail must already be curled
   // when the pelvis crosses the jamb. Unwind again in the aisle.
   const curl=air?(w.bed!=null?1-smooth(t,.379,.802):1-smooth(t,.107,.664)):0
-  const parked=showingFeet&&!w.fittingWalk?.38:seated?1:curl
-  const sweep=air?4*parked*(1-parked):0
+  const parked=showingFeet&&!w.fittingWalk?.38:seated?1:Math.max(curl,sit)
+  const sweep=air||sun?4*parked*(1-parked):0
   if(air){
    tail.rotation.x*=1-parked
    tail.position.y+=.025*parked*smooth(t,0,.137)
@@ -98302,7 +98346,7 @@ function walkFriend(dt,k){
    if(!w.sampleLamp&&!w.fittingWalk&&velocity>0&&!air&&far+.119*hop+turnLift<.003&&support>=.064&&typeof pressRunner==='function')
     pressRunner(foot,wx,wz,yaw,k,!fore)
   }
-  const gait=seated?loaded+stretch:support+far+.119*hop+turnLift
+  const gait=seated?loaded+stretch:support+far+.119*hop+turnLift+(sun?stretch:0)
   const flying=y+arch-Math.sin(pitch)*pawZ
   const sole=air?blend(blend(loaded+turnLift,flying,release),support,caught):gait
   // Solve the pad against its support after pitching the trunk.
@@ -98342,7 +98386,7 @@ function walkFriend(dt,k){
    // settles. The planted elbow stays beside the flank.
    const folded=k===1?s*.424:k===0&&s<0?-.365:reach
    upper.rotation.z=blend(slope+reach+(k===0?s*.052*perched:0),folded,tucked)
-   if(!k&&w.quilt&&!petTrial){
+   if(!k&&(w.quilt||sun)&&!petTrial){
     // Slide the proximal humerus back into the shoulder as the
     // forearm takes the weight. Leave the elbow and wrist on target.
     upper.rotation.z+=s*.172*perched*(1-tucked)
@@ -98625,7 +98669,7 @@ function walkFriend(dt,k){
  // The finish pass follows the skinned paws in world space. Fade the
  // wider pool beneath the trunk during the airborne part of a hop.
  m.groundWeight=onDeck&&!seated&&!air&&!trick?.jump?
-  [.34,.42,.32][k]*Math.exp(-4.7*Math.max(0,root.position.y-ground)):0
+  ([.34,.42,.32][k]+.39*sit)*Math.exp(-4.7*Math.max(0,root.position.y-ground)):0
 }
 
 function kneadBeat(t){return Math.sin(t*tau*1.19+.08*Math.sin(t*4))}
@@ -99855,6 +99899,11 @@ function homeProjects(){
    actions:[['Survey lamp',edit(draftLightID)],['Field journal',()=>{
     closePanel();useObject(deskJournal.root.userData.use)
    }],['Hand loom',weave]]},
+  {id:'sunCat',name:'A sunny spot',place:'Galley · Runner',prize:'1 yarn + 1 heart daily',
+   path:'M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+   text:'Stitch a sun into the galley runner. Aim daylight and save the design. Invite your cat and give them space to curl up. Use the yarn at the hand loom.',
+   tip:!galleyBuilt?'Install a galley first.':save.pet!==0?'Choose your cat as companion.':!baskReady(save.interiors)?'Choose Aim daylight in the Sun workshop.':cabinEvening()?'Switch to Day lights first.':life.sunCatDay===puzzleDay()?'Cosy for today. More yarn tomorrow.':'The spot is ready for '+esc(companion().name)+'.',
+   actions:galleyBuilt?[['Sun workshop',edit(baskID,'sunMat')],save.pet===0?['Invite cat',inviteSun]:['Companions',()=>backHome('pets')],[cabinEvening()?'Day lights':'Evening lights',()=>{changeLight();cabinJobs('sunCat')}],['Hand loom',weave]]:[['Rooms +',()=>backHome('rooms')]]},
   {id:'mistStars',name:'Stars in the mist',place:'Galley · Window glass',prize:'1 dye per trail + 1 flax',
    path:'M4 16 9 5l6 10 5-8M4 14a2 2 0 1 0 .1 0M9 3a2 2 0 1 0 .1 0M15 13a2 2 0 1 0 .1 0M20 5a2 2 0 1 0 .1 0',
    text:'Serve a coffee or water a window basket today. Mist the glass, choose a trail and tap each ring to trace the stars. Save your design for dye and a first-time flax bonus.',
@@ -108870,10 +108919,24 @@ function draftRunner(c,w,d,v){
   }
  }
  const n=v.repeats??3
- const spacing=(L-2*(band+41))/Math.max(1,n)
- const diameter=Math.min(W-2*(band+52),spacing*.89)*(v.medallion??82)*.01
- for(let j=0;j<n;j++){
-  const x=W*.5,y=L*.5+spacing*(j-(n-1)/2),r=diameter*.5
+ // Reserve a full row for the sun. Re-space the remaining repeats
+ // on either side without changing the saved chart or repeat count.
+ const inset=band+41,rows=[]
+ function fillRows(start,end,count){
+  if(!count)return
+  const spacing=(end-start)/count
+  for(let j=0;j<count;j++)rows.push({y:start+(j+.5)*spacing,spacing})
+ }
+ if(v.sunDisk){
+  const s=v.sunDisk,centre=L*.5+(s.z-327)*W/(w*100),gap=(s.r+6)*W/(w*100)
+  const room=L-2*(gap+inset),left=Math.max(0,n-1)
+  const before=clamp(Math.round(left*(centre-gap-inset)/room),0,left)
+  fillRows(inset,centre-gap,before)
+  fillRows(centre+gap,L-inset,left-before)
+ }else fillRows(inset,L-inset,n)
+ for(const {y,spacing} of rows){
+  const diameter=Math.min(W-2*(band+52),spacing*.89)*(v.medallion??82)*.01
+  const x=W*.5,r=diameter*.5
   if(v.frame!==false){
    for(const [f,k] of [[1,1],[.977,0],[.932,2],[.883,1],[.78,3],[.743,0]])diamond(x,y,r*f,k)
    for(let i=0;i<4;i++){
@@ -109022,10 +109085,11 @@ function layRug(id,v){
  if(m.onBeforeCompile!==surface){m.onBeforeCompile=surface;m.needsUpdate=true}
  const knots=[w,d,v.fringe].join('/')
  if(knots!==r.knots){r.knots=knots;tieEnds(r,w,d,v.fringe??6)}
- const print=[w,d,v.band,v.emblem,v.repeats,v.medallion,v.frame,JSON.stringify(v.trail)].join('/')
+ const print=[w,d,v.band,v.emblem,v.repeats,v.medallion,v.frame,JSON.stringify(v.trail),JSON.stringify(v.sunDisk)].join('/')
  if(print!==r.print){
   r.print=print
   draftRunner(r.mask,w,d,v)
+  if(id===baskID&&v.sunDisk)sewSun(r.mask,v.sunDisk)
   if(v.trail)sewTrail(r.mask,w,d,v.trail)
   r.uniforms.carpetMask.value.needsUpdate=true
  }
@@ -109403,6 +109467,7 @@ function trailAction(cmd){
  return true
 }
 function runnerCard(){
+ if(refit.clothPage==='sunMat')return sunMatPanel()
  if(refit.clothPage==='edging')return edgeWorkshop()
  if(refit.clothPage==='pawTrail')return trailCard()
  const r=refit,id=r.id,v=r.parts[id]||{}
@@ -109430,6 +109495,7 @@ function runnerCard(){
  }
  card('Runner workshop',
   '<div class="refitNav periods">'+btn('clothBack','Surface')+tab('needle','Draw motif')+tab('tailor','Cut & bind')+tab('pile','Pile')+'</div>'+
+  (id===baskID?'<div class="refitNav">'+btn('sunMat','A sunny spot')+'</div>':'')+
   '<div class="refitBody">'+(paint?
    (top==null?'':pawButtons(top))+
    '<div class="needleLayout"><div class="refitNav yarnKeys">'+inks.map((name,i)=>'<button class="sub" data-yarn="'+i+'" aria-pressed="'+(slot===i)+'"><i style="background:'+cols[i]+'"></i>'+name+'</button>').join('')+'</div>'+
@@ -109538,6 +109604,7 @@ function wireEmblem(id,cols,slot){
  grid.onpointermove=e=>{if(grid.hasPointerCapture(e.pointerId))stroke(e)}
 }
 function runnerAction(cmd){
+ if(refit.id===baskID&&sunMatAction(cmd))return true
  const r=refit
  if(r.clothPage==='needle'&&/^(print|match)[0-2]$/.test(cmd)){
   stampRunner(+cmd.at(-1),cmd.startsWith('match'))
@@ -136225,6 +136292,11 @@ function refitCommand(el){
  else if(cmd==='undo'){
   if(!past.length)return
   const step=past.pop()
+  if(Object.hasOwn(step,'glassBefore')){
+   if(step.glassBefore)parts[baskPane]=step.glassBefore
+   else delete parts[baskPane]
+   r.followSun=step.followSun
+  }
   if(step.bundle){
    const {i,sets,layers}=step.bundle
    if(sets)parts['bedroom:bundles']=sets
@@ -136557,6 +136629,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(refit?.clothPage==='sunMat')return sunMatLens(camera)
  if(checkDraft)return checkLens(camera)
  if(gesture?.kind==='sewingTray'&&gesture.look)return nookLens(camera,gesture)
  if(wayEdit)return wayLens(camera)
@@ -151028,6 +151101,234 @@ function wingGuideCommand(cmd){
   changeFinish({...guideState(),bearing:null,fall:null})
  }else return false
  refitPanel();return true
+}
+
+// The stitched disc occupies a real part of the galley runner. All
+// measurements on the workshop controls are centimetres in bay space.
+const baskID='kitchen:rug',baskPane='kitchen:glass'
+function sunDesign(parts){
+ const v=parts?.[baskID]||{}
+ return v.sunDisk||{x:0,z:327,r:43,rays:16,turn:0,warp:0}
+}
+function sewSun(c,s){
+ c.save()
+ c.setTransform(c.canvas.width/1.91,0,0,c.canvas.height/4.88,c.canvas.width/2,c.canvas.height/2)
+ c.translate(s.x*.01,s.z*.01-3.27)
+ c.rotate(s.turn*pi/180)
+ c.scale(s.r/100,s.r/100)
+ const inks=['#f00','#0f0','#00f']
+ function disc(r,channel){
+  c.fillStyle=channel<0?'#000':inks[(channel+s.warp)%3]
+  c.beginPath();c.arc(0,0,r,0,tau);c.fill()
+ }
+ for(const [r,k] of [[1,0],[.977,2],[.95,1],[.908,0],[.884,-1],[.542,1],[.493,2],[.469,0],[.32,1],[.257,2],[.192,1]])disc(r,k)
+ for(let i=0;i<s.rays;i++){
+  c.rotate(tau/s.rays)
+  const w=.99/s.rays
+  for(const [a,b,k] of [[.302,.856,2],[.449,.741,1]]){
+   c.fillStyle=inks[(k+s.warp)%3]
+   c.beginPath();c.moveTo(0,a);c.lineTo(w,.572);c.lineTo(0,b);c.lineTo(-w,.572);c.fill()
+  }
+  c.rotate(pi/s.rays)
+  c.fillStyle=inks[(2+s.warp)%3]
+  c.fillRect(-.018,.735,.036,.077)
+  c.rotate(-pi/s.rays)
+ }
+ c.restore()
+}
+function baskReady(parts){
+ const s=parts?.[baskID]?.sunDisk,v=parts?.[baskPane]?.day
+ if(!s||!v||v.bearing==null||v.fall==null)return false
+ const a=guideState(v),ray=guideRay(a)
+ const d=(6.495-s.z*.01)/ray.z
+ return Math.abs(s.x*.01+d*ray.x)<.36&&Math.abs(.072+d*ray.y-1.863)<.34&&
+  (v.filter??0)<65&&a.output>=52&&(a.rows<6||slatCoverage(a.tilt*pi/180,ray.y/ray.z)<.72)
+}
+function baskFocus(parts){
+ const s=sunDesign(parts),glass=parts[baskPane]??={}
+ const day=glass.day??={}
+ Object.assign(day,guideAngles(V(s.x*.01,.072,s.z*.01)),{
+  rows:0,output:Math.max(day.output??100,127),filter:Math.min(day.filter??0,42)})
+ setWindowFilm('kitchen');lastGlint=-Infinity
+}
+function sunnyRecord(){
+ recordFinish()
+ // Undo a combined move of the rug target and the window guide.
+ const step=refit.past.at(-1)
+ step.glassBefore=structuredClone(refit.parts[baskPane])
+ step.followSun=refit.followSun
+}
+function sunnyHint(){
+ const r=refit
+ if(!r.parts[baskID]?.sunDisk)return 'Tap the runner to place a sun or choose Stitch sun.'
+ if(!baskReady(r.parts))return 'Aim daylight opens the blind and directs daylight onto the stitching.'
+ return r.followSun?'Daylight follows your sun. Save, then invite the cat from Cabin jobs.':'The sun is lit. Save and call your cat from Cabin jobs.'
+}
+function updateSun(){
+ const s=sunDesign(refit.parts)
+ layRug(baskID,refit.parts[baskID]||{})
+ if(refit.followSun&&refit.parts[baskID]?.sunDisk)baskFocus(refit.parts)
+ $('#fitNote').textContent=sunnyHint()
+ for(const el of home.querySelectorAll('[data-sundial]')){
+  const key=el.dataset.sundial
+  el.value=s[key];el.previousElementSibling.textContent=s[key]+el.dataset.unit
+ }
+}
+function sunEdit(changes,stroke={}){
+ const r=refit,s={...sunDesign(r.parts),...changes}
+ // Keep the edge inside the widest binding. Leave room for the
+ // hindquarters, tail sweep and the player's viewing position.
+ if(Math.abs(s.x)+s.r>64||s.z<205||s.z>429){
+  updateSun()
+  $('#fitNote').textContent='Keep clear of the binding and hatch. Move towards the centre or reduce the radius.'
+  return false
+ }
+ if(!stroke.began){sunnyRecord();stroke.began=true}
+ const v=r.parts[baskID]??={}
+ v.sunDisk=s
+ updateSun();return true
+}
+function sunMatView(){
+ const i=rugBerth(baskID),s=sunDesign(refit.parts)
+ if(refit.sunNear)faceRoom(i,s.x*.01,1.31,s.z*.01+.45,0,-1.231)
+ else faceRoom(i,0,2.78,3.22,0,-pi*.5)
+}
+function sunMatLens(camera){
+ const phone=innerWidth<=700,box=$('#shop').getBoundingClientRect()
+ const w=phone?innerWidth:box.left,h=Math.max(150,(phone?box.top:innerHeight)-88)
+ const fit=refit.sunNear?Math.max(1.43/w,1.42/h)/1.32:Math.max(2.22/w,4.99/h)/2.708
+ camera.fov=360/pi*Math.atan(innerHeight*fit*.5)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-88,innerWidth,innerHeight)
+}
+function sunMatPanel(){
+ const r=refit,s=sunDesign(r.parts),placed=r.parts[baskID]?.sunDisk
+ const btn=(cmd,label,extra='')=>button('refit',label,'sub','data-cmd="'+cmd+'" '+extra)
+ const row=(...items)=>'<div class="refitNav periods">'+items.join('')+'</div>'
+ const dial=(k,label,lo,hi,unit=' cm')=>'<label class="dial">'+label+'<output>'+s[k]+unit+'</output><input type="range" aria-label="'+label+'" min="'+lo+'" max="'+hi+'" value="'+s[k]+'" data-unit="'+unit+'" data-sundial="'+k+'"></label>'
+ const inks=rugThreads(baskID,r.parts[baskID]||{})
+ card('A sunny spot',row(btn('tailor','Runner'),btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled')),btn('sunNear',r.sunNear?'Full rug':'Close up'))+
+  '<small id="fitNote" role="status">'+sunnyHint()+'</small><div class="refitBody">'+
+  row(btn(placed?'sunLift':'sunPlace',placed?'Unpick':'Stitch sun'),btn('sunAim',r.followSun?'Stop following':'Aim daylight','aria-pressed="'+!!r.followSun+'"'))+
+  dial('x','Across',-30,30)+dial('z','Along',205,429)+dial('r','Radius',34,58)+dial('rays','Rays',8,32,'')+dial('turn','Turn',-45,45,'°')+
+  row(...inks.map((col,i)=>'<label class="finishLine">Yarn '+(i+1)+'<input type="color" aria-label="Yarn '+(i+1)+'" data-sunink="'+i+'" value="'+col+'"></label>'))+
+  row(btn('sunSwap','Rotate yarns'))+
+  '<small>Drag to position. The three yarns are shared with this runner. Aim daylight opens the Day blind and adjusts the beam. Evening stays as you set it.</small></div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save design'+oilCost(r.parts),'primary','data-cmd="save"')+'</div>','bespoke atelier beamLab')
+ for(const input of home.querySelectorAll('[data-sundial],[data-sunink]')){
+  let stroke={}
+  input.oninput=()=>{
+   if(input.dataset.sundial){
+    const prior=!!r.parts[baskID]?.sunDisk
+    sunEdit({[input.dataset.sundial]:+input.value},stroke)
+    if(!prior&&r.parts[baskID]?.sunDisk)showUnpick()
+    if(r.sunNear)sunMatView()
+   }else{
+    if(!stroke.began){sunnyRecord();stroke.began=true}
+    const v=r.parts[baskID]??={}
+    v.threads=rugThreads(baskID,v).slice();v.threads[+input.dataset.sunink]=input.value
+    updateSun()
+   }
+  }
+  input.onchange=()=>{stroke={}}
+ }
+ sunMatView()
+}
+function showUnpick(){
+ const b=$('[data-cmd=sunPlace]')
+ if(b){b.dataset.cmd='sunLift';b.textContent='Unpick'}
+}
+function sunMatAction(cmd){
+ const r=refit
+ if(cmd==='sunMat'){
+  r.clothPage='sunMat';r.sunNear=false;r.followSun=false;r.evening=false;lighting()
+ }else if(r.clothPage!=='sunMat')return false
+ else if(cmd==='sunNear')r.sunNear=!r.sunNear
+ else if(cmd==='sunPlace')sunEdit({})
+ else if(cmd==='sunSwap')sunEdit({warp:(sunDesign(r.parts).warp+1)%3})
+ else if(cmd==='sunLift'){
+  sunnyRecord();delete r.parts[baskID].sunDisk;r.followSun=false;updateSun()
+ }else if(cmd==='sunAim'){
+  sunnyRecord();r.followSun=!r.followSun
+  const v=r.parts[baskID]??={}
+  v.sunDisk??=sunDesign(r.parts)
+  updateSun()
+ }else return false
+ sunMatPanel();return true
+}
+function sunTouch(e,phase){
+ const r=refit,old=r.sunTouch
+ if(phase==='up'||phase==='lost'){
+  if(old?.id===e.pointerId)r.sunTouch=null
+  return
+ }
+ if(phase==='move'&&old?.id!==e.pointerId||phase==='down'&&old)return
+ const ray=new T.Raycaster()
+ ray.setFromCamera({x:e.clientX*2/innerWidth-1,y:1-e.clientY*2/innerHeight},cabinEye)
+ const pt=ray.ray.intersectPlane(new T.Plane(V(0,1,0),-.072),V())
+ if(!pt)return
+ const b=berthFor(rugBerth(baskID))
+ if(!old){r.sunTouch={id:e.pointerId};$('#view').setPointerCapture(e.pointerId)}
+ if(sunEdit({x:Math.round(100*(pt.x-b.x)*b.sign),z:Math.round(100*(pt.z-b.z)*b.sign)},r.sunTouch))showUnpick()
+}
+
+function sunDestination(){
+ const s=sunDesign(save.interiors),pt=deckPoint(save.rooms.indexOf('kitchen')+1,s.x*.01,0,s.z*.01)
+ return {x:pt.x,z:pt.z,sun:true}
+}
+function sunnyDay(){
+ return save.pet===0&&save.rooms.includes('kitchen')&&!save.dim&&baskReady(save.interiors)
+}
+function inviteSun(){
+ if(!sunnyDay())return tell(save.pet!==0?'Choose your cat as companion.':save.dim?'Switch to Day lights first.':'Stitch a sun and aim daylight in Sun workshop.')
+ const i=save.rooms.indexOf('kitchen')+1,s=sunDesign(save.interiors)
+ closePanel();visitBay(i)
+ const dx=-.53
+ faceRoom(i,s.x*.01+dx,1.61,s.z*.01+1.11,Math.atan2(dx,1.11),-.86)
+ hiddenFriend=false;callView=null
+ walker.eating=0;walker.greetTurn=null
+ walker.route=sunDestination();walker.wait=0
+ if(walker.state==='walk')pickStop()
+ const notes=callScore(companion())
+ if(notes.length)playCall(companion(),0,false,notes)
+ tell(companion().name+' is on the way to the sunny spot')
+}
+function arriveSun(w){
+ const face=berthFor(save.rooms.indexOf('kitchen')+1).yaw
+ const arc=Math.atan2(Math.sin(face-w.angle),Math.cos(face-w.angle))
+ if(Math.abs(arc)>.04)w.greetTurn={start:w.angle,arc,beats:Math.max(2,Math.ceil(Math.abs(arc)/.362)),u:0}
+ w.bask={u:0,rest:0};w.wait=24;w.firstStep=null;petTime=-10
+}
+// Stay on deck supports for the whole sit and curl. An interrupted
+// invitation reverses the motion before a queued path can start.
+function sunRest(w,k,dt,calling){
+ const b=w.bask
+ if(!b)return 0
+ if(k||w.state!=='walk'){delete w.bask;w.wait=0;return 0}
+ if(staging||panel||petTrial)return b.u
+ const pt=sunDestination()
+ if(w.goal||w.route||w.wait<=0||calling||gestureForPet(k)||!sunnyDay()||
+   Math.hypot(w.x-pt.x,w.z-pt.z)>.025||Math.hypot(w.x-cabinEye.position.x,w.z-cabinEye.position.z)<.8)b.leaving=true
+ if(b.leaving){
+  b.u=Math.max(0,b.u-dt/.96)
+  if(!b.u){delete w.bask;w.wait=0}
+ }else if(!w.greetTurn){
+  b.u=Math.min(1,b.u+dt/2.48)
+  if(b.u===1){
+   b.rest+=dt
+   if(b.rest>.9&&!b.done){
+    b.done=true
+    const day=puzzleDay()
+    if(life.sunCatDay!==day){
+     life.sunCatDay=day
+     if(!life.jobs.includes('sunCat'))life.jobs.push('sunCat')
+     save.loom.yarn++;companion().bond++;persist();ping(720,.4)
+     tell(companion().name+' settled in the sun · +1 yarn and +1 ♥')
+    }
+   }
+   if(b.rest>30)b.leaving=true
+  }
+ }
+ return b.u
 }
 
 // A patterned demister on the cabin face of the galley window. The
@@ -172210,6 +172511,7 @@ for(let b of document.querySelectorAll('[data-key]')){
 }
 $('#view').onpointerdown=e=>{
  if(refit?.view==='wingGuide')return pointWing(e)
+ if(refit?.clothPage==='sunMat')return sunTouch(e,'down')
  if(refit?.view==='dew')return traceDew(e,'down')
  if(refit?.view==='silverInlay')return touchInlay(e,'down')
  if(gesture?.kind==='curtainPull')return pullPointer(gesture,e,true)
@@ -172290,6 +172592,7 @@ $('#view').onpointerdown=e=>{
  pressStart=[e.clientX,e.clientY];e.target.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]
 }
 $('#view').onpointerup=e=>{
+ if(refit?.clothPage==='sunMat')return sunTouch(e,'up')
  if(refit?.view==='dew')return traceDew(e,'up')
  if(refit?.view==='silverInlay')return touchInlay(e,'up')
  if(refit?.panPlate)return plateTouch(e,'end')
@@ -172349,6 +172652,7 @@ $('#view').onpointerup=e=>{
  pressStart=null;drag=null
 }
 $('#view').onlostpointercapture=e=>{
+ if(refit?.clothPage==='sunMat')return sunTouch(e,'lost')
  if(refit?.view==='dew')return traceDew(e,'lost')
  if(refit?.view==='silverInlay')return touchInlay(e,'lost')
  if(refit?.panPlate)return plateTouch(e,'lost')
@@ -172391,6 +172695,7 @@ $('#view').onlostpointercapture=e=>{
  drag=null;if(refit?.stow?.kit)pocketPointer(e,'end');if(refit?.stow?.guard)traceGuard(e,'lost');if(refit?.stow?.carve)inlayPointer(e,'end');if(refit?.paperDrag)dragSheet(e,'end');if(refit?.mount)dragPrint(e,'end');if(refit?.needle)needlePointer(e,'lost');if(planters[gardenSeat]?.pod.held?.id===e.pointerId)withdrawCell(planters[gardenSeat].pod.held);if(flowerEdit)releaseBloom(e,true);if(polishing)polishing.drag=null;if(draft?.grip?.id===e.pointerId)draft.grip=null;if(markTrial?.drawing)finishInk(e,true)}
 $('#view').onpointerleave=()=>{cursor=null;if(fieldRead?.sketch&&!fieldRead.sketch.drag)dockNib(fieldRead.book);if(markTrial)markTrial.ring.hidden=true}
 $('#view').onpointermove=e=>{
+ if(refit?.clothPage==='sunMat')return sunTouch(e,'move')
  if(refit?.view==='dew')return traceDew(e,'move')
  if(refit?.view==='silverInlay')return touchInlay(e,'move')
  if(refit?.panPlate)return plateTouch(e,'move')
