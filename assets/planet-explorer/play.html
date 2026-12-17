@@ -81102,8 +81102,8 @@ const cabinTransport=`
 // even when the object itself leaves the player's view. Render through
 // the actual rectangular slab from the reflected pupil. Use the same
 // planet meshes, room lights, shadow map and posed hands as the main view.
-let deskReturn,tableReturn
-function deskMirror(dining=false){
+let deskReturn,tableReturn,rinseReturn
+function deskMirror(dining=false,rinse=false){
  const camera=new T.PerspectiveCamera(),skyEye=new T.PerspectiveCamera()
  camera.rotation.x=pi/2
  const frustum=new T.Frustum(),view=new T.Matrix4(),bounds=new T.Box3()
@@ -81114,15 +81114,24 @@ function deskMirror(dining=false){
  let target,slab,last=-Infinity
  function update(){
   const p=cabinEye.position
-  if(dining?!bayModels.kitchen?.visible:p.z>5||Math.abs(p.x)>3.5)return
-  const group=fittingsByName.get(dining?'kitchen:table':'worktop')
+  if(rinse&&!wetStone.level.value)return
+  if(dining||rinse?!bayModels.kitchen?.visible:p.z>5||Math.abs(p.x)>3.5)return
+  const group=fittingsByName.get(rinse?'kitchen:counter':dining?'kitchen:table':'worktop')
   if(!group)return
   if(dining){
    const top=group.targets[0]
    if(top.material.onBeforeCompile!==diningWood)return
    if(top.getWorldPosition(V()).distanceToSquared(p)>31)return
   }
-  if(!slab||dining){
+  if(rinse){
+   // Restrict the reflected frustum to the damp patch with room for
+   // distortion at the meniscus. The galley may face either direction.
+   slab=group.targets[0]
+   slab.updateWorldMatrix(true,false)
+   bounds.min.set(1.47,.999,1.48);bounds.max.set(1.98,1.035,1.88)
+   bounds.applyMatrix4(slab.parent.matrixWorld)
+   values.deskRegion.value.set(bounds.min.x,bounds.min.z,1/.51,1/.40)
+  }else if(!slab||dining){
    slab=group.targets[0]
    if(dining){
     // A bay can move between visits. The circular stock always has
@@ -81134,10 +81143,10 @@ function deskMirror(dining=false){
     1/(bounds.max.x-bounds.min.x),1/(bounds.max.z-bounds.min.z))
   }
   const h=bounds.max.y,d=p.y-h
-  const trial=!dining&&refit?.oil?.rub&&refit.oil.covered>0
+  const trial=!rinse&&!dining&&refit?.oil?.rub&&refit.oil.covered>0
   const rough=trial?.37-.00286*refit.oil.recipe.sheen:slab.material.roughness
-  const near=1-T.MathUtils.smoothstep(bounds.distanceToPoint(p),1.68,4.6)
-  const matte=dining?T.MathUtils.smoothstep(rough,.33,.52):T.MathUtils.smoothstep(rough,.29,.39)
+  const near=1-T.MathUtils.smoothstep(bounds.distanceToPoint(p),rinse?1.01:1.68,rinse?1.72:4.6)
+  const matte=rinse?0:dining?T.MathUtils.smoothstep(rough,.33,.52):T.MathUtils.smoothstep(rough,.29,.39)
   const amount=near*(1-matte)*T.MathUtils.smoothstep(d,.037,.105)
   if(amount<.003||!slab.visible)return
   cabinEye.updateMatrixWorld()
@@ -81152,7 +81161,7 @@ function deskMirror(dining=false){
   last=gesture||refit||draft?-Infinity:now
   lastView.copy(view)
   if(!target){
-   const w=dining?512:320,h=dining?512:1216
+   const w=rinse?320:dining?512:320,h=rinse?256:dining?512:1216
    target=new T.WebGLRenderTarget(w,h,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,
     generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,depthTexture:new T.DepthTexture(w,h)})
    values.deskImage.value=target.texture
@@ -81251,9 +81260,9 @@ function edgeLustre(shader){
   roughnessFactor=clamp(roughnessFactor-.176*handled+.13*ledge+.23*lipScuffs.y*apronSide,.055,1.);
  `)
 }
-function deskOptics(shader,dining=false){
- if(!dining)edgeLustre(shader)
- Object.assign(shader.uniforms,(dining?tableReturn:deskReturn).values)
+function deskOptics(shader,dining=false,rinse=false){
+ if(!dining&&!rinse)edgeLustre(shader)
+ Object.assign(shader.uniforms,(rinse?rinseReturn:dining?tableReturn:deskReturn).values)
  shader.fragmentShader=`
   uniform highp float deskWeight;
   uniform highp vec4 deskRegion;
@@ -81266,6 +81275,7 @@ function deskOptics(shader,dining=false){
   // defined at the boundary between the slab and its rounded lip.
   float slopeWidth=max(length(dFdx(nWorld)),length(dFdy(nWorld)));
   float resolved=deskWeight*smoothstep(.95,.998,nWorld.y);
+  ${rinse?'resolved*=filmDepth;':''}
   if(resolved>.001){
    vec3 world=cameraPosition-vViewPosition*mat3(viewMatrix);
    vec2 coord=(world.xz-deskRegion.xy)*deskRegion.zw;
@@ -81289,7 +81299,7 @@ function deskOptics(shader,dining=false){
    reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,image*response,resolved);
   }
  `).replace('#include <opaque_fragment>',`
-  #ifndef DINING_WOOD
+  #if !defined(DINING_WOOD) && !defined(RINSE_STONE)
   // Diffuse contact beneath the turned edge of the 7 mm pad. The
   // projected return fades over the same footprint as its rounded sole.
   vec3 topPoint=cameraPosition-vViewPosition*mat3(viewMatrix);
@@ -83035,6 +83045,7 @@ function buy(){
  if(id==='model'&&!remove){viewBefore=snapshot();solarVisit()}
 }
 function drawCabin(dt){
+ dryWorktop()
  easeCases(dt);showCaseBank();foldPrayer(dt);globeRotate(dt);bedsideFade(dt)
  if(typeof galleyRig!=='undefined'&&galleyRig?.oven&&!gesture){
   const o=galleyRig.oven,reveal=refit?.id==='kitchen:ovenTray'||refit?.id==='kitchen:ovenLip'
@@ -83079,6 +83090,7 @@ function drawCabin(dt){
  const display=cabinDisplay()
  cabinEye.aspect=eye.aspect;cabinEye.fov=finder?.fov??(tendingPanel()?cellFov():suitDraft?tailorFov():nestEdit?nestFov():pressing?studioFov():folio?readingFov(eye.aspect):lunarEdit?lunarFov():tableGame?tableFov():artEdit?paperFov():clayEdit?clayFov():kiln?kilnFov():groveView?groveFov():reefView?reefFov():brushing?Math.max(save.pet===2?91:79,360/pi*Math.atan(.68/eye.aspect)):eye.aspect<1?84:68)
  cabinEye.fov+=display.angle
+ if(gesture?.kind==='washstand'&&!gesture.walking)cabinEye.fov=T.MathUtils.lerp(cabinEye.fov,innerWidth<=700?47:39,gesture.goal?.amount||0)
  if(draft?.stoolView||draft?.potView||draft?.relicView||draft?.needleZoom){
   const b=$('#shop').getBoundingClientRect(),room=innerWidth<=700?Math.min(innerWidth-24,b.top-120):Math.min(b.left-58,innerHeight-159)
   cabinEye.fov=360/pi*Math.atan((draft.needleZoom?draft.needleZoom:draft.relicView?1.24:draft.potDetail?1.38:draft.potView?1.27:1.11)*innerHeight/(2.78*Math.max(150,room)))
@@ -83216,6 +83228,7 @@ function drawCabin(dt){
  if(gesture?.kind==='curtainPull'&&gesture.reach)cabinEye.fov=T.MathUtils.lerp(cabinEye.fov,eye.aspect<1?61:47,gesture.reach)
  if(jovSession)cabinEye.fov=jovLens(cabinEye.fov)
  cabinEye.updateProjectionMatrix();refitLens(cabinEye)
+ soilDetail(cabinEye)
  resolveBindings(cabinEye)
  const phase=display.trial?time*5.7:explorer.phase
  const sway=matchMedia('(prefers-reduced-motion: reduce)').matches||finder||$('#shop')?0:
@@ -83507,7 +83520,7 @@ function contactHand(){
   brushSpace.value.copy(tool.matrixWorld).invert()
  }else brushSpace.value.elements[15]=0
  glovePads[0].w=0
- if(!explorer.root.visible||!gesture?.goal?.gentle&&gesture?.kind!=='goodnight'&&gesture?.kind!=='carryApple'&&gesture?.kind!=='orchardPress'&&gesture?.kind!=='simmer')return
+ if(!explorer.root.visible||!gesture?.goal?.gentle&&gesture?.kind!=='goodnight'&&gesture?.kind!=='carryApple'&&gesture?.kind!=='orchardPress'&&gesture?.kind!=='simmer'&&gesture?.kind!=='washstand')return
  const limb=explorer.limbs[1]
  const p=V()
  function write(i,mesh,y,z,r){
@@ -99918,10 +99931,15 @@ function homeProjects(){
    actions:[['Survey lamp',edit(draftLightID)],['Field journal',()=>{
     closePanel();useObject(deskJournal.root.userData.use)
    }],['Hand loom',weave]]},
+  {id:'shards',name:'Second firing',place:'Galley · Work surface',prize:'1 dye',
+   path:'M4 4l6-2 1 7-6 1zM15 3l6 4-6 5zM2 15l7-2 3 8-9-2zM15 16l6-3-1 7-5 1z',
+   text:'Clean the counter, then make terrazzo. Mix glass, clay and shell into the stone, or pick colours from a pot you fired. Save the surface to earn dye for the loom.',
+   tip:!galleyBuilt?'Install a galley first.':!life.jobs.includes('washDay')?'Drag the brush across each ring, or tap Scrub for a guided stroke.':life.jobs.includes('shards')?'Try another cut, or take your dye to the loom.':'Choose Mix terrazzo. Keep some chips visible and save your design.',
+   actions:galleyBuilt?[['Terrazzo',edit(castID,'castOpen')],['Clean counter',()=>{closePanel();useObject(galleyRig.wash.root.userData.use)}],['Hand loom',weave]]:[['Rooms +',()=>backHome('rooms')]]},
   {id:'washDay',name:'Wash day',place:'Galley · Sink',prize:'1 flax daily',
    path:'M4 14h16v4H4zM6 18v3m4-3v3m4-3v3m4-3v3M9 14c2-6-3-5-3-8 0-4 12-4 12 0 0 3-5 2-3 8',
    text:'Take the palm brush from beside the sink and scrub away three coffee rings. Use the flax at your hand loom and hang a towel in your own weave.',
-   tip:!galleyBuilt?'Install a galley first.':life.washDay===puzzleDay()?'Fresh flax tomorrow. Try a new towel or match the soap bottle to your pottery.':'Tap Scrub or press E for each ring. The brush goes back on the slats when you finish.',
+   tip:!galleyBuilt?'Install a galley first.':life.washDay===puzzleDay()?'Fresh flax tomorrow. Try a new towel or match the soap bottle to your pottery.':'Drag over the rings or press E for a guided stroke. Clean up, then try Second firing.',
    actions:galleyBuilt?[['Washstand',edit(washID,'washEdit')],['Clean counter',()=>{closePanel();useObject(galleyRig.wash.root.userData.use)}],['Hand loom',weave]]:[['Rooms +',()=>backHome('rooms')]]},
   {id:'sunCat',name:'A sunny spot',place:'Galley · Runner',prize:'1 yarn + 1 heart daily',
    path:'M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
@@ -132133,17 +132151,27 @@ function galleyFinish(shader,fired,stock,tuning){
   `)
 }
 function glazedFace(shader){galleyFinish(shader,true,true,new T.Vector3(1,0,1))}
-function dressedSlab(shader){galleyFinish(shader,false,true,this.userData.slabDial)}
+function dressedSlab(shader){
+ galleyFinish(shader,false,true,this.userData.slabDial)
+ rinseShader(shader)
+}
+function coatedSlab(shader){
+ if(this.normalMap)mappedShader(shader)
+ rinseShader(shader)
+}
 function tuneGalleyFinish(m,id,v){
  const tile=id==='kitchen:tile'
- const shader=tile?glazedFace:dressedSlab
+ const shader=tile?glazedFace:v.mix?terrazzoShader:dressedSlab
  const useStock=!v.finish||(tile&&v.finish==='ceramic')
  if(useStock){
   if(!tile){
+   if(v.mix)pourMix(m,v)
    const a=(v.grain||0)*pi/180,k=100/(v.scale??100)
    ;(m.userData.slabDial??=V()).set(k*Math.cos(a),k*Math.sin(a),(v.veins??65)/100)
   }
-  if(m.onBeforeCompile!==shader){m.onBeforeCompile=shader;m.needsUpdate=true}
+  if(m.onBeforeCompile!==shader){if(!tile)m.dispose();m.onBeforeCompile=shader;m.needsUpdate=true}
+ }else if(!tile){
+  if(m.onBeforeCompile!==coatedSlab){m.dispose();m.onBeforeCompile=coatedSlab;m.needsUpdate=true}
  }else if(m.onBeforeCompile===shader){
   m.onBeforeCompile=T.Material.prototype.onBeforeCompile;m.needsUpdate=true
  }
@@ -135694,6 +135722,7 @@ function fitSelection(id,focus=false){
 }
 const finishDial=(k,name,lo,hi,step,value,factor=1,unit='')=>'<label class="dial">'+name+' <output>'+(step*factor<1&&factor===1?value:Math.round(value*factor))+unit+'</output><input aria-label="'+name+'" data-prop="'+k+'" type="range" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+value+'" data-k="'+factor+'" data-unit="'+unit+'"></label>'
 function refitPanel(){
+ if(refit.view==='cast'&&refit.id===castID)return castPanel()
  if(refit.view==='washEdit'&&refit.id===washID)return washPanel()
  if(refit.view==='lampGlass')return glassPanel()
  if(liningTray())return liningPanel()
@@ -135778,7 +135807,7 @@ function refitPanel(){
   id==='kitchen:tile'?'<div class="refitNav">'+btn('wallOpen','Paint individual tiles')+btn('wallGarden','Paint a mural')+'</div>':
   id==='kitchen:sinkBowl'&&!v.finish?range('brush','Brushing',0,145,1,v.brush??63,1,'%')+
    range('drawAngle','Brush angle',-90,90,1,v.drawAngle??0,1,'°')+range('scuff','Wear',0,150,1,v.scuff??48,1,'%'):
-  id==='kitchen:counter'&&!v.finish?range('veins','Mineral veins',0,160,1,v.veins??65,1,'%'):
+  id===castID?btn('castOpen','Terrazzo')+(!v.finish?range('veins','Mineral veins',0,160,1,v.veins??65,1,'%'):''):
   id===washID?btn('washEdit','Washstand'):id==='kitchen:couplings'?glassOptions(v):id===regulatorID?btn('regulate','Calibrate dials'):id==='kitchen:coffee'?makerOptions(v):id==='kitchen:block'?blockOptions(v):
   id==='kitchen:saucier'||id==='kitchen:compote'?bandOptions(v):
   ['kitchen:lower','kitchen:upper'].includes(id)?range('stile','Frame width',22,62,1,v.stile??37,1,' mm')+range('inset','Recess',4,21,1,v.inset??16,1,' mm')+(id==='kitchen:upper'?range('task','Worktop light',0,165,1,v.task??100,1,'%')+range('warm','Warmth',0,100,1,v.warm??70,1,'%'):''):
@@ -135974,6 +136003,7 @@ function refitCommand(el){
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
  const s=fittingsByName.get(id)
+ if(id===castID&&castCommand(cmd,el))return
  if(id===washID&&washCommand(cmd,el))return
  if(id==='tray'&&liningCommand(cmd))return
  if((id===regulatorID||id==='kitchen:coffee')&&regulatorCommand(cmd))return
@@ -136287,7 +136317,7 @@ function refitCommand(el){
   if(pruning)takeShelfCut(r.parts.vinePot)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[bloomReward,palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[bloomReward,castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
@@ -136378,7 +136408,7 @@ function refitCommand(el){
   if(!locked)r.lightView=null
   const switchRoom=fittingsByName.get(r.id).room!==fittingsByName.get(key).room
   if(r.id!==key){
-   if(r.view==='washEdit')refitView(fittingsByName.get(key).view)
+   if(r.view==='washEdit'||r.view==='cast')refitView(fittingsByName.get(key).view)
    r.cardClose=false;r.lightingCase=false
    if(r.mintIndex!=null){lightMint();delete r.mintIndex}
    r.cutTape=null
@@ -136448,7 +136478,7 @@ function aimRefit(e){
  picker.far=11
 }
 function selectFitting(e){
- if(refit.view==='washEdit')return
+ if(refit.view==='washEdit'||refit.view==='cast')return
  if(refit.view==='lampGlass')return takePrint(e)
  if(liningTray())return liningPick(e)
  if(arrangingKeys())return boardDrag(e,true)
@@ -136658,6 +136688,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(refit?.view==='cast'&&refit.id===castID)return castLens(camera)
  if(refit?.view==='washEdit'&&refit.id===washID)return washLens(camera)
  if(refit?.clothPage==='sunMat')return sunMatLens(camera)
  if(checkDraft)return checkLens(camera)
@@ -137994,7 +138025,7 @@ function washBristles(g){
   matrix.scale(V(1,.034+rand()*.002,1)).setPosition(x*1.048,.0178,z*1.048)
   fibres.setMatrixAt(i,matrix);fibres.setColorAt(i,c.setHSL(.093+rand()*.02,.38,.29+.33*rand()))
  }
- fibres.frustumCulled=false;g.add(fibres)
+ fibres.computeBoundingSphere();g.add(fibres)
 }
 function fitWashstand(kitchen,rig){
  const root=usable(node(kitchen,1.858,1.035,1.907),'Clean counter','washstand')
@@ -138161,30 +138192,12 @@ function washCommand(cmd,el){
 const washRings=[[1.637,1.713],[1.722,1.645],[1.804,1.696]]
 function coffeeRings(kitchen){
  const layer=node(kitchen)
- const marks=washRings.map(([x,z],n)=>{
-  const c=canvas(256),rand=seed(702+n)
-  c.translate(128,128)
-  for(let j=0;j<640;j++){
-   const a=rand()*tau,r=79+rand()*8
-   c.fillStyle='rgba(104,49,18,'+(.08+.18*(1+Math.cos(a*2+n)))+')'
-   c.beginPath();c.arc(r*Math.sin(a),r*Math.cos(a),1+rand()*4,0,tau);c.fill()
-  }
-  for(let i=0;i<18;i++){
-   c.beginPath();c.arc(186*rand()-93,166*rand()-83,1+rand()**3*10,0,tau);c.fill()
-  }
-  const m=new T.MeshBasicMaterial({map:texture(c),transparent:true,depthWrite:false,opacity:.71})
-  part(layer,new T.PlaneGeometry(.127,.127),m,x,1.036,z).rotation.x=-pi/2
-  return m
- })
- const wet=new T.MeshPhysicalMaterial({color:0x726453,roughness:.11,transparent:true,depthWrite:false})
- const slip=part(layer,new T.CircleGeometry(.067,48),wet,0,1.0364,0)
- slip.rotation.x=-pi/2
  const shade=node(layer)
  shadow(shade,0,.0017,0,.177,.177,.77)
  const foam=new T.InstancedMesh(new T.SphereGeometry(1,10,7),new T.MeshStandardMaterial({color:0xf8f6ef,roughness:.15,transparent:true,depthWrite:false}),130)
  foam.frustumCulled=false;layer.add(foam)
  layer.visible=false
- return {marks,layer,slip,shade,foam}
+ return {layer,shade,foam}
 }
 function startWash(item){
  const i=save.rooms.indexOf('kitchen')+1
@@ -138194,6 +138207,7 @@ function startWash(item){
  const r=galleyRig.wash
  r.spill??=coffeeRings(r.root.parent)
  j.slot=r.brush.position.clone()
+ j.cleaned=washRings.map(()=>new Uint8Array(32))
  j.spot=0;j.phase='arrive';j.elapsed=0
  j.shadow=r.brush.children.find(m=>m.material?.transparent)
  j.here=j.slot.clone()
@@ -138201,14 +138215,15 @@ function startWash(item){
 function scrubSpot(j){
  if(j?.kind!=='washstand'||j.phase!=='ready')return
  j.phase='brush';j.elapsed=0;j.from=j.here.clone()
- const [x,z]=washRings[j.spot]
+ j.ring=j.cleaned.findIndex(bits=>bits.includes(0))
+ const [x,z]=washRings[j.ring]
  j.to=V(z-galleyRig.wash.root.position.z,.001,galleyRig.wash.root.position.x-x)
  const b=$('[data-a=washGo]')
  b.disabled=true;b.textContent='Cleaning…'
 }
 function washReady(j){
  j.phase='ready'
- home.innerHTML='<div id="doing"><span>'+j.spot+' / 3</span>'+button('washGo','Scrub · E','primary')+button('stopUse','Stop','sub')+'</div>'
+ home.innerHTML='<div id="doing"><span>'+j.spot+' / 3 · Drag</span>'+button('washGo','Scrub · E','primary')+button('stopUse','Stop','sub')+'</div>'
 }
 function washEnd(j,immediate){
  const r=galleyRig.wash
@@ -138220,6 +138235,7 @@ function washEnd(j,immediate){
  }
  if(j.shadow)j.shadow.visible=true
  r.brush.position.copy(j.slot);r.spill.layer.visible=false
+ wetStone.ink.value=0
  gesture=null;keys.clear()
  cabinEye.position.y=1.61;cabinMenu()
  if(j.spot===3){
@@ -138233,16 +138249,17 @@ function washEnd(j,immediate){
  }
 }
 function washTick(j,dt){
- const r=galleyRig.wash,{layer,marks,slip,foam,shade}=r.spill
+ const r=galleyRig.wash,{layer,foam,shade}=r.spill
  j.elapsed+=dt;j.t+=dt
  const t=j.elapsed,p=j.here
  let hold=easeStep(j.t/.77),lather=0
- layer.visible=true
+ if(!layer.visible){layer.visible=true;layCoffee()}
  if(j.phase==='arrive'){
-  for(const m of marks)m.opacity=.71
   if(j.t>.8)washReady(j)
+ }else if(j.phase==='guide'){
+  lather=moveBrush(j,t,dt)
  }else if(j.phase==='brush'){
-  const first=j.spot===0,f=first?.88:.49
+  const first=j.from.distanceTo(j.slot)<.003,f=first?.88:.49
   const u=clamp(t/f,0,1),v=clamp((t-f)/1.28,0,1)
   p.lerpVectors(j.from,j.to,easeStep(u))
   // Lift straight up before crossing the bail, clear the lip before lowering.
@@ -138254,11 +138271,8 @@ function washTick(j,dt){
   lather=Math.sin(pi*v)
   p.x+=.028*lather*Math.sin(v*6*pi)
   p.z+=.023*lather*Math.cos(v*6*pi)
-  marks[j.spot].opacity=.71*(1-easeStep(v))
-  if(v===1){
-   if(++j.spot===3)washEnd(j,false)
-   else washReady(j)
-  }
+  if(u===1)washStamp(j)
+  if(v===1){j.cleaned[j.ring].fill(1);finishRing(j)}
  }else if(j.phase==='return'){
   const u=clamp(t/.91,0,1)
   p.lerpVectors(j.from,j.slot,easeStep(u/.79))
@@ -138270,7 +138284,6 @@ function washTick(j,dt){
  if(j.shadow)j.shadow.visible=p.y<=.023&&p.distanceTo(j.slot)<.003
  const foot=r.root.position.clone().add(V(-p.z,0,p.x))
  shade.position.copy(foot);shade.visible=p.distanceTo(j.slot)>.09
- slip.position.set(foot.x,1.0364,foot.z);slip.material.opacity=.31*lather
  foam.visible=lather>0
  if(foam.visible){
   foam.material.opacity=.8*lather
@@ -138285,6 +138298,330 @@ function washTick(j,dt){
  cabinPose.pitch=j.pitch-.063*hold
  reach(j,r.brush.localToWorld(V(0,.105,0)),hold,-.201,.09+.39*hold)
  j.goal.anchor=V(0,-.032,-.106)
+}
+
+// Worktop water in millimetres, fixed to the galley instead of the UVs
+// of a particular finish. R = film, G = coffee, B = foam, A = grain.
+// Only changed stamps are uploaded. Evaporation is a single uniform.
+const wetStone={level:{value:0},image:{value:null},started:-1,ink:{value:0}}
+function rinseMap(){
+ if(!wetStone.image.value){
+  const w=384,h=256,data=new Uint8Array(w*h*4),rand=seed(30591)
+  for(let i=3;i<data.length;i+=4)data[i]=rand()*256
+  const t=new T.DataTexture(data,w,h)
+  t.minFilter=t.magFilter=T.LinearFilter;t.needsUpdate=true
+  wetStone.image.value=t
+ }
+ return wetStone.image
+}
+function layCoffee(){
+ const {data,width:w,height:h}=rinseMap().value.image
+ const rand=seed(9141)
+ for(let i=1;i<data.length;i+=4)data[i]=0
+ const dot=(x,z,r,ink)=>{
+  for(let j=Math.floor(z-r);j<=z+r;j++)for(let i=Math.floor(x-r);i<=x+r;i++){
+   if(j<0||j>=h||i<0||i>=w)continue
+   const k=(j*w+i)*4+1
+   const value=Math.max(0,1-((i-x)**2+(j-z)**2)/(r*r))
+   data[k]=Math.min(255,data[k]+ink*value)
+  }
+ }
+ for(const [x,z] of washRings){
+  const u=x*1000-1525,v=z*1000-1550
+  for(let i=0;i<670;i++){
+   const a=rand()*tau,r=38+4*rand()
+   dot(u+r*Math.cos(a),v+r*Math.sin(a),.77+2*rand(),18+23*(1+Math.cos(a*3)))
+  }
+  for(let i=0;i<22;i++)dot(u+rand()*94-47,v+rand()*84-42,.8+rand()**3*5,146)
+ }
+ wetStone.ink.value=1;wetStone.image.value.needsUpdate=true
+}
+function bristleTrack(x,z){
+ const tex=wetStone.image.value,{data,width:w,height:h}=tex.image
+ const u=x*1000-1525,v=z*1000-1550
+ for(let j=Math.max(0,Math.floor(v-68));j<=Math.min(h-1,v+68);j++){
+  for(let i=Math.max(0,Math.floor(u-68));i<=Math.min(w-1,u+68);i++){
+   const k=(j*w+i)*4,noise=data[k+3]/255
+   const s=Math.sqrt((i-u)**2+(j-v)**2)
+   if(s>67)continue
+   const edge=s+3*noise+2.4*Math.sin(i*.171+Math.sin(j*.133))+.93*Math.cos(j*.28)
+   const film=clamp((61-edge)*.19,0,1)
+   data[k]=Math.max(data[k],film*(246+8*noise),noise>.996?198:0)
+   if(s<51)data[k+1]=Math.floor(data[k+1]*clamp((s-40)*.09,0,1))
+   if(s<48)data[k+2]*=.18
+   else if(edge<59&&s>53)data[k+2]=Math.max(data[k+2],138*noise**4)
+  }
+ }
+ tex.needsUpdate=true;wetStone.level.value=1;wetStone.started=time
+}
+function dryWorktop(){
+ const f=wetStone
+ if(!f.level.value)return
+ if(gesture?.kind==='washstand'){f.started=time;return}
+ f.level.value=1-T.MathUtils.smoothstep(time-f.started,3,14)
+ if(!f.level.value){
+  const {data}=f.image.value.image
+  for(let i=0;i<data.length;i+=4)data[i]=data[i+2]=0
+  f.image.value.needsUpdate=true
+ }
+}
+function rinseShader(shader){
+ worktopContact(shader)
+ Object.assign(shader.uniforms,{rinseMap:rinseMap(),rinseLevel:wetStone.level,coffeeInk:wetStone.ink})
+ shader.vertexShader='varying vec3 rinseAt; varying float rinseSide;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+  '#include <begin_vertex>\nrinseSide=modelMatrix[0].x; rinseAt=position+vec3(2.299,1.001,3.36);')
+ shader.fragmentShader=`
+  #define RINSE_STONE
+  varying vec3 rinseAt; varying float rinseSide;
+  uniform sampler2D rinseMap;
+  uniform float rinseLevel,coffeeInk;
+ `+shader.fragmentShader.replace('#include <lights_physical_fragment>',`
+  vec2 filmUV=(rinseAt.xz-vec2(1.525,1.55))/vec2(.384,.256);
+  float filmDepth=0.;
+  if((rinseLevel>0.||coffeeInk>0.)&&rinseAt.y>1.034 && all(lessThan(abs(filmUV-.5),vec2(.5)))){
+   vec4 field=texture2D(rinseMap,filmUV);
+   float coffee=field.g*coffeeInk;
+   float liquid=field.r*rinseLevel;
+   filmDepth=smoothstep(.04,.67,liquid);
+   vec2 pixel=vec2(1./384.,1./256.);
+   vec2 slope;
+   slope.x=texture2D(rinseMap,filmUV-pixel*vec2(1,0)).r;
+   slope.x-=texture2D(rinseMap,filmUV+pixel*vec2(1,0)).r;
+   slope.y=texture2D(rinseMap,filmUV-pixel*vec2(0,1)).r-texture2D(rinseMap,filmUV+pixel*vec2(0,1)).r;
+   vec3 meniscus=normalize(mat3(viewMatrix)*vec3(.072*slope.x*rinseSide,1.,.072*slope.y*rinseSide));
+   float suds=field.b*rinseLevel*rinseLevel;
+   normal=normalize(mix(normal,meniscus,.96*filmDepth));
+   diffuseColor.rgb*=mix(vec3(1.),vec3(.42,.22,.096),.89*coffee);
+   diffuseColor.rgb*=1.-filmDepth*.48;
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.96,.99),.68*suds);
+   roughnessFactor=mix(roughnessFactor,.071+.016*field.a,filmDepth);
+  }
+  #include <lights_physical_fragment>
+ `)
+ deskOptics(shader,false,true)
+}
+// Project the pointer onto the actual counter. Constrain the brush centre,
+// not the pointer, keeping the fibres off the pump feet and sink cutout.
+function guideWash(j,e,phase){
+ if(phase!=='down'&&e.pointerId!==j.pointer)return
+ if(phase==='end'){
+  // A quick tap anywhere within a ring finishes at its centre. A
+  // continuous drag follows the full freehand path even across rings.
+  if(j.phase==='guide'&&j.elapsed<.36&&j.aim.distanceTo(j.landing)<.014){
+   const r=galleyRig.wash.root.position
+   for(const [n,[x,z]] of washRings.entries()){
+    const point=V(z-r.z,.001,r.x-x)
+    if(j.cleaned[n].includes(0)&&point.distanceTo(j.aim)<.049){
+     j.aim.copy(point);break
+    }
+   }
+  }
+  j.pointer=null;return
+ }
+ if(phase==='down'){
+  if(j.phase!=='ready'||j.pointer!=null)return
+  e.target.setPointerCapture(e.pointerId);j.pointer=e.pointerId
+  j.phase='guide';j.elapsed=0;j.from=j.here.clone()
+  j.stamped=false;j.lift=j.from.distanceTo(j.slot)<.003
+  j.aim=j.here.clone()
+  const b=$('[data-a=washGo]')
+  b.disabled=true;b.textContent='Scrubbing…'
+ }
+ const r=galleyRig.wash
+ picker.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+ const k=picker.ray
+ if(k.direction.y<-.01){
+  const pt=r.root.worldToLocal(k.at((1.036-k.origin.y)/k.direction.y,V()))
+  j.aim.set(clamp(pt.x,1.627-r.root.position.z,1.736-r.root.position.z),.001,
+   clamp(pt.z,r.root.position.x-1.805,r.root.position.x-1.617))
+ }
+ if(phase==='down'){
+  if(j.aim.equals(j.from)&&j.lift)j.aim.set(-.22,.001,.18)
+  j.landing=j.aim.clone()
+ }
+}
+function washStamp(j){
+ const r=galleyRig.wash.root.position
+ const x=r.x-j.here.z,z=r.z+j.here.x
+ bristleTrack(x,z)
+ for(const [n,[cx,cz]] of washRings.entries()){
+  const bits=j.cleaned[n]
+  for(let i=0;i<bits.length;i++){
+   const a=i*tau/bits.length
+   if((x-cx-.04*Math.cos(a))**2+(z-cz-.04*Math.sin(a))**2<.046**2)bits[i]=1
+  }
+ }
+}
+function finishRing(j){
+ j.spot=j.cleaned.filter(bits=>bits.every(Boolean)).length
+ if(j.spot===3)washEnd(j,false)
+ else washReady(j)
+}
+function moveBrush(j,t,dt){
+ const p=j.here
+ const rise=j.lift?.88:0
+ if(t<rise){
+  const u=t/rise
+  p.lerpVectors(j.from,j.landing,easeStep((u-.21)/.79))
+  p.y=j.from.y+(.001-j.from.y)*u+.092*Math.sin(pi*u)
+  return 0
+ }
+ if(j.lift){p.copy(j.landing);j.lift=false;washStamp(j)}
+ const d=p.distanceTo(j.aim),step=Math.min(d,dt*.31)
+ const n=Math.max(1,Math.ceil(step/.011))
+ for(let i=0;i<n;i++){
+  p.lerp(j.aim,Math.min(1,step/n/Math.max(.000001,p.distanceTo(j.aim))))
+  if(step>.00001||!j.stamped)washStamp(j)
+ }
+ j.stamped=true
+ const count=j.cleaned.filter(bits=>bits.every(Boolean)).length
+ if(count!==j.spot){j.spot=count;$('#doing span').textContent=count+' / 3 · Drag'}
+ if(d<=step&&j.pointer==null){finishRing(j);return 0}
+ return .47+Math.min(.53,d*50)
+}
+
+// A packed, seamless field of cut stone. Red selects the aggregate,
+// green is the fracture value, blue is the inclusion order. Varying the
+// pour reveals the same chips without regenerating noise during a drag.
+const castID='kitchen:counter'
+let cutStock
+function cutChips(){
+ if(cutStock)return cutStock
+ const c=canvas(1024),random=seed(84171)
+ for(let i=0;i<10100;i++){
+  const x=random()*1024,y=random()*1024
+  const width=1.23+14*random()**3,depth=width*(.24+.68*random())
+  const sides=4+Math.floor(random()*4),angle=random()*tau,kind=random()
+  const paint=kind<.36?72:kind<.72?136:kind<.91?200:250
+  const level=1+Math.floor(random()*253),tint=142+Math.floor(random()*113)
+  const points=Array.from({length:sides},(_,j)=>{
+   const a=(j+random()*.41)*tau/sides,r=.65+random()*.44
+   return [width*r*Math.cos(a),depth*r*Math.sin(a)]
+  })
+  const wrap=n=>n<18?[n,n+1024]:n>1006?[n,n-1024]:[n]
+  for(const u of wrap(x))for(const v of wrap(y)){
+   c.save();c.translate(u,v);c.rotate(angle)
+   c.fillStyle='rgb('+paint+','+tint+','+level+')'
+   c.beginPath()
+   for(const [a,b] of points)c.lineTo(a,b)
+   c.closePath();c.fill()
+   c.restore()
+  }
+ }
+ const t=texture(c);t.colorSpace=T.NoColorSpace;t.premultiplyAlpha=true
+ t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8
+ return cutStock=t
+}
+const stoneMix={sea:'#28554f',clay:'#bb7047',shell:'#ffedca',chips:66,size:14,brass:44,cut:17}
+function terrazzoShader(shader){
+ // Use the slab's eased UVs for the entire pour including the nose.
+ galleyFinish(shader,false,true,this.userData.slabDial)
+ const {mix}=this.userData
+ Object.assign(shader.uniforms,{shards:{value:cutChips()},...mix})
+ shader.fragmentShader=`
+  uniform sampler2D shards;
+  uniform vec3 seaGlass,redClay,shellWhite;
+  uniform vec4 pour;
+ `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+  vec2 yard=st*pour.x+vec2(.317,.647)*pour.w;
+  // Decode category and order *after* filtering coverage. Averaging
+  // indices with the dark matrix would outline pale chips in green.
+  vec4 chip=texture2D(shards,yard);
+  vec4 fine=texture2D(shards,mat2(.6,.8,-.8,.6)*yard*3.61+.416);
+  chip.rgb/=max(.01,chip.a);fine.rgb/=max(.01,fine.a);
+  float edge=1.-smoothstep(.006,.032,fwidth(yard.x)+fwidth(yard.y));
+  float tick=chip.a*smoothstep(chip.b-.053,chip.b+.053,pour.y)*edge*min(1.,100.*pour.y);
+  float dust=fine.a*smoothstep(fine.b-.09,fine.b+.09,pour.y)*.38*edge*min(1.,100.*pour.y);
+  float brass=smoothstep(.84,.96,chip.r)*smoothstep(chip.b-.07,chip.b+.07,pour.z)*min(1.,100.*pour.z);
+  vec3 pigment=mix(seaGlass,redClay,smoothstep(.33,.47,chip.r));
+  pigment=mix(pigment,shellWhite,smoothstep(.61,.76,chip.r));
+  pigment=mix(pigment,vec3(.96,.55,.18),brass);
+  diffuseColor.rgb=mix(diffuseColor.rgb,mix(shellWhite,seaGlass,smoothstep(.44,.58,fine.r)),dust);
+  diffuseColor.rgb=mix(diffuseColor.rgb,pigment*ambient*(.44+.71*chip.g),tick);
+  polish-=.108*tick+.068*brass;
+  #include <roughnessmap_fragment>
+ `).replace('#include <metalnessmap_fragment>',`
+  #include <metalnessmap_fragment>
+  metalnessFactor=mix(metalnessFactor,.76,tick*brass);
+ `)
+ rinseShader(shader)
+}
+function pourMix(m,v){
+ const u=m.userData.mix??={seaGlass:{value:new T.Color()},redClay:{value:new T.Color()},shellWhite:{value:new T.Color()},pour:{value:new T.Vector4()}}
+ const d={...stoneMix,...v.mix}
+ u.seaGlass.value.set(d.sea);u.redClay.value.set(d.clay);u.shellWhite.value.set(d.shell)
+ u.pour.value.set(14/d.size,d.chips/100,d.brass/100,d.cut)
+}
+function castPrize(){
+ const v=save.interiors[castID]
+ if(!life.jobs.includes('washDay')||life.jobs.includes('shards')||v?.finish||!v?.mix?.chips)return ''
+ life.jobs.push('shards');save.loom.dye++
+ return ' · Second firing · +1 dye'
+}
+function castMix(patch,record=true){
+ const r=refit,part=r.parts[castID]||{}
+ if(record)recordFinish()
+ const {color,rough,...extra}=patch
+ const data={...part,finish:null,color:color??part.color??'#c4bfb0',rough:rough??part.rough??.33,
+  mix:{...stoneMix,...part.mix,...extra}}
+ r.parts[castID]=data
+ const s=fittingsByName.get(castID)
+ for(const [original,m] of s.copies)applyLayer(m,original,data,castID)
+ if(typeof cabinProbe!=='undefined'&&cabinProbe)cabinProbe.dirty=true
+}
+function castLens(camera){
+ const phone=innerWidth<=700,box=$('#shop').getBoundingClientRect()
+ const w=phone?innerWidth:box.left,h=Math.max(150,(phone?box.top:innerHeight)-88)
+ const fit=refit.wholeCast?Math.max(2.61/w,1.28/h)/1.77:Math.max(.611/w,.455/h)/.525
+ camera.fov=360/pi*Math.atan(innerHeight*fit*.5)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-88,innerWidth,innerHeight)
+}
+function castPanel(){
+ const r=refit,p=r.parts[castID]||{},active=!p.finish&&!!p.mix
+ const v={color:p.color||'#c4bfb0',rough:Math.round(100*(p.rough??.33)),...stoneMix,...p.mix}
+ const i=save.rooms.indexOf('kitchen')+1
+ if(r.wholeCast)faceRoom(i,.475,1.612,1.028,-2.22,-.353)
+ else faceRoom(i,1.226,1.403,1.346,-2.161,-.652)
+ const btn=(cmd,label,extra='')=>button('refit',label,'sub','data-cmd="'+cmd+'" '+extra)
+ const row=(...a)=>'<div class="refitNav periods">'+a.join('')+'</div>'
+ const hue=(key,label)=>'<label class="finishLine">'+label+'<input aria-label="'+label+'" type="color" data-chip="'+key+'" value="'+v[key]+'"></label>'
+ const slider=(key,label,min,max,suffix='%')=>'<label class="dial">'+label+'<output>'+v[key]+suffix+'</output><input aria-label="'+label+'" type="range" data-chip="'+key+'" min="'+min+'" max="'+max+'" value="'+v[key]+'" data-unit="'+suffix+'"></label>'
+ const pots=life.furniture.filter(o=>o.vessel)
+ const tip=life.jobs.includes('shards')?'Your mix wraps around the rolled front edge.':life.jobs.includes('washDay')?'Save a mix with visible chips to earn a dye.':'Clean the counter in Wash day, then save a mix for dye.'
+ card('Terrazzo',row(btn('castExit','Finishes'),btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled')),btn('castZoom',r.wholeCast?'Close up':'Step back'))+
+  '<small id="fitNote" role="status">'+tip+'</small><div class="refitBody">'+
+  row(btn('castPour',active?'Plain stone':'Mix terrazzo'),btn('castShift','Shuffle cut'))+
+  row(hue('color','Stone'),hue('sea','Glass'))+row(hue('clay','Clay'),hue('shell','Shell'))+
+  slider('chips','Coverage',0,100)+slider('size','Chip size',6,32,' mm')+
+  slider('brass','Brass flecks',0,100)+slider('rough','Roughness',10,86)+
+  '<small>Pick a pot to borrow its glaze, clay and line colours. Changing a control starts a fresh stone finish over other materials.</small>'+
+  row(...pots.map((o,n)=>btn('castPot',esc(pieceName(o)),'data-n="'+n+'"')))+'</div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save design'+oilCost(r.parts),'primary','data-cmd="save"')+'</div>','bespoke atelier beamLab')
+ for(const input of home.querySelectorAll('[data-chip]')){
+  let began=false
+  input.oninput=()=>{
+   const key=input.dataset.chip,range=input.type==='range'
+   if(range)input.previousElementSibling.textContent=input.value+input.dataset.unit
+   castMix({[key]:range?+input.value/(key==='rough'?100:1):input.value},!began)
+   began=true;$('[data-cmd=castPour]').textContent='Plain stone'
+  }
+  input.onchange=()=>{began=false}
+ }
+}
+function castCommand(cmd,el){
+ const r=refit,v=r.parts[castID]
+ if(cmd==='castOpen')r.view='cast'
+ else if(cmd==='castExit'){refitView(fittingsByName.get(castID).view);refitPanel();return true}
+ else if(cmd==='castZoom')r.wholeCast=!r.wholeCast
+ else if(cmd==='castPour'){
+  if(!v?.finish&&v?.mix){recordFinish();delete v.mix;finishCabin()}
+  else castMix({})
+ }else if(cmd==='castShift')castMix({cut:((v?.mix?.cut??17)+1)%97})
+ else if(cmd==='castPot'){
+  const {base,upper,rim}=life.furniture.filter(o=>o.vessel)[+el.dataset.n].vessel
+  castMix({sea:upper,clay:base,shell:rim})
+ }else return false
+ castPanel();return true
 }
 
 // The wall is one sheet of artwork measured in millimetres from the
@@ -139654,6 +139991,20 @@ function vaseSpan(d){
  }
  return [min*.001,max*.001]
 }
+// Only change tessellation when a typical 4 mm granule is a pixel
+// across. Keep all 1050 positions, colours, wetness and shadow casters.
+let smallStone
+const stoneCentre=V()
+function soilDetail(cam){
+ if(!galleyRig?.croft||!bayModels.kitchen?.visible)return
+ const focal=.5*renderer.domElement.height*cam.projectionMatrix.elements[5]
+ for(const {chips,closeStone} of galleyRig.croft){
+  const d=chips.getWorldPosition(stoneCentre).distanceTo(cam.position)
+  const px=.004*focal/Math.max(.05,d-.12)
+  if(px<.91)chips.geometry=smallStone??=new T.OctahedronGeometry(1.07)
+  else if(px>1.09)chips.geometry=closeStone
+ }
+}
 function buildCroft(track){
  const kit=sewnStock(artData.croft),mint=galleyRig.herb.stock
  const targets=[],leaf=leafCuticle()
@@ -139694,7 +140045,7 @@ function buildCroft(track){
    chips.setMatrixAt(n,matrix.matrix)
    chips.setColorAt(n,new T.Color(n%13?[0x4a3327,0x654c3a,0x412c20,0x78523b][n%4]:0xc5b998))
   }
-  bed.add(chips)
+  bed.add(chips);chips.computeBoundingSphere();chips.boundingSphere.radius+=.002
   const leaves=node(bed),sprays=node(leaves)
   for(let j=0;j<9;j++){
    const a=2.39996*j,d=.0235*Math.sqrt(j)
@@ -139718,7 +140069,7 @@ function buildCroft(track){
   mill(root,light,.136,.035,.019,.029,.005,.008,.002)
   const measure=fitMeasure(root,kit,metal,brushed),cutting=fitCutting(root)
   root.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.userData.croft=i;targets.push(o)}})
-  return {i,root,cutting,measure,metal,brushed,chips,ceramic,pot,tank,coat,map,tag,sign,key,light,soil,leaves,sprays,plant,profile:kit.biscuit.attributes.position}
+  return {i,root,cutting,measure,metal,brushed,chips,closeStone:chips.geometry,ceramic,pot,tank,coat,map,tag,sign,key,light,soil,leaves,sprays,plant,profile:kit.biscuit.attributes.position}
  })
  zone(croftID,'Window planters','croft','croft',targets)
  dressCroft(save.interiors||{})
@@ -168608,7 +168959,7 @@ const contactGLSL=`
 // Reconstruct view-space neighbours from the cabin depth buffer. This leaves the
 // independently scaled astronomical scene and the HUD outside the contact pass.
 function cabinPass(windowFill,skyFill){
- deskReturn=deskMirror();tableReturn=deskMirror(true)
+ deskReturn=deskMirror();tableReturn=deskMirror(true);rinseReturn=deskMirror(false,true)
  const rt=new T.WebGLRenderTarget(1,1,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthTexture:new T.DepthTexture(1,1),samples:2,count:2})
  rt.texture.generateMipmaps=true
  rt.texture.minFilter=T.LinearMipmapLinearFilter
@@ -168841,11 +169192,11 @@ function cabinPass(windowFill,skyFill){
   if(display.scale<1)size.multiplyScalar(display.scale).floor().clampScalar(1,Infinity)
   rt.setSize(size.x,size.y)
   seatShadow()
-  deskReturn.values.deskWeight.value=tableReturn.values.deskWeight.value=0
+  deskReturn.values.deskWeight.value=tableReturn.values.deskWeight.value=rinseReturn.values.deskWeight.value=0
   reflectPort()
   if(lagoon)reflectTank()
   if(grove)reflectPool()
-  deskReturn.update();tableReturn.update()
+  deskReturn.update();tableReturn.update();rinseReturn.update()
   reflectHood()
   tankBackdrop()
   film.uniforms.px.value.set(1/size.x,1/size.y)
@@ -173052,6 +173403,7 @@ for(let b of document.querySelectorAll('[data-key]')){
  b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
 $('#view').onpointerdown=e=>{
+ if(gesture?.kind==='washstand'&&!panel)return guideWash(gesture,e,'down')
  if(refit?.view==='wingGuide')return pointWing(e)
  if(refit?.clothPage==='sunMat')return sunTouch(e,'down')
  if(refit?.view==='dew')return traceDew(e,'down')
@@ -173134,6 +173486,7 @@ $('#view').onpointerdown=e=>{
  pressStart=[e.clientX,e.clientY];e.target.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]
 }
 $('#view').onpointerup=e=>{
+ if(gesture?.kind==='washstand'&&!panel)return guideWash(gesture,e,'end')
  if(refit?.clothPage==='sunMat')return sunTouch(e,'up')
  if(refit?.view==='dew')return traceDew(e,'up')
  if(refit?.view==='silverInlay')return touchInlay(e,'up')
@@ -173194,6 +173547,7 @@ $('#view').onpointerup=e=>{
  pressStart=null;drag=null
 }
 $('#view').onlostpointercapture=e=>{
+ if(gesture?.kind==='washstand')guideWash(gesture,e,'end')
  if(refit?.clothPage==='sunMat')return sunTouch(e,'lost')
  if(refit?.view==='dew')return traceDew(e,'lost')
  if(refit?.view==='silverInlay')return touchInlay(e,'lost')
@@ -173237,6 +173591,7 @@ $('#view').onlostpointercapture=e=>{
  drag=null;if(refit?.stow?.kit)pocketPointer(e,'end');if(refit?.stow?.guard)traceGuard(e,'lost');if(refit?.stow?.carve)inlayPointer(e,'end');if(refit?.paperDrag)dragSheet(e,'end');if(refit?.mount)dragPrint(e,'end');if(refit?.needle)needlePointer(e,'lost');if(planters[gardenSeat]?.pod.held?.id===e.pointerId)withdrawCell(planters[gardenSeat].pod.held);if(flowerEdit)releaseBloom(e,true);if(polishing)polishing.drag=null;if(draft?.grip?.id===e.pointerId)draft.grip=null;if(markTrial?.drawing)finishInk(e,true)}
 $('#view').onpointerleave=()=>{cursor=null;if(fieldRead?.sketch&&!fieldRead.sketch.drag)dockNib(fieldRead.book);if(markTrial)markTrial.ring.hidden=true}
 $('#view').onpointermove=e=>{
+ if(gesture?.kind==='washstand'&&!panel)return guideWash(gesture,e,'move')
  if(refit?.clothPage==='sunMat')return sunTouch(e,'move')
  if(refit?.view==='dew')return traceDew(e,'move')
  if(refit?.view==='silverInlay')return touchInlay(e,'move')
