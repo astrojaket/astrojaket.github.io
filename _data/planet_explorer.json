@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "9192506b8a4445e6ee279e3ab27ed6c4d146d8a3b2e44a038100270bcf960f6b",
+    "title": "A clearer view",
+    "note": "Choose how the cabin appears in the forward window. Smooth favours movement, Balanced keeps the glass detailed as you approach and Fine draws sharper reflections.",
+    "tip": "Stand in the cabin and open ? → Cabin view. Try Walking to preview your stride. Choose a reflection setting, save and walk towards the flowers. Look at the dark sky beside Saturn to see the reflection.",
+    "alt": "The cabin view panel over the command aisle shows Fine reflections selected beside the forward window overlooking Saturn.",
+    "date": "2026-12-17",
+    "build": "9192506b8a44",
+    "number": 61,
+    "mb": 42.3,
+    "image": "9192506b8a44.jpg"
+  },
+  {
     "sha256": "400e3eacb8e19a5006ad88c26dc62b3aa76bc822bc44088dd0d7ff3badecd351",
     "title": "A little chin tuft",
     "note": "Give your cat a neat trim or a longer tuft under the chin. The fur blends into the chest as your cat raises their head. On phones, the ruff controls now fit above the Save button.",

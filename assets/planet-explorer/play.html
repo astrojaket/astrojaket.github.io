@@ -2542,19 +2542,25 @@ body.shoot:has(#finder.tripod)::after{
 .viewTune .heading{margin-bottom:12px}
 .viewTune h2{font-size:23px}
 .viewTune .viewSwitch,.viewButtons{display:flex;gap:6px}
+.paneQuality{margin:13px 0 0;min-width:0;border:0;padding:0}
+.paneQuality legend{margin-bottom:7px;padding:0;font-size:13px;font-weight:600}
 .viewTune button:not(.close){flex:1;min-width:0;justify-content:center;padding:7px;min-height:36px;font-size:13px}
 .viewTune .viewSwitch button[aria-pressed=true]{color:#082433;background:var(--mint)}
 .viewDial{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center;font-size:13px;margin-top:12px;font-weight:600}
 .viewDial output{font-variant-numeric:tabular-nums;color:#ffc381}
-.viewDial input{grid-column:1/3;width:100%;margin:0;accent-color:var(--mint)}
+.viewDial input{grid-column:1/3;width:100%;margin:0;accent-color:var(--mint);padding:0;height:28px;cursor:pointer}
 #viewHint{font-size:12px;line-height:1.45;min-height:2.9em;margin:14px 0;color:#c8dae4}
 @media(max-width:700px){
  #overlay:has(.viewTune){padding:9px;justify-items:center}
  .dialog.viewTune{width:100%;max-height:min(60dvh,calc(100dvh - 110px));padding:13px 16px}
  .viewTune .heading{margin-bottom:7px}
+ .paneQuality{margin-top:8px}
+ .paneQuality legend{margin-bottom:4px}
  .viewTune .tiny{display:none}
- .viewDial{margin-top:8px;gap:3px}
- #viewHint{margin:8px 0}
+ .viewDial{margin-top:6px;gap:1px}
+ .viewTune .viewDial input{height:25px}
+ .viewTune .viewButtons{position:sticky;bottom:-13px;padding:7px 0 13px;margin-bottom:-13px;background:#0e1d28}
+ #viewHint{margin:6px 0 0}
 }
 #shop.beamLab #fitNote{display:block;line-height:1.3;min-height:34px;color:#c3e4de;margin:0}
 #shop.beamLab .periods button{flex:1;padding:0 4px;min-height:34px;font-size:13px}
@@ -152636,7 +152642,7 @@ function roseCommand(cmd){
 const panes=new Map(),circuits=new Map(),wingSpots=[]
 const reflectionEye=new T.PerspectiveCamera(),glassFrustum=new T.Frustum()
 const silverEye=new T.PerspectiveCamera()
-let reflected,wideGlass,nearGlass,silverImage,lastPane,lastGlint=-Infinity
+let reflected,wideGlass,commandGlass,nearGlass,silverImage,lastPane,lastGlint=-Infinity
 function paneTarget(w,h){
  return new T.WebGLRenderTarget(w,h,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,
   samples:Math.min(4,renderer.capabilities.maxSamples),type:T.UnsignedByteType,
@@ -152651,7 +152657,7 @@ function paneGlass(root,x,y,z,w,h,id){
   uniforms:{...(id==='kitchen'?{dewLens:{value:new T.Vector4(0,0,1,0)},dewTint:{value:new T.Color()},heated:{value:null},beads:{value:null}}:{}),frit:{value:new T.Vector4()},ink:{value:new T.Color()},printMap:{value:null},art:{value:new T.Vector3()},
    portrait:{value:null},portraitDepth:{value:null},returnRange:{value:12},opposite:{value:new T.Vector4()},farMetal:{value:new T.Vector4()},hasSprig:{value:0},
    silver:{value:new T.Vector4(0,0,0,0)},foil:{value:new T.Color()},sprig:{value:null},
-   roomDepth:{value:reflected.depthTexture},parallax:{value:new T.Vector3()},depthRange:{value:new T.Vector2()},
+   roomDepth:{value:reflected.depthTexture},paneScale:{value:1},parallax:{value:new T.Vector3()},depthRange:{value:new T.Vector2()},
    image:{value:reflected.texture},weight:{value:0},coating:{value:0},absorption:{value:0},flip:{value:id?0:1},lateral:{value:0}},
   transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
   vertexShader:`varying vec2 st;varying vec3 ray;
@@ -152716,6 +152722,7 @@ function paneGlass(root,x,y,z,w,h,id){
    }
    uniform sampler2D roomDepth;
    uniform vec3 parallax;
+   uniform float paneScale;
    uniform vec2 depthRange;
    uniform sampler2D image;uniform float weight,flip,absorption,coating,lateral;
    void main(){
@@ -152727,10 +152734,15 @@ function paneGlass(root,x,y,z,w,h,id){
     vec2 slope=vec2(mix(incident.x,incident.z,lateral),incident.y);
     vec2 offset=.024*slope/(sqrt(2.25-dot(slope,slope))*mix(vec2(5.4,1.847),vec2(4.96,2.36),flip));
     offset.x*=mix(-1.,1.,flip);
+    // The forward glass includes a border outside the visible seal.
+    // A step towards it can uncover details on all four sides.
+    vec2 panePoint=p;
+    p=.5+(p-.5)*paneScale;
+    offset*=paneScale;
     if(depthRange.x>0.){
      // At the pane, motion is zero. A more distant fitting shifts
      // by its share of the previous reflected eye-to-surface depth.
-     vec2 travel=parallax.xy+(p-.5)*parallax.z;
+     vec2 travel=(parallax.xy+(panePoint-.5)*parallax.z)*paneScale;
      float z=texture2D(roomDepth,p).r;
      vec2 source=p+travel*(depthRange.x+depthRange.y*z);
      // Correct once at the displaced pixel so a nearby lamp and
@@ -152750,7 +152762,7 @@ function paneGlass(root,x,y,z,w,h,id){
     }else{
      // Use the pane footprint even on a depth discontinuity.
      vec2 uv=vec2(1.-st.x,st.y);
-     vec2 dx=dFdx(uv),dy=dFdy(uv);
+     vec2 dx=dFdx(uv)*paneScale,dy=dFdy(uv)*paneScale;
      room=textureGrad(image,p,dx*1.275,dy*1.275).rgb*.86+textureGrad(image,p-offset,dx*2.144,dy*2.144).rgb*.14;
     }
     float edge=smoothstep(.43,.51,max(abs(st.x-.5),abs(st.y-.5)));
@@ -152942,16 +152954,21 @@ function passageSight(p){
   return !!doors.get(wingAt(q.x,q.z))?.(q,h)
  }
 }
-// Reuse the source vertices and material for distant fittings. A grid
-// may lose an interior row only if EVERY vertex along that row stays
-// close to its neighbours' midpoint. Keep both ends of every patch.
-const distantIndices=new WeakMap()
-function fittingIndices(g){
+// Rectangular patches share their seam vertices with the full mesh.
+// Drop lines only where every cross-section follows the same chord.
+// Distances are measured in local units. Direct views also need a tight
+// bound on turning normals for the wood grain and highlights.
+const distantIndices=new WeakMap(),detailScales=new WeakMap()
+function fittingIndices(g,coarse){
  const {position:p,normal}=g.attributes,a=g.index.array,v=p.array
  const n=normal?.array,out=new a.constructor(a.length)
  let used=0
+ const tolerance=coarse?.0038:.00094
+ const limit=4*tolerance*tolerance
  function lines(base,length,stride,cross,count){
   const list=[0]
+  // Use steps of two, keeping both boundaries and comparing the
+  // actual middle sample rather than inferring shape from the ends.
   const step=3*stride
   for(let i=1;i<length-1;i++){
    let flat=true
@@ -152959,8 +152976,8 @@ function fittingIndices(g){
     const x=v[k+step]+v[k-step]-2*v[k]
     const y=v[k+step+1]+v[k-step+1]-2*v[k+1]
     const z=v[k+step+2]+v[k-step+2]-2*v[k+2]
-    if(x*x+y*y+z*z>4e-6||n&&
-      (n[k]*(n[k-step]+n[k+step])+n[k+1]*(n[k-step+1]+n[k+step+1])+n[k+2]*(n[k-step+2]+n[k+step+2])<1.92)){
+    if(x*x+y*y+z*z>limit||n&&
+      (n[k]*(n[k-step]+n[k+step])+n[k+1]*(n[k-step+1]+n[k+step+1])+n[k+2]*(n[k-step+2]+n[k+step+2])<(coarse?1.56:1.92))){
      flat=false;break
     }
    }
@@ -153014,31 +153031,57 @@ function fittingIndices(g){
  if(used>a.length*.85)return null
  return new T.BufferAttribute(out.slice(0,used),1)
 }
+// A batch can contain differently scaled parts. A single close part
+// keeps the whole batch sharp. Only cache the maximum for this version.
+function instanceScale(o){
+ const attr=o.instanceMatrix
+ let info=detailScales.get(o)
+ if(info?.attr===attr&&info.version===attr.version&&info.count===o.count)return info.scale
+ const a=attr.array
+ let max=0
+ for(let i=0;i<o.count*16;i+=16){
+  for(let j=i;j<i+12;j+=4)max=Math.max(max,a[j]*a[j]+a[j+1]*a[j+1]+a[j+2]*a[j+2])
+ }
+ const scale=Math.sqrt(max)
+ detailScales.set(o,{attr,version:attr.version,count:o.count,scale})
+ return scale
+}
 const detailCentre=V(),detailBuffer=new T.Vector2()
 function drawFittings(cam,hidden,screened){
  const direct=renderer.renderBufferDirect
  const height=cam===cabinEye?renderer.getDrawingBufferSize(detailBuffer).y:reflected.height
  const focal=height*Math.abs(cam.projectionMatrix.elements[5])*.5
+ const soft=cam===reflectionEye&&reflected.width<=576
  renderer.renderBufferDirect=function(c,s,g,m,o,group){
   if(c===cabinEye&&(hidden?.(o)||screened?.(o)))return
   const idx=g.index,p=g.attributes.position
-  if(idx&&idx.count>=2040&&idx.count%6===0&&!group&&o.isMesh&&!o.isInstancedMesh&&!o.isSkinnedMesh&&
+  const multi=o.isInstancedMesh
+  if(idx&&idx.count>=(multi?72:960)&&idx.count%6===0&&!group&&o.isMesh&&!o.isSkinnedMesh&&
      !o.morphTargetInfluences&&g.drawRange.start===0&&g.drawRange.count===Infinity&&!m.wireframe&&
-     !p.isInterleavedBufferAttribute&&!g.attributes.normal?.isInterleavedBufferAttribute&&p.itemSize===3&&g.boundingSphere){
-   const scale=o.matrixWorld.getMaxScaleOnAxis()
-   detailCentre.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld)
-   const distance=-detailCentre.applyMatrix4(cam.matrixWorldInverse).z-g.boundingSphere.radius*scale
+     !p.isInterleavedBufferAttribute&&!g.attributes.normal?.isInterleavedBufferAttribute&&p.itemSize===3){
+   const bounds=multi?o:g
+   if(!bounds.boundingSphere)bounds.computeBoundingSphere()
+   const world=o.matrixWorld.getMaxScaleOnAxis()
+   const scale=world*(multi?instanceScale(o):1)
+   detailCentre.copy(bounds.boundingSphere.center).applyMatrix4(o.matrixWorld)
+   const distance=-detailCentre.applyMatrix4(cam.matrixWorldInverse).z-bounds.boundingSphere.radius*world
    // Protect the entire interaction envelope, magnifiers and actors.
    if(distance>Math.max(1.7,.00265*scale*focal)&&!reflectedActor(o)){
+    const coarse=soft&&distance>.006*scale*focal
+    const key=coarse?'pane':'surface'
     let reduced=distantIndices.get(g)
     if(!reduced){
-     reduced={index:idx,p,ver:p.version,surface:fittingIndices(g)}
+     reduced={index:idx,p,ver:p.version,iv:idx.version}
      distantIndices.set(g,reduced)
     }
-    if(reduced.surface&&reduced.p===p&&p.version===reduced.ver&&idx===reduced.index){
-     g.index=reduced.surface
-     try{return direct.call(this,c,s,g,m,o,group)}
-     finally{g.index=idx}
+    if(reduced.p===p&&p.version===reduced.ver&&idx===reduced.index&&idx.version===reduced.iv){
+     if(reduced[key]===undefined)reduced[key]=fittingIndices(g,coarse)
+     const level=reduced[key]
+     if(level){
+      g.index=level
+      try{return direct.call(this,c,s,g,m,o,group)}
+      finally{g.index=idx}
+     }
     }
    }
   }
@@ -153074,10 +153117,24 @@ function collectGlass(cam,across,patch,farGlass){
  deck.traverseVisible(m=>{
   if(!m.isMesh||!m.frustumCulled||!m.layers.isEnabled(0))return
   if(!glassFrustum.intersectsObject(m)||hidden?.(m))return hideFromGlass(m)
-  if(m.isInstancedMesh||m.isSkinnedMesh||m.morphTargetInfluences||Array.isArray(m.material))return
+  if(m.isSkinnedMesh||m.morphTargetInfluences||Array.isArray(m.material))return
   const g=m.geometry,mat=m.material
   if(!mat.visible||mat.transparent||!mat.isMeshStandardMaterial&&!mat.isMeshBasicMaterial)return
   if(!g.boundingSphere)g.computeBoundingSphere()
+  if(m.isInstancedMesh){
+   if(!m.boundingSphere)m.computeBoundingSphere()
+   // Thread knots, screws and stitch rows can cover a large area as
+   // a batch. Bound their individual size at the nearest possible
+   // depth. Keep glowing hardware, actors, screens and silver intact.
+   if(farGlass&&mat.isMeshStandardMaterial&&!mat.emissiveMap&&!mat.emissive.getHex()&&
+      m.count>=16&&g.boundingSphere.radius>0&&!reflectedActor(m)){
+    portSphere.copy(m.boundingSphere).applyMatrix4(m.matrixWorld)
+    const near=Math.max(cam.near,Math.abs(portSphere.center[axis]-q[axis])-portSphere.radius)
+    const diameter=2*g.boundingSphere.radius*m.matrixWorld.getMaxScaleOnAxis()*instanceScale(m)
+    if(diameter*densityLimit<1.4*near)hideFromGlass(m)
+   }
+   return
+  }
   portSphere.copy(g.boundingSphere).applyMatrix4(m.matrixWorld)
   const depth=Math.max(cam.near,Math.abs(portSphere.center[axis]-q[axis])-portSphere.radius)
   const density=densityLimit/depth
@@ -153236,7 +153293,20 @@ function reflectPort(){
   lastGlint=-Infinity
  }
  const close=film.frit.value.y>0&&d<=2.1&&!silver
- reflected=close?(nearGlass??=paneTarget(1280,448)):wideGlass
+ // Keep the wing panes and silvered portraits independent of the
+ // forward window. Nine eighths preserves 28 texels beyond each edge
+ // at the regular horizontal sampling rate.
+ const quality=!id?cabinDisplay().glass:1
+ if(!id){
+  const width=quality===2?1008:quality===0?360:504
+  commandGlass??=paneTarget(width,width/2)
+  if(commandGlass.width!==width){
+   commandGlass.setSize(width,width/2)
+   lastGlint=-Infinity
+  }
+  reflected=commandGlass
+  film.paneScale.value=8/9
+ }else reflected=close?(nearGlass??=paneTarget(1280,448)):wideGlass
  if(film.image.value!==reflected.texture){
   film.image.value=reflected.texture
   film.roomDepth.value=reflected.depthTexture
@@ -153250,13 +153320,17 @@ function reflectPort(){
   const travel=cam.position.distanceToSquared(q),alignment=Math.abs(lastGlassGaze.dot(cabinEye.quaternion))
   // A fingertip alters only the heater mask. Reuse the stationary
   // glass behind it at the same cadence as an untouched window.
-  if(travel<.000025&&!finder?.self&&t-lastGlint<(silver?50:150)&&alignment>.99997&&(walking||refit?.view==='dew'))return
+  const still=silver?50:id?150:quality===2?100:quality===0?260:184
+  if(travel<.000025&&!finder?.self&&t-lastGlint<still&&alignment>.99997&&(walking||refit?.view==='dew'))return
   // On the long command aisle the reflected wall can be over ten
   // metres from the virtual eye. Keep the off-axis depth and move
   // its image with the player between full room captures. Limit side
   // steps more tightly because the reflected wearer moves too.
-  if(!id&&d>2.4&&explorer.gait&&explorer.pace>.08&&walking&&
-     t-lastGlint<216&&travel<Math.min(.36,d*.066)**2&&Math.abs(cam.position.x-q.x)<.096&&alignment>.99994){
+  const relaxed=quality===0,fine=quality===2
+  const forward=relaxed?Math.min(.58,d*.117):fine?Math.min(.215,d*.048):Math.min(.47,d*.095)
+  if(!id&&d>(relaxed?1.4:fine?3.2:2.4)&&explorer.gait&&explorer.pace>.08&&walking&&
+     t-lastGlint<(relaxed?290:fine?153:242)&&travel<forward*forward&&
+     Math.abs(cam.position.x-q.x)<(fine?.05:.096)&&alignment>.99994){
    stepReflection(pane,q,c,d,side)
    return
   }
@@ -153275,7 +153349,8 @@ function reflectPort(){
  glassFrustum.setFromProjectionMatrix(portView.multiply(portMirror))
  for(const plane of glassFrustum.planes)plane.constant+=.2
  cam.position.copy(q);cam.rotation.y=across?side*pi/2:side<0?pi:0
- const {width,height}=pane.geometry.parameters
+ const width=pane.geometry.parameters.width/film.paneScale.value
+ const height=pane.geometry.parameters.height/film.paneScale.value
  const x=(across?p.z-c.z:c.x-p.x)*side,y=c.y-p.y,k=(d+.016)/d
  // Project through the four edges of the glass. Clip the hull behind it.
  cam.near=d+.016;cam.far=d+reach
@@ -153300,7 +153375,7 @@ function reflectPort(){
    optics.foilPatch.value.copy(patch)
   }
   if(roomCover.shadow.map)renderer.shadowMap.autoUpdate=false
-  collectGlass(cam,across,patch,(!id||!across&&d>4.2)&&!silver&&d>2.4&&walking)
+  collectGlass(cam,across,patch,quality!==2&&(!id||!across&&d>4.2)&&!silver&&d>2.4&&walking)
   renderer.setRenderTarget(reflected);renderer.setClearColor(0,0);renderer.clear()
   drawFittings(cam)
   if(silver){
@@ -170737,7 +170812,7 @@ function pickBlock(e){
 
 // View preferences are separate from workshop optics and the finder.
 // The draft lives on its panel and vanishes on any exit without Save.
-const viewStock={angle:0,sway:100,smooth:100,walking:85}
+const viewStock={angle:0,sway:100,smooth:100,walking:85,glass:1}
 function freeView(){
  return mode==='cabin'&&!resting&&!gesture&&!finder&&!scopeView&&!$('#shop')&&!seatPose
 }
@@ -170751,6 +170826,7 @@ function cabinDisplay(){
   scale:moving?clamp(source.walking??85,70,100)*.01:1,
   smooth:clamp(source.smooth??100,0,100)*.01,
   sway:free?clamp(source.sway??100,0,100)*.01:1,
+  glass:[0,1,2].includes(source.glass)?source.glass:1,
   trial:!!panelView?.walk
  }
 }
@@ -170762,14 +170838,18 @@ function cabinViewPanel(){
   '<div class="viewSwitch"><button class="sub" id="stillTest">Standing</button><button class="sub" id="walkTest">Walking</button></div>'+
   slider('angle','Field of view',-12,12,1)+slider('smooth','Edge smoothing',0,100,5)+
   slider('walking','Walking detail',70,100,5)+slider('sway','Head movement',0,100,5)+
-  '<p id="viewHint"></p><div class="viewButtons"><button class="sub" id="restoreView">Reset</button>'+
+  '<fieldset class="paneQuality"><legend>Forward window reflections</legend><div class="viewSwitch">'+
+   ['Smooth','Balanced','Fine'].map((title,i)=>'<button class="sub" data-window="'+i+'">'+title+'</button>').join('')+
+  '</div></fieldset><p id="viewHint"></p><div class="viewButtons"><button class="sub" id="restoreView">Reset</button>'+
    button('close','Cancel')+'<button class="primary" id="keepView">Save</button></div>')
  const el=$('.viewTune'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  el.draft=draft
  el.walk=false
+ const panes=el.querySelectorAll('[data-window]')
  const paint=()=>{
+  panes.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===draft.glass)))
   const base=innerWidth<innerHeight?84:68
-  for(const key of Object.keys(viewStock)){
+  for(const key of ['angle','smooth','walking','sway']){
    const input=$('#view-'+key)
    input.value=draft[key]
    const value=key==='angle'?base+draft.angle+'°':key==='sway'&&reduced?'Off':draft[key]+'%'
@@ -170784,7 +170864,15 @@ function cabinViewPanel(){
  }
  el.refresh=paint
  $('#view-sway').disabled=reduced
- for(const key of Object.keys(viewStock)){
+ panes.forEach((button,i)=>button.onclick=()=>{
+  draft.glass=i;paint()
+  $('#viewHint').textContent=[
+   'Smooth uses a smaller reflection and follows your steps between redraws.',
+   'Balanced keeps the reflection detailed and redraws it more often near the window.',
+   'Fine doubles reflection width and height. It can slow movement.'
+  ][i]
+ })
+ for(const key of ['angle','smooth','walking','sway']){
   const input=$('#view-'+key)
   input.oninput=()=>{
    draft[key]=+input.value
