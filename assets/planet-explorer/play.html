@@ -83243,7 +83243,7 @@ function drawCabin(dt){
  if(galleyRig?.cookRail)resolveSieve(cabinEye)
  curlSteam()
  solarMotion()
- eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='inkDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
+ eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='inkDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
  if(finder?.tripod&&finder.remaining){
   try{tripodExposure(finder)}finally{cabinEye.position.copy(still)}
   return
@@ -98742,7 +98742,7 @@ function changeLight(){
 }
 function tea(){
  const kitchen=save.rooms.includes('kitchen')
- openPanel('tea','Tea break','Aster · Pantry','<p>You have '+save.mint+' mint portions. Harvest mint in the window garden to replenish them. A galley lets you brew mint tea for an extra 25 CR per portion.</p><div class="row tools">'+button('app','Coffee bar','sub','data-app="coffee"')+button('app','Cook','sub','data-app="cook"')+(life.trayOut?button('stowTray','Put tray away'):'')+button('printHerbs','Botanical coaster')+button('cocoa','Decorate cocoa')+button('sip','Enjoy cocoa')+(kitchen?button('brew','Brew mint tea','primary',save.mint?'':'disabled'):button('manageRooms','Add a galley','primary'))+'</div>')
+ openPanel('tea','Tea break','Aster · Pantry','<p>You have '+save.mint+' mint portions. Harvest mint in the window garden to replenish them. A galley lets you brew mint tea for an extra 25 CR per portion.</p><div class="row tools">'+button('app','Coffee bar','sub','data-app="coffee"')+button('app','Cook','sub','data-app="cook"')+(life.trayOut?button('stowTray','Put tray away'):'')+button('teaSetting','Tea setting')+button('printHerbs','Botanical coaster')+button('cocoa','Decorate cocoa')+button('sip','Enjoy cocoa')+(kitchen?button('brew','Brew mint tea','primary',save.mint?'':'disabled'):button('manageRooms','Add a galley','primary'))+'</div>')
 }
 function restAt(a){
  if(!gesture&&!resting)takeSeat(a)
@@ -98842,6 +98842,7 @@ function activity(a,el){
   break
  case 'tea':tea();break
  case 'stowTray':life.trayOut=false;restoreSalver();persist();closePanel();break
+ case 'teaSetting':return teaWorkshop()
  case 'printHerbs':return printHerbs()
  case 'cocoa':return cocoaStudio()
  case 'sip':case 'brew':
@@ -99493,6 +99494,11 @@ function homeProjects(){
    text:'Survey a world. Use Sketch on page in the field journal. Draw your subject in two or more strokes. Keep the sketch, write an observation, log it and pin it to the board.',
    tip:'The faint illustration is a tracing guide. Only your ink appears on the finished page. Each further surveyed subject you draw and pin earns a seed.',
    actions:[['Field journal',()=>{closePanel();useObject(deskJournal.root.userData.use)}],['Survey lamp',edit(draftLightID)],['Field board',edit('fieldBoard')]]},
+  {id:'teaSetting',name:'A quiet compass',place:'Desk · Tea break',prize:'1 mint + 1 dye',
+   path:'M2 6h15v6a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6zM17 7h2a3 3 0 0 1 0 6h-2M2 21h18M6 3V1m6 2V1',
+   text:'Move the mug on your desk and inlay a compass around its foot. Save the setting, then take a sip at the desk and set the cup back down.',
+   tip:teaNote(life.teaSetting),
+   actions:[['Tea setting',teaWorkshop],['Take a sip',()=>{closePanel();useObject(deskCup.userData.use)}],['Botanical coaster',printHerbs],['Mug glaze',edit('deskMug')]]},
   {id:'palmRest',name:'A softer landing',place:'Desk · Keyboard',prize:'1 dye + 1 seed',
    path:'M2 5h20v10H2zM3 18h18v2H3zM5 8h2m2 0h2m2 0h2m2 0h2M6 12h12',
    text:'Weave cloth for the palm rest. In Writing desk, fit the rest and choose your cloth. Slide and angle the keyboard, set the spacing and save.',
@@ -110496,8 +110502,11 @@ function turnCoaster(){
  sheet.width=sheet.height=768
  const c=sheet.getContext('2d',{willReadFrequently:true}),map=texture(c)
  map.anisotropy=8
- const enamel=new T.MeshPhysicalMaterial({map,roughness:.46,clearcoat:.46,clearcoatRoughness:.265})
- finishSurface(enamel,oakMap,.00034)
+ // Pack relief, roughness and metal coverage into one linear texture.
+ const relief=canvas(768),detail=texture(relief)
+ detail.colorSpace=T.NoColorSpace;detail.anisotropy=8
+ const enamel=new T.MeshPhysicalMaterial({map,roughness:1,metalness:1,clearcoat:.34,clearcoatRoughness:.265,
+  bumpMap:detail,bumpScale:.00058,roughnessMap:detail,metalnessMap:detail})
  const face=part(root,new T.CircleGeometry(.0901,128),enamel,0,.005,0)
  face.rotation.set(-pi/2,pi/2,0,'YXZ')
  shadow(root,0,.0006,0,.374,.374,1.15)
@@ -110511,7 +110520,12 @@ function turnCoaster(){
   grain.data[i]=grain.data[i+1]=grain.data[i+2]=source[j]
   grain.data[i+3]=255
  }
- teaRest={root,stock,c,face,grain}
+ const cut=relief.createImageData(768,768)
+ for(let i=0;i<cut.data.length;i+=4){
+  const tone=grain.data[i]
+  cut.data[i]=tone*.62;cut.data[i+1]=117+(225-tone)*.52;cut.data[i+3]=255
+ }
+ teaRest={root,stock,c,face,grain,wire,relief,cut}
  printCoaster()
 }
 
@@ -110577,7 +110591,7 @@ function herbImpression(c,mark,n){
  }
  c.restore()
 }
-function printCoaster(v=life.coaster||blankCoaster()){
+function printCoaster(v=life.coaster||blankCoaster(),setting=life.teaSetting){
  const {stock,c,face}=teaRest
  stock.color.set(v.wood)
  c.save()
@@ -110589,6 +110603,7 @@ function printCoaster(v=life.coaster||blankCoaster()){
   c.strokeStyle=ink;c.lineWidth=w;c.beginPath();c.arc(384,384,r,0,tau);c.stroke()
  }
  v.marks.forEach((m,i)=>herbImpression(c,m,i))
+ compassInlay(c,setting)
  c.restore()
  face.material.map.needsUpdate=true
 }
@@ -110662,6 +110677,194 @@ function printHerbs(){
  if(salver)salver.base.visible=salver.shade.visible=false
  pourTrial={frame,stamp,restore(){deskCup.visible=true;restoreSalver();printCoaster()}}
  frame();paint()
+}
+
+// Offsets in mm from the original coaster. Reserve the entire serving
+// envelope, even without a galley. The lever on the left operates the
+// textile lift. The right edge of the tray must stay off the blotter.
+const teaBlank={left:0,near:0,rays:0,turn:0,depth:21,metal:'#e3b16c',stone:'#4d999a'}
+function teaLimit({left,near}){
+ if(left>85)return 'Move right to leave room for the textile lift.'
+ if(left< -125)return 'Move left to keep the tray off the writing mat.'
+ if(near>85)return 'Move back so the folded handles clear the desk edge.'
+ if(near< -55)return 'Move closer so you can reach the handle.'
+ return ''
+}
+function placeTea(v=teaBlank){
+ const p=teaRest.root.position.set(-1.851+v.near*.001,.985,.26+v.left*.001)
+ mugRest.set(p.x,.99-.002*teaScale+(life.trayOut?.0075:0),p.z)
+ resetMug()
+ if(salver&&salver.base.parent===deck){
+  salver.base.position.copy(p).setY(.9935)
+  salver.shade.position.copy(p).setY(.9855)
+ }
+}
+// Inset alternating, split points in the oak. Preserve the original
+// wood between them and the player's relief print inside the annulus.
+function compassInlay(c,v=teaBlank){
+ teaRest.wire.color.set(v.metal)
+ const {relief,cut,face}=teaRest
+ relief.putImageData(cut,0,0)
+ face.material.bumpMap.needsUpdate=true
+ if(!v.rays)return
+ drawCompass(c,v,false)
+ drawCompass(relief,v,true)
+}
+function drawCompass(c,v,surface){
+ const unit=384/90,random=seed(7781)
+ const brass=surface?'#ac49d8':v.metal,stone=surface?'#925504':v.stone
+ c.save();c.translate(384,384);c.scale(unit,unit);c.rotate(v.turn*pi/180)
+ function edge(ink,w,r){
+  c.beginPath();c.arc(0,0,r,0,tau);c.strokeStyle=ink;c.lineWidth=w;c.stroke()
+ }
+ for(const r of [88,58]){
+  edge(surface?'#429500':'#24150f',1.52,r);edge(brass,.8,r);edge(surface?'#ba55bd':'#fff7dd99',.22,r+.32)
+ }
+ const pitch=tau/v.rays,a=Math.min(8,148/v.rays)
+ for(let i=0;i<v.rays;i++){
+  const length=v.depth*(i%2?.61:1),h=-86+length
+  c.beginPath();c.moveTo(0,-86);c.lineTo(a,-80);c.lineTo(0,h);c.lineTo(-a,-80);c.closePath()
+  c.lineJoin='round';c.lineWidth=1.26;c.strokeStyle=surface?'#459400':'#23160e';c.stroke()
+  c.fillStyle=i%2?brass:stone;c.fill()
+  c.save();c.clip()
+  c.fillStyle=surface?'#10100038':'#26110751';c.fillRect(0,-87,a,31)
+  c.lineWidth=.46;c.strokeStyle=surface?'#bf57a0':'#ffecc5be';c.stroke()
+  if(i%2){
+   // Hairline tool marks across the metal facets.
+   for(let y=-86;y<h;y+=.29){
+    c.fillStyle=surface?'#3523001c':random()<.5?'#ffeecc1f':'#50240a17'
+    c.fillRect(-a,y,2*a,.12)
+   }
+  }else{
+   // Mineral seams pass through both facets of each piece.
+   for(let n=0;n<26;n++){
+    const y=-97+random()*45
+    c.beginPath();c.moveTo(-a,y)
+    for(let x=-a;x<=a;x+=.36)c.lineTo(x,y+.92*x+.61*Math.sin(x*1.4)+random()*.5)
+    c.lineWidth=.12+random()**3*1.34
+    c.strokeStyle=surface?'#61880630':n%5?'#06272721':'#fffada66'
+    c.stroke()
+   }
+  }
+  c.restore()
+  c.rotate(pitch*.5)
+  c.fillStyle=brass;c.beginPath();c.arc(0,-84,i%2?.82:1.19,0,tau);c.fill()
+  c.rotate(pitch*.5)
+ }
+ c.restore()
+}
+function compassReady(v){
+ return !!(v?.rays&&(v.left||v.near)&&!teaLimit(v))
+}
+function teaNote(v){
+ if(life.jobs.includes('teaSetting'))return 'Use a mint portion to make a printing block at Botanical coaster.'
+ return compassReady(v)?'Take a sip at the desk after saving to earn 1 mint and 1 dye.':'Shift the setting and add compass points for the cabin job.'
+}
+function finishDeskTea(){
+ if(!life.jobs.includes('teaSetting')&&compassReady(life.teaSetting)){
+  life.jobs.push('teaSetting');save.mint++;save.loom.dye++
+  persist();tell('A quiet compass · +1 mint · +1 dye')
+ }
+ tea()
+}
+function teaWorkshop(){
+ closePanel()
+ if(resting)standUp()
+ viewBefore=snapshot()
+ const saved=life.teaSetting||teaBlank,undo=[]
+ let painted='',v={...saved},valid=saved,mode='desk',editKey=''
+ const views={desk:'Desk',cup:'Close up',rose:'Inlay'}
+ card('Tea setting','<div class="refitBody" id="teaTools">'+
+  '<div class="refitNav">'+Object.entries(views).map(([k,t])=>'<button data-tea-view="'+k+'">'+t+'</button>').join('')+'</div>'+
+  '<p id="teaHint" aria-live="polite"></p>'+
+  finishDial('left','Left',-180,150,5,v.left,1,' mm')+
+  finishDial('near','Closer',-105,140,5,v.near,1,' mm')+
+  '<div class="glazeColours"><label>Wire<input type="color" id="teaWire" value="'+v.metal+'"></label><label>Stone<input type="color" id="teaStone" value="'+v.stone+'"></label></div>'+
+  finishDial('rays','Points',0,32,4,v.rays)+finishDial('turn','Rotate',-45,45,1,v.turn,1,'°')+
+  finishDial('depth','Length',12,26,1,v.depth,1,' mm')+
+  '<div class="refitNav"><button class="sub" id="teaUndo">Undo</button><button class="sub" id="teaReset">Original</button></div>'+
+  '<small id="teaTask"></small></div>'+
+  '<div class="refitFoot">'+button('cancel','Cancel')+'<button class="primary" id="teaSave">Save setting</button></div>','bespoke')
+ const inputs=[...document.querySelectorAll('#teaTools input')]
+ const field=e=>e.dataset.prop||(e.id==='teaStone'?'stone':'metal')
+ function frame(){
+  const phone=innerWidth<=700,p=teaRest.root.position
+  const panel=$('#shop').getBoundingClientRect()
+  const size=Math.max(128,Math.min((phone?innerWidth:panel.left)-36,(phone?panel.top:innerHeight)-126))
+  const scale=innerHeight/size/Math.tan(innerWidth<innerHeight?.733:.594)
+  if(mode==='desk'){
+   const d=Math.max(.898,.47*scale)
+   standAt(-1.851+.726*d,.998+.688*d,.26,pi/2,-.72)
+  }else{
+   const rose=mode==='rose',d=(rose?.119:.178)*scale
+   const a=rose?1.31:.59
+   standAt(p.x+d*Math.cos(a),p.y+(rose?.005:.075)+d*Math.sin(a),p.z,pi/2,-a)
+  }
+ }
+ function show(){
+  const reason=teaLimit(v)
+  if(!reason)valid={...v}
+  placeTea(valid)
+  const pattern=[v.rays,v.turn,v.depth,v.stone,v.metal].join('/')
+  if(pattern!==painted){printCoaster(life.coaster,v);painted=pattern}
+  deskCup.visible=mode!=='rose'
+  if(salver)salver.base.visible=salver.shade.visible=mode==='desk'&&!!life.trayOut
+  if(mode==='cup'||mode==='rose'){
+   mugRest.y=.99-.002*teaScale;resetMug()
+  }
+  for(const e of inputs){
+   e.value=v[field(e)]
+   if(e.type==='range')e.previousElementSibling.value=e.value+e.dataset.unit
+   e.disabled=!v.rays&&['turn','depth','stone'].includes(field(e))
+  }
+  for(const b of document.querySelectorAll('[data-tea-view]')){
+   const on=mode===b.dataset.teaView
+   b.className=on?'primary':'sub';b.setAttribute('aria-pressed',on)
+  }
+  const hint=$('#teaHint')
+  hint.textContent=reason||(mode==='desk'?'Tap the desk or slide to move the setting.':mode==='cup'?'Adjust the wire and stone around the rim.':'The central disc holds your botanical prints.')
+  hint.style.color=reason?'#ffbc8f':''
+  $('#teaSave').disabled=!!reason;$('#teaUndo').disabled=!undo.length
+  $('#teaTask').textContent=teaNote(v)
+  frame()
+ }
+ function remember(){
+  if(undo.length>=48)undo.shift()
+  undo.push({...v})
+ }
+ for(const e of inputs){
+  e.oninput=()=>{
+   const key=field(e)
+   if(editKey!==key)remember()
+   editKey=key
+   v[key]=e.type==='range'?+e.value:e.value
+   if(['left','near'].includes(key))mode='desk'
+   else if(mode==='desk')mode='rose'
+   show()
+  }
+  e.onchange=e.onblur=()=>editKey=''
+ }
+ for(const b of document.querySelectorAll('[data-tea-view]'))b.onclick=()=>{mode=b.dataset.teaView;show()}
+ function stamp(e){
+  if(mode!=='desk')return
+  const ray=new T.Raycaster()
+  ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+  const p=ray.ray.intersectPlane(new T.Plane(upAxis,-.985),V())
+  if(!p)return
+  remember()
+  v.left=clamp(Math.round((p.z-.26)*200)*5,-180,150)
+  v.near=clamp(Math.round((p.x+1.851)*200)*5,-105,140)
+  show()
+ }
+ $('#teaUndo').onclick=()=>{v=undo.pop();show()}
+ $('#teaReset').onclick=()=>{remember();v={...teaBlank};show()}
+ $('#teaSave').onclick=()=>{
+  if(pourTrial?.stamp!==stamp||teaLimit(v))return
+  life.teaSetting={...v};persist();leaveActivity()
+  tell(compassReady(v)&&!life.jobs.includes('teaSetting')?'Setting saved · Take a sip at your desk':'Tea setting saved')
+ }
+ pourTrial={frame,stamp,setting:true,restore(){deskCup.visible=true;restoreSalver();printCoaster()}}
+ show()
 }
 
 let snuggle=null,ballToy,hiddenFriend,lesson=null,nextGift=65
@@ -142013,10 +142216,10 @@ function makeSalver(){
   const o=part(partRoot,stock[key],m,0,0,0)
   o.name=key;o.castShadow=o.receiveShadow=true
  }
- shadow(base,0,.0042,0,.178,.175,1.07)
+ const contact=shadow(base,0,.0042,0,.178,.175,1.07)
  const shade=shadow(deck,-1.851,.9855,.26,.467,.489,1)
  usable(base,'Edit serving tray','deskLiner')
- salver={base,hinge,c,h,map,depth,hide,brass,shade}
+ salver={base,hinge,c,h,map,depth,hide,brass,shade,contact}
  paintSalver(salverSettings())
 }
 // Cut a square repeat from a handloom swatch. Copy the colours at
@@ -142174,18 +142377,20 @@ function paintSalver(v){
 }
 function restoreSalver(){
  if(life.trayOut&&!salver)makeSalver()
- if(!salver)return
- const {base,hinge,shade}=salver
- deck.add(base)
- base.visible=shade.visible=!!life.trayOut
- base.position.set(-1.851,.9935,.26);base.rotation.set(0,pi/2,0);hinge.rotation.x=.598
- mugRest.y=.99-.002*teaScale+(life.trayOut?.0075:0)
- resetMug()
- paintSalver(salverSettings())
+ if(salver){
+  const {base,hinge,shade,contact}=salver
+  deck.add(base)
+  base.visible=shade.visible=!!life.trayOut
+  contact.visible=false
+  base.rotation.set(0,pi/2,0);hinge.rotation.x=.598
+  paintSalver(salverSettings())
+ }
+ placeTea(life.teaSetting)
 }
 function mountSalver(j){
  if(!salver)makeSalver()
  const {base,hinge,shade}=salver,b=j.b
+ salver.contact.visible=true
  b.tray.add(base);base.visible=true;shade.visible=false
  base.position.set(0,.0975,0);base.quaternion.identity();hinge.rotation.x=.598
  b.surface.parent.scale.setScalar(teaScale);b.surface.parent.position.y=teaBase
@@ -142426,9 +142631,10 @@ function servicePath(room){
  leg(at,side*pi/2,1.05)
  leg(V(0,.934,aisleZ),side*pi/2,Math.abs(b.x)/1.4+.45)
  leg(at,0,1.05)
- leg(V(0,.934,.26),0,(aisleZ-.26)/1.4+.4)
+ const {x,z}=teaRest.root.position
+ leg(V(0,.934,z),0,(aisleZ-z)/1.4+.4)
  leg(at,pi/2,1.07)
- leg(V(-1.133,.934,.26),pi/2,1.32)
+ leg(V(x+.718,.934,z),pi/2,1.32)
  const sample=t=>{
   const l=legs.find(x=>x.start+x.seconds>t)||legs.at(-1)
   const u=clamp((t-l.start)/l.seconds,0,1)
@@ -142478,7 +142684,7 @@ function startRun(source){
  shade.visible=false
  j.launch=base.position.clone()
  j.launch.y=1.1325
- j.dock=V(-1.851,.9935,.26)
+ j.dock=teaRest.root.position.clone().setY(.9935)
  keys.clear();cursor=null
  if(source.quick){j.t=j.end;j.phase='ready'}
  runPose(j)
@@ -142532,7 +142738,7 @@ function leaveRun(j,commit){
   if(yarn){life.stitchDay=puzzleDay();save.loom.yarn++}
   src.stage='finish';infusionAct(src,'go')
   if(yarn)tell('Tea & embroidery · +25 CR · 1 yarn for the loom')
-  standAt(-1.012,1.61,.26,pi/2,-.558)
+  standAt(j.dock.x+.839,1.61,j.dock.z,pi/2,-.558)
  }else stopEspresso(src)
 }
 function salverLens(j){
@@ -166283,7 +166489,7 @@ function companionContact(uniforms){
  const ground=Array.from({length:3},()=>new T.Vector4())
  uniforms.petGround={value:ground}
  uniforms.petCount={value:0}
- uniforms.cupFoot={value:V()}
+ uniforms.cupFoot={value:new T.Vector4()}
  uniforms.eyeFrame={value:cabinEye.matrixWorld}
  uniforms.pileFootprint={value:V()}
  uniforms.installedBays={value:0}
@@ -166298,8 +166504,10 @@ function companionContact(uniforms){
   if(pile?.root.visible)uniforms.pileFootprint.value.set(1.0525*pile.top.scale.x,2.557*pile.top.scale.z,pile.root.position.z)
   else uniforms.pileFootprint.value.setScalar(0)
   const foot=uniforms.cupFoot.value
-  if(deskCup.visible)foot.set(0,.002,0).applyMatrix4(deskCup.matrixWorld)
-  else foot.set(0,10,0)
+  if(deskCup.visible){
+   foot.set(0,.002,0,1).applyMatrix4(deskCup.matrixWorld)
+   foot.w=mugRest.y+.002*teaScale
+  }else foot.set(0,10,0,0)
   let n=0
   for(const m of petModels){
    if(m===lapAnimal||!m.root.visible||m.root.position.distanceToSquared(cabinEye.position)>100)continue
@@ -166332,7 +166540,7 @@ function companionContact(uniforms){
 }
 const contactGLSL=`
  uniform int petCount;
- uniform vec3 cupFoot;
+ uniform vec4 cupFoot;
  uniform vec4 petSegments[30],tailCurve[21],petGround[3];
  uniform mat4 eyeFrame;
  uniform vec3 pileFootprint;
@@ -166417,7 +166625,7 @@ const contactGLSL=`
   float light=deckContact(p,facing);
   // The porcelain foot is a 46–54 mm annulus. The tight shadow at
   // its rim releases before the broader falloff under the flared wall.
-  if(abs(p.y-.988)<.008 && cupFoot.y<1.23){
+  if(abs(p.y-cupFoot.w)<.0022 && cupFoot.y<1.23){
    float gap=max(0.,cupFoot.y-p.y);
    float rim=max(0.,length(p.xz-cupFoot.xz)-.0544);
    float seam=exp2(-rim/(.0037+.29*gap)-gap*96.);
@@ -168686,7 +168894,7 @@ function approachProp(item){
  if(a==='canister')return startTin(item)
  if(a==='irrigation')return startFeed(item)
  if(a==='deskLiner'){
-  const j=approach(item,V(-1.127,1.61,.26),pi/2,-.606)
+  const j=approach(item,V(mugRest.x+.724,1.61,mugRest.z),pi/2,-.606)
   j.quick=matchMedia('(prefers-reduced-motion: reduce)').matches
   return
  }
@@ -168749,7 +168957,7 @@ function approachProp(item){
   const j=approach(item,V(-1.155,1.61,pt.z+.124),pi/2,-.614)
   j.rail=g.position.z
  }else if(a==='tea'&&g===deskCup){
-  approach(item,V(-1.176,1.61,.446),pi/2,-.54)
+  approach(item,V(mugRest.x+.675,1.61,mugRest.z+.186),pi/2,-.54)
  }else if(a==='pets'){
   if(g.userData.pet===0&&walker.quilt)return restAt('privateBed')
   if(walker.pouf&&g.userData.pet===save.pet){
@@ -169257,7 +169465,7 @@ function updateUse(dt){
   const offset=V(.15175+.047*(1-j.squeeze),.06731,.08431)
   j.goal={amount,anchor:V(),point:offset.applyQuaternion(cup.quaternion).add(cup.position),
    q:cup.quaternion.clone().multiply(strapFrame),curl:.35}
-  if(t>3.71){resetMug();finish(()=>tea())}
+  if(t>3.71){resetMug();finish(finishDeskTea)}
  }else if(j.kind==='goodnight'){
   const bend=pulse(0,.8,2.68,3.5)
   if(j.perch){
@@ -169313,7 +169521,7 @@ function sipPhase(t){
  return {lift:ramp(.67,1.4)*(1-ramp(2.39,3.06)),tip:ramp(1.39,1.83)*(1-ramp(2.02,2.37))}
 }
 function sipCentre(p,lift,tip){
- p.copy(mugRest).lerp(V(-1.529+tip*.189,1.296+.088*tip,.39+.056*tip),lift)
+ p.copy(mugRest).lerp(V(mugRest.x+.322+tip*.189,1.296+.088*tip,mugRest.z+.13+.056*tip),lift)
  p.y+=.078*Math.sin(pi*lift)
  return p
 }
