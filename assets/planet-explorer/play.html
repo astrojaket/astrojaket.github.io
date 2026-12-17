@@ -137041,7 +137041,7 @@ function fitSelection(id,focus=false){
  if(id!==chestZone){refit.cardClose=false;refit.lightingCase=false}
  if(id!==rackID&&refit.proofCard){
   for(const q of fieldRack.pockets)stowSlip(q.slip)
-  refit.proofCard=false
+  refit.proofCard=false;refit.clipClose=false
  }
  const leftBench=refit.id===assayZone&&id!==assayZone
  if(refit.id!==id){refit.optics=refit.opticClose=false;refit.panPlate=null;refit.paperDrag=null;refit.readPaper=false;refit.paperSurface=false;refit.pressPage=false;delete refit.lampTurn;delete refit.wheel;refit.cutTape=null;refit.pieces=null;refit.rose=null;refit.guide=false;refit.mount=null;refit.trim=null;refit.sew=null;refit.clothPage=null;refit.needle=null;refit.stow=null}
@@ -139686,7 +139686,58 @@ const rackID='fieldRack',rackSlots=[-.234,.102,.438]
 let fieldRack
 function pocketSpec(v,i){
  return {slot:i*2,base:i?'#32534f':'#965038',edge:'#4d2c20',stitch:'#e2c693',label:i?'Far worlds':'Home',
-  ink:i?'#754435':'#305452',paper:'#eedebf',body:i?699:399,caption:'',...v?.[i?'b':'a']}
+  inset:30,clip:'#bf935c',rubber:'#2d3738',ink:i?'#754435':'#305452',paper:'#eedebf',body:i?699:399,caption:'',...v?.[i?'b':'a']}
+}
+// Approach the centre mount through the vacant bay. Both outside
+// mounts open towards the aisle on their own side.
+function slipSide(v,i){
+ const slot=pocketSpec(v,i).slot
+ return slot===0||slot===1&&pocketSpec(v,1-i).slot===2?-1:1
+}
+const seatedSlip={z:.1095,angle:.096}
+// The little desk lamp is a strip. Its broad reflection breaks up on
+// the drawn alloy, while the grip catches a soft edge along each rib.
+function clipSurface(shader){
+ shader.uniforms.clipWork={value:turningMap()}
+ shader.uniforms.clipLight=fieldRack.lamp
+ shader.vertexShader='varying vec3 clipLocal;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+  '#include <begin_vertex>\n clipLocal=position;')
+ shader.fragmentShader='varying vec3 clipLocal; uniform sampler2D clipWork; uniform float clipLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  vec2 grainUV=vec2(clipLocal.y+.2*clipLocal.z,clipLocal.x)*vec2(17.,12.);
+  vec4 marks=texture2D(clipWork,grainUV);
+  float draw=(marks.r-.5)*.47+(marks.g-.5)*.57+marks.b*.39-.3*marks.a;
+  vec3 n=normalize(normal*mat3(viewMatrix));
+  vec3 ray=reflect(-normalize(vViewPosition)*mat3(viewMatrix),n);
+  float polish=metalnessFactor;
+  float strip=exp(-abs(ray.y-.24*ray.x+.146+draw*.105)*10.);
+  float bounce=.19+.43*max(n.z,0.)+.22*max(n.y,0.);
+  vec3 tint=mix(vec3(.055),diffuseColor.rgb,polish);
+  float rim=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+  vec3 fill=diffuseColor.rgb*(bounce+draw*.16)*(1.-polish*.26);
+  vec3 glint=tint*(strip*(.5+polish)+.28*max(0.,n.y)+draw*.7*polish);
+  outgoingLight+=max(vec3(0.),fill+glint+rim*.089)*vec3(1.,.891,.784)*(.16+.84*clipLight);
+  #include <opaque_fragment>
+ `)
+}
+function makeSlipClip(slip){
+ const tab=node(slip,0,.174,0)
+ const brass=finishSurface(new T.MeshStandardMaterial({roughness:.32,metalness:.71}),fineGrain,.00007)
+ const rubber=finishSurface(new T.MeshStandardMaterial({roughness:.66}),fineGrain,.00013)
+ const steel=new T.MeshStandardMaterial({color:0xaea99c,metalness:.8,roughness:.37})
+ brass.onBeforeCompile=rubber.onBeforeCompile=steel.onBeforeCompile=clipSurface
+ const recess=new T.MeshStandardMaterial({color:0x1d1b18,roughness:.67})
+ // Rolled channel around the laminated edge. The rubber insert sits
+ // below its rim with five ribs proud of the face under the thumb.
+ mill(tab,brass,0,0,0,.045,.018,.013,.0024)
+ mill(tab,rubber,0,0,.00628,.025,.013,.0011,.0005)
+ for(let n=-2;n<=2;n++)mill(tab,rubber,n*.0045,0,.00695,.0021,.0106,.0008,.00039)
+ for(const side of [-1,1]){
+  const x=.01725*side
+  tube(tab,recess,x,0,.00645,.0031,.00045).rotation.x=pi/2
+  turned(tab,steel,x,0,.0064,[[.00276,0],[.00276,.0003],[.00257,.00055],[.0022,.00067],[.0014,.00077],[0,.0008]]).rotation.x=pi/2
+  mill(tab,recess,x,0,.00718,.00365,.00054,.00012,.00005).rotation.z=side*.48
+ }
+ return {tab,brass,rubber}
 }
 function rackLocalLight(shader){
  shader.vertexShader='varying vec3 cabinetEnd;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -139776,16 +139827,13 @@ function buildFieldRack(){
   rackStock(root,'fieldPocket',[leather,trim,black,metal,lacquer,lens,steel,steel])
   const stitch=saddleStitch(root)
   const label=rackPrint(root,.157,.047,0,.394,.1526,512)
-  const slip=node(root,0,.569,.087)
-  slip.rotation.x=-.075
+  const slip=node(root)
+  stowSlip(slip)
   const paper=new T.MeshStandardMaterial({color:0xe5cfaa,roughness:.85})
   mill(slip,paper,0,0,0,.244,.354,.006,.0027)
   const print=rackPrint(slip,.241,.351,0,0,.00315,768)
   mill(root,steel,0,.388,.086,.263,.008,.05,.003)
-  const tab=node(slip,0,.174,0)
-  mill(tab,metal,0,0,0,.045,.018,.013,.004)
-  for(let n=-2;n<=2;n++)mill(tab,steel,n*.005,0,.0067,.0016,.009,.0011,.0005)
-  return {i,root,tab,leather,trim,stitch,label,slip,print,paper}
+  return {i,root,...makeSlipClip(slip),leather,trim,stitch,label,slip,print,paper}
  })
  dressRack(refitDefaults()[rackID])
 }
@@ -139799,7 +139847,7 @@ function printSlip(q,v){
   c.fillRect(rng()*768,rng()*1120,2.5,1.4)
  }
  c.fillStyle=v.ink;c.font='bold 28px monospace';c.textAlign='left'
- c.fillText('ASTER   /   FIELD  0'+(q.i+1),42,63)
+ c.fillText('ASTER   /   FIELD  0'+(q.i+1),q.tab.position.x<0?210:42,63)
  c.fillRect(39,85,690,3)
  c.save()
  c.translate(154,102);c.scale(.67,.67);c.translate(-40,-159)
@@ -139834,7 +139882,8 @@ function dressRack(v={}){
  for(const q of r.pockets){
   const s=pocketSpec(v,q.i)
   q.root.position.x=rackSlots[s.slot]
-  q.tab.position.x=s.slot===0?-.089:.089
+  q.tab.position.x=slipSide(v,q.i)*(.122-clamp(s.inset,24,33)*.001)
+  q.brass.color.set(s.clip);q.rubber.color.set(s.rubber)
   q.root.userData.use.label='Read '+slipBody(s).name+' card'
   q.leather.color.set(s.base);q.trim.color.set(s.edge);q.stitch.color.set(s.stitch)
   q.paper.color.set(s.paper)
@@ -139845,7 +139894,7 @@ function dressRack(v={}){
    c.fillStyle='#ffe6b6';c.font='bold 53px Georgia';c.textAlign='center';c.fillText(s.label,256,95,450)
    map.needsUpdate=true;q.signature=s.label
   }
-  const print=JSON.stringify([s.ink,s.paper,s.caption,s.body])
+  const print=JSON.stringify([s.ink,s.paper,s.caption,s.body,q.tab.position.x<0])
   if(q.design!==print){printSlip(q,s);q.design=print}
  }
 }
@@ -139854,18 +139903,22 @@ function rackView(){
  const index=refit.pocket||0
  for(const q of fieldRack.pockets){
   const proof=refit.proofCard&&q.i===index
-  q.slip.position.set(0,.569,proof?.170:.087)
-  q.slip.rotation.x=proof?-.036:-.075
+  if(proof){q.slip.position.set(0,.569,.170);q.slip.rotation.x=-.036}
+  else stowSlip(q.slip)
  }
  const p=pocketSpec(refit.parts[rackID],refit.pocket||0)
- if(refit.proofCard)standAt(-2.32+rackSlots[p.slot],.594,2.966,0,-.037)
+ if(refit.clipClose){
+  const side=slipSide(refit.parts[rackID],index)
+  standAt(-2.32+rackSlots[p.slot]+.167*side,.793,2.597,.234*side,-.161)
+ }
+ else if(refit.proofCard)standAt(-2.32+rackSlots[p.slot],.594,2.966,0,-.037)
  else if(refit.rackClose)standAt(-2.32+rackSlots[p.slot],.605,2.962,0,-.113)
  else standAt(-2.32,.876,3.724,0,-.251)
 }
 function rackLens(camera){
  const phone=innerWidth<=700,box=$('#shop').getBoundingClientRect()
  const w=phone?innerWidth:box.left,h=Math.max(150,(phone?box.top:innerHeight)-88)
- const fit=refit.proofCard?Math.max(.343/w,.431/h)/.671:refit.rackClose?Math.max(.47/w,.585/h)/.713:Math.max(1.51/w,.928/h)/1.514
+ const fit=refit.clipClose?Math.max(.077/w,.054/h)/.315:refit.proofCard?Math.max(.343/w,.431/h)/.671:refit.rackClose?Math.max(.47/w,.585/h)/.713:Math.max(1.51/w,.928/h)/1.514
  camera.fov=360/pi*Math.atan(innerHeight*fit*.5)
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-88,innerWidth,innerHeight)
 }
@@ -139885,6 +139938,11 @@ function changePocket(patch,start=true,shared=false){
 function rackCommand(cmd,n){
  const r=refit
  if(cmd==='rackPick')r.pocket=n
+ if(cmd==='rackClip'){
+  r.clipClose=!r.clipClose
+  r.proofCard=r.clipClose
+ }
+ if(cmd==='rackProof'||cmd==='rackZoom')r.clipClose=false
  if(cmd==='rackZoom'){r.rackClose=!r.rackClose;r.proofCard=false}
  if(cmd==='rackProof')r.proofCard=!r.proofCard
  if(cmd==='rackSlot'){
@@ -139911,12 +139969,14 @@ function rackPanel(){
  }).join('')
  const light=d?.light??89
  card('Field pockets',row(btn('rackPick','Pocket A',0,!i),btn('rackPick','Pocket B',1,!!i),btn('rackZoom',r.rackClose?'Step back':'Close up'),btn('rackProof',r.proofCard?'Return':'Proof',0,r.proofCard))+
-  '<small id="fitNote" role="status">Move a pocket along the rails. Choose Proof to see the whole card.</small><div class="refitBody">'+
+  '<small id="fitNote" role="status">'+(r.clipClose?'The clip faces the free side. Slide it along the top edge to adjust your grip.':'Move a pocket along the rails. Choose Proof to see the whole card.')+'</small><div class="refitBody">'+
   row(...['Left','Centre','Right'].map((name,n)=>btn('rackSlot',name,n,n===v.slot)))+
   line('label','Nameplate',19)+'<label>Illustration<select data-pocket="body">'+subjects+'</select></label>'+
   line('caption','Caption · blank uses guide text',105)+
   row(hue('base','Leather'),hue('edge','Binding'))+row(hue('stitch','Thread'),hue('panel','Panel',d?.panel||'#b9a584'))+
   row(hue('paper','Paper'),hue('ink','Ink'))+
+  row(btn('rackClip',r.clipClose?'Whole pocket':'Inspect clip',0,r.clipClose),hue('clip','Metal'),hue('rubber','Grip'))+
+  '<label class="dial">Clip from edge<output>'+v.inset+' mm</output><input type="range" min="24" max="33" data-pocket="inset" value="'+v.inset+'"></label>'+
   '<label class="dial">Rail light<output>'+light+'%</output><input type="range" min="0" max="100" data-pocket="light" value="'+light+'"></label></div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Undo','sub','id="undoFinish" data-cmd="undo" '+(r.past.length?'':'disabled'))+
   button('refit','Save design'+oilCost(r.parts),'primary','data-cmd="save"')+'</div>','bespoke atelier beamLab rackEdit')
@@ -139924,20 +139984,20 @@ function rackPanel(){
   let began=false
   input.oninput=()=>{
    const key=input.dataset.pocket,light=key==='light'
-   if(light)input.previousElementSibling.textContent=input.value+'%'
-   changePocket({[key]:light||key==='body'?+input.value:input.value},!began,light||key==='panel')
+   if(light||key==='inset')input.previousElementSibling.textContent=input.value+(light?'%':' mm')
+   changePocket({[key]:light||key==='body'||key==='inset'?+input.value:input.value},!began,light||key==='panel')
    began=true
   }
   input.onchange=()=>{began=false}
  }
 }
 function stowSlip(slip){
- slip.position.set(0,.569,.087);slip.rotation.x=-.075
+ slip.position.set(0,.569,seatedSlip.z);slip.rotation.x=seatedSlip.angle
 }
 function takeSlip(item){
  const q=fieldRack.pockets[item.root.userData.index],v=pocketSpec(save.interiors?.[rackID],q.i)
- const x=q.root.getWorldPosition(V()).x,side=v.slot===0?-1:1
- const j=approach(item,V(side<0?-2.338:x-.108,1.61,3.01),0,-.773)
+ const x=q.root.getWorldPosition(V()).x,side=slipSide(save.interiors?.[rackID],q.i)
+ const j=approach(item,V(v.slot===0?-2.338:x-side*.108,1.61,3.01),0,-.773)
  if(j)Object.assign(j,{q,v,side,x,advance:0})
 }
 function returnSlip(j,now){
@@ -139954,7 +140014,7 @@ function slipTick(j,dt){
  const t=j.t=clamp(j.t+(j.reversing?-1:1)*dt,0,2.85)
  if(j.reversing&&!t)return returnSlip(j,true)
  const {slip,tab}=j.q,bend=j.bend=easeStep(t/1.04)
- const hold=easeStep((t-.68)/.68),tilt=easeStep((t-1.36)/.39)
+ const hold=easeStep((t-.39)/.55),tilt=easeStep((t-1.36)/.39)
  const lift=easeStep((t-1.73)/.56),out=easeStep((t-2.18)/.67)
  j.advance=.171*bend
  cabinEye.position.set(j.dest.x,1.61-.59*bend,j.dest.z-j.advance)
@@ -139963,13 +140023,19 @@ function slipTick(j,dt){
  // Tip the tab out from under the lamp, then clear the welt before
  // drawing the card towards the chest. Retrace the same path on cancel.
  const turn=easeStep((t-2.36)/.49)
- const angle=-.075+.245*tilt-.596*turn
- const bottom=.087+.177*Math.sin(.075)-.009*tilt
+ const lean=T.MathUtils.lerp(seatedSlip.angle,.27,tilt)
+ const angle=lean-.696*turn
+ const bottom=T.MathUtils.lerp(seatedSlip.z-.177*Math.sin(seatedSlip.angle),.075,tilt)
  slip.rotation.x=angle
- slip.position.set((j.dest.x-j.x)*out,.569-.177*Math.cos(.075)+.021*tilt+.151*lift+.085*out+.177*Math.cos(angle),
-  bottom+.188*out+.177*Math.sin(-.075+.245*tilt))
- j.goal={side:j.side,amount:hold,anchor:V(0,-.023,-.138),curl:.23,
-  point:tab.localToWorld(V(0,0,.008)),q:new T.Quaternion().setFromEuler(new T.Euler(-.26+.26*out,j.side*1.31*out,0,'YXZ'))}
+ slip.position.set((j.dest.x-j.x)*out,.569-.177*Math.cos(seatedSlip.angle)+.021*tilt+.151*lift+.085*out+.177*Math.cos(angle),
+  bottom+.038*lift+.149*out+.177*Math.sin(lean))
+ // Bring the open pinch around the edge before closing. The wrist
+ // then follows the card's frame all the way back to its mount.
+ const side=j.side,across=1-easeStep((t-1.09)/.23),front=1-easeStep((t-.85)/.25)
+ const q=tab.getWorldQuaternion(new T.Quaternion())
+ q.multiply(new T.Quaternion().setFromEuler(new T.Euler(.05+.17*turn,side*(.17+.27*turn),-side*1.32,'YXZ')))
+ j.goal={side,amount:hold,anchor:V(-side*.038,-.057,-.0857),curl:.92,
+  point:tab.localToWorld(V(side*.062*across,0,.115*front)),q,turn,close:easeStep((t-1.24)/.12)}
  if(t===2.85&&!j.ready){
   j.ready=true
   home.innerHTML='<div id="doing" class="fieldRead">'+button('slipText','Read text','sub')+button('slipLog','Write note','primary')+button('stopUse','File card','sub')+'</div>'
@@ -173423,6 +173489,7 @@ function poseExplorer(){
   if(pouring)pole.copy(right).multiplyScalar(s*.86).addScaledVector(forward,-1.18).addScaledVector(upAxis,-.22)
   if(reaching&&(job.kind==='computer'||job.kind==='switch'||job.kind==='shuttle'||job.kind==='fieldBook'))pole.lerp(right,(job.kind==='shuttle'?.58:.78)*goal.amount)
   if(reaching&&job.kind==='cards')pole.lerp(right.clone().multiplyScalar(.71*s).addScaledVector(forward,-1.15).addScaledVector(upAxis,.79),goal.amount)
+  if(reaching&&job.kind==='fieldSlip')pole.lerp(V(s,-.24,.18),goal.turn)
   if(reaching&&job.kind==='deskKit')pole.lerp(right,job.goal.amount*.86)
   // Let the elbow lead the hand around the cheek. The pole stays
   // outside the forearm axis as the shoulder comes forward.
@@ -173532,6 +173599,15 @@ function poseExplorer(){
    const hold=easeStep((atSill.bend-.12)/.45)
    thumb.rotation.x=T.MathUtils.lerp(thumb.rotation.x,-.11,hold)
    thumb.rotation.y=T.MathUtils.lerp(thumb.rotation.y,-.82,hold)
+  }
+  if(reaching&&job.kind==='fieldSlip'){
+   // Roll from the centre rib to the next as the card turns.
+   // Match the opposing pad to the flat back of the brass channel.
+   const {amount,close,turn}=goal
+   const curls=[.941+.062*close-turn*(.029+.012*turn),.968,.942,.842]
+   for(let i=0;i<4;i++)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,curls[i],amount))
+   thumb.rotation.x=T.MathUtils.lerp(thumb.rotation.x,-1.03+.242*close-turn*(.001+.012*turn),amount)
+   thumb.rotation.y=T.MathUtils.lerp(thumb.rotation.y,-s*.03,amount)
   }
   if(drawing&&reaching)curtainDigits(job,l)
   if(plucking&&reaching)pluckDigits(job,l,curl)
