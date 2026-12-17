@@ -2829,10 +2829,22 @@ body:has(#doing.passage) header{display:none}
 #shotBorder{position:fixed;pointer-events:auto;touch-action:none;cursor:grab;box-shadow:0 0 0 1px #fcf2cd9c,0 0 0 150vmax #06121e75}
 #shotBorder:before,#shotBorder:after{content:"";position:absolute;inset:33.33% 0;border-block:1px solid #fff2}
 #shotBorder:after{inset:0 33.33%;border:0;border-inline:1px solid #fff2}
-#shop.actionBench #actionTime{width:100%;accent-color:#8ce4da}
+#shop.actionBench #actionTime{width:100%;margin-inline:0;appearance:none;background:transparent;cursor:pointer;--timing:linear-gradient(90deg,#526771 var(--air-start),#f7cd8c var(--air-start) var(--air-end),#526771 var(--air-end))}
+#actionTime::-webkit-slider-runnable-track{height:7px;border-radius:4px;background:var(--timing)}
+#actionTime::-webkit-slider-thumb{appearance:none;margin-top:-5px;border:2px solid #0b252e;width:17px;height:17px;background:#94efe4;border-radius:50%}
+#actionTime::-moz-range-track{height:7px;border-radius:4px;background:var(--timing)}
+#actionTime::-moz-range-thumb{border:2px solid #0b252e;width:13px;height:13px;background:#94efe4;border-radius:50%}
 #shop.actionBench .refitNav button{flex:1;padding-inline:3px;white-space:nowrap}
 #shop.actionBench .refitBody{padding:0 4px}
 #shop.actionBench .tiny{margin:0}
+.exposures{display:flex;gap:7px;margin:12px auto;max-width:440px}
+.exposures button.sub{flex:1;min-width:0;position:relative;display:block;padding:4px 4px 6px;border:1px solid #8eabbd5c;font:12px monospace;white-space:nowrap}
+.exposures button[aria-pressed=true]{border-color:#91ede0;background:#205351;color:white;box-shadow:0 0 0 1px #91ede0}
+.life .exposures canvas{border-radius:6px;margin:0 0 6px;pointer-events:none;max-height:13vh}
+.exposures button span{position:absolute;right:7px;top:7px;background:#a0efda;color:#112b30;border-radius:50%;font:bold 13px/18px sans-serif;width:18px}
+#shop.actionBench .refitNav:has([data-cmd=filmBurst]){gap:4px}
+#shop.actionBench .refitNav:has([data-cmd=filmBurst]) button{min-width:0;padding:0 2px;font-size:12px}
+#shop.actionBench .refitNav button[data-cmd=filmPlay]{flex:1.25}
 #shop.landingBench #flightPhase{width:100%;margin:4px 0 9px;accent-color:#8ce4da}
 #shop.landingBench .stampTray button span{display:block;width:27px;height:27px;border-radius:50%;box-shadow:inset 1px 2px 5px #0006}
 #shop.landingBench .refitNav label{display:flex;align-items:center;gap:8px;margin:0}
@@ -86897,7 +86909,7 @@ function muzzleStrands(head,curves,down=false){
   `+shader.vertexShader.replace('#include <project_vertex>',`
    vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
    // Here the normal attribute carries the tangent of the centre line.
-   vec3 axis=normalize(mat3(modelViewMatrix)*normal);
+   vec3 axis=normalize(mat3(modelViewMatrix)*objectNormal);
    vec3 across=cross(axis,normalize(-mvPosition.xyz));
    // The renderer reverses front faces under a reflected parent. These
    // ribbons expand in view space, so mirror their winding here too.
@@ -86966,6 +86978,37 @@ function muzzleStrands(head,curves,down=false){
 // Interpolate the bearings of equal-length links, not positions on
 // opposite sides of a curl. Keep the skin and every fibre in the same
 // moving frame so the bands stay at fixed distances from the root.
+// Arc-length bend from the attachment towards the free end. Skin,
+// guard hair and fine interior filaments share the same hinge and
+// curvature. Each ear has its own weights on the shared geometry.
+function earBends(ears,dog){
+ const sign=dog?-1:1,base=dog?.024:.043
+ for(const ear of ears)for(const mesh of ear.children){
+  const g=mesh.geometry,p=g.attributes.position,n=g.attributes.normal
+  if(!g.morphAttributes.position){
+   const position=[],normal=[]
+   for(const strength of [dog?2.67:1.43,dog?-1.87:-.91]){
+    const bent=p.clone(),directions=n.clone()
+    for(let j=0;j<p.count;j++){
+     const length=p.getY(j)*sign-base
+     if(length<=0)continue
+     const a=strength*length,c=Math.cos(a),s=Math.sin(a)
+     const z=p.getZ(j)
+     // Normal offsets from the neutral axis keep the two faces
+     // of the ear apart even at the tightest part of the arc.
+     bent.setY(j,sign*(base+s/strength+z*s))
+     bent.setZ(j,(c-1)/strength+z*c)
+     directions.setY(j,n.getY(j)*c+sign*n.getZ(j)*s)
+     directions.setZ(j,n.getZ(j)*c-sign*n.getY(j)*s)
+    }
+    position.push(bent);normal.push(directions)
+   }
+   g.morphAttributes={position,normal}
+   g.computeBoundingSphere()
+  }
+  mesh.updateMorphTargets()
+ }
+}
 function tabbyTail(group,curves){
  const rows=128,span=.803,link=span/rows
  const right=V(),normal=V(),axis=V(),point=V()
@@ -87247,6 +87290,7 @@ function animal(root,fur,mark,k){
    whiskers.push({line:new T.CatmullRomCurve3([start,start.clone().lerp(tip,.49).add(V(-s*.004,0,.01)),tip]),radius:.000198,pale:j%4!==0})
   }
  }
+ if(k)earBends(ears,dog)
  fur.whiskers=muzzleStrands(head,whiskers)
  const noseMat=new T.MeshStandardMaterial({color:dog?0x211a19:rabbit?0x995451:0xbc7267,roughness:dog?.415:.47})
  noseMat.customProgramCacheKey=()=>'nose-leather-'+k
@@ -99341,6 +99385,57 @@ function rollCatPaw(foot,fore,weight){
  foot.position.y+=(a>0?.064:-.026)*sn-.061*short
  foot.position.z+=.42*(.061*sn+.064*short)
 }
+// Pose from the jump clock so the live animal, a paused exposure and
+// a replay scrubbed backwards all agree. The eyes find the destination
+// first, then the neck turns and the ear tips follow the shoulders.
+function boundLook(w,k,air,t,pitch){
+ if(!k||w.bunk||w.pouf||w.quilt||w.bed!=null)return
+ const after=!air&&w.state==='walk'&&w.firstStep?.sofa?w.firstStep.age:null
+ if(!air&&(after==null||after>=.21))return
+ const down=w.state==='down'||after!=null,dog=k===1
+ const u=after!=null?1+after*1.22:t
+ const ease=T.MathUtils.smootherstep
+ const weight=ease(u,0,.21)*(1-ease(u,down?.889:.83,down?1.221:1))
+ const launch=ease(u,.12,.37)*(1-ease(u,.61,.89))
+ const brake=ease(u,.68,.881)*(1-ease(u,.881,1.08))
+ const aim=down?(dog?.468:.37)+.156*launch-.36*ease(u,.647,.967):.102-.56*ease(u,.2,.874)
+ const turn=down?-.35*(1-ease(u,.071,.283)):0
+ return {u,down,dog,weight,launch,brake,turn,pitch:aim-pitch,
+  nod:(down?1:-1)*((dog?.041:.031)*launch+.018*brake)}
+}
+function flightEars(ear,i,motion){
+ let flex=0
+ if(motion){
+  const {down,dog,u,weight}=motion,s=i?-1:1
+  const ease=T.MathUtils.smootherstep,mix=T.MathUtils.lerp
+  // The second ear trails slightly. Shorten the response of short
+  // pinnae without erasing the spread the player gave each side.
+  const tick=(down?u:1-u)-i*.026
+  const lift=ease(tick,.144,.429)*(1-ease(tick,.598,.905))
+  const sweep=ease(tick,.212,.509)*(1-ease(tick,.67,.914))
+  const catchUp=ease(tick,.74,.941)*(1-ease(tick,.941,1.189))
+  const settle=ease(tick,.907,1.07)*(1-ease(tick,1.07,1.22))
+  if(dog){
+   // The root rotates away from the cheek before the long edge
+   // streams back. The tip swings ahead briefly on deceleration.
+   ear.rotation.x=mix(ear.rotation.x,.042+.127*lift-.271*catchUp,weight)
+   ear.rotation.z=mix(ear.rotation.z,s*(.124+(.434-.046*i)*lift+.18*catchUp),weight)
+   ear.rotation.y=mix(ear.rotation.y,s*(.086+.225*lift),weight)
+   flex=weight*(sweep-.85*catchUp+.42*settle)
+  }else{
+   const spread=ear.userData.spread??.23
+   const plane=(1-.45*(ear.scale.y-1))*lift
+   ear.rotation.x=mix(ear.rotation.x,-.196-.122*i-(down?1.27:1.02)*plane+.113*catchUp,weight)
+   ear.rotation.z=mix(ear.rotation.z,-s*(.053+.482*spread+.134*lift),weight)
+   ear.rotation.y=mix(ear.rotation.y,s*(.211+.23*plane+.061*i),weight)
+   flex=weight*(.91*sweep-.61*catchUp+.29*settle)
+  }
+ }
+ for(const layer of ear.children){
+  const pair=layer.morphTargetInfluences
+  pair[0]=Math.max(0,flex);pair[1]=Math.max(0,-flex)
+ }
+}
 function walkFriend(dt,k){
  const w=walker,m=petModels[k]
  const {root,head,tail,legs}=m,pet=time-petTime<2.8&&k===(petTrial?.index??save.pet)
@@ -99491,6 +99586,7 @@ function walkFriend(dt,k){
  const transit=air?leapPose(w,t,perch,deckY):null
  const sofaJump=air&&!k&&!w.bunk&&!w.quilt&&!w.pouf&&w.bed==null
  const sofaDescent=sofaJump&&w.state==='down'
+ const bound=boundLook(w,k,air,t,transit?.pitch??0)
  const leap=transit?.reach??0
  const y=seated?landing:air?transit.y:ground
  const cycle=w.phase/tau%1
@@ -99795,6 +99891,15 @@ function walkFriend(dt,k){
    const trail=smooth(t,.463,.674)
    const leadSide=s*(w.state==='up'?-1:1)
    foot.position.z+=airborne*(fore?.065+.022*leadSide:.069-.158*trail-.019*leadSide)
+  }
+  if(bound&&air){
+   // Extend through the hocks, then gather under the hips. The dog
+   // reaches with one foreleg first while the rabbit travels in pairs.
+   const leadSide=s*(bound.down?1:-1)
+   const push=smooth(t,.319,.501)*(1-smooth(t,.514,.744))
+   const reach=smooth(t,.346,.531)*(1-smooth(t,.651,.806))
+   foot.position.z+=fore?reach*(bound.dog?.055+.026*leadSide:.056+.009*leadSide):
+    -(bound.dog?.054+.016*leadSide:.078)*push+.032*reach*smooth(t,.495,.666)
   }
   let turnLift=0
   if(sun&&sun<.47){
@@ -100105,6 +100210,12 @@ function walkFriend(dt,k){
    foot.rotation.x+=a
    foot.position.y+=.023*flex
   }
+  if(bound&&air){
+   const fold=smooth(t,.349,.539)*(1-smooth(t,.564,.781))
+   const reach=smooth(t,.41,.621)*(1-smooth(t,.654,.805))
+   foot.rotation.x+=fore?.43*fold-.26*reach:(bound.dog?.66:.83)*fold
+   foot.position.y+=fore?.015*fold-.041*reach+.008*s*fold:.014*fold
+  }
   if(walking)rollCatPaw(foot,fore,walking)
   if(!k&&foot.userData.arrival){
    if(w.state!=='up'||w.u>=.185)delete foot.userData.arrival
@@ -100221,6 +100332,14 @@ function walkFriend(dt,k){
  // then sight down over the reaching paws as the shoulders pitch up.
  const orient=!k&&pivot&&(pivot.knit||w.sampleTurn===pivot||w.goal?.seatTurn===pivot)
  const watchSeat=sofaJump?smooth(t,.047,.281)*(w.state==='up'?1:1-smooth(t,.783,1)):0
+ if(bound){
+  const {weight,turn,pitch,nod}=bound
+  head.rotation.x=blend(head.rotation.x,pitch,weight)
+  head.rotation.y=blend(head.rotation.y,turn,weight)
+  head.rotation.z=blend(head.rotation.z,-.19*turn,weight)
+  head.position.y-=nod*weight
+  head.position.z+=.022*weight*bound.launch
+ }
  if(orient){
   const u=pivot.u,look=smooth(u,0,.27)
   head.rotation.y=blend(head.rotation.y,Math.sign(pivot.arc)*.47*(1-smooth(u,.61,1)),look)
@@ -100344,6 +100463,7 @@ function walkFriend(dt,k){
   comfort*(k===1?.62:.92),pet?.64*Math.max(0,Math.sin(time*3.1)):0)
  if(welcome)blink=blend(blink,blend([.144,.092,.02][k],1,welcome.blink),welcome.open*fold)
  if(watchSeat)blink=blend(blink,.082,watchSeat)
+ if(bound)blink=blend(blink,(k===1?.072:.024)+.28*bound.brake,bound.weight)
  if(nap){
   const since=nap.t-nap.start
   const slow=nap.ready?Math.max(0,Math.cos((since-5.8)*1.18))**14:0
@@ -100407,6 +100527,10 @@ function walkFriend(dt,k){
   const flick=.038*Math.tanh(Math.sin(time*2.81+k)*7)
   look.set((.053*Math.sin(time*1.11)+flick)*(1-engaged)+engaged*clamp(turn-head.rotation.y,-.18,.18)-[.119,.084,.038][k]*Math.sign(eye.position.x),
    .03+.027*Math.sin(time*.67)+engaged*clamp(tilt+head.rotation.x,-.15,.18))
+  if(bound){
+   look.x=blend(look.x,.22*bound.turn-(k===1?.097:.057)*Math.sign(eye.position.x),bound.weight)
+   look.y=blend(look.y,bound.down?-.124+.118*bound.brake:.117,bound.weight)
+  }
   if(lookUp||gaze||nap?.lift||rising){
    const aim=eye.worldToLocal(cabinEye.position.clone()).normalize()
    look.x=blend(look.x,clamp((gaze?.28:.63)*aim.x,-.32,.32),lookUp||gaze||rising||nap.lift)
@@ -100455,6 +100579,7 @@ function walkFriend(dt,k){
    ear.rotation.x=blend(ear.rotation.x,-1.17+.04*i,touch)
    ear.rotation.z=blend(ear.rotation.z,-s*(.204+.19*spread),touch)
   }
+  if(k)flightEars(ear,i,bound)
   if(!k){
    const sign=i?-1:1
    const perk=engaged*smooth(sign*turn,.02,.75)
@@ -108149,7 +108274,7 @@ function proofControls(d,controls){
 }
 function proofSampler(d,el){
  const sheet=$('#pinSheet'),strip=$('#inkStrip'),toggle=$('#sampleShot'),code=$('#inkCode')
- let selected=0,enabled=!!(d.cast||d.flight)
+ let selected=0,enabled=!!(d.cast||(d.flight&&!d.burst))
  const points=[],w=el.width,h=el.height,ctx=el.getContext('2d')
  const origin=d.port||{x:.5,y:.5,r:.31}
  const radius=clamp(origin.r,.205,.45)
@@ -108618,6 +108743,7 @@ function develop(){
   sample()
  }
  for(const r of document.querySelectorAll('.life input'))r.oninput=process
+ if(d.burst)mountBurst(d,process)
  process()
 }
 const memoryPhotos=new Map()
@@ -117668,7 +117794,8 @@ function landingPanel(){
 
 // Replay the window-seat jump for a portrait. Reconstruct from the
 // selected instant, leaving the travelling companion and its route alone.
-const shotStart=700,shotEnd=1140
+const shotStart=700,shotEnd=1140,airStart=805,airEnd=918
+const shotInFlight=at=>at>=airStart&&at<=airEnd
 function actionCamera(previous){
  if(mode!=='cabin'){if(travel)finishTravel(true);enterCabin()}
  closePanel()
@@ -117708,7 +117835,7 @@ function actionPose(dt,k,r){
  const bar=$('#actionTime')
  if(bar){
   bar.value=Math.round(r.at)
-  const label=t<.31?'Push off':t<.83?'In flight':t<1?'Touch down':'First steps'
+  const label=shotInFlight(r.at)?'In flight':r.at<airStart?'Push off':t<1?'Touch down':'First steps'
   if(bar.getAttribute('aria-valuetext')!==label){
    bar.setAttribute('aria-valuetext',label);$('#actionStage').textContent=label
   }
@@ -117729,9 +117856,61 @@ function actionLens(camera){
  camera.fov=360/pi*Math.atan(innerHeight/width*1.98/(2*2.09)*100/r.zoom)
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-width)/2-x-width*r.across,(innerHeight-height)/2-y-height*r.rise,innerWidth,innerHeight)
 }
-function actionShutter(){
+function actionShutter(burst=false){
  const r=refit.landing
  r.play=false
+ const at=r.at
+ // 120 ms of cabin time between frames. Shift the strip at either
+ // end so that the exact instant selected is always included once.
+ const gap=.12*sofaTicks
+ const pick=!burst||at<shotStart+gap?0:at>shotEnd-gap?2:1
+ const frames=Array.from({length:burst?3:1},(_,i)=>{
+  r.at=at+(i-pick)*gap
+  return exposeJump(r)
+ })
+ r.at=at
+ leaveActivity()
+ developing={...frames[pick]}
+ if(burst)developing.burst={frames,pick}
+ ping(990,.12);develop()
+}
+function mountBurst(d,process){
+ const {frames,pick}=d.burst
+ const strip=document.createElement('div')
+ strip.className='exposures'
+ strip.setAttribute('role','group')
+ strip.setAttribute('aria-label','Choose one frame to keep')
+ const caption=$('.developGrid p')
+ caption.setAttribute('aria-live','polite')
+ const paper=$('#proof').parentElement
+ paper.after(strip)
+ frames.forEach((shot,i)=>{
+  const button=document.createElement('button'),thumb=canvas(246,164)
+  const ms=Math.round((shot.flight.at-frames[pick].flight.at)/sofaTicks*1000)
+  const label=ms===0?'Shutter':(ms>0?'+':'−')+Math.abs(ms)+' ms'
+  button.type='button'
+  button.className='sub'
+  button.setAttribute('aria-pressed',String(i===pick))
+  button.setAttribute('aria-label',label+' · '+shot.title+' · '+shot.meta)
+  thumb.drawImage(shot.image,0,0,246,164)
+  thumb.canvas.setAttribute('aria-hidden','true')
+  button.append(thumb.canvas,label)
+  if(shot.flight.ready){
+   const mark=document.createElement('span')
+   mark.textContent='✓';mark.setAttribute('aria-hidden','true');button.append(mark)
+  }
+  button.onclick=()=>{
+   for(const b of strip.children)b.setAttribute('aria-pressed',String(b===button))
+   // Keep developing controls and sample positions. Refresh the
+   // actual image, palette and job eligibility as a single choice.
+   Object.assign(d,shot)
+   caption.textContent=d.title+' · '+d.meta
+   process()
+  }
+  strip.append(button)
+ })
+}
+function exposeJump(r){
  // Read the fresh colour buffer before the compositor takes it. The
  // guides and controls are separate DOM elements, outside the print.
  drawCabin(0)
@@ -117745,17 +117924,15 @@ function actionShutter(){
   const u=((1+p.x)*innerWidth*.5-x)/width,v=((1-p.y)*innerHeight*.5-y)/height
   return Math.abs(p.z)<1&&u>.045&&u<.955&&v>.055&&v<.945
  }
- const air=r.at>=805&&r.at<=918
+ const air=shotInFlight(r.at)
  const fits=m.root.visible&&m.eyes.every(o=>inFrame(o.getWorldPosition(pt)))&&
   m.legs.every(({foot,reach})=>inFrame(foot.localToWorld(pt.set(0,-.061,reach*.65))))
  const name=companion().name
  const flight={at:r.at,angle:r.angle,zoom:r.zoom,height:r.height,across:r.across,rise:r.rise,evening:cabinEvening(),ready:air&&fits}
  const advice=!air?'Catch the jump between push-off and touchdown':!fits?'Zoom out to include the face and paws':
   life.jobs.includes('midair')?'In full flight':'Keep for 1 dye + 1 flax'
- leaveActivity()
- developing={image:c.canvas,title:name+(air?' in flight':r.at>=1000?' on the runner':' at the sofa'),date:when(save.t),
+ return {image:c.canvas,title:name+(air?' in flight':r.at>=1000?' on the runner':' at the sofa'),date:when(save.t),
   meta:'Action camera · '+advice,flight}
- ping(990,.12);develop()
 }
 function actionPanel(){
  const r=refit.landing
@@ -117764,13 +117941,13 @@ function actionPanel(){
  const dial=(key,label,lo,hi,suffix)=>'<label class="dial">'+label+'<output>'+r[key]+suffix+'</output><input type="range" aria-label="'+label+'" min="'+lo+'" max="'+hi+'" value="'+r[key]+'" data-shot="'+key+'" data-unit="'+suffix+'"></label>'
  const prior=$('#shop.actionBench .refitBody')?.scrollTop||0
  card('Midair portraits',
-  '<div class="refitNav">'+btn('filmStart','Restart')+btn('filmPlay',r.play?'Pause':'Play slowly')+btn('filmShoot','Capture','primary')+'</div>'+
+  '<div class="refitNav">'+btn('filmStart','Restart')+btn('filmPlay',r.play?'Pause':'Play slowly')+btn('filmBurst','Burst ×3')+btn('filmShoot','Capture','primary')+'</div>'+
   '<label for="actionTime" class="tiny">Replay · <span id="actionStage"></span></label>'+
   '<input id="actionTime" aria-label="Jump timing" type="range" min="'+shotStart+'" max="'+shotEnd+'" value="'+Math.round(r.at)+'">'+
   '<div class="refitBody"><div class="refitNav">'+light('day','Daylight',!cabinEvening())+light('evening','Lamplight',!!cabinEvening())+btn('filmCentre','Centre')+'</div>'+
   dial('angle','Camera angle',-56,21,'°')+dial('height','Camera height',30,158,' cm')+dial('zoom','Zoom',80,190,'%')+
   '</div><small role="status">'+(life.jobs.includes('midair')?'Drag to compose. Keep a print to sample colours or frame it by the sofa.':
-  'Drag to compose. Keep the face and paws in frame mid-jump for dye and flax.')+'</small>','bespoke needle landingBench actionBench')
+  'Drag to compose. Catch the face and paws in the gold interval for dye and flax.')+'</small>','bespoke needle landingBench actionBench')
  const border=document.createElement('div')
  border.id='shotBorder';border.tabIndex=0
  border.setAttribute('role','group')
@@ -117795,7 +117972,11 @@ function actionPanel(){
   else shift(0,0)
  }
  home.prepend(border)
- $('#actionTime').oninput=e=>{r.at=+e.target.value;r.play=false}
+ const bar=$('#actionTime')
+ const pct=n=>100*(n-shotStart)/(shotEnd-shotStart)+'%'
+ bar.style.setProperty('--air-start',pct(airStart))
+ bar.style.setProperty('--air-end',pct(airEnd))
+ bar.oninput=e=>{r.at=+e.target.value;r.play=false}
  for(const input of document.querySelectorAll('#shop [data-shot]'))
   input.oninput=()=>{r[input.dataset.shot]=+input.value;input.previousElementSibling.value=input.value+input.dataset.unit}
  $('#shop .refitBody').scrollTop=prior
@@ -141691,7 +141872,7 @@ function refitCommand(el){
  if(r.landing?.photo){
   const shot=r.landing
   if(cmd==='filmCentre'){shot.across=shot.rise=0;return}
-  if(cmd==='filmShoot')return actionShutter()
+  if(cmd==='filmShoot'||cmd==='filmBurst')return actionShutter(cmd==='filmBurst')
   if(cmd==='filmStart'){shot.play=false;shot.at=shotStart;return}
   if(cmd==='filmPlay'){
    if(shot.at>=shotEnd)shot.at=shotStart
