@@ -83071,9 +83071,12 @@ async function boardCabin(){
   const tip=plan.done?'Today’s cushion is finished.':!plan.pet?'Brush '+esc(companion().name)+' for yarn.':!plan.petals.length?'Harvest the window garden for dye.':'Your '+plan.motif+' pattern is ready to weave.'
   hint.innerHTML=pawSketch(plan)+'<div><b>Missions  ›  Petal &amp; paw  ·  '+plan.steps+' / 3</b>'+tip+'</div>'
   launchScreen.append(hint)
+  // A direct link can board before the packed finishes have decoded.
+  // Settle their completion callback before materials() creates cloth,
+  // otherwise it can refinish a partially assembled desk or sofa.
+  await surfacesReady
   for(const label of cabinAssembly())await step(label)
   enterCabin()
-  await surfacesReady
   await step('Lighting the cabin')
   await prepareDeckPrograms()
   await step('Bringing the view into focus')
@@ -180206,6 +180209,10 @@ if(!storage)tell('Local storage unavailable · session only')
 const launchScreen=$('#launch')
 launchScreen.loaded=true
 requestAnimationFrame(frame)
-requestAnimationFrame(launchScreen.ready)
+// The website links share the same save and download. Only the starting
+// view changes. Let boarding own the loading screen until its first paint.
+if(location.hash==='#cabin')boardCabin()
+else if(location.hash==='#petal-and-paw')openApp('pawDay')
+else requestAnimationFrame(launchScreen.ready)
 
 })();</script></body></html>
