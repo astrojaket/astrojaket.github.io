@@ -2417,6 +2417,29 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
  @keyframes beacon{to{opacity:.64}}
 }
 
+
+#shop.checkStudio .refitFoot .primary{padding-inline:5px;white-space:nowrap}
+.checkStudio .refitNav button{flex:1}
+#shop.checkStudio .refitNav button[aria-pressed=true]{background:#99ebdf;color:#0b1d24}
+.checkStudio .refitBody{display:grid;gap:14px;font-size:13px;min-height:0}
+.checkStudio .checkColours{display:flex;gap:10px}
+.checkStudio .checkColours label{flex:1;min-width:0}
+.checkStudio input[type=color]{display:block;width:100%;height:38px;margin-top:5px;border:1px solid #a1b4bd66;background:transparent;border-radius:8px;cursor:pointer}
+.checkStudio output{float:right;color:var(--mint);font-variant-numeric:tabular-nums}
+.checkStudio input[type=range]{width:100%;margin:8px 0 0;height:22px;accent-color:#89e6dc}
+.checkStudio .checkChart{display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:wrap}
+.checkStudio .checkChart .refitNav{flex-direction:column;align-items:stretch}
+#shop.checkStudio .markGrid button{min-height:32px}
+.checkStudio .markGrid{display:grid;grid-template-columns:repeat(4,39px);gap:4px;justify-content:center}
+.checkStudio .markGrid button{height:39px;padding:0;color:#8aabb942;font-size:26px;border-radius:5px;background:#182935;border:1px solid #6fa0b036}
+.checkStudio .markGrid [aria-pressed=true]{color:#ffe3a7;border-color:#d9a560;background:#633824}
+#checkNote{color:#c5dedb;line-height:1.4}
+@media(max-width:700px){
+ .checkStudio .refitBody{gap:9px}
+ .checkStudio .markGrid{grid-template-columns:repeat(4,38px);gap:3px}
+ .checkStudio .markGrid button{height:38px}
+}
+
 </style></head>
 <body>
 <div id="launch">
@@ -2445,7 +2468,7 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">51.3 MB</small>
+ <small id="launchSize">51.4 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -2481,7 +2504,7 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 51.3 MB'
+   size.textContent=pc+'% of 51.4 MB'
   }
  }
  screen.ready=()=>{
@@ -82483,6 +82506,7 @@ function decorate(){
  applyRoom()
 }
 function cancelPreview(){
+ if(typeof checkDraft!=='undefined'&&checkDraft){checkDraft=null;applySofaWeight(0)}
  if(wayEdit)closeWayCase()
  if(jovSession)endJovian()
  callView=null;callChime=null
@@ -82793,7 +82817,7 @@ function drawCabin(dt){
  if(galleyRig?.cookRail)resolveSieve(cabinEye)
  curlSteam()
  solarMotion()
- eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='inkDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
+ eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='inkDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
  // The glass is rigidly mounted. Keep the stars fixed to the ship when
  // the player leans, rolls or turns towards a side room.
  drawSpace(pos,rot.clone().multiply(portRotation).multiply(cabinEye.quaternion),target)
@@ -87131,7 +87155,7 @@ function shop(){
  if(preview){
   const [id,label,type,cost]=options.find(o=>o[0]===preview),price=save.owned.includes(id)?0:cost
   const aff=save.credits>=price,remove=save.fitted.includes(id)
-  $('#buy').innerHTML=(id==='ivy'&&remove?button('ivyCare','Tend & customise','sub'):'')+(id==='model'?'<small>Shares the mineral tray mount. Your samples and layout stay saved.</small>':'')+button('cancel','Cancel')+button('buy',!aff?'Need '+(price-save.credits)+' CR':remove?'Remove':price?'Install · '+price+' CR':'Install','primary',aff?'':'disabled')
+  $('#buy').innerHTML=(id==='ginger'?button('checks','Design','sub'):'')+(id==='ivy'&&remove?button('ivyCare','Tend & customise','sub'):'')+(id==='model'?'<small>Shares the mineral tray mount. Your samples and layout stay saved.</small>':'')+button('cancel','Cancel')+button('buy',!aff?'Need '+(price-save.credits)+' CR':remove?'Remove':price?'Install · '+price+' CR':'Install','primary',aff?'':'disabled')
  }
 }
 // One draft and history per species. Playing still banks earned hearts when
@@ -87723,6 +87747,7 @@ function homeAction(a,el){
   viewBefore=snapshot();openRefit(el.userData.finish,el.userData.openLamp,el.userData.plateSlot)
   if(el.userData.cove!=null)coveCommand('pickCove',{dataset:{n:el.userData.cove}})
   break
+ case 'checks':openChecks();break
  case 'custom':openRefit();break
  case 'refit':refitCommand(el);break
  case 'section':cancelPreview();section=el.dataset.tab;pose('front');shop();break
@@ -98753,7 +98778,7 @@ function hobbies(motif){
   planner(o,true)
  },'primary','id="makePouf"')):''
  const pin=life.homePin&&!life.jobs.includes(life.homePin)?homeProjects().find(j=>j.id===life.homePin):null
- page('An afternoon aboard',make+grid([
+ page('An afternoon aboard',(motif===1?row(tap('Design your throw',openChecks,'primary')):'')+make+grid([
  ['Cabin jobs',pin?'Pinned · '+pin.name:'Make a home','projects','missions'],
  ['Coffee bar','Roast & pour','coffee','on'],['Kitchen','Cook with fruit','cook','cabin'],['Seed library','Cross flowers','grow','garden'],
  ['Hand loom','Weave your own cloth','loom','finish'],['Needlework','Stitch a pattern','knit','chart'],['Painting','Your target in colour','paint','photo'],['Reef care','Build a shoal','reef','focus'],
@@ -98929,6 +98954,7 @@ function homeProjects(){
    text:'Move a tool on the rug and guide your companion through the three obstacles. Weave a new cover with the flax.',
    tip:!denRoom()?'Install a pet sanctuary.':'Select a lead. Drag the hurdle, tunnel or poles and choose Save & run.',
    actions:denRoom()?[['Lead rack',()=>openAgility()],['Hand loom',speakerLoom]]:[['Rooms +',()=>backHome('rooms')]]},
+  ginghamJob(),
   windowBookJob(),
   windowPlaidJob(),
   wayProject(),
@@ -111078,6 +111104,7 @@ function seatLoad(mesh){
   twoBone(hip,foot,.448,.436,front.clone().addScaledVector(right,.131*s),new T.Group(),shin)
   return {hip,dir:shin.position.clone().sub(hip)}
  })
+ mesh.userData.seatedLegs=legs
  for(let i=0;i<p.count;i++){
   const x=p.getX(i)+mesh.position.x,z=p.getZ(i)+mesh.position.z
   let y=p.getY(i)+mesh.position.y
@@ -111518,6 +111545,292 @@ function borderPanel(){
   input.onchange=()=>{editing=false}
  }
  update()
+}
+
+// Build a second shape from the same two thigh axes as the foam. Copy
+// the actual triangles beneath the wool and ease into the hanging folds
+// around the nose. Neither the tassels nor the scatter cushion can move.
+let checkDraft
+// A seated thigh presses about 40 mm into the bare foam. Accommodate
+// another 2.6 mm of compressed wool only under the covered seat.
+const coveredPan=1+.0026/.04
+function cutCheckLoad(d){
+ const seat=sofaSeats[3]
+ const ramp=T.MathUtils.smoothstep
+ function lower(x,y,z){
+  if(y<.397||x>2.28||z<.35)return 0
+  let distance=1
+  for(const {hip,dir} of seat.userData.seatedLegs){
+   const a=x-hip.x,b=z-hip.z,t=clamp((a*dir.x+b*dir.z)/(dir.x**2+dir.z**2),0,1)
+   distance=Math.min(distance,Math.hypot(a-dir.x*t,b-dir.z*t))
+  }
+  const pressure=1-ramp(distance,.058,.207)
+  if(!pressure)return 0
+  // Follow both sides of the bound edge without ironing out the roll.
+  const top=seatSurface(seat,Math.max(1.627,x),Math.max(.661,z),null,0)
+  const sunk=seatSurface(seat,Math.max(1.627,x),Math.max(.661,z),null,coveredPan)
+  const thickness=.003+.046*(y-top-.008)
+  const pressed=top+thickness
+  const gather=.006*Math.sin(z*121+x*23)*pressure*(1-pressure)
+  const collapse=Math.max(0,y-pressed)*pressure
+  const lip=ramp(y,.397,.564)
+  // The seat grid stops short of the rounded edge at the gap.
+  // Extrapolate only that last 8 cm, never across the next pan.
+  const rim=ramp(z,.558,.661)
+  return lip*((sunk-top)*rim-collapse+gather)
+ }
+ // Evaluate the endpoint once per fit. Interpolation is reversible and
+ // always starts from the uncompressed folds.
+ const spans=[]
+ function span(attr,target){
+  spans.push({attr,rest:attr.array.slice(),target})
+ }
+ for(const mesh of [d.sheet,d.back,d.binding]){
+  const g=mesh.geometry,{position:p,normal:n}=g.attributes
+  const end=p.clone()
+  for(let i=0;i<p.count;i++)end.setY(i,p.getY(i)+lower(p.getX(i),p.getY(i),p.getZ(i)))
+  if(mesh===d.back){
+   // At full load the wool is only a few millimetres thick. Each lining
+   // stitch must stay beneath its own face stitch even on a steep fold.
+   const face=spans[0]
+   for(let i=0;i<p.count;i++){
+    const j=3*i
+    const t=ramp(face.rest[j+1]-face.target[j+1],.001,.015)
+    if(!t)continue
+    for(let k=0;k<3;k++){
+     const hit=face.target[j+k]-(k===1?.0022:0)
+     end.array[j+k]+=t*(hit-end.array[j+k])
+    }
+   }
+  }
+  const temp=new T.BufferGeometry()
+  temp.setIndex(g.index);temp.setAttribute('position',end)
+  temp.computeVertexNormals()
+  span(p,end.array);span(n,temp.attributes.normal.array)
+  g.computeBoundingSphere()
+  g.boundingSphere.radius+=.12
+ }
+ // Each running stitch is an instanced ellipsoid. Carry both needle holes
+ // through the same field, retaining its thickness as the thread tilts.
+ const attr=d.thread.instanceMatrix,to=attr.array.slice()
+ for(let i=0;i<d.thread.count;i++){
+  const j=i*16
+  const hole=s=>lower(to[j+12]+s*to[j+4],to[j+13]+s*to[j+5],to[j+14]+s*to[j+6])
+  const hi=hole(1),lo=hole(-1)
+  to[j+13]+=(hi+lo)*.5
+  to[j+5]+=(hi-lo)*.5
+ }
+ span(attr,to)
+ d.loadSpans=spans;d.lastWeight=0
+}
+function pressChecks(amount){
+ if(typeof throwRug==='undefined'||!throwRug.visible)return
+ sofaSeats[3].morphTargetInfluences[0]=amount*coveredPan
+ const d=throwRug.userData.drape
+ if(!d?.loadSpans||amount===d.lastWeight)return
+ d.lastWeight=amount
+ for(const {attr,rest,target} of d.loadSpans){
+  const a=attr.array
+  if(amount===0||amount===1)a.set(amount?target:rest)
+  else for(let i=0;i<a.length;i++)a[i]=rest[i]+(target[i]-rest[i])*amount
+  attr.needsUpdate=true
+ }
+}
+
+// A finished rectangle measures 688 by 1303 mm in the flat pattern.
+// Weave in the same coordinate system as the Blender UVs. Both bands of
+// cross-stitch then follow the folds without sliding as the seat flexes.
+function checkPlan(){
+ return {ground:'#edd5b1',warp:life.cuffYarn?.[1]||'#ad5040',weft:'#993c31',
+  trim:'#c59969',silk:'#fff0c1',repeat:82,along:48,across:45,pin:4,mark:0,...life.gingham}
+}
+function weaveChecks(c,v){
+ const w=c.canvas.width,h=c.canvas.height,random=seed(4115)
+ c.fillStyle=v.ground;c.fillRect(0,0,w,h)
+ for(const axis of [0,1]){
+  const span=axis?h:w,pitch=span*v.repeat/(axis?1303:688)
+  const bar=pitch*(axis?v.across:v.along)/100
+  const draw=(pos,width)=>axis?c.fillRect(0,pos,w,width):c.fillRect(pos,0,width,h)
+  c.fillStyle=axis?v.weft:v.warp
+  for(let at=-pitch;at<span;at+=pitch){
+   c.globalAlpha=.62;draw(at,bar)
+   c.globalAlpha=.86;draw(at-1,1.25);draw(at+bar,1.25)
+   if(v.pin){
+    c.globalAlpha=.45;draw(at+(pitch+bar)*.5-v.pin*.558,v.pin*1.116)
+   }
+  }
+  for(let i=0;i<span;i++){
+   c.globalAlpha=.03+random()*.123
+   c.fillStyle=i%2?'#311a10':'#fff9e6';draw(i,1)
+  }
+ }
+ c.globalAlpha=1
+ if(!v.mark)return
+ const stitch=(x,y,s)=>{
+  c.lineCap='round'
+  for(const [colour,weight,dy] of [['#2111098a',6,1.6],[v.silk,5,0],['#fffff583',1.3,-1]]){
+   c.beginPath();c.moveTo(x-5,y-s*5+dy);c.quadraticCurveTo(x,y+dy-1,x+5,y+s*5+dy)
+   c.strokeStyle=colour;c.lineWidth=weight;c.stroke()
+  }
+ }
+ // Canvas Y runs from the knotted edge towards the cushion back.
+ for(const y of [113,191]){
+  c.fillStyle=v.trim;c.fillRect(0,y-4,w,8)
+  c.fillStyle=v.silk;c.fillRect(0,y-1,w,2)
+ }
+ for(let i=0;i<8;i++)for(let k=0;k<16;k++)if(v.mark&(1<<k)){
+  const x=w*(i+.5)/8+(k%4-1.5)*12,y=152+(Math.floor(k/4)-1.5)*12
+  stitch(x,y,1);stitch(x,y,-1)
+ }
+}
+function dressChecks(){
+ const d=throwRug.userData.drape
+ if(!throwRug.visible||!d?.binding)return
+ const v=checkDraft?.plan||life.gingham
+ const mat=d.sheet.material
+ if(!v&&!d.loom)return
+ if(!d.loom){
+  const c=canvas(768,1456),map=texture(c)
+  map.anisotropy=8
+  d.loom={c,map,original:mat.map}
+ }
+ const loom=d.loom
+ const stamp=JSON.stringify(v)
+ if(v&&stamp!==loom.last){
+  weaveChecks(loom.c,v)
+  loom.map.needsUpdate=true;loom.last=stamp
+ }
+ mat.map=v?loom.map:loom.original
+ d.binding.material.color.set(v?.trim||threadPlan().yarn[0])
+ d.thread.material.color.set(v?.silk||'#543c2d')
+ const fringe=threadPlan()
+ fringe.yarn=v?[v.ground,v.warp,v.weft]:['#f2dcb8','#a64b40','#d18958']
+ tieFringe(throwRug,fringe)
+}
+function checkPrice(){
+ return save.owned.includes('ginger')?0:options.find(o=>o[0]==='ginger')[3]
+}
+function ginghamJob(){
+ const own=save.owned.includes('ginger')
+ return {id:'gingham',name:'A seat for two',place:'Sofa · Needlework',prize:'1 yarn + 1 dye',
+  path:'M3 4h18v15H3zM7 4v15m10-15v15M3 8h18M3 15h18m-12-5 5 3m0-3-5 3M5 19v3m5-3v3m4-3v3m5-3v3',
+  text:'Make a throw for the seat beside '+esc(companion().name)+'. Cross two different yarn colours and stitch a repeating border with at least three crosses.',
+  tip:own?'Pick Checks for the yarns, then Border to draw your motif. Save to fit the throw.':
+   'Knit the pouf first, then the blanket. Stitch each star to finish a pattern. Or buy the throw in the preview for '+checkPrice()+' CR.',
+  actions:[[own?'Design throw':'Preview throw',openChecks],[own?'Needlework':life.knits.includes(0)?'Knit blanket':'Knit pouf',()=>knit()],['Groom',groom]]}
+}
+function openChecks(){
+ if(mode!=='cabin'){if(travel)finishTravel(true);enterCabin()}
+ closePanel()
+ if(resting)standUp()
+ if($('#shop'))leaveActivity()
+ viewBefore=snapshot()
+ checkDraft={plan:checkPlan(),undo:[],page:'Checks',pressure:0}
+ throwRug.visible=true;settleBlankets()
+ checkCard()
+}
+function checkLens(camera){
+ const shop=$('#shop.checkStudio')
+ if(!shop)return
+ const panel=shop.getBoundingClientRect(),mobile=innerWidth<=700
+ const w=mobile?innerWidth:panel.left,h=Math.max(146,(mobile?panel.top:innerHeight)-92)
+ const hem=checkDraft.page==='Border',whole=checkDraft.page==='Sofa'
+ const span=whole?1.94:hem?.756:1.06,height=whole?1.17:hem?.418:1.015
+ const dist=whole?1.994:hem?.693:1.244
+ camera.fov=360/pi*Math.atan(innerHeight*Math.max(span/w,height/h)/(2*dist))
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-92,innerWidth,innerHeight)
+}
+function checkReady(v){
+ return v.warp!==v.weft&&v.mark.toString(2).split('1').length>3
+}
+function checkCommit(){
+ const v=checkDraft.plan
+ if(!save.owned.includes('ginger')){
+  const price=checkPrice()
+  if(save.credits<price)return tell('Knit the blanket or earn '+(price-save.credits)+' more CR')
+  save.credits-=price;save.owned.push('ginger')
+ }
+ if(!save.fitted.includes('ginger'))save.fitted.push('ginger')
+ life.gingham={...v}
+ const first=checkReady(v)&&!life.jobs.includes('gingham')
+ if(first){life.jobs.push('gingham');save.loom.yarn++;save.loom.dye++}
+ persist();leaveActivity();ping(650)
+ tell(first?'A seat for two · +1 yarn · +1 dye':'Gingham throw fitted')
+}
+function checkCard(){
+ const d=checkDraft,v=d.plan,price=checkPrice()
+ const btn=(k,name,active)=>'<button data-check="'+k+'" class="sub"'+(active==null?'':' aria-pressed="'+active+'"')+'>'+name+'</button>'
+ const colour=(k,label)=>'<label>'+label+'<input type="color" data-yarn="'+k+'" value="'+esc(v[k])+'"></label>'
+ const range=(k,label,lo,hi,suffix,value=v[k])=>'<label class="pickSpan">'+label+'<output>'+value+suffix+'</output><input data-unit="'+suffix+'" data-yarn="'+k+'" type="range" min="'+lo+'" max="'+hi+'" value="'+value+'"></label>'
+ const samples=throwSamples()
+ let tools
+ if(d.page==='Checks'){
+  tools='<div class="checkColours">'+colour('ground','Ground')+colour('warp','Warp')+colour('weft','Weft')+'</div>'+
+   range('repeat','Repeat',38,158,' mm')+range('along','Warp stripe',16,80,'%')+
+   range('across','Weft stripe',16,80,'%')+range('pin','Pinstripe',0,9,' mm')+
+   (samples.length?'<small>Warp from your yarn collection</small><div class="fringeSamples">'+samples.map((hex,i)=>'<button data-skein="'+i+'" aria-label="Warp '+esc(hex)+'" style="background:'+esc(hex)+'"></button>').join('')+'</div>':'')
+ }else if(d.page==='Border'){
+  tools='<div class="checkColours">'+colour('trim','Binding')+colour('silk','Silk')+'</div>'+
+   '<div class="checkChart"><div class="markGrid">'+Array.from({length:16},(_,i)=>'<button aria-label="Cross '+(i+1)+'" aria-pressed="'+!!(v.mark&1<<i)+'" data-cross="'+i+'">×</button>').join('')+'</div>'+
+   '<div class="refitNav">'+btn('mirror','Mirror')+btn('turn','Rotate')+btn('clear','Unpick')+'</div></div>'
+ }else tools='<small>Check the seat under your weight. The folds return as the pressure lifts.</small>'+range('pressure','Seat load',0,100,'%',Math.round(d.pressure*100))
+ card('Gingham throw','<div class="refitNav">'+['Checks','Border','Sofa'].map(k=>btn(k,k,d.page===k)).join('')+'</div>'+
+  '<div class="refitBody">'+tools+'</div><small role="status" id="checkNote"></small>'+
+  '<div class="refitFoot">'+btn('undo','Undo')+button('cancel','Cancel')+
+  '<button class="primary" data-check="save" '+(save.credits<price?'disabled':'')+'>'+(price?'Fit · '+price+' CR':'Save & fit')+'</button></div>','bespoke checkStudio')
+ const block=$('#shop.checkStudio')
+ function redraw(){
+  dressChecks()
+  block.querySelector('[data-check=undo]').disabled=!d.undo.length
+  $('#checkNote').textContent=save.credits<price?'Knit a blanket in Needlework or earn '+(price-save.credits)+' more CR.':life.jobs.includes('gingham')?'Your pattern follows this throw.':checkReady(d.plan)?'Ready to fit · 1 yarn + 1 dye':d.plan.warp===d.plan.weft?'Choose different warp and weft colours.':'Stitch at least three crosses in Border.'
+ }
+ if(d.page==='Border')standAt(.781,.387,.67,-pi/2,-.126)
+ else if(d.page==='Sofa')standAt(.24,1.648,.186,-1.783,-.617)
+ else standAt(.677,1.244,.68,-pi/2,-.634)
+ function record(){
+  d.undo.push({...d.plan});if(d.undo.length>60)d.undo.shift()
+ }
+ for(const el of block.querySelectorAll('[data-yarn]')){
+  const k=el.dataset.yarn
+  let editing=false
+  el.oninput=()=>{
+   if(k==='pressure')d.pressure=el.valueAsNumber/100
+   else{
+    if(!editing)record()
+    editing=true;d.plan[k]=el.type==='color'?el.value:el.valueAsNumber
+   }
+   if(el.type==='range')el.previousElementSibling.textContent=el.value+el.dataset.unit
+   redraw()
+  }
+  el.onchange=()=>{editing=false}
+ }
+ block.onclick=e=>{
+  const b=e.target.closest('button')
+  if(!b)return
+  const {check:k,cross,skein}=b.dataset
+  if(k==='save')return checkCommit()
+  if(['Sofa','Checks','Border'].includes(k)){d.page=k;d.pressure=0;return checkCard()}
+  if(k==='undo'){if(d.undo.length)d.plan=d.undo.pop();return checkCard()}
+  if(cross==null&&skein==null&&!k)return
+  record()
+  if(cross!=null){
+   v.mark^=1<<+cross
+   b.setAttribute('aria-pressed',!!(v.mark&1<<+cross))
+   return redraw()
+  }
+  if(skein!=null)v.warp=samples[+skein]
+  else{
+   let mask=0
+   for(let i=0;i<16;i++)if(v.mark&(1<<i)){
+    const x=i%4,y=i>>2
+    if(k==='mirror')mask|=1<<(4*y+3-x)
+    if(k==='turn')mask|=1<<(4*x+3-y)
+   }
+   v.mark=mask
+  }
+  checkCard()
+ }
+ redraw()
 }
 
 // One immutable loom repeat. Cap centres are keyed by pin, so unpicking
@@ -112394,13 +112707,13 @@ function stitchSofa(sofa,stock){
 
 // Sample the triangulated top, including the independent player load.
 // Outside the flat grid the rolled edges still need a triangle cast.
-function seatSurface(seat,x,z,base){
+function seatSurface(seat,x,z,base,force){
  const g=seat.geometry,p=base||g.attributes.position
  const {width,depth,widthSegments:w,depthSegments:d}=g.parameters
  const u=((x-seat.position.x)/width+.5)*w,v=((z-seat.position.z)/depth+.5)*d
  if(u<.081*w/width||u>w-.081*w/width||v<.081*d/depth||v>d-.081*d/depth)return
  const i=Math.floor(u),j=Math.floor(v),k=g.index.getX(g.groups[2].start)+j*(w+1)+i
- const a=u-i,b=v-j,load=base?0:seat.morphTargetInfluences?.[0]||0
+ const a=u-i,b=v-j,load=force??(base?0:seat.morphTargetInfluences?.[0]||0)
  const height=n=>p.getY(n)+(load?load*g.morphAttributes.position[0].getY(n):0)
  return seat.position.y+(a+b<=1?
   (1-a-b)*height(k)+a*height(k+1)+b*height(k+w+1):
@@ -112679,6 +112992,7 @@ function bindThrow(root){
  skin.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
  skin.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
  skin.setIndex(indices);skin.computeVertexNormals()
+ if(d.gingham&&typeof cutCheckLoad==='function')cutCheckLoad(d)
 }
 
 function frameBinding(root){
@@ -132748,6 +133062,7 @@ function finishCabin(){
  fitDrop(fittingsByName.get('throw').root,d.throw)
  blanketMark(fittingsByName.get('throw').root.userData.drape.sheet,d.throw,true)
  settleBlankets()
+ if(typeof dressChecks==='function')dressChecks()
  syncFieldPrints(d)
  dressBedBooks(d)
  dyeVoyage(d)
@@ -134227,6 +134542,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(checkDraft)return checkLens(camera)
  if(gesture?.kind==='sewingTray'&&gesture.look)return nookLens(camera,gesture)
  if(wayEdit)return wayLens(camera)
  if(jovSession&&$('#shop.jovInstrument')){
@@ -165998,6 +166314,10 @@ function walkCycle(dt){
  const speed=walking&&walkingFree?Math.min(1,d/(dt*1.55)):Number(walking)
  e.pace+=(speed-e.pace)*(1-Math.exp(-dt*14))
 }
+function applySofaWeight(weight){
+ for(let i=2;i<=3;i++)sofaSeats[i].morphTargetInfluences[0]=weight
+ if(typeof pressChecks==='function')pressChecks(weight)
+}
 function poseExplorer(){
  const carrying=gesture?.kind==='collect'&&gesture.grasp>0?gesture:null
  const lounge=explorer.lounge,rest=lounge?easeStep(lounge.t):0
@@ -166013,6 +166333,8 @@ function poseExplorer(){
  const e=explorer,job=writing||rubbing|| (operating?panelPose():grooming?brushing:lounge?null:gesture),eye=cabinEye.position
  e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||($('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
+ // The workshop hides the body while testing the supported cloth.
+ if(typeof checkDraft!=='undefined'&&checkDraft)applySofaWeight(checkDraft.pressure)
  if(!e.root.visible)return
  if(writing||operating||fitting||job?.kind==='budRelease'&&!job.walking)e.pace=0
  const quartering=job?.kind==='orchardPress'&&job.hips
@@ -166033,7 +166355,7 @@ function poseExplorer(){
  const sitting=(seat||job?.pose)?.a,privateBed=sitting==='privateBed'
  if(typeof setWeight==='function')setWeight(seat||job?.pose,sitting==='windowSet'?easeStep((seated-.71)/.29):0)
  const seatLoadFactor=sitting==='sit'?easeStep((seated-.70)/.29):0
- for(let i=2;i<=3;i++)sofaSeats[i].morphTargetInfluences[0]=seatLoadFactor
+ applySofaWeight(seatLoadFactor)
  if(typeof breakfast!=='undefined'&&breakfast)loadBooth(sitting==='dine'?easeStep((seated-.68)/.29):typeof refit!=='undefined'&&refit?.view==='saddlery'?(refit.previewLoad||0)*.01:0)
  if(typeof bunkQuilt!=='undefined'&&bunkQuilt)bunkQuilt.morphTargetInfluences[0]=sitting==='sleep'?easeStep((seated-.69)/.31):0
  if(typeof watchPad!=='undefined'&&watchPad)watchPad.morphTargetInfluences[0]=sitting==='starsSeat'?easeStep((seated-.76)/.22):0
