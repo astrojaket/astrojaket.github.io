@@ -1474,6 +1474,18 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.bespoke .budSwatches [aria-pressed=true]{border-color:#8de2d6;background:#8de2d61c}
 
 #shop.scrapBench .scrapSample{display:grid;grid-template-columns:49% 1fr;gap:10px;align-items:center}
+.cutStock,.grainDial{display:grid;align-items:center;gap:7px;font-size:12px;margin:6px 0}
+.cutStock{grid-template-columns:auto minmax(0,1fr)}
+.cutStock select{min-width:0;height:32px;background:#1c303b;border:1px solid var(--edge);color:white;border-radius:7px;padding:3px 8px}
+.grainDial{grid-template-columns:48px 1fr 46px}
+.grainDial output{text-align:right;color:var(--mint)}
+#shop .grainDial input{min-width:0;width:100%;height:26px;margin:0}
+#shop.scrapBench .scrapSample .refitNav button{padding:3px;font-size:11px;min-height:33px}
+#shop.scrapBench .scrapSample .refitNav button[aria-pressed=true]{background:#2d524f;color:#bfffe7}
+#cutSample{width:100%;display:block;margin:7px 0;touch-action:none;cursor:grab;border-radius:5px;outline:1px solid #eee5cb80}
+#cutSample:focus-visible{outline:2px solid var(--mint)}
+#cutSample:active{cursor:grabbing}
+#grainHint{color:var(--mint)}
 #scrapMap{width:100%;background:#142129;touch-action:none;cursor:crosshair;border-radius:6px;outline:1px solid #ffffff30}
 #scrapMap:focus-visible{outline:2px solid var(--mint)}
 #shop.scrapBench .scraps{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:8px 0;font-size:12px}
@@ -85207,6 +85219,15 @@ function coatMaterial(fur,mark,k){
     }
     if(ruffMask>0.)surfaceInfo.zw=vec2(ruffMask,124./255.);
    #endif
+   #if defined(RABBIT) && defined(STANDARD) && !defined(GUARD_HAIR)
+    if(region==5.){
+     // The moving lid passes over the orbit. Ease out screen-space
+     // contact inside it, leaving the painted margin and cheek grain.
+     vec3 pt=vec3(abs(groom.x),groom.yz)-eyeSite.xyz;
+     float socket=1.-smoothstep(.019,.039,length(pt));
+     if(socket>0.)surfaceInfo.zw=vec2(socket,124./255.);
+    }
+   #endif
    #if defined(STANDARD) && defined(GUARD_HAIR)
     // Resolve the lateral footprint in pixels. Fine hairs transmit
     // more light, while individual locks stay distinct in a close-up.
@@ -85231,6 +85252,17 @@ function coatMaterial(fur,mark,k){
     // Combing separates the lifted locks from the surrounding nap.
     weight=mix(weight,.88,min(1.,length(laid.xyz))*(.55+.45*laid.w));
     float ribbonCoverage=mix(.63,1.,smoothstep(0.,.51,rim*halfWidth));
+    if(region==5.||region==7.){
+     // A wide ribbon is a lock of hairs. Feather the square root edge
+     // into the underlying pelt and split the lock into tapered strands
+     // only where individual hairs are large enough to resolve.
+     float faceDetail=smoothstep(.68,2.2,halfWidth);
+     float edge=smoothstep(.0,.21,tip)*(1.-smoothstep(.61,1.,tip));
+     float shaft=abs(strandUV.x)/max(.01,1.-tip);
+     float fray=.78+.22*cos(8.8*strandUV.x+1.4*tip+558.*groom.x);
+     float side=1.-smoothstep(.46,1.,shaft);
+     ribbonCoverage*=mix(1.,(.29+.71*edge)*(.28+.72*side)*fray,faceDetail);
+    }
     gl_FragColor.a=weight*ribbonCoverage*(1.-.68*smoothstep(.68,1.,tip));
     // No depth write. Preserve the finish of the actual receiver, too.
     surfaceInfo=vec4(0.);
@@ -85321,7 +85353,9 @@ function coatTint(k,zone,x,y,z,nz=1){
    white=Math.max(white,.56*ring*plane)
    shade*=1-.32*(1-smooth(orbit,.012,.032))*plane
   }else{
-   const shadow=1-smooth(orbit+.42*speck,.014,.037)
+   // Keep the pale guard coat visible in the rabbit's broad eye socket.
+   // Let the colour grade through the fold as far as the cheek.
+   const shadow=k===2?.72*(1-smooth(orbit+.31*speck,.004,.039)):1-smooth(orbit+.42*speck,.014,.037)
    const cream=smooth(orbit+speck,.017,.029)*(1-smooth(orbit+speck,.029,.048))
    white=Math.max(white,(k===2?.08:.11)*cream*(.5+.5*smooth(y,-.011,.043)))
    white*=1-.75*shadow
@@ -100504,6 +100538,11 @@ function homeProjects(){
    text:'Tint six or more panes in at least two colours. Hang the sun catcher and save your design to earn dye for the loom.',
    tip:'Mix your own tints or try colours from petals you collected on the sill.',
    actions:[['Make sun catcher',edit('blind','roseOpen')]]},
+  {id:'biasCut',name:'On the bias',place:'Sofa · Seat 03',prize:'2 flax',
+   path:'M2 12 12 2l10 10-10 10zM7 7l10 10m0-10L7 17M4 10l6-6m4 16 6-6',
+   text:'Cut four patches from loom cloth on one quilt. Turn the grain for at least one piece and save the seat.',
+   tip:rolls?'Choose a roll above the cutting diagram. Drag the swatch to line up the threads.':'Choose Hand loom and weave your first roll. The cloth stays in your collection even if you cancel a cut.',
+   actions:[...(rolls?[['Cut patches',edit('seatCover2','piecesOpen')]]:[]),['Hand loom',()=>{loom();$('#loomTarget').value='biasCut'}],['Window garden',()=>backHome('garden')]]},
   {id:'scrapSeat',name:'Keepsake quilt',place:'Sofa · Seat 03',prize:'1 yarn + 1 dye',
    path:'M3 3h18v18H3zM3 12h18M12 3v18M3 12l9-9 9 9-9 9z',
    text:'Piece six or more patches in at least two colours on one seat. Save the quilt to earn yarn and dye for the loom.',
@@ -108583,6 +108622,11 @@ function loom(print){
    $('#fitNote').textContent='Cloth woven. Save to line this drawer. Cancelling keeps your cloth.'
    return
   }
+  if(target==='biasCut'){
+   openRefit('seatCover2')
+   piecesAction('piecesOpen',index)
+   return
+  }
   if(seatPanels.has(target)){
    openRefit(target)
    recordFinish()
@@ -108650,7 +108694,7 @@ function loom(print){
  '<div class="handLoomAction">'+manual+'</div>'+
  '</div><div><div class="tiny">Cloth preview</div><canvas id="bolt" width="576" height="192"></canvas>'+
  '<button class="sub" id="resetDyes" hidden>Use base weft on all rows</button>'+samples+'<button id="tailStripe" class="sub" hidden>Use tail stripes</button>'+stripePanel()+w.colors.map((col,i)=>'<label class="yarn">'+['Warp','Weft'][i]+'<input aria-label="'+['Warp','Weft'][i]+'" type="color" value="'+col+'" id="thread'+i+'"><span id="chips'+i+'">'+chips(i,palettes[0].swatches)+'</span>'+'</label>').join('')+
- '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
+ '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
  [...seatPanels.keys()].map((id,i)=>'<option value="'+id+'">Seat '+(i+1)+' · border</option>').join('')+'<option value="duvet">Bunk quilt</option><option value="pillows">Pillow · Aisle</option><option value="wallPillow">Pillow · Wall</option><option value="bedFold">Bunk sheet &amp; cuff</option><option value="starDrape">Starboard curtain</option><option value="portDrape">Port curtain</option>'+
  (save.rooms.includes('games')?'<option value="games:baize">Games table</option><option value="games:clubBrass">Engrave expedition handle</option>'+clubIDs.map((id,i)=>'<option value="'+id+'">'+['Left','Centre','Right'][i]+' arcade speaker</option>').join(''):'')+
  (save.rooms.includes('bedroom')?'<option value="bedroom:scarf">Travel scarf</option>'+[0,1,2].map(i=>'<option value="bedroom:jersey'+i+'">Folded knit · '+['Lower','Middle','Upper'][i]+'</option>').join('')+liningIds.map((id,i)=>'<option value="'+id+'">Wall cloth · '+['Entrance','Bed','Window'][i]+'</option>').join(''):'')+
@@ -114573,9 +114617,9 @@ const seatTape=new WeakMap()
 function dressSeat(m,style){
  let tape=seatTape.get(m)
  if(!tape){
-  const patches=new T.DataTexture(new Uint8Array(4096),32,32)
+  const patches=new T.DataTexture(new Uint8Array(8192),32,64)
   patches.magFilter=patches.minFilter=T.NearestFilter
-  tape={pieceDyes:{value:patches},weltCut:{value:new T.Vector4()},weltYarn:{value:new T.Color()},quilting:{value:new T.Vector4()},bindingSize:{value:new T.Vector4()},bindingTint:{value:new T.Color()},
+  tape={pieceCloth:{value:null},pieceDyes:{value:patches},weltCut:{value:new T.Vector4()},weltYarn:{value:new T.Color()},quilting:{value:new T.Vector4()},bindingSize:{value:new T.Vector4()},bindingTint:{value:new T.Color()},
    bindingYarn:{value:new T.Color()},bindingWeave:{value:null},bindingHeight:{value:null},
    bindingCut:{value:new T.Vector4()},bindingPile:{value:0}}
   seatTape.set(m,tape)
@@ -114609,6 +114653,7 @@ function dressSeat(m,style){
    varying float edgeGap;
    uniform vec4 bindingSize,quilting,weltCut;
    uniform sampler2D pieceDyes;
+   uniform highp sampler2DArray pieceCloth;
    uniform vec3 weltYarn;
    varying float weltDistance;
    // Distance across a seam and phase along it, measured on the pattern
@@ -114698,9 +114743,25 @@ function dressSeat(m,style){
      vec2 dir=vec2(quilting.z,quilting.z+quilting.w);
      vec2 block=floor((cos(dir)*seatCut.x+sin(dir)*seatCut.z)/quilting.y);
      if(quilting.w<.01)block.y=0.;
-     vec4 dye=texture2D(pieceDyes,(block+16.5)/32.);
-     vec3 yarn=diffuseColor.rgb/max(vec3(.028),diffuse);
-     diffuseColor.rgb=mix(diffuseColor.rgb,dye.rgb*clamp(yarn,vec3(.24),vec3(1.3)),interior*dye.a);
+     ivec2 tile=ivec2(block)+ivec2(16);
+     vec4 dye=texelFetch(pieceDyes,tile,0);
+     vec2 cut=seatCut.zx*vec2(1.,-1.);
+     vec2 dx=dFdx(cut),dy=dFdy(cut);
+     if(dye.a>.49&&dye.a<.51){
+      // Keep derivatives within the cloth, even across a diagonal
+      // cut whose neighbour belongs to a different roll.
+      vec2 config=round(255.*texelFetch(pieceDyes,tile+ivec2(0,32),0).rg);
+      float turn=radians(round(dye.b*255.));
+      float c=cos(turn),s=sin(turn);
+      mat2 grain=mat2(c,-s,s,c)*(100./config.y);
+      vec2 patchUV=grain*cut+dye.rg*(255./256.);
+      vec4 yarn=textureGrad(pieceCloth,vec3(patchUV,config.x),grain*dx,grain*dy);
+      diffuseColor.rgb=mix(diffuseColor.rgb,yarn.rgb,interior);
+      relief+=interior*.00155*(yarn.a-.58);
+     }else if(dye.a>.9){
+      vec3 yarn=diffuseColor.rgb/max(vec3(.028),diffuse);
+      diffuseColor.rgb=mix(diffuseColor.rgb,dye.rgb*clamp(yarn,vec3(.24),vec3(1.3)),interior);
+     }
      diffuseColor.rgb*=1.-pull*sew.y;
      diffuseColor.rgb=mix(diffuseColor.rgb,bindingYarn*.91,interior*sew.z);
      relief+=interior*(.00067*sew.z-quilting.x*sew.x);
@@ -114781,13 +114842,63 @@ function focusSeat(detail=false){
 
 // Keep the cut pieces indexed by the two seam families. Adjusting the
 // pitch can hide a patch beyond the selvage without discarding it.
+// Solid scraps keep their original hex strings. A cloth cut names an
+// immutable loom roll and a transform in the flat seat pattern. The
+// origin is the seat centre, shared by neighbouring pieces so a plaid
+// can run across seams or turn at a single panel.
+function isClothCut(cut){
+ return !!cut&&Number.isInteger(cut.roll)&&!!save.textiles[cut.roll]&&
+  [cut.x,cut.y,cut.turn,cut.cm].every(Number.isInteger)&&
+  cut.x>=0&&cut.x<256&&cut.y>=0&&cut.y<256&&cut.turn>=0&&cut.turn<180&&cut.cm>=6&&cut.cm<=60
+}
+function clothCut(roll){return {roll,x:0,y:0,turn:0,cm:24}}
+function rollLayers(tape,rolls){
+ const key=rolls.join('/')
+ if((tape.rollKey||'')===key)return
+ tape.rollKey=key
+ const uniform=tape.pieceCloth
+ uniform.value?.dispose()
+ uniform.value=null
+ if(!rolls.length)return
+ // Each layer repeats independently. Mipmaps therefore never mix two
+ // different rolls. Keep the thread height in alpha and budget the
+ // resolution for the number of distinct fabrics on this seat.
+ const n=rolls.length,size=n<=8?512:n<=32?256:n<=128?128:64
+ const data=new Uint8Array(n*size*size*4),c=canvas(size)
+ c.imageSmoothingQuality='high'
+ const read=t=>{
+  c.drawImage(t.image,0,0,size,size)
+  return c.getImageData(0,0,size,size).data
+ }
+ for(const [i,roll] of rolls.entries()){
+  const {colour,bump}=wovenMap(roll),rgb=read(colour),height=read(bump)
+  for(let j=3;j<rgb.length;j+=4)rgb[j]=height[j-3]
+  data.set(rgb,i*rgb.length)
+ }
+ const map=new T.DataArrayTexture(data,size,size,n)
+ map.colorSpace=T.SRGBColorSpace
+ map.magFilter=T.LinearFilter
+ map.minFilter=T.LinearMipmapLinearFilter
+ map.wrapS=map.wrapT=T.RepeatWrapping
+ map.generateMipmaps=true
+ map.anisotropy=4
+ map.needsUpdate=true
+ uniform.value=map
+}
 function updatePieces(tape,v){
  const map=tape.pieceDyes.value,bytes=map.image.data
  bytes.fill(0)
- for(const [id,hex] of Object.entries(v.patches||{})){
-  if(!/^#[a-f0-9]{6}$/i.test(hex)||!Number.isInteger(+id)||id<0||id>=1024)continue
-  const c=new T.Color(hex)
-  bytes.set([Math.round(255*c.r),Math.round(255*c.g),Math.round(255*c.b),255],id*4)
+ const rolls=[...new Set(Object.values(v.patches||{}).filter(isClothCut).map(c=>c.roll))].sort((a,b)=>a-b)
+ rollLayers(tape,rolls)
+ for(const [id,cut] of Object.entries(v.patches||{})){
+  if(!Number.isInteger(+id)||id<0||id>=1024)continue
+  if(isClothCut(cut)){
+   bytes.set([cut.x,cut.y,cut.turn,128],id*4)
+   bytes.set([rolls.indexOf(cut.roll),cut.cm,0,0],4096+id*4)
+  }else if(/^#[a-f0-9]{6}$/i.test(cut)){
+   const c=new T.Color(cut)
+   bytes.set([Math.round(255*c.r),Math.round(255*c.g),Math.round(255*c.b),255],id*4)
+  }
  }
  map.needsUpdate=true
 }
@@ -114806,14 +114917,31 @@ function pieceSheet(v){
  return {cells,nx,nz,used,plan}
 }
 function pieceCount(v,sheet){
- const dyes=new Set()
- let count=0
+ const dyes=new Set(),turns=new Set()
+ let count=0,woven=0
  for(const [cell,area] of sheet.used){
-  const hex=v.patches?.[cell]
-  if(area<6||!/^#[0-9a-f]{6}$/i.test(hex))continue
-  count++;dyes.add(hex.toLowerCase())
+  const cut=v.patches?.[cell]
+  if(area<6)continue
+  if(isClothCut(cut)){
+   count++;woven++;turns.add(cut.turn);dyes.add('roll'+cut.roll)
+  }else if(/^#[0-9a-f]{6}$/i.test(cut)){
+   count++;dyes.add(cut.toLowerCase())
+  }
  }
- return {count,ready:count>=6&&dyes.size>=2}
+ return {count,ready:count>=6&&dyes.size>=2,woven,turns:turns.size}
+}
+function biasBonus(){
+ if(life.jobs.includes('biasCut'))return ''
+ for(const id of seatPanels.keys()){
+  const v=coverStyle(save.interiors,id)
+  if(!v.quilted||!v.patches)continue
+  const {woven,turns}=pieceCount(v,pieceSheet(v))
+  if(woven<4||turns<2)continue
+  life.jobs.push('biasCut')
+  save.loom.flax+=2
+  return 'On the bias · +2 flax'
+ }
+ return ''
 }
 function piecesBonus(){
  if(life.jobs.includes('scrapSeat'))return ''
@@ -114826,11 +114954,11 @@ function piecesBonus(){
  }
  return ''
 }
-function piecesAction(cmd){
+function piecesAction(cmd,roll){
  const r=refit,v=coverStyle(r.parts,r.id)
  if(cmd==='piecesOpen'){
   if(!v.quilted){recordFinish();changeFinish({quilted:true})}
-  r.pieces={ink:'#a95539',erase:false,close:false}
+  r.pieces={ink:'#a95539',erase:false,close:false,cut:save.textiles[roll]?clothCut(roll):null}
  }else if(cmd==='piecesExit'){
   r.pieces=null;refitView('seatCover')
  }else if(cmd==='piecesZoom')r.pieces.close=!r.pieces.close
@@ -114848,15 +114976,21 @@ function piecesPanel(){
  const samples=dyes.filter(([,c])=>c?.length).map(([label,colours])=>
   '<div class="scraps"><span>'+esc(label)+'</span>'+[...new Set(colours)].filter(hex=>/^#[0-9a-f]{6}$/i.test(hex)).map(hex=>
    '<button type="button" data-scrap="'+hex+'" style="background:'+hex+'" aria-label="'+esc(label)+' '+hex+'"></button>').join('')+'</div>').join('')
+ const rollList=save.textiles.length?'<label class="cutStock">Fabric<select id="cutStock"><option value="-1">Solid colour</option>'+
+  save.textiles.map((t,i)=>'<option value="'+i+'" '+(tool.cut?.roll===i?'selected':'')+'>Roll '+(i+1)+' · '+esc(t.name||threadCount(t)+' threads')+'</option>').join('')+'</select></label>':''
+ const cutDial=(key,label,max,unit)=>'<label class="grainDial">'+label+'<input type="range" aria-label="'+label+'" data-grain="'+key+'" min="'+(key==='cm'?6:0)+'" max="'+max+'" value="'+tool.cut[key]+'"><output>'+tool.cut[key]+unit+'</output></label>'
+ const grainControls=tool.cut?cutDial('turn','Grain',179,'°')+cutDial('cm','Repeat',60,' cm')+
+  '<small id="grainHint" role="status"></small><small>Drag the swatch to shift the pattern. Tap the diagram or seat to sew. Sample copies a fitted cut.</small>':samples
+ const hint=tool.cut?'<canvas id="cutSample" width="288" height="144" tabindex="0" aria-label="Shift pattern by dragging or using arrow keys"></canvas>':'<small>Tap or drag on the seat or diagram. The aisle is at the bottom.</small>'
  const scroll=$('#shop.scrapBench .refitBody')?.scrollTop||0
  card('Seat 0'+(+id.slice(-1)+1)+' · Patchwork',
   '<div class="refitBody"><div class="refitNav">'+buttonFor('piecesZoom',tool.close?'Full seat':'Inspect')+
   buttonFor('piecesClear','Clear','id="scrapClear"')+buttonFor('undo','Undo','id="undoFinish" '+(past.length?'':'disabled'))+'</div>'+
-  '<div class="scrapSample"><canvas id="scrapMap" width="192" height="222" tabindex="0" aria-label="Seat pattern. Move with arrows and stitch with space."></canvas>'+
-  '<div><output id="patchCount" aria-live="polite"></output><small>Tap or drag on the seat or diagram. The aisle is at the bottom.</small>'+
-  '<div class="seatDyes"><label>Mix<input type="color" id="patchInk" aria-label="Patch colour" value="'+tool.ink+'"></label></div>'+
-  '<div class="refitNav"><button type="button" class="sub" id="scrapErase">Erase</button></div></div></div>'+
-  samples+finishDial('wadding','Padding',0,18,1,v.wadding??9,1,' mm')+
+  rollList+'<div class="scrapSample"><canvas id="scrapMap" width="192" height="222" tabindex="0" aria-label="Seat pattern. Move with arrows and stitch with space."></canvas>'+
+  '<div><output id="patchCount" aria-live="polite"></output>'+hint+
+  '<div class="seatDyes" '+(tool.cut?'style="display:none"':'')+'><label>Mix<input type="color" id="patchInk" aria-label="Patch colour" value="'+tool.ink+'"></label></div>'+
+  '<div class="refitNav"><button type="button" class="sub" id="scrapErase">Erase</button>'+(rollList?'<button type="button" class="sub" id="scrapPick">Sample</button>':'')+'</div></div></div>'+
+  grainControls+finishDial('wadding','Padding',0,18,1,v.wadding??9,1,' mm')+
   finishDial('interval','Row spacing',55,255,1,v.interval??124,1,' mm')+
   finishDial('biasAngle','Direction',-90,90,1,v.biasAngle??45,1,'°')+
   finishDial('crossAngle','Crossing angle',0,90,1,v.crossAngle??90,1,'°')+
@@ -114864,34 +114998,118 @@ function piecesPanel(){
   buttonFor('cancel','Cancel')+button('refit','Save'+oilCost(parts),'primary','data-cmd="save"')+'</div>','bespoke tapeBench scrapBench')
  const el=$('#scrapMap'),ctx=el.getContext('2d'),ink=$('#patchInk'),erase=$('#scrapErase')
  let sheet=pieceSheet(v),cursor=null
+ const scraps=new Map()
  const choose=hex=>{
   tool.erase=!hex
   if(hex)tool.ink=ink.value=hex
   refresh()
   erase.setAttribute('aria-pressed',String(tool.erase))
   erase.textContent=tool.erase?'Stitch':'Erase'
+  if(rollList)$('#scrapPick').setAttribute('aria-pressed',String(!!tool.pick))
   for(const b of $('#shop').querySelectorAll('[data-scrap]'))b.setAttribute('aria-pressed',String(!!hex&&b.dataset.scrap===hex))
  }
  choose(tool.erase?null:tool.ink)
- erase.onclick=()=>choose(tool.erase?tool.ink:null)
+ erase.onclick=()=>{tool.pick=false;choose(tool.erase?tool.ink:null)}
+ if(rollList){
+  $('#cutStock').onchange=e=>{
+   const roll=+e.target.value
+   tool.cut=roll<0?null:{...(tool.cut||clothCut(roll)),roll}
+   tool.pick=tool.erase=false
+   piecesPanel()
+  }
+  $('#scrapPick').onclick=()=>{
+   tool.pick=!tool.pick
+   choose(tool.ink)
+  }
+ }
+ if(tool.cut){
+  const roll=tool.cut,sample=$('#cutSample'),pen=sample.getContext('2d')
+  const {width:w,height:h}=sample
+  const swatch=pen.createPattern(loomTexture(roll.roll).image,'repeat')
+  const pitch=()=>.24/roll.cm*100
+  function update(){
+   const a=roll.turn*pi/180,s=w/(pitch()*loomTexture(roll.roll).image.width)
+   pen.save()
+   pen.translate(w/2,h/2);pen.rotate(a);pen.scale(s,s)
+   pen.translate(-roll.x/256*loomTexture(roll.roll).image.width,-roll.y/256*loomTexture(roll.roll).image.height)
+   pen.fillStyle=swatch;pen.fillRect(-w/s,-w/s,2*w/s+loomTexture(roll.roll).image.width,2*w/s+loomTexture(roll.roll).image.height)
+   pen.restore()
+   pen.strokeStyle='#fffbeb';pen.lineWidth=2;pen.beginPath()
+   pen.moveTo(w/2,0);pen.lineTo(w/2,12);pen.moveTo(0,h/2);pen.lineTo(12,h/2);pen.stroke()
+   sample.setAttribute('aria-label','Shift pattern '+Math.round(100*roll.x/256)+'%, '+Math.round(100*roll.y/256)+'%. Drag or use arrow keys.')
+  }
+  const wrap=n=>Math.round(n)&255
+  let drag
+  sample.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return
+   sample.setPointerCapture(e.pointerId)
+   drag={id:e.pointerId,x:roll.x,y:roll.y,start:e.clientX,top:e.clientY}
+  }
+  sample.onpointermove=e=>{
+   if(!drag||drag.id!==e.pointerId)return
+   const scale=pitch()*256/sample.getBoundingClientRect().width,a=roll.turn*pi/180
+   const x=e.clientX-drag.start,y=e.clientY-drag.top
+   roll.x=wrap(drag.x-scale*(Math.cos(a)*x+Math.sin(a)*y))
+   roll.y=wrap(drag.y-scale*(-Math.sin(a)*x+Math.cos(a)*y))
+   update()
+  }
+  sample.onlostpointercapture=()=>drag=null
+  sample.onkeydown=e=>{
+   const d={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key]
+   if(!d)return
+   e.preventDefault();e.stopPropagation()
+   const a=roll.turn*pi/180,step=e.shiftKey?16:4
+   roll.x=wrap(roll.x+step*(Math.cos(a)*d[0]+Math.sin(a)*d[1]))
+   roll.y=wrap(roll.y+step*(-Math.sin(a)*d[0]+Math.cos(a)*d[1]))
+   update()
+  }
+  for(const input of $('#shop').querySelectorAll('[data-grain]'))input.oninput=()=>{
+   const key=input.dataset.grain
+   roll[key]=+input.value
+   input.nextElementSibling.value=input.value+(key==='cm'?' cm':'°')
+   update()
+  }
+  update()
+ }
+
  ink.oninput=()=>choose(ink.value)
  for(const b of $('#shop').querySelectorAll('[data-scrap]'))b.onclick=()=>choose(b.dataset.scrap)
  function refresh(){
   const style=current(),{cells,nx,nz}=sheet
-  const {count,ready}=pieceCount(style,sheet)
+  const {count,ready,woven,turns}=pieceCount(style,sheet)
   const img=ctx.createImageData(nz,nx),pixels=img.data
   const ground=seat.material.color.getHex()
   const palette=new Map()
-  for(const key of sheet.used.keys())palette.set(key,style.patches?.[key]?parseInt(style.patches[key].slice(1),16):ground)
+  for(const key of sheet.used.keys()){
+   const piece=style.patches?.[key]
+   if(isClothCut(piece)){
+    if(!scraps.has(piece.roll)){
+     const c=canvas(64)
+     c.imageSmoothingQuality='high'
+     c.drawImage(loomTexture(piece.roll).image,0,0,64,64)
+     scraps.set(piece.roll,c.getImageData(0,0,64,64).data)
+    }
+    const a=piece.turn*pi/180,scale=6400/piece.cm
+    palette.set(key,{x:piece.x/4,y:piece.y/4,c:scale*Math.cos(a),s:scale*Math.sin(a),rgb:scraps.get(piece.roll)})
+   }else palette.set(key,typeof piece==='string'?parseInt(piece.slice(1),16):ground)
+  }
   for(let i=0;i<cells.length;i++){
    const index=cells[i]
    if(index<0)continue
-   const tint=cells[i-1]!==index||cells[i-nz]!==index?0xe8d3a9:palette.get(index)
+   let tint=cells[i-1]!==index||cells[i-nz]!==index?0xe8d3a9:palette.get(index)
+   if(tint.rgb){
+    const u=((i%nz+.5)/nz-.5)*1.205,v=((Math.floor(i/nz)+.5)/nx-.5)*1.39
+    const x=Math.floor(tint.x+tint.c*u+tint.s*v)&63,y=Math.floor(tint.y-tint.s*u+tint.c*v)&63
+    pixels.set(tint.rgb.subarray(4*(x+y*64),4*(x+y*64)+4),4*i)
+    continue
+   }
    pixels[4*i]=tint>>16;pixels[4*i+1]=tint>>8&255;pixels[4*i+2]=tint&255;pixels[4*i+3]=255
   }
   ctx.putImageData(img,0,0)
   if(cursor){ctx.strokeStyle='#94fff1';ctx.lineWidth=2;ctx.strokeRect(cursor[0]-4,cursor[1]-4,8,8)}
-  $('#patchCount').value=count+' '+(count===1?'patch':'patches')+(tool.erase?' · Erasing':'')
+  $('#patchCount').value=count+' '+(count===1?'patch':'patches')+(tool.pick?' · Sampling':tool.erase?' · Erasing':'')
+  if(tool.cut)$('#grainHint').textContent=life.jobs.includes('biasCut')?woven+' woven · On the bias complete':
+   woven>=4&&turns>=2?'Ready to save for 2 flax.':woven+'/4 woven · '+turns+'/2 angles for 2 flax'
   $('#scrapClear').disabled=!Object.keys(style.patches||{}).length
   $('#fitNote').textContent=life.jobs.includes('scrapSeat')?'Keepsake quilt complete. Try a new shade after grooming.':
    ready?'Ready to save for one yarn and one dye.':'Sew six patches in two colours for one yarn and one dye.'
@@ -114899,10 +115117,23 @@ function piecesPanel(){
  const sew=index=>{
   if(!(sheet.used.get(index)>=6))return
   const patches={...current().patches}
-  if(tool.erase?!patches[index]:patches[index]===tool.ink)return
+  if(tool.pick){
+   const found=patches[index]
+   if(!found)return tell('Sample a sewn patch first.')
+   tool.cut=isClothCut(found)?{...found}:null
+   if(!tool.cut)tool.ink=found
+   tool.pick=false;tool.stroke=null
+   return piecesPanel()
+  }
+  const next=tool.cut||tool.ink
+  if(tool.erase?!patches[index]:JSON.stringify(patches[index])===JSON.stringify(next))return
+  if(tool.cut&&!tool.erase){
+   const rolls=new Set(Object.values({...patches,[index]:next}).filter(isClothCut).map(c=>c.roll))
+   if(rolls.size>256)return tell('This seat holds 256 different rolls. Reuse one or remove a roll.')
+  }
   if(!tool.stroke?.recorded){recordFinish();if(tool.stroke)tool.stroke.recorded=true}
   if(tool.erase)delete patches[index]
-  else patches[index]=tool.ink
+  else patches[index]=tool.cut?{...tool.cut}:tool.ink
   const cover=parts[id]??={}
   cover.patches=patches
   updatePieces(seatTape.get(seat.material),current())
@@ -138306,7 +138537,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
