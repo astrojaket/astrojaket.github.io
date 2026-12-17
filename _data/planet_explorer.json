@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "b4f303d25f0cf21517c513c168b4a9520a81cf9593ead49126a22785cd4da880",
+    "title": "First light",
+    "note": "The new Saturn loading screen tracks the game as it arrives. Aboard Aster, daylight now reaches farther across the cabin. Look for soft shadows where Miso settles on the sofa, then try the warmer lights over the cushions and the desk.",
+    "tip": "Choose Cabin → Decorate and select Sofa lights. Try an evening preview, adjust the angle and dim a single lamp. Undo lets you compare the result before you save.",
+    "alt": "Miso steps onto a patterned rug in the sunlit command cabin. Saturn fills the window between the survey desk and the grey sofa.",
+    "date": "2026-12-17",
+    "build": "b4f303d25f0c",
+    "number": 29,
+    "mb": 51.3,
+    "image": "b4f303d25f0c.jpg"
+  },
+  {
     "sha256": "fdd5bc7a29a87c9e5e60a947516c271d5508eae527282c43d098cd85baea5598",
     "title": "Field editions",
     "note": "Pick a guide from the shelf beneath a reading lamp. A little lift brings it to your hands. Carry it to the window, open it and see what you remember. Each window holds five books in an order you choose. A new binding follows that title wherever you read it.",
