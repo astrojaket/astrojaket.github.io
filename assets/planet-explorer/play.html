@@ -100854,7 +100854,7 @@ function pickAt(x,y){
  if(hit.object===monitor&&hit.uv.y<.15)return deskPageKey(hit.uv.x<.5?-1:1)
  for(let cur=hit.object;cur;cur=cur.parent){
   const item=cur.userData.use
-  if(item){item.hit=hit.point.clone();return item}
+  if(item){item.hit=hit.point.clone();if(item.a==='drawer')item.slot=hit.object.userData.toolSlot;return item}
  }
 }
 // Shared by hand interactions and the camera. A closed door blocks both.
@@ -100972,6 +100972,11 @@ function updateInteraction(){
    return
   }
   else if(focusItem.root.userData.tea||focusItem.root.userData.teaItem)dy=y+115
+  else if(focusItem.a==='drawer'){
+   dy=y+46
+   const margin=Math.min(innerWidth/2,label.offsetWidth/2+9)
+   dx=clamp(x,margin,innerWidth-margin)
+  }
   else if(focusItem.a==='deskKit'||focusItem.a==='bedJournal')dy=y+76
   else if(focusItem.a==='sample'&&focusItem.root.userData.socket!=null){
    const foot=focusItem.root.localToWorld(V(0,-.04,.17)).project(cabinEye)
@@ -101221,7 +101226,11 @@ function actionLabel(item){
  if(item.a==='pets')return 'Pet '+save.pets[item.root.userData.pet??save.pet].name
  if(item.a==='bedCurtains')return bedOpening().half<.001?'Open curtains':'Close curtains'
  if(item.a==='deskKit')return pocketLabel(item)
- if(item.a==='drawer')return item.root.userData.open?'Close drawer':'Open drawer'
+ if(item.a==='drawer'){
+  const tab=drawerTab(item)
+  if(tab)return 'Use '+stowTools[tab.id]
+  return (item.root.userData.open?'Close':'Open')+' · '+item.root.userData.drawerName
+ }
  return item.label
 }
 function flipLabels(){
@@ -101629,6 +101638,7 @@ function homeProjects(){
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
   ownPlaceJob(),
   softNestJob(),
+  makersJob(edit),
   hopJob(),
   twinCoverJob(edit),
   {id:'petalLoom',name:'Bloom damask',place:'Hand loom · Sofa cushions',prize:'1 yarn + 1 seed',
@@ -128840,6 +128850,221 @@ function gildingReward(){
  return 'Gilded sprig · +1 flax and +1 dye'
 }
 
+// Fired enamel and stamped brass. Each insert uses the same local axes
+// as its tool socket. The paint belongs to the tool, the bezel to the case.
+const stampPaths={
+ studio:'M3 7H7L9 4H15L17 7H21V20H3ZM16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13M18 10H19',
+ lab:'M3 11L17 4L20 10L6 17ZM3 13L1 14M11 14L6 22M11 14L17 22M14 6L17 11',
+ paint:'M4 15Q12 15 16 7L21 3L18 10L10 17Q10 21 3 21Q6 19 4 15ZM10 14L12 16',
+ minerals:'M16 10A6 6 0 1 1 4 10A6 6 0 1 1 16 10M15 15L21 21M7 10L10 7',
+ grow:'M12 22V11Q12 3 21 3Q21 11 12 11ZM12 16Q3 17 3 7Q12 7 12 16ZM6 21H18',
+ miner:'M4 5L16 2L21 8L14 6L5 21L2 19L11 5ZM16 19L19 14L22 19L19 22Z',
+ loom:'M5 4H19M5 20H19M7 4V20M17 4V20M7 11L17 6M7 16L17 11M18 20Q21 16 22 20',
+ knit:'M3 2L15 20M21 2L9 20M5 5L3 6M19 5L21 6M6 15Q12 9 18 15V21H6Z',
+ arrange:'M3 16L16 3L21 8L8 21ZM7 13L10 16M10 10L12 12M13 7L16 10',
+ library:'M12 7Q8 3 2 5V19Q8 17 12 21Q16 17 22 19V5Q16 3 12 7V20',
+ papers:'M5 4H19V21H5ZM9 4V21M3 8H6M3 13H6M3 18H6M12 9H16M12 13H15',
+ missions:'M5 3H19V21H5ZM8 9L11 12L16 6M9 16H15',
+ coffee:'M3 9H17V14Q17 20 10 20Q3 20 3 14ZM17 10H19Q24 13 17 16M7 6L6 3M12 6L11 3M2 21H18',
+ bakery:'M7 3H17V7H7ZM9 7L5 12V21H19V12L15 7M6 13H18M10 17H14',
+ club:'M3 5Q3 3 5 3H13Q15 3 15 5V10H3ZM3 10V15M7 10V15M11 10V15M15 10V15M15 7L22 8'
+}
+function tabColour(parts,id){
+ const colour=parts?.tabColours?.[id]
+ return /^#[a-f0-9]{6}$/i.test(colour)?colour:['#618993','#b88050','#9a5844','#728568','#997860'][Math.floor(Object.keys(stowTools).indexOf(id)/3)]
+}
+// The six profile rings of the Blender index leave a 17 mm ledge
+// between the two bevels. Sample the rolled lip in millimetres across
+// the edge and mill a narrow brass reveal around the inner shoulder.
+function indexHousing(stock){
+ const g=stock.clone(),{position:p,uv}=g.attributes
+ turnPolish(g,37)
+ const n=g.attributes.normal
+ // Wrap the brushing around the corners. Use continuous distance
+ // along each ring so the long sides don't stretch the grain.
+ const profile=[0,12,16.24,33.24,37.48,41.48]
+ for(let row=0;row<profile.length;row++){
+  const a=row*37
+  let run=0
+  for(let j=a;j<=a+36;j++){
+   if(j>a)run+=Math.hypot(p.getX(j)-p.getX(j-1),p.getY(j)-p.getY(j-1))
+   uv.setXY(j,run,profile[row]/41.48)
+  }
+  // All straight sections need flat normals, including the four
+  // vertices where a long run meets a short radiused corner.
+  for(let k=0;k<4;k++){
+   const x=a+9*k+8,y=x+1
+   const v=V().fromBufferAttribute(n,x).add(V().fromBufferAttribute(n,y)).normalize()
+   n.setXYZ(x,v.x,v.y,v.z);n.setXYZ(y,v.x,v.y,v.z)
+  }
+ }
+ const colour=canvas(1536,128),cut=canvas(1536,128)
+ for(const c of [colour,cut]){
+  const h=c===cut,r=seed(7728)
+  c.save()
+  c.scale(1,128/41.48)
+  c.fillStyle=h?'#857594':'#51504b';c.fillRect(0,0,1536,42)
+  for(const [y,w,paint,finish] of [
+   [12,4.25,'#997d56','#8060ac'],[16.25,1.1,'#e4c392','#be49c9'],
+   [17.35,.84,'#282822','#4e94a3'],[29.1,1,'#272523','#39828a'],
+   [30.1,.8,'#eaca91','#944ac7'],[31,.66,'#322d2b','#367985'],
+   [33.24,4.24,'#b69766','#8255bf'],[37.48,4.1,'#282726','#7c884c']]){
+   c.fillStyle=h?finish:paint;c.fillRect(0,y,1536,w)
+  }
+  c.restore()
+  for(let i=0;i<3600;i++){
+   c.fillStyle=i%2?'#f9e0b31a':'#0b0e152b'
+   c.fillRect(r()*1536,r()*128,1+r()**3*124,.26+r()*.68)
+  }
+ }
+ const map=texture(colour),height=texture(cut)
+ height.colorSpace=T.NoColorSpace
+ for(const t of [map,height]){t.wrapS=T.RepeatWrapping;t.anisotropy=8}
+ return {g,m:new T.MeshStandardMaterial({map,bumpMap:height,roughnessMap:height,metalnessMap:height,
+  vertexColors:true,metalness:1,bumpScale:.00031})}
+}
+function mountTabs(frame,index){
+ const holder=node(frame,.209,.514,.014)
+ const black=mat(0x242429),cut=new T.MeshStandardMaterial({color:0xb2a183,metalness:.73,roughness:.31,bumpMap:fineGrain,bumpScale:.000075})
+ mill(holder,black,0,0,-.004,.246,.098,.014,.007)
+ mill(holder,cut,0,0,.004,.24,.091,.014,.006)
+ mill(holder,black,0,0,.009,.234,.085,.009,.0045)
+ const tabs=[]
+ for(let j=0;j<3;j++){
+  const x=(j-1)*.076
+  const rim=mill(holder,cut,x,0,.014,.072,.075,.012,.005)
+  const c=canvas(192),h=canvas(192),face=texture(c),metal=texture(h)
+  metal.colorSpace=T.NoColorSpace;face.anisotropy=metal.anisotropy=8
+  const sheet=new T.MeshStandardMaterial({map:face,metalness:1,metalnessMap:metal,roughnessMap:metal,bumpMap:metal,
+   bumpScale:.00047,emissiveMap:face,emissive:0xffe9c0,emissiveIntensity:.1})
+  const button=mill(holder,sheet,x,0,.020,.067,.069,.004,.002)
+  // Dish the enamel towards the centre, with a raised metal edge.
+  const g=button.geometry,p=g.attributes.position
+  for(let i=0;i<p.count;i++){
+   const u=p.getX(i)/.0335,v=p.getY(i)/.0345
+   if(p.getZ(i)>0)p.setZ(i,p.getZ(i)-.00088*(1-u*u)*(1-v*v))
+  }
+  g.computeVertexNormals()
+  const slot={index,j,c,h,sheet,button}
+  rim.userData.toolSlot=button.userData.toolSlot=3*index+j
+  tabs.push(slot)
+ }
+ return tabs
+}
+function stampTab(slot,id,colour){
+ if(slot.id===id&&slot.colour===colour)return
+ slot.id=id;slot.colour=colour
+ const die=new Path2D(stampPaths[id])
+ for(const c of [slot.c,slot.h]){
+  const bump=c===slot.h
+  const r=seed(518+slot.index*97+slot.j*19)
+  c.save()
+  c.fillStyle=bump?'#8869a1':'#222b2b';c.fillRect(0,0,192,192)
+  c.fillStyle=bump?'#785437':colour;c.fillRect(0,148,192,44)
+  const recess=c.createLinearGradient(0,2,0,187)
+  for(const [y,ink] of [[0,'#060507c2'],[.11,'#221a100b'],[.64,'#efd0a509'],[.95,'#f5dbad29'],[1,'#1910078c']])recess.addColorStop(y,ink)
+  c.fillStyle=recess;c.fillRect(0,0,192,192)
+  c.strokeStyle=bump?'#4898c1':'#c6a46c';c.lineWidth=3.5
+  c.beginPath();c.roundRect(6,6,180,180,9);c.stroke()
+  c.fillStyle=bump?'#417d28':new T.Color(colour).getHSL({}).l<.13?'#fff2da':'#161d21'
+  for(let i=0;i<=slot.j;i++)c.fillRect(89+21*(i-slot.j*.5),158,14,17)
+  c.translate(31.2,9);c.scale(5.4,5.4)
+  c.lineJoin=c.lineCap='round'
+  if(!bump){
+   c.shadowColor='#060303';c.shadowBlur=1.85;c.shadowOffsetY=2
+  }
+  for(const [line,tint] of [[3.4,bump?'#24917e':'#11191b'],[2,bump?'#bc6337':'#fff0cd']]){
+   c.lineWidth=line;c.strokeStyle=tint;c.stroke(die)
+  }
+  c.restore()
+  for(let i=0;i<460;i++){
+   c.fillStyle=i%2?'#ffffee13':'#15182018'
+   c.fillRect(r()*176,r()*192,5+r()*57,.62)
+  }
+ }
+ slot.sheet.map.needsUpdate=slot.sheet.bumpMap.needsUpdate=true
+}
+function drawerTab(item){
+ const slot=deskBins[Math.floor(item.slot/3)]?.tabs[item.slot%3]
+ return slot&&deskBins[slot.index]?.root===item.root?slot:null
+}
+function fetchTab(slot){
+ const tool=deskKits.get(slot.id)
+ if(!tool||tool.parent!==deskBins[slot.index].sockets[slot.j])return
+ approachProp({...tool.userData.use,hit:null})
+}
+
+
+function makersSet(parts){
+ const {bins,order}=stowStyle(parts)
+ const i=Math.floor(order.indexOf('grow')/3)
+ if(i!==Math.floor(order.indexOf('loom')/3))return 'Put Seed packets and Thread reels in the same drawer.'
+ const v=bins[i]
+ if(!v.name.trim()||v.name.trim()===stowNames[i])return 'Give drawer 0'+(i+1)+' a new name.'
+ if(!['grow','loom'].some(id=>tabColour(parts,id)!==tabColour({},id)))return 'Recolour the stripe for Seed packets or Thread reels.'
+ return ''
+}
+function makersPrize(){
+ if(life.jobs.includes('toolTabs')||makersSet(save.interiors?.drawers))return ''
+ life.jobs.push('toolTabs');save.loom.dye++;save.loom.flax++
+ return 'Garden studio · +1 flax and 1 dye'
+}
+function makersJob(edit){
+ return {id:'toolTabs',name:'Garden studio',place:'Desk · Tool tabs',prize:'1 flax + 1 dye',
+  path:'M2 4H22V20H2ZM6 8H18M6 12H10V16H6ZM14 12H18V16H14Z',
+  text:'Bring Seed packets and Thread reels together. Name that drawer and change the stripe on either tool. Save the design for weaving supplies.',
+  tip:'Try drawer 03. Swap the centre tool for Seed packets, then paint the stripe next to its name. After saving, tap the sprout or spool on the drawer to use it.',
+  actions:[['Tool tabs',edit('drawers','toolTabs')],['Window garden',()=>backHome('garden')],['Hand loom',()=>loom()]]}
+}
+function tabPanel(s,btn,nav,slots){
+ const {bins,order}=stowStyle(refit.parts.drawers),b=bins[s.i]
+ const actions=btn('undo','Undo','id="undoFinish" '+(refit.past.length?'':'disabled'))
+ const stripes=order.slice(3*s.i,3*s.i+3).map((id,j)=>
+  '<div class="finishLine">'+slots[j]+'<input type="color" aria-label="'+stowTools[id]+' stripe" data-stripe-tool="'+id+'" value="'+tabColour(refit.parts.drawers,id)+'"></div>').join('')
+ card('Tool tabs',nav+'<div class="refitBody"><div class="refitNav">'+btn('tabBack','Back to tray')+
+  btn('tabZoom',s.zoomTabs?'Full drawer':'Close-up')+actions+'</div>'+
+  '<label class="finishLine">Name<input id="binName" maxlength="18" placeholder="'+stowNames[s.i]+'" value="'+esc(b.name)+'"></label>'+
+  '<label class="finishLine">Enamel<input id="tabEnamel" type="color" value="'+b.enamel+'"></label>'+
+  finishDial('lettering','Type size',42,82,1,b.lettering)+finishDial('spacing','Letter spacing',0,20,1,b.spacing)+
+  '<div class="tiny">TOOLS & STRIPES</div>'+stripes+
+  '<small>Pick a tool to swap it into that slot. Its colour travels with it. Tap a symbol in the cabin to open the drawer and use the tool.</small>'+
+  '<small id="fitNote"></small></div><div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design','','primary')+'</div>','bespoke')
+ const note=()=>{
+  const done=life.jobs.includes('toolTabs')
+  $('#fitNote').textContent=done?'Use the handle to browse the open tray.':'Garden studio · '+(makersSet(refit.parts.drawers)||'Save for one flax and one dye.')
+ }
+ note()
+ const store=()=>refit.parts.drawers??={}
+ for(const el of $('#shop').querySelectorAll('input')){
+  let active=false
+  el.oninput=()=>{
+   if(!active){recordFinish();active=true}
+   const style=store(),tool=el.dataset.stripeTool
+   if(tool)(style.tabColours??={})[tool]=el.value
+   else{
+    const key=el.dataset.prop
+    if(key){
+     b[key]=+el.value
+     el.parentElement.querySelector('output').textContent=el.value
+    }else if(el.id==='binName')b.name=el.value
+    else b.enamel=el.value
+    style.bins=bins
+   }
+   syncStow(style);note()
+  }
+  el.onblur=el.onchange=()=>active=false
+ }
+ for(const el of $('#shop').querySelectorAll('[data-place]'))el.onchange=()=>{
+  const to=+el.dataset.place,from=order.indexOf(el.value)
+  if(from<0||to===from)return
+  recordFinish()
+  ;[order[to],order[from]]=[order[from],order[to]]
+  const style=store()
+  style.order=order
+  syncStow(style);refitPanel()
+ }
+}
+
 // All cases take a standard padded insert. Keep just the stable tool IDs
 // in the save so future additions can occupy their own empty sockets.
 const deskBins=[],deskKits=new Map()
@@ -128860,7 +129085,10 @@ function stowStyle(v={}){
  const rest=spare.values()
  return {order:order.map(id=>id||rest.next().value),bins:stowNames.map((name,i)=>{
   const b=v.bins?.[i]||{}
-  return {guard:guardStyle(b.guard),field:inlayStyle(b.field),name:typeof b.name==='string'?b.name.slice(0,18):name,
+  return {enamel:/^#[0-9a-f]{6}$/i.test(b.enamel)?b.enamel:'#283a3b',
+   lettering:Number.isFinite(b.lettering)?clamp(b.lettering,42,82):68,
+   spacing:Number.isFinite(b.spacing)?clamp(b.spacing,0,20):5,
+   guard:guardStyle(b.guard),field:inlayStyle(b.field),name:typeof b.name==='string'?b.name.slice(0,18):name,
    lamp:Number.isFinite(b.lamp)?clamp(b.lamp,0,100):52,
    light:/^#[0-9a-f]{6}$/i.test(b.light)?b.light:'#ffdaaa',
    dye:/^#[0-9a-f]{6}$/i.test(b.dye)?b.dye:['#59696c','#707556','#935941','#9a856b','#607168'][i],
@@ -128870,14 +129098,17 @@ function stowStyle(v={}){
 // The replaceable number tab uses the insert's alloy. The dark label
 // and its recessed letters use the same UVs but a different finish.
 // Pack cut height, roughness and metalness into the three linear channels.
-function markBin(bin,name,alloy){
- if(name===bin.name&&alloy===bin.alloy)return
+function markBin(bin,{name,enamel,lettering,spacing},alloy){
+ const key=JSON.stringify([name,enamel,lettering,spacing,alloy])
+ if(key===bin.plateKey)return
+ bin.plateKey=key
  bin.name=name;bin.alloy=alloy
  const c=bin.plate,r=seed(933+bin.i),tab=new T.Color(alloy)
+ const ground=new T.Color(enamel),pale=ground.r*.213+ground.g*.715+ground.b*.072>.31
  const dark=tab.r*.213+tab.g*.715+tab.b*.072<.19
  for(const m of [c,bin.cut]){
   const relief=m!==c
-  m.fillStyle=relief?'#907c81':'#232c2e';m.fillRect(0,0,768,128)
+  m.fillStyle=relief?'#907c81':enamel;m.fillRect(0,0,768,128)
   m.fillStyle=relief?'#b55ac6':alloy;m.fillRect(0,0,134,128)
   m.strokeStyle=relief?'#4f8c68':'#baa782';m.lineWidth=2.5
   m.strokeRect(148,11,608,106)
@@ -128893,8 +129124,14 @@ function markBin(bin,name,alloy){
   m.textAlign='center';m.textBaseline='middle'
   m.fillStyle=relief?'#16a610':dark?'#fff2d5':'#201e19'
   m.font='bold 75px monospace';m.fillText('0'+(bin.i+1),67,66)
-  m.font='600 58px sans-serif';m.fillStyle=relief?'#33851b':'#f3e8d2'
-  m.fillText((name.trim()||stowNames[bin.i]).toUpperCase(),450,68,552)
+  m.font='bold '+lettering+'px sans-serif'
+  m.save()
+  m.letterSpacing=spacing+'px'
+  m.fillStyle=relief?'#33851b':pale?'#151a1e':'#fff4d5'
+  const title=(name.trim()||stowNames[bin.i]).toUpperCase()
+  if(!relief){m.shadowOffsetY=2;m.shadowBlur=1.4;m.shadowColor=pale?'#ffffff7a':'#090605'}
+  m.fillText(title,452+spacing*.5,68,556)
+  m.restore()
  }
  bin.ink.needsUpdate=bin.finish.needsUpdate=true
 }
@@ -128906,7 +129143,13 @@ function syncStow(style,grip=refitDefaults().grip||{}){
  for(const bin of deskBins){
   const v=bins[bin.i],m=bin.lining
   dressPull(bin,grip)
-  markBin(bin,v.name,v.field.face?v.field.metal:"#d5af76")
+  markBin(bin,v,v.field.face?v.field.metal:"#d5af76")
+  bin.root.userData.drawerName=v.name.trim()||stowNames[bin.i]
+  bin.tabs.forEach((tab,j)=>{
+   const id=order[3*bin.i+j]
+   stampTab(tab,id,tabColour(style,id))
+   tab.sheet.emissive.set(v.light)
+  })
   bin.lamp=v.lamp/100
   bin.wash.color.set(v.light)
   bin.wash.visible=bin.lamp>0
@@ -128939,6 +129182,8 @@ function slideStow(dt){
   bin.wash.intensity=strength*(.109+.32*reveal)
   bin.lens.color.copy(bin.wash.color).multiplyScalar(.17+bin.wash.intensity*6)
   bin.label.emissiveIntensity=strength*(cabinEvening()?.295:.16)
+  const hot=focusItem?.a==='drawer'?drawerTab(focusItem):gesture?.fetch
+  for(const tab of bin.tabs)tab.sheet.emissiveIntensity=bin.label.emissiveIntensity+(hot===tab?.46:0)
   bin.inside.visible=d.position.x>.001
  }
 }
@@ -128997,7 +129242,9 @@ function panelShade(field=true){
  }
  print(.93,.046,0,.85,.016,19,.42)
  for(const x of [-.432,.432])for(const y of [.157,.821])print(.026,.026,x,y-.002,.013,2,.7)
- print(.416,.114,0,.507,.014,6,.64)
+ print(.412,.114,-.126,.507,.014,6,.64)
+ print(.249,.101,.209,.507,.012,5,.73)
+ print(.68,.086,.005,.496,.019,15,.26)
  if(field)print(.864,.255,0,.29,.042,7,.65)
  const t=texture(c)
  t.colorSpace=T.NoColorSpace;t.anisotropy=4
@@ -129084,6 +129331,7 @@ function makeStow(){
   uv1.setXY(i,x,.116*a)
   uv.setXY(i,.5+x/.156,a)
  }
+ const bezel=indexHousing(shapes.index)
  const gasket=mat(0x292925)
  box(deck,seam,-2.674,.44,-.64,.67,.85,5.49)
  // A continuous return behind the drawer edges closes the gap under
@@ -129134,10 +129382,13 @@ function makeStow(){
   const cut=canvas(768,128),finish=texture(cut)
   finish.colorSpace=T.NoColorSpace
   ink.anisotropy=finish.anisotropy=8
-  part(frame,shapes.index,graphite,0,.514,0)
-  mill(frame,gasket,0,.514,.019,.367,.073,.013,.005)
+  const badge=node(frame,-.126,.514,0)
+  const tabs=mountTabs(frame,i)
+  part(badge,bezel.g,bezel.m,0,0,0)
+  mill(badge,plateMetal,0,0,.022,.369,.076,.009,.004)
+  mill(badge,gasket,0,0,.025,.359,.066,.005,.0025)
   const label=new T.MeshStandardMaterial({map:ink,emissiveMap:ink,roughnessMap:finish,metalnessMap:finish,metalness:1,bumpMap:finish,bumpScale:.00066})
-  part(frame,new T.PlaneGeometry(.35,.058),label,0,.514,.027)
+  part(badge,new T.PlaneGeometry(.35,.058),label,0,0,.0277)
   // The fixed recess sits beneath the slab at 865 mm. Its lower lip
   // stays above the moving fascia even at full extension. Use the same
   // finite line integral as the picture lights along the cabin walls.
@@ -129146,8 +129397,8 @@ function makeStow(){
   box(deck,graphite,-1.588,.863,z+.5,.022,.004,.831)
   box(deck,lens,-1.588,.8605,z+.5,.015,.001,.796)
   for(const s of [-1,1]){
-   tube(frame,titanium,s*.19,.514,.032,.005,.002).rotation.x=pi/2
-   box(frame,seam,s*.19,.514,.0332,.007,.0015,.0007).rotation.z=s*.47
+   const pin=part(badge,shapes.captive,fastener,s*.19,0,.031)
+   pin.scale.setScalar(.63);pin.rotation.z=i*.57+s*.47
   }
   const inside=node(frame)
   inside.visible=false
@@ -129177,7 +129428,7 @@ function makeStow(){
   }
   const grip=bindPull(frame,shapes.sleeve,cover)
   root.pullCover=grip.root
-  deskBins.push({i,root,panel,guard,field,plate,ink,cut,finish,label,wash,lens,inside,sockets,lining,grip})
+  deskBins.push({i,root,tabs,panel,guard,field,plate,ink,cut,finish,label,wash,lens,inside,sockets,lining,grip})
  }
  for(const [id,label] of Object.entries(stowTools)){
   const kit=usable(new T.Group(),label,'deskKit')
@@ -129324,6 +129575,10 @@ function frameBin(){
   const height=refit.stow.kit==='missions'?.814:refit.stow.kit==='miner'?.75:.735
   return standAt(-1.458+d*Math.cos(1.4),height+d*Math.sin(1.4),refit.stow.i-2.64-(at%3-1)*.29,pi/2,-1.4)
  }
+ if(refit.stow.tabs&&refit.stow.zoomTabs){
+  const d=Math.max(.382,.37/(span*tan),.155/((mobile?.39:.72)*tan))
+  return standAt(-1.649+d,.514+.126*d,i-2.64,pi/2,-.125)
+ }
  if(refit.stow.guard)return guardCamera(refit.stow,span*tan)
  if(refit.stow.panorama)return standAt(1.06,1.15,-.64,pi/2,-.303)
  if(refit.stow.carve){
@@ -129335,7 +129590,12 @@ function frameBin(){
 }
 function stowCommand(cmd,el){
  const r=refit
- if(cmd==='organise'||cmd==='fingerplate'&&!r.stow){
+ if(cmd==='toolTabs'){
+  const open=drawers.findIndex(d=>d.userData.open)
+  r.stow={i:r.stow?.i??(open<0?2:open),tabs:true,closed:true,zoomTabs:true,scroll:0}
+ }else if(cmd==='tabBack')r.stow={i:r.stow.i,closed:false,scroll:0}
+ else if(cmd==='tabZoom')r.stow.zoomTabs=!r.stow.zoomTabs
+ else if(cmd==='organise'||cmd==='fingerplate'&&!r.stow){
   const i=drawers.findIndex(d=>d.userData.open)
   r.stow={i:Math.max(0,i),closed:cmd==='fingerplate',guard:cmd==='fingerplate'}
  }else if(!r.stow)return false
@@ -129367,20 +129627,22 @@ function stowPanel(){
  const option=(k,s,v)=>'<option value="'+k+'" '+(k===v?'selected':'')+'>'+s+'</option>'
  const slots=['Left','Centre','Right'].map((label,j)=>{
   const at=3*i+j
-  return '<label class="finishLine">'+label+'<select data-place="'+at+'">'+order.map((id,n)=>option(id,stowTools[id]+' · 0'+(1+Math.floor(n/3)),order[at])).join('')+'</select></label>'
- }).join('')
+  return '<label class="finishLine"'+(refit.stow.tabs?' style="flex:1;min-width:0;margin:0"':'')+'>'+label+'<select data-place="'+at+'">'+order.map((id,n)=>option(id,stowTools[id]+' · 0'+(1+Math.floor(n/3)),order[at])).join('')+'</select></label>'
+ })
+ const nav='<div class="refitNav periods">'+bins.map((v,n)=>btn('bin','0'+(n+1),'data-bin="'+n+'" aria-pressed="'+(n===i)+'"')).join('')+'</div>'
+ if(refit.stow.tabs)return tabPanel(refit.stow,btn,nav,slots)
  const carving=refit.stow.carve
  const guard=refit.stow.guard
  card(guard?'Finger plates':refit.stow.panorama?'Desk panorama':carving?'Drawer inlay':'Desk drawers',
-  '<div class="refitNav periods">'+bins.map((v,n)=>btn('bin','0'+(n+1),'data-bin="'+n+'" aria-pressed="'+(n===i)+'"')).join('')+'</div>'+
+  nav+
   '<div class="refitBody">'+(guard?guardControls(refit.stow,b,btn):carving?drawerInlayControls(refit.stow,bins,btn):'<div class="finishLine">'+btn('fronts','Finishes')+btn('toggleBin',closed?'Open tray':'See label')+
   btn('undo','Undo','id="undoFinish" '+(refit.past.length?'':'disabled'))+'</div>'+
-  '<div class="refitNav">'+btn('carve','Shape & inlay')+btn('fingerplate','Finger plate')+'</div><div class="refitNav">'+btn('kit','Field kit')+btn('kit','Samples','data-tool="grow"')+'</div>'+
+  '<div class="refitNav">'+btn('carve','Shape & inlay')+btn('fingerplate','Finger plate')+btn('toolTabs','Tool tabs')+'</div><div class="refitNav">'+btn('kit','Field kit')+btn('kit','Samples','data-tool="grow"')+'</div>'+
   '<label class="finishLine">Label <input id="binName" maxlength="18" placeholder="'+stowNames[i]+'" value="'+esc(b.name)+'"></label>'+
   '<div class="finishLine"><label for="binLight">Tray light</label><input type="color" id="binLight" value="'+b.light+'">'+
   '<input type="range" id="binLevel" aria-label="Tray brightness" min="0" max="100" value="'+b.lamp+'"><output>'+b.lamp+'%</output></div>'+
   '<small>Brightens on opening. Set to 0% to turn off the light and label.</small>'+
-  '<div class="tiny">TOOL POSITIONS</div>'+slots+
+  '<div class="tiny">TOOL POSITIONS</div>'+slots.join('')+
   '<small id="fitNote">Choose a tool to swap places. The number shows its drawer.</small>'+
   '<div class="tiny">TRAY LINING</div><div class="finishLine">'+
   '<select aria-label="Lining" id="binFabric">'+option(-1,'Dyed linen',b.cloth)+save.textiles.map((_,n)=>option(n,'Handwoven · '+(n+1),b.cloth)).join('')+'</select>'+
@@ -141949,6 +142211,7 @@ function recordFinish(){
  // and return to the drawer on which this stroke or cover change was made.
  const pull=r.burnish&&r.id==='drawerMetal'?[r.pullIndex,structuredClone(r.parts.grip)]:null
  r.past.push([r.id,structuredClone(r.parts[r.id]),r.evening,r.floorTool&&[r.floorTool,selectedPlank().key],r.caseKey,pull,r.id==='shelfTrim'?r.plateIndex??0:null,r.id==='slats'&&inBoardView()?r.panel:null,r.id===cupID&&r.awayCup,r.id===bowlID?[r.stemSlot??2,r.bowlTab]:null])
+ if(r.stow?.tabs)r.past.at(-1).drawer=r.stow.i
  if(liningTray())r.past.at(-1).pad={mode:r.trayMode,socket:r.socket,cloth:structuredClone(r.parts.trayLiner)}
  if(rails.get(r.id)?.overhead){
   const step=r.past.at(-1)
@@ -142837,7 +143100,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,hopReward(),tieReward(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,makersPrize(),hopReward(),tieReward(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
@@ -142950,6 +143213,7 @@ function refitCommand(el){
   if(r.needle&&old?.away){r.needle=null;refitView(s.view)}
   if(r.view==='faceplate'&&sofaArms.has(key))shoeEye()
   else if(!locked&&(switchRoom||id!==key&&r.view==='saddlery'||s.view!==fittingsByName.get(key).view||(id!==key&&(s.room==='bunk'||seatPanels.has(key)||sofaArms.has(key)||prayerId(key)))))refitView(fittingsByName.get(key).view)
+  if(r.stow?.tabs&&step.drawer!=null){r.stow.i=step.drawer;frameBin()}
   if(r.stow?.kit){r.stow.touch=null;frameBin()}
   if(panel!=null){r.panel=panel;refitView('panelCut')}
   else if(inBoardView())refitView(fittingsByName.get(key).view)
@@ -180694,8 +180958,11 @@ function approachProp(item){
   j.pt=pt;j.sampleSeat=socket;j.slateButton=button;j.contactNormal=normal
   if(button>=0){j.key=g.edition.keys[button].root;j.keyRest=j.key.position.y}
  }else if(a==='drawer'){
+  const tab=drawerTab(item)
+  if(tab&&g.userData.open)return fetchTab(tab)
   const j=approach(item,V(g.userData.open?-.823:-1.055,1.61,drawers.indexOf(g)-3+.36+.179),pi/2,g.userData.open?-.956:-.845)
   j.open=!!g.userData.open
+  j.fetch=tab
   j.bare=g.pullCover?.visible===false
  }else if(a==='listen'||(a==='compose'&&g.userData.slot==null)){
   approachConsole(item,focus)
@@ -181145,7 +181412,7 @@ function updateUse(dt){
   j.goal.anchor=V(0,j.bare?-.0375:-.03935,-.081)
   if(!j.open)p.z-=.179*curve(1.54,2.15)
   if(t>=1.38&&g.userData.open!==!j.open){g.userData.open=!j.open;ping(185,.22)}
-  if(t>2.15)finish()
+  if(t>2.15)finish(j.fetch?()=>fetchTab(j.fetch):null)
  }else if(j.latch){
   lean(.32*pulse(0,.49,.88,1.34),.19,.095)
   j.latch.position.z=j.keyZ-.005*pulse(.54,.64,.77,.89)
