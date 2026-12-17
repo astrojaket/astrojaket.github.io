@@ -1473,6 +1473,8 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.bespoke .budSwatches .sub{display:grid;place-items:center;padding:0;min-height:36px}
 #shop.bespoke .budSwatches [aria-pressed=true]{border-color:#8de2d6;background:#8de2d61c}
 
+#shop.scrapBench .refitBody>.refitNav button{padding:3px;font-size:12px}
+#shop.scrapBench .benchTip{margin:4px 0 7px;display:block;color:#c5d8d6}
 #shop.scrapBench .scrapSample{display:grid;grid-template-columns:49% 1fr;gap:10px;align-items:center}
 .cutStock,.grainDial{display:grid;align-items:center;gap:7px;font-size:12px;margin:6px 0}
 .cutStock{grid-template-columns:auto minmax(0,1fr)}
@@ -83201,6 +83203,7 @@ function drawCabin(dt){
  if(jovSession)jovView(dt)
  if(fieldRead)turnJournal(dt)
  if(brushing)holdBrush(dt)
+ mountCuttingBench()
  if(refit?.mount)inspectMount()
  if(refit?.trim)frameFringe()
  if(refit?.needle)frameScatter()
@@ -114954,14 +114957,158 @@ function piecesBonus(){
  }
  return ''
 }
+// Only mounted while fitting. The preview shares the actual seat's cover
+// shader and piping. It never participates in the sofa's pressure solve.
+let cuttingBench
+function cuttingMat(){
+ const c=canvas(2240,1760),rand=seed(874)
+ c.fillStyle='#284544';c.fillRect(0,0,2240,1760)
+ c.translate(1120,880)
+ function line(x,y,u,v,colour,width){
+  c.strokeStyle=colour;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()
+ }
+ for(let i=0;i<1100;i++){
+  const x=(rand()-.5)*2240,y=(rand()-.5)*1760,r=250*rand(),a=rand()*pi
+  line(x,y,x+r*Math.cos(a),y+r*Math.sin(a),rand()<.5?'#001c1e58':'#e8dbb93a',.25+rand())
+ }
+ for(let j=0;j<2;j++){
+  c.save()
+  if(j)c.rotate(pi/2)
+  const d=j?800:1050,h=j?1050:800
+  c.font='bold 21px monospace';c.textAlign='center'
+  for(let i=-d;i<=d;i+=10){
+   const major=i%100===0
+   if(i%50===0)line(i,-h,i,h,major?'#97b5a396':'#87ac9968',major?2:1)
+   for(const s of [-1,1]){
+    line(i,h*s,i,(h+(major?29:i%50===0?20:10))*s,'#ddcfac',2)
+    if(major){
+     c.fillStyle=i?'#d5d2ad':'#fab45d'
+     c.fillText(Math.abs(i/10),i,s*(h+48)+6)
+    }
+   }
+  }
+  c.restore()
+ }
+ for(const side of [-1,1]){
+  const x=side*865
+  c.fillStyle='#203a39';c.fillRect(x-147,-779,294,45)
+  c.font='bold 24px monospace';c.textAlign='center';c.fillStyle='#d4cba8'
+  c.fillText(side<0?'P E   /   TEXTILES':'SCALE   /   cm',x,-748)
+ }
+ const map=texture(c);map.anisotropy=8
+ return finishSurface(new T.MeshStandardMaterial({map,roughness:.81}),fineGrain,.00042)
+}
+function makeCuttingBench(){
+ const root=new T.Group(),cards=[]
+ root.position.set(0,.82,-.65)
+ const wood=new T.MeshStandardMaterial({map:oakMap,color:0x986040,roughness:.5})
+ const brass=new T.MeshStandardMaterial({color:0xe5ad65,roughness:.32,metalness:.71})
+ mill(root,graphite,0,-.077,0,1.86,.112,2.36,.026)
+ mill(root,wood,0,-.032,0,1.84,.052,2.34,.016)
+ mill(root,graphite,0,-.009,0,1.777,.015,2.257,.006)
+ part(root,new T.PlaneGeometry(2.24,1.76),cuttingMat(),0,0,0).rotation.set(-pi/2,-pi/2,0,'YXZ')
+ for(const side of [-1,1]){
+  mill(root,brass,.894*side,-.006,0,.005,.005,2.254,.002)
+  mill(root,graphite,.64*side,-.47,0,.105,.7,1.95,.02)
+  for(const s of [-1,1]){
+   tube(root,graphite,.895*side,-.006,s*1.139,.014,.006)
+   tube(root,brass,.895*side,-.003,s*1.139,.0105,.003)
+   box(root,graphite,.895*side,-.001,s*1.139,.002,.001,.016).rotation.y=.57*side
+  }
+ }
+ // Pinking shears leave a zigzag selvedge. Each square lifts off the
+ // paper tag at one corner and is pinned under a brass eyelet.
+ const geo=new T.PlaneGeometry(.245,.237,44,44)
+ const p=geo.attributes.position
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),u=i%45,v=Math.floor(i/45)
+  const curl=Math.pow(Math.max(0,(x-y)*4.08),5)
+  p.setXYZ(i,x*(u%44||v%2?1:.966),y*(v%44||u%2?1:.964),
+   .004+.0019*Math.sin(54*x+7*y)+.0012*Math.cos(112*x-58*y)+.024*curl)
+ }
+ geo.computeVertexNormals()
+ const linen=finishSurface(new T.MeshStandardMaterial({map:linenMap,roughness:.98,side:T.DoubleSide}),linenMap,.00074)
+ const tag=new T.MeshStandardMaterial({map:fineGrain,color:0xdbc599,roughness:.83})
+ for(let i=0;i<8;i++){
+  const side=i%2?1:-1,g=node(root,0,0,side*.862)
+  g.rotation.y=(i%3-1)*.062+.031*side
+  shadow(g,0,.0006,0,.43,.44,1)
+  mill(g,tag,0,.003,0,.251,.004,.254,.002)
+  const fabric=part(g,geo,linen.clone(),0,.005,0)
+  fabric.rotation.set(-pi/2,-pi/2,0,'YXZ')
+  tube(g,brass,.092,.010,-.094,.016,.012)
+  tube(g,graphite,.092,.016,-.094,.009,.001)
+  const clip=mill(g,brass,-.115,.017,0,.017,.01,.103,.004)
+  cards.push({g,fabric,clip})
+ }
+ shadeParts(root)
+ return {root,cards,linen}
+}
+function layOutCloth(seat,dyes){
+ const b=cuttingBench??=makeCuttingBench()
+ const {root,cards,linen}=b,{foam,wadding:wad,joins}=seat.userData
+ const {diameter,rise,cord}=seatWelts.get(seat)
+ const key=[wad?.key,diameter,rise].join('/')
+ if(b.source!==seat){
+  if(b.seat){
+   root.remove(b.seat,b.cord)
+   b.seat.geometry.dispose()
+  }
+  const geo=seat.geometry.clone()
+  geo.morphAttributes={}
+  geo.attributes.hemClearance.array.fill(1)
+  b.source=seat;b.key=null
+  b.seat=part(root,geo,seat.material,0,.116,0)
+  b.cord=part(root,cord.geometry,cord.material,0,.116,0)
+  b.seat.castShadow=b.seat.receiveShadow=b.cord.receiveShadow=true
+ }
+ b.seat.material=seat.material
+ b.cord.geometry=cord.geometry;b.cord.material=cord.material
+ if(b.key!==key){
+  const g=b.seat.geometry,a=g.attributes,src=seat.geometry.attributes
+  a.position.copyArray(src.position.array)
+  a.color.copyArray((foam?.tint||src.color).array)
+  a.weltGap.copyArray(src.weltGap.array)
+  if(wad)for(let j=wad.start;j<wad.end;j++)a.position.setY(j,wad.cut.getY(j)+wad.rise[j])
+  a.position.needsUpdate=a.color.needsUpdate=a.weltGap.needsUpdate=true
+  panNormals(g,joins);g.computeBoundingSphere()
+  b.key=key
+ }
+ const stock=dyes[0][1].map(ink=>({ink}))
+ const earned=dyes.slice(1,save.pets.length+2).flatMap(([,a])=>a||[]).filter(hex=>/^#[0-9a-f]{6}$/i.test(hex))
+ const extra=[...new Set(earned)].slice(-2).map(ink=>({ink}))
+ for(let i=Math.max(0,save.textiles.length-3);i<save.textiles.length;i++)extra.push({roll:i})
+ const palette=stock.slice(0,8-extra.length).concat(extra)
+ for(let i=0;i<cards.length;i++){
+  const card=cards[i],{g,fabric}=card,item=palette[i]
+  g.visible=!!item
+  if(!item)continue
+  const rows=Math.ceil((palette.length-i%2)/2)
+  g.position.x=((rows-1)/2-Math.floor(i/2))*(rows===3?.446:.347)
+  const m=fabric.material,woven=item.roll!=null?wovenMap(item.roll):null
+  m.map=woven?.colour||linen.map;m.bumpMap=woven?.bump||linen.bumpMap
+  m.color.set(item.ink||'#ffffff')
+  card.item=item
+ }
+ return b
+}
+function mountCuttingBench(){
+ if(!cuttingBench)return
+ const {root}=cuttingBench
+ if(refit?.pieces&&!refit.pieces.onSeat){
+  if(!root.parent)deck.add(root)
+ }else if(root.parent)root.removeFromParent()
+}
+
 function piecesAction(cmd,roll){
  const r=refit,v=coverStyle(r.parts,r.id)
  if(cmd==='piecesOpen'){
   if(!v.quilted){recordFinish();changeFinish({quilted:true})}
-  r.pieces={ink:'#a95539',erase:false,close:false,cut:save.textiles[roll]?clothCut(roll):null}
+  r.pieces={cuts:new Map(),ink:'#a95539',erase:false,close:false,cut:save.textiles[roll]?clothCut(roll):null}
  }else if(cmd==='piecesExit'){
   r.pieces=null;refitView('seatCover')
  }else if(cmd==='piecesZoom')r.pieces.close=!r.pieces.close
+ else if(cmd==='piecesPlace')r.pieces.onSeat=!r.pieces.onSeat
  else if(cmd==='piecesClear'&&Object.keys(v.patches||{}).length){
   recordFinish();changeFinish({patches:{}})
  }
@@ -114973,6 +115120,7 @@ function piecesPanel(){
  const buttonFor=(key,title,extra='')=>button('refit',title,'sub','data-cmd="'+key+'" '+extra)
  const dyes=[['Cabin',['#a95539','#e2bb7c','#356261','#e6d9bc','#395266','#754454']],
   ...save.pets.map(p=>[p.name,p.skein]),['Petals',save.petalDyes],...save.textiles.map((t,i)=>['Loom '+(i+1),t.colors])]
+ const bench=tool.onSeat?null:layOutCloth(seat,dyes)
  const samples=dyes.filter(([,c])=>c?.length).map(([label,colours])=>
   '<div class="scraps"><span>'+esc(label)+'</span>'+[...new Set(colours)].filter(hex=>/^#[0-9a-f]{6}$/i.test(hex)).map(hex=>
    '<button type="button" data-scrap="'+hex+'" style="background:'+hex+'" aria-label="'+esc(label)+' '+hex+'"></button>').join('')+'</div>').join('')
@@ -114984,9 +115132,9 @@ function piecesPanel(){
  const hint=tool.cut?'<canvas id="cutSample" width="288" height="144" tabindex="0" aria-label="Shift pattern by dragging or using arrow keys"></canvas>':'<small>Tap or drag on the seat or diagram. The aisle is at the bottom.</small>'
  const scroll=$('#shop.scrapBench .refitBody')?.scrollTop||0
  card('Seat 0'+(+id.slice(-1)+1)+' · Patchwork',
-  '<div class="refitBody"><div class="refitNav">'+buttonFor('piecesZoom',tool.close?'Full seat':'Inspect')+
+  '<div class="refitBody"><div class="refitNav">'+buttonFor('piecesPlace',tool.onSeat?'Bench':'On sofa')+buttonFor('piecesZoom',tool.close?'Full seat':'Inspect')+
   buttonFor('piecesClear','Clear','id="scrapClear"')+buttonFor('undo','Undo','id="undoFinish" '+(past.length?'':'disabled'))+'</div>'+
-  rollList+'<div class="scrapSample"><canvas id="scrapMap" width="192" height="222" tabindex="0" aria-label="Seat pattern. Move with arrows and stitch with space."></canvas>'+
+  (bench&&!tool.close?'<small class="benchTip">Tap a fabric beside the cushion, then stitch on the quilt.</small>':'')+rollList+'<div class="scrapSample"><canvas id="scrapMap" width="192" height="222" tabindex="0" aria-label="Seat pattern. Move with arrows and stitch with space."></canvas>'+
   '<div><output id="patchCount" aria-live="polite"></output>'+hint+
   '<div class="seatDyes" '+(tool.cut?'style="display:none"':'')+'><label>Mix<input type="color" id="patchInk" aria-label="Patch colour" value="'+tool.ink+'"></label></div>'+
   '<div class="refitNav"><button type="button" class="sub" id="scrapErase">Erase</button>'+(rollList?'<button type="button" class="sub" id="scrapPick">Sample</button>':'')+'</div></div></div>'+
@@ -115010,13 +115158,17 @@ function piecesPanel(){
  }
  choose(tool.erase?null:tool.ink)
  erase.onclick=()=>{tool.pick=false;choose(tool.erase?tool.ink:null)}
+ // Keep each roll registered to its last repeat and grain for this fitting.
+ function stockChange(roll,ink){
+  if(tool.cut)tool.cuts.set(tool.cut.roll,tool.cut)
+  if(ink)tool.ink=ink
+  tool.cut=roll<0?null:tool.cuts.get(roll)||{...(tool.cut||clothCut(roll)),roll}
+  tool.pick=tool.erase=false
+  tool.stroke=null
+  piecesPanel()
+ }
  if(rollList){
-  $('#cutStock').onchange=e=>{
-   const roll=+e.target.value
-   tool.cut=roll<0?null:{...(tool.cut||clothCut(roll)),roll}
-   tool.pick=tool.erase=false
-   piecesPanel()
-  }
+  $('#cutStock').onchange=e=>stockChange(+e.target.value)
   $('#scrapPick').onclick=()=>{
    tool.pick=!tool.pick
    choose(tool.ink)
@@ -115075,6 +115227,7 @@ function piecesPanel(){
  ink.oninput=()=>choose(ink.value)
  for(const b of $('#shop').querySelectorAll('[data-scrap]'))b.onclick=()=>choose(b.dataset.scrap)
  function refresh(){
+  if(bench)for(const {clip,item} of bench.cards)if(item)clip.visible=!tool.erase&&!tool.pick&&(tool.cut?tool.cut.roll===item.roll:item.ink===tool.ink)
   const style=current(),{cells,nx,nz}=sheet
   const {count,ready,woven,turns}=pieceCount(style,sheet)
   const img=ctx.createImageData(nz,nx),pixels=img.data
@@ -115120,6 +115273,7 @@ function piecesPanel(){
   if(tool.pick){
    const found=patches[index]
    if(!found)return tell('Sample a sewn patch first.')
+   if(tool.cut)tool.cuts.set(tool.cut.roll,tool.cut)
    tool.cut=isClothCut(found)?{...found}:null
    if(!tool.cut)tool.ink=found
    tool.pick=false;tool.stroke=null
@@ -115153,9 +115307,16 @@ function piecesPanel(){
    if(x>=0&&x<sheet.nz&&y>=0&&y<sheet.nx)sew(sheet.cells[y*sheet.nz+x])
   }else{
    picker.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
-   const hit=picker.intersectObject(seat,false)[0]
-   if(!hit)return
-   const {x,y,z}=seat.worldToLocal(hit.point)
+   const target=bench?.seat||seat
+   const hit=picker.intersectObject(target,false)[0]
+   if(!hit){
+    if(start&&bench)for(const {g,item} of bench.cards){
+     if(!g.visible||!picker.intersectObject(g,true).some(q=>!q.object.material.transparent&&q.object.visible))continue
+     return stockChange(item.roll??-1,item.ink)
+    }
+    return
+   }
+   const {x,y,z}=target.worldToLocal(hit.point)
    if(y>.052&&sheet.plan.margin(x,z)>.006)sew(sheet.plan.cell(x,z))
   }
  }
@@ -115178,13 +115339,19 @@ function piecesPanel(){
    if(!changing){recordFinish();changing=true}
    input.previousElementSibling.value=input.value+input.dataset.unit
    changeFinish({[input.dataset.prop]:+input.value})
+   if(bench)layOutCloth(seat,dyes)
    sheet=pieceSheet(current());refresh()
   }
   input.onchange=input.onblur=()=>changing=false
  }
  tool.stroke=null
- const pitch=tool.close?.69:1.083,d=1.61
- standAt((tool.close?1.91:2.105)-d*Math.cos(pitch),.556+d*Math.sin(pitch),seat.position.z,-pi/2,-pitch)
+ if(bench){
+  const pitch=tool.close?.81:pi/2,d=tool.close?1.27:1.55
+  standAt((tool.close?-.18:0)-d*Math.cos(pitch),1.07+d*Math.sin(pitch),bench.root.position.z,-pi/2,-pitch)
+ }else{
+  const pitch=tool.close?.69:1.083,d=1.61
+  standAt((tool.close?1.91:2.105)-d*Math.cos(pitch),.556+d*Math.sin(pitch),seat.position.z,-pi/2,-pitch)
+ }
  refresh()
  $('#shop .refitBody').scrollTop=scroll
 }
@@ -138922,7 +139089,10 @@ function refitLens(camera){
  if(refit?.pieces){
   const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
   const w=small?innerWidth:b.left,h=Math.max(95,(small?b.top:innerHeight)-90)
-  camera.fov=360/pi*Math.atan(innerHeight*Math.max(1.54/w,1.36/h)/(refit.pieces.close?4.8:3.2))
+  const {onSeat,close}=refit.pieces
+  const scale=onSeat?Math.max(1.54/w,1.36/h)/(close?4.8:3.2):
+   close?Math.max(1.52/w,.83/h)/2.54:Math.max(1.85/w,1.59/h)/3.1
+  camera.fov=360/pi*Math.atan(innerHeight*scale)
   camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-90,innerWidth,innerHeight)
   return
  }
