@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "59414d56191701920c2a8b26caa52021233302a3a680a98f29a8d424e7788f04",
+    "title": "Flight colours",
+    "note": "Turn an Atlas discovery into a stitched badge for your sofa. Name the expedition, choose cloth and thread, then drag the badge into position. The embroidery dips under a resting paw. Save your first named survey badge to earn two yarn.",
+    "tip": "Scan Saturn in flight, then open Missions → Cabin jobs → Flight colours → Sew a badge. Use Inspect for a close look at the stitches. Earth is available for practice.",
+    "alt": "A gold-edged badge on a quilted seat shows Saturn’s rings and the expedition name Grand Tour.",
+    "date": "2026-12-17",
+    "build": "59414d561917",
+    "number": 71,
+    "mb": 42.4,
+    "image": "59414d561917.jpg"
+  },
+  {
     "sha256": "d31addeca2c8de65e4d061f1303c2d7cbc563618c51f455999939a131c07c779",
     "title": "The tailor’s bench",
     "note": "Make a quilt while your companion naps. Pick swatches straight off the cutting mat and switch between the full cushion and the sofa. Each roll remembers its angle, repeat and offset during the fitting.",

@@ -1474,6 +1474,10 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.bespoke .budSwatches [aria-pressed=true]{border-color:#8de2d6;background:#8de2d61c}
 
 #shop.scrapBench .refitBody>.refitNav button{padding:3px;font-size:12px}
+#shop.insignia .cutStock input{height:32px;min-width:0;background:#1c303b;border:1px solid var(--edge);border-radius:6px;padding:4px 7px;color:white}
+#shop.insignia details{margin:8px 0;color:var(--mint);font-size:13px}
+#shop.insignia summary{cursor:pointer;padding:6px 0}
+#shop.insignia .grainDial{grid-template-columns:44px 1fr 63px}
 #shop.scrapBench .benchTip{margin:4px 0 7px;display:block;color:#c5d8d6}
 #shop.scrapBench .scrapSample{display:grid;grid-template-columns:49% 1fr;gap:10px;align-items:center}
 .cutStock,.grainDial{display:grid;align-items:center;gap:7px;font-size:12px;margin:6px 0}
@@ -83214,6 +83218,7 @@ function drawCabin(dt){
  if(folio)holdGuide(folio.root,dt)
  if(refit?.oil?.rub)advanceRub(refit.oil,dt)
  walkCycle(dt);poseExplorer();relaxPile();contactHand();trackBookPads();updateScreen()
+ settleInsignia()
  slideStow(dt);slideBedDrapes(dt);passScreens(dt);slideLinen(dt);slideWardrobe(dt);runPathLights(dt);traceAisle(dt)
  if(markTrial)frameCoat()
  else if(petTrial&&(coatDetail==='ears'||coatDetail==='tune'&&!petTrial.index))frameCatEars()
@@ -100541,6 +100546,11 @@ function homeProjects(){
    text:'Tint six or more panes in at least two colours. Hang the sun catcher and save your design to earn dye for the loom.',
    tip:'Mix your own tints or try colours from petals you collected on the sill.',
    actions:[['Make sun catcher',edit('blind','roseOpen')]]},
+  {id:'insignia',name:'Flight colours',place:'Sofa · Seat 03',prize:'2 yarn',
+   path:'M12 2a10 10 0 1 0 .1 0M4 16l16-8M7 11a5 5 0 1 1 9 4',
+   text:'Stitch a world you surveyed onto a sofa quilt. Give your expedition a name and save the badge.',
+   tip:'Scan Saturn or another target in flight to add it to the Atlas. Earth is available for practice.',
+   actions:[['Sew a badge',edit('seatCover2','piecesBadge')]]},
   {id:'biasCut',name:'On the bias',place:'Sofa · Seat 03',prize:'2 flax',
    path:'M2 12 12 2l10 10-10 10zM7 7l10 10m0-10L7 17M4 10l6-6m4 16 6-6',
    text:'Cut four patches from loom cloth on one quilt. Turn the grain for at least one piece and save the seat.',
@@ -114612,6 +114622,26 @@ const lapShader=`
   return .25*(textureLod(undercoat,uv+d,lod).rgb+textureLod(undercoat,uv-d,lod).rgb
             + textureLod(undercoat,uv+e,lod).rgb+textureLod(undercoat,uv-e,lod).rgb);
  }
+ // A sewn badge receives the same underbody light as the host cloth.
+ vec3 sofaOcclusion(out float strain,out float phaseShift){
+    strain=0.;phaseShift=0.;
+    vec3 shadowTint=vec3(1.);
+    vec2 at=(panPoint.xz-lapField.xy)*lapField.z;
+    if(lapField.w>0.&&max(abs(at.x),abs(at.y))<.5&&panPoint.y>.46){
+     vec2 uv=.5+at;
+     vec3 height=exp2(clamp(panPoint.y-.52,-.064,.05)*vec3(47.,16.,5.));
+     vec3 nearField=napLight(uv,1.62);
+     vec3 midField=napLight(uv,3.53);
+     vec3 outerField=napLight(uv,5.23);
+     vec3 density=min(vec3(1.),vec3(nearField.r,midField.g,outerField.b)*height);
+     float pressure=lapField.w*smoothstep(.46,.534,panPoint.y);
+     float occlusion=dot(density,vec3(1.24,1.51,1.02));
+     shadowTint=exp2(-pressure*vec3(.94,1.,1.07)*occlusion);
+     strain=pressure*clamp(outerField.r*height.r*2.5-nearField.r*height.r,0.,1.);
+     phaseShift=midField.g*4.;
+    }
+    return shadowTint;
+ }
 `
 // Use the undeformed pattern coordinates. The seat can flex under a person
 // and a companion at the same time without sliding the braid across the cloth.
@@ -114622,7 +114652,7 @@ function dressSeat(m,style){
  if(!tape){
   const patches=new T.DataTexture(new Uint8Array(8192),32,64)
   patches.magFilter=patches.minFilter=T.NearestFilter
-  tape={pieceCloth:{value:null},pieceDyes:{value:patches},weltCut:{value:new T.Vector4()},weltYarn:{value:new T.Color()},quilting:{value:new T.Vector4()},bindingSize:{value:new T.Vector4()},bindingTint:{value:new T.Color()},
+  tape={badgeContact:{value:V()},pieceCloth:{value:null},pieceDyes:{value:patches},weltCut:{value:new T.Vector4()},weltYarn:{value:new T.Color()},quilting:{value:new T.Vector4()},bindingSize:{value:new T.Vector4()},bindingTint:{value:new T.Color()},
    bindingYarn:{value:new T.Color()},bindingWeave:{value:null},bindingHeight:{value:null},
    bindingCut:{value:new T.Vector4()},bindingPile:{value:0}}
   seatTape.set(m,tape)
@@ -114656,6 +114686,7 @@ function dressSeat(m,style){
    varying float edgeGap;
    uniform vec4 bindingSize,quilting,weltCut;
    uniform sampler2D pieceDyes;
+   uniform vec3 badgeContact;
    uniform highp sampler2DArray pieceCloth;
    uniform vec3 weltYarn;
    varying float weltDistance;
@@ -114770,24 +114801,19 @@ function dressSeat(m,style){
      relief+=interior*(.00067*sew.z-quilting.x*sew.x);
     }
     #include <color_fragment>
-    vec2 at=(panPoint.xz-lapField.xy)*lapField.z;
-    if(lapField.w>0.&&max(abs(at.x),abs(at.y))<.5&&panPoint.y>.46){
-     vec2 uv=.5+at;
-     vec3 height=exp2(clamp(panPoint.y-.52,-.064,.05)*vec3(47.,16.,5.));
-     vec3 nearField=napLight(uv,1.62);
-     vec3 midField=napLight(uv,3.53);
-     vec3 outerField=napLight(uv,5.23);
-     vec3 density=min(vec3(1.),vec3(nearField.r,midField.g,outerField.b)*height);
-     float pressure=lapField.w*smoothstep(.46,.534,panPoint.y);
-     float occlusion=dot(density,vec3(1.24,1.51,1.02));
-     diffuseColor.rgb*=exp2(-pressure*vec3(.94,1.,1.07)*occlusion);
+    if(badgeContact.z>0.&&seatCut.y>.055){
+     float rimGap=max(0.,length(seatCut.xz-badgeContact.xy)-badgeContact.z);
+     diffuseColor.rgb*=1.-.48*exp2(-rimGap/.0027)-.14*exp2(-rimGap/.009);
+    }
+    float loadStrain,phaseShift;
+    diffuseColor.rgb*=sofaOcclusion(loadStrain,phaseShift);
+    if(loadStrain>0.){
      // Short tension lines travel out from the compressed area. Let
      // their height decay before the seam, independently of the quilting.
-     float strain=clamp(outerField.r*height.r*2.5-nearField.r*height.r,0.,1.);
      vec2 cut=seatCut.xz;
-     float waves=sin(129.*cut.x+59.*cut.y+2.7*sin(33.*cut.y)+midField.g*4.);
+     float waves=sin(129.*cut.x+59.*cut.y+2.7*sin(33.*cut.y)+phaseShift);
      waves+=.63*sin(89.*cut.y-52.*cut.x+3.2*cos(28.*cut.x));
-     relief+=pressure*strain*smoothstep(.012,.075,inset)*.00085*waves;
+     relief+=loadStrain*smoothstep(.012,.075,inset)*.00085*waves;
     }
    `).replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
@@ -115053,6 +115079,7 @@ function layOutCloth(seat,dyes){
   if(b.seat){
    root.remove(b.seat,b.cord)
    b.seat.geometry.dispose()
+   seatBadges.get(b.seat)?.mesh.geometry.dispose()
   }
   const geo=seat.geometry.clone()
   geo.morphAttributes={}
@@ -115102,9 +115129,21 @@ function mountCuttingBench(){
 
 function piecesAction(cmd,roll){
  const r=refit,v=coverStyle(r.parts,r.id)
- if(cmd==='piecesOpen'){
+ if(cmd==='piecesBadge'||cmd==='piecesOpen'){
+  if(cmd==='piecesBadge'){
+   if(!r.pieces)r.pieces={ink:'#a95539',cuts:new Map()}
+   if(!v.insignia||!v.quilted){
+    recordFinish()
+    changeFinish({quilted:true,insignia:v.insignia||firstInsignia()})
+   }
+   Object.assign(r.pieces,{badge:true,onSeat:false,close:false,stroke:null})
+   return refitPanel()
+  }
   if(!v.quilted){recordFinish();changeFinish({quilted:true})}
   r.pieces={cuts:new Map(),ink:'#a95539',erase:false,close:false,cut:save.textiles[roll]?clothCut(roll):null}
+ }else if(cmd==='piecesUnpin'||cmd==='piecesBack'){
+  if(cmd==='piecesUnpin'){recordFinish();changeFinish({insignia:null})}
+  r.pieces.badge=false;r.pieces.close=false
  }else if(cmd==='piecesExit'){
   r.pieces=null;refitView('seatCover')
  }else if(cmd==='piecesZoom')r.pieces.close=!r.pieces.close
@@ -115124,6 +115163,8 @@ function piecesPanel(){
  const samples=dyes.filter(([,c])=>c?.length).map(([label,colours])=>
   '<div class="scraps"><span>'+esc(label)+'</span>'+[...new Set(colours)].filter(hex=>/^#[0-9a-f]{6}$/i.test(hex)).map(hex=>
    '<button type="button" data-scrap="'+hex+'" style="background:'+hex+'" aria-label="'+esc(label)+' '+hex+'"></button>').join('')+'</div>').join('')
+ if(tool.badge&&v.insignia)return insigniaPanel(seat,bench,buttonFor,samples)
+ tool.badge=false
  const rollList=save.textiles.length?'<label class="cutStock">Fabric<select id="cutStock"><option value="-1">Solid colour</option>'+
   save.textiles.map((t,i)=>'<option value="'+i+'" '+(tool.cut?.roll===i?'selected':'')+'>Roll '+(i+1)+' · '+esc(t.name||threadCount(t)+' threads')+'</option>').join('')+'</select></label>':''
  const cutDial=(key,label,max,unit)=>'<label class="grainDial">'+label+'<input type="range" aria-label="'+label+'" data-grain="'+key+'" min="'+(key==='cm'?6:0)+'" max="'+max+'" value="'+tool.cut[key]+'"><output>'+tool.cut[key]+unit+'</output></label>'
@@ -115138,6 +115179,7 @@ function piecesPanel(){
   '<div><output id="patchCount" aria-live="polite"></output>'+hint+
   '<div class="seatDyes" '+(tool.cut?'style="display:none"':'')+'><label>Mix<input type="color" id="patchInk" aria-label="Patch colour" value="'+tool.ink+'"></label></div>'+
   '<div class="refitNav"><button type="button" class="sub" id="scrapErase">Erase</button>'+(rollList?'<button type="button" class="sub" id="scrapPick">Sample</button>':'')+'</div></div></div>'+
+  '<div class="refitNav">'+buttonFor('piecesBadge',v.insignia?'Edit Atlas badge':'Sew an Atlas badge')+'</div>'+
   grainControls+finishDial('wadding','Padding',0,18,1,v.wadding??9,1,' mm')+
   finishDial('interval','Row spacing',55,255,1,v.interval??124,1,' mm')+
   finishDial('biasAngle','Direction',-90,90,1,v.biasAngle??45,1,'°')+
@@ -115345,15 +115387,29 @@ function piecesPanel(){
   input.onchange=input.onblur=()=>changing=false
  }
  tool.stroke=null
+ frameCuttingTable(seat,bench)
+ refresh()
+ $('#shop .refitBody').scrollTop=scroll
+}
+function frameCuttingTable(seat,bench){
+ const tool=refit.pieces
+ const badge=bench&&tool.badge&&tool.close&&coverStyle(refit.parts,refit.id).insignia
  if(bench){
   const pitch=tool.close?.81:pi/2,d=tool.close?1.27:1.55
-  standAt((tool.close?-.18:0)-d*Math.cos(pitch),1.07+d*Math.sin(pitch),bench.root.position.z,-pi/2,-pitch)
+  const x=badge?badge.x/1000:tool.close?-.18:0
+  standAt(x-d*Math.cos(pitch),1.07+d*Math.sin(pitch),bench.root.position.z+(badge?badge.z/1000:0),-pi/2,-pitch)
  }else{
   const pitch=tool.close?.69:1.083,d=1.61
   standAt((tool.close?1.91:2.105)-d*Math.cos(pitch),.556+d*Math.sin(pitch),seat.position.z,-pi/2,-pitch)
  }
- refresh()
- $('#shop .refitBody').scrollTop=scroll
+ // A pointer can arrive before the next animation frame. Install the
+ // lens, world transforms and actual pick target in the same UI event.
+ mountCuttingBench()
+ const target=bench?.root||seat
+ target.updateWorldMatrix(true,true)
+ cabinEye.rotation.set(cabinPose.pitch,cabinPose.yaw,0,'YXZ')
+ refitLens(cabinEye)
+ cabinEye.updateMatrixWorld()
 }
 
 // A reusable roll is a square repeat. Store the cut in individual
@@ -115485,6 +115541,297 @@ function borderPanel(){
   input.onchange=()=>{editing=false}
  }
  update()
+}
+
+// One embroidered flight badge per seat. Coordinates are millimetres
+// on the flat pattern, independent of the companion and sitter poses.
+function badgeWorlds(){
+ return [...new Set([...save.finds].reverse().concat(399))].filter(i=>byId.has(i))
+}
+function firstInsignia(){
+ return {world:badgeWorlds()[0],title:'',edge:'#efbe72',field:'#18394a',size:32,turn:0,x:0,z:0}
+}
+function badgeEarned(d){
+ return d&&save.finds.includes(d.world)&&d.title.trim().length>0
+}
+function insigniaBonus(){
+ if(life.jobs.includes('insignia'))return ''
+ for(const id of seatPanels.keys()){
+  const v=coverStyle(save.interiors,id)
+  if(!v.quilted||!badgeEarned(v.insignia))continue
+  life.jobs.push('insignia');save.loom.yarn+=2
+  return 'Flight colours · +2 yarn'
+ }
+ return ''
+}
+
+// Convert the specimen illustration to small staggered satin stitches.
+// A separate linear relief map carries the nap, needle holes and border.
+function badgeWeave(work,d){
+ const {paint,relief}=work,n=paint.canvas.width,R=n/2
+ const o=byId.get(d.world)
+ paint.fillStyle=d.field;paint.fillRect(0,0,n,n)
+ paint.save();paint.translate(R,R)
+ function ring(r){
+  paint.beginPath();paint.arc(0,0,r*R,0,tau)
+ }
+ paint.save()
+ ring(.63);paint.clip()
+ paint.drawImage(surveyIllustration(o),-R*.63,-R*.63,R*1.26,R*1.26)
+ paint.restore()
+ paint.strokeStyle=paint.fillStyle=d.edge
+ for(const r of [.621,.88,.961]){
+  ring(r);paint.lineWidth=R*(r===.961?.072:.013);paint.stroke()
+ }
+ // A lockstitch follows the inside of the rolled edge.
+ paint.save()
+ for(let i=0;i<92;i++){
+  paint.rotate(tau/92)
+  paint.lineWidth=2.6;paint.lineCap='round'
+  paint.beginPath();paint.moveTo(-6,-R*.901);paint.lineTo(6,-R*.901);paint.stroke()
+ }
+ paint.restore()
+ paint.textAlign='center';paint.textBaseline='middle'
+ function arcLabel(name,bottom){
+  const chars=Array.from(name.toUpperCase())
+  const step=Math.min(.192,2.53/chars.length)
+  paint.font='bold '+Math.min(55,Math.floor(R*.81*step))+'px sans-serif'
+  for(let i=0;i<chars.length;i++){
+   paint.save();paint.rotate((bottom?-1:1)*step*(i-(chars.length-1)/2))
+   paint.fillText(chars[i],0,(bottom?1:-1)*R*.755,R*step*.73)
+   paint.restore()
+  }
+ }
+ arcLabel(o.name,false);arcLabel(d.title.trim()||'ASTER',true)
+ for(const side of [-1,1]){
+  paint.save();paint.translate(side*R*.755,0)
+  for(let i=0;i<4;i++){
+   paint.rotate(pi/2);paint.beginPath();paint.moveTo(-6,0);paint.lineTo(0,25)
+   paint.lineTo(6,0);paint.fill()
+  }
+  paint.restore()
+ }
+ paint.restore()
+ const colour=paint.getImageData(0,0,n,n),rgb=colour.data
+ const loft=relief.createImageData(n,n),height=loft.data
+ const rand=seed(685)
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+  const k=(j*n+i)*4,x=i-R,y=j-R,r=Math.hypot(x,y)/R
+  const rim=r>.918,disc=r<.615
+  const u=disc?x*.96+y*.28:x*.6-y*.8
+  const v=disc?y*.96-x*.28:y*.6+x*.8
+  const row=Math.floor(v/4),t=rand()-.5
+  const phase=rim?Math.atan2(y,x)*456+r*87:v*pi/2+.24*Math.sin(u*.23)+.19*t
+  const groove=.5+.5*Math.cos(phase)
+  const hole=rim?0:Math.pow(.5+.5*Math.cos(u*tau/23+row*2.4),7)
+  const cord=rim?Math.sin(pi*clamp((r-.918)/.082,0,1)):0
+  const h=.49+.27*groove-.24*hole+.18*t+.19*cord
+  const tone=(.72+.43*groove+.19*t-.33*hole)*(rim?.52+.58*cord:1)
+  for(let ch=k;ch<k+3;ch++){
+   if(disc)rgb[ch]=(Math.round(rgb[ch]/15)*15*1.17+7)*tone
+   else rgb[ch]*=tone
+   height[ch]=h*233
+  }
+  height[k+3]=255
+ }
+ paint.putImageData(colour,0,0);relief.putImageData(loft,0,0)
+ work.material.map.needsUpdate=work.material.bumpMap.needsUpdate=true
+}
+const badgeRings=70,badgeSteps=176,seatBadges=new WeakMap()
+function badgeDisk(seat,shared){
+ const g=new T.BufferGeometry(),uv=[],indices=[],shades=[]
+ const w=badgeSteps
+ uv.push(.5,.5);shades.push(1,1,1)
+ for(let i=1;i<=badgeRings;i++){
+  // Extra loops resolve the rolled binding and its turned-under edge.
+  const r=i<=64?i*.92/64:.92+.08*(i-64)/6
+  for(let j=0;j<w;j++){
+   const a=tau*j/badgeSteps,k=1+(i-1)*w+j,next=j===w-1?k+1-w:k+1
+   uv.push(.5+.5*r*Math.sin(a),.5+.5*r*Math.cos(a))
+   const light=i===badgeRings?.31:i===badgeRings-1?.65:1
+   shades.push(light,light,light)
+   if(i===1)indices.push(0,next,k)
+   else indices.push(k-w,next-w,next,k-w,next,k)
+  }
+ }
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ g.setAttribute('color',new T.Float32BufferAttribute(shades,3))
+ g.setAttribute('position',new T.BufferAttribute(new Float32Array(shades.length),3))
+ g.setIndex(indices)
+ let material=shared,paint,relief
+ if(!material){
+  paint=canvas(768);relief=canvas(768)
+  const map=texture(paint),bumpMap=texture(relief)
+  bumpMap.colorSpace=T.NoColorSpace
+  map.anisotropy=bumpMap.anisotropy=8
+  material=new T.MeshStandardMaterial({map,bumpMap,bumpScale:.0012,roughness:.86,vertexColors:true})
+  material.onBeforeCompile=shader=>{
+   Object.assign(shader.uniforms,lapLight)
+   shader.vertexShader='varying vec3 panPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',
+    '#include <project_vertex>\npanPoint=(modelMatrix*vec4(transformed,1.)).xyz;')
+   shader.fragmentShader=lapShader+shader.fragmentShader.replace('#include <color_fragment>',
+    '#include <color_fragment>\nfloat strain,shift;diffuseColor.rgb*=sofaOcclusion(strain,shift);')
+  }
+ }
+ const mesh=part(seat,g,material,0,0,0)
+ mesh.receiveShadow=true
+ const work={mesh,material,paint,relief}
+ seatBadges.set(seat,work)
+ return work
+}
+function drapeBadge(seat,d,shared){
+ let work=seatBadges.get(seat)
+ if(!d||!byId.has(d.world)){
+  if(work)work.mesh.visible=false
+  return
+ }
+ work??=badgeDisk(seat,shared)
+ const {mesh}=work
+ mesh.visible=true
+ if(shared)mesh.material=shared
+ else{
+  const key=JSON.stringify([d.world,d.title,d.field,d.edge])
+  if(work.key!==key){badgeWeave(work,d);work.key=key}
+ }
+ const key=[d.x,d.z,d.size,d.turn].join('/')
+ const g=mesh.geometry,{position:p,uv}=g.attributes,pan=seat.geometry
+ const {width,depth,widthSegments:w,depthSegments:l}=pan.parameters
+ const index=pan.index.getX(pan.groups[2].start)
+ const field=work.samples??=new Float32Array(p.count*4)
+ // Bind stitches to three foam vertices once. Kneading and sitting
+ // change only their vertical offsets, never the cut coordinates.
+ if(work.cut!==key){
+  work.cut=key;work.fit=null
+  const a=d.turn*pi/180,c=Math.cos(a),s=Math.sin(a)
+  for(let i=0;i<p.count;i++){
+   const u=uv.getX(i)-.5,v=uv.getY(i)-.5
+   const x=d.x*.001+(v*c-u*s)*d.size*.01,z=d.z*.001+(v*s+u*c)*d.size*.01
+   const r=Math.hypot(u,v)*2
+   const col=(.5+x/width)*w,row=(.5+z/depth)*l
+   field[i*4]=index+Math.floor(row)*(w+1)+Math.floor(col)
+   field[i*4+1]=col-Math.floor(col)
+   field[i*4+2]=row-Math.floor(row)
+   field[i*4+3]=r<.92?.0034:r>.999?-.001:.003+.003*Math.sin((r-.92)*pi/.08)
+   p.setX(i,x);p.setZ(i,z)
+  }
+ }
+ const load=seat.morphTargetInfluences?.[0]||0,top=pan.attributes.position
+ const pose=top.version+'/'+load
+ if(work.fit!==pose){
+  const base=seat.userData.foam?.base||top,thigh=pan.morphAttributes.position?.[0]
+  const y=k=>top.getY(k)+(load?thigh.getY(k)*load:0)
+  for(let i=0;i<p.count;i++){
+   const k=field[i*4],a=field[i*4+1],b=field[i*4+2],lip=field[i*4+3]
+   const far=a+b>1,corner=far?k+w+2:k
+   const n=far?a+b-1:1-a-b,e=far?1-b:a,s=far?1-a:b
+   const at=n*y(corner)+e*y(k+1)+s*y(k+w+1)
+   const rest=n*base.getY(corner)+e*base.getY(k+1)+s*base.getY(k+w+1)
+   const squash=T.MathUtils.smoothstep(rest-at,.001,.009)
+   p.setY(i,at+lip*(1-.82*squash))
+  }
+  p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere()
+  work.fit=pose
+ }
+ return mesh.material
+}
+function settleInsignia(){
+ const parts=refitDefaults()
+ for(const [id,seat] of seatPanels){
+  const v=parts[id],d=v?.quilted&&v.insignia
+  const edge=seatTape.get(seat.material)?.badgeContact.value
+  if(edge){
+   if(d)edge.set(d.x*.001,d.z*.001,d.size*.005)
+   else edge.z=0
+  }
+  const fabric=drapeBadge(seat,d)
+  if(cuttingBench?.root.parent&&cuttingBench.source===seat)drapeBadge(cuttingBench.seat,d,fabric)
+ }
+}
+function insigniaPanel(seat,bench,btn,samples){
+ const {id,parts,pieces:tool,past}=refit
+ const d=parts[id].insignia
+ const worlds=badgeWorlds()
+ const options=worlds.map(i=>'<option value="'+i+'" '+(i===d.world?'selected':'')+'>'+esc(byId.get(i).name)+'</option>').join('')
+ const dial=(k,label,lo,hi,unit)=>'<label class="grainDial">'+label+'<input type="range" data-badge="'+k+'" aria-label="'+label+'" min="'+lo+'" max="'+hi+'" value="'+d[k]+'"><output>'+d[k]+unit+'</output></label>'
+ const scroll=$('#shop.insignia .refitBody')?.scrollTop||0
+ const colour=(k,title)=>'<label>'+title+'<input type="color" data-badge="'+k+'" value="'+esc(d[k])+'"></label>'
+ card('Seat 0'+(+id.slice(-1)+1)+' · Atlas badge',
+  '<div class="refitBody"><div class="refitNav">'+btn('piecesPlace',tool.onSeat?'Bench':'On sofa')+btn('piecesZoom',tool.close?'Full seat':'Inspect')+
+  btn('undo','Undo','id="undoFinish" '+(past.length?'':'disabled'))+btn('piecesUnpin','Remove')+'</div>'+
+  '<small class="benchTip">'+(tool.close?'Use Full seat to move the badge.':'Tap or drag on the quilt to position your badge.')+'</small>'+
+  '<label class="cutStock">Atlas<select data-badge="world">'+options+'</select></label>'+
+  '<label class="cutStock">Expedition<input data-badge="title" maxlength="16" value="'+esc(d.title)+'" placeholder="Name this voyage"></label>'+
+  '<small id="fitNote" role="status"></small>'+
+  dial('size','Width',16,46,' cm')+dial('turn','Angle',-180,180,'°')+
+  '<div class="seatDyes">'+colour('edge','Thread')+colour('field','Cloth')+'</div>'+
+  '<details><summary>Thread from home</summary>'+samples+'</details>'+
+  dial('z','Right',-422,422,' mm')+dial('x','Back',-514,514,' mm')+
+  '</div><div class="refitFoot">'+btn('piecesBack','Patchwork')+btn('cancel','Cancel')+
+  button('refit','Save'+oilCost(parts),'primary','data-cmd="save"')+'</div>','bespoke tapeBench scrapBench insignia')
+ const input=k=>$('#shop [data-badge="'+k+'"]')
+ function update(limited=false){
+  $('#fitNote').textContent=limited?'At the seam. Try a smaller badge to move closer.':
+   life.jobs.includes('insignia')?'Flight colours complete. Scan more objects to add designs.':
+   !save.finds.includes(d.world)?'Survey an object in flight and choose it here for 2 yarn.':
+   badgeEarned(d)?'Save this expedition to earn 2 yarn.':'Name this expedition to earn 2 yarn.'
+  for(const [k,unit] of Object.entries({x:' mm',z:' mm',size:' cm',turn:'°'})){
+   const el=input(k)
+   el.value=d[k];el.nextElementSibling.value=d[k]+unit
+  }
+  $('#undoFinish').disabled=!past.length
+  if(bench)for(const {clip,item} of bench.cards)clip.visible=item?.ink===d.edge
+ }
+ function edit(changes,group){
+  const next={...d,...changes}
+  // Keep even the outside stitches inside the flat part of the pan.
+  const w=502-next.size*5,h=594-next.size*5
+  const x=clamp(next.x,-h,h),z=clamp(next.z,-w,w)
+  const limited=x!==next.x||z!==next.z
+  next.x=x;next.z=z
+  if(Object.keys(next).some(k=>next[k]!==d[k])){
+   if(!group.started){recordFinish();group.started=true}
+   Object.assign(d,next)
+   if(cabinProbe)cabinProbe.dirty=true
+   if(tool.close&&bench)frameCuttingTable(seat,bench)
+  }
+  update(limited)
+ }
+ for(const el of $('#shop').querySelectorAll('[data-badge]')){
+  const k=el.dataset.badge,group={}
+  el.oninput=()=>edit({[k]:k==='world'?worlds.find(i=>String(i)===el.value):el.type==='range'?+el.value:el.value},group)
+  el.onchange=el.onblur=()=>group.started=false
+ }
+ for(const b of $('#shop').querySelectorAll('[data-scrap]'))b.onclick=()=>{
+  input('edge').value=b.dataset.scrap;edit({edge:b.dataset.scrap},{})
+ }
+ tool.stroke=null
+ tool.point=(e,start)=>{
+  if(tool.close)return
+  if(start){
+   if(e.button!==0||!e.isPrimary)return
+   tool.stroke={id:e.pointerId}
+   e.target.setPointerCapture(e.pointerId)
+  }
+  if(tool.stroke?.id!==e.pointerId)return
+  const target=bench?.seat||seat
+  picker.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+  const hit=picker.intersectObject(target,false)[0]
+  if(!hit){
+   if(start&&bench)for(const {g,item} of bench.cards){
+    if(!g.visible||!item.ink||!picker.intersectObject(g,true).some(h=>h.object.visible&&!h.object.material.transparent))continue
+    input('edge').value=item.ink;edit({edge:item.ink},{})
+    break
+   }
+   if(start)tool.stroke=null
+   return
+  }
+  const at=target.worldToLocal(hit.point)
+  edit({x:Math.round(at.x*1000),z:Math.round(at.z*1000)},tool.stroke)
+ }
+ tool.release=e=>{if(e.pointerId===tool.stroke?.id)tool.stroke=null}
+ frameCuttingTable(seat,bench)
+ update()
+ $('#shop .refitBody').scrollTop=scroll
 }
 
 // Build a second shape from the same two thigh axes as the foam. Copy
@@ -138704,7 +139051,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
@@ -139090,7 +139437,9 @@ function refitLens(camera){
   const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
   const w=small?innerWidth:b.left,h=Math.max(95,(small?b.top:innerHeight)-90)
   const {onSeat,close}=refit.pieces
+  const badge=refit.pieces.badge&&close&&coverStyle(refit.parts,refit.id).insignia
   const scale=onSeat?Math.max(1.54/w,1.36/h)/(close?4.8:3.2):
+   badge?Math.max(1.45/w,1.18/h)*badge.size/100/2.54:
    close?Math.max(1.52/w,.83/h)/2.54:Math.max(1.85/w,1.59/h)/3.1
   camera.fov=360/pi*Math.atan(innerHeight*scale)
   camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-90,innerWidth,innerHeight)
