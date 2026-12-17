@@ -97951,7 +97951,8 @@ function walkFriend(dt,k){
  const beat=reply?(reply.count%2?-1:1)*pulse:pressing?kneadBeat(elapsed):0
  const tucked=fold
  // Wake the neck into the approaching palm without waking the whole pet.
- const greet=goodnight?smooth(gesture.t,.04,.93)*(1-smooth(gesture.t,2.66,3.48)):0
+ const nap=gestureForPet(k)&&gesture.nap?gesture:null
+ const greet=nap?nap.lift:goodnight?smooth(gesture.t,.04,.93)*(1-smooth(gesture.t,2.66,3.48)):0
  const gaze=w.quilt?quiltGaze():0
  const quiet=tucked*(1-greet)*(1-.59*gaze)
  // The chin rides the same compressed cushion as the curled tail.
@@ -98423,7 +98424,7 @@ function walkFriend(dt,k){
  if(k===1)head.rotation.z+=engaged*.167*Math.sin(time*1.44)
  // Turn into the approaching palm and raise the chin. Preserving a
  // slight sideways lean keeps the eyes in view below the glove.
- const stroking=typeof gesture!=='undefined'&&gesture?.kind==='pets'&&gesture?.pet===k&&!gesture.walking
+ const stroking=!nap&&typeof gesture!=='undefined'&&gesture?.kind==='pets'&&gesture?.pet===k&&!gesture.walking
  if(typeof gesture!=='undefined'&&gesture?.kind==='coatCare'&&gesture.k===k&&gesture.phase==='coat'){
   const relax=smooth(gesture.elapsed,.05,.84)
   head.rotation.y=blend(head.rotation.y,-.38+.081*Math.sin(time*1.79),relax)
@@ -98476,6 +98477,14 @@ function walkFriend(dt,k){
   head.position.y-=(tailDrop+(tailDrop?.00165+.0004*breath:0))*(1-greet)
   head.rotateX((.129+.0144*breath)*quiet)
  }
+ if(nap){
+  const h=nap.lift,p=nap.touch
+  head.position.y+=(.041+.003*breath+.006*p)*h
+  head.position.z-=.026*h
+  head.rotation.x=blend(head.rotation.x,-.619+.082*p,h)
+  head.rotation.y=blend(head.rotation.y,clamp(turn*.85,-.52,.52),h)
+  head.rotation.z=blend(head.rotation.z,.055+.061*p,h)
+ }
  if(nestPress&&knead){
   head.rotation.x=blend(head.rotation.x,.414+.077*pulse,knead)
   head.rotation.y=blend(head.rotation.y,-.22-.132*beat,knead)
@@ -98504,12 +98513,18 @@ function walkFriend(dt,k){
  // relax towards the cheek for sleep. Each side follows the turn.
  if(m.fur.whiskers.steer){
   const alert=Math.max(engaged,poised)*(1-fold)
-  const fan=.35*fold+.25*Math.max(scratch,comfort)-.254*alert-.23*dip
+  const fan=.35*fold+(nap?.touch||0)*.24+.25*Math.max(scratch,comfort)-.254*alert-.23*dip
   m.fur.whiskers.steer(fan+.015*breath,.125*alert*Math.sin(turn),dt)
  }
  const cycleBlink=(time+k*.73+.23*Math.sin(time*.59))%5.37
  let blink=Math.max(fold,knead*(.63+.23*Math.cos(elapsed*3.15)),scratch*(k===1?.69:.941),k===2?.02:k===0?.144:.092,T.MathUtils.smootherstep(cycleBlink,2.156,2.247)*(1-T.MathUtils.smootherstep(cycleBlink,2.28,2.466)),
   comfort*(k===1?.62:.92),pet?.64*Math.max(0,Math.sin(time*3.1)):0)
+ if(nap){
+  const since=nap.t-nap.start
+  const slow=nap.ready?Math.max(0,Math.cos((since-5.8)*1.18))**14:0
+  const close=.24+.04*Math.sin(time*2)+.705*Math.max(slow,nap.touch)
+  blink=blend(blink,close,nap.lift)
+ }
  if(calling&&finder.crew&&time<finder.until-4.6)blink=blend(blink,[.144,.092,.02][k],poised)
  if(greeting){
   const close=smooth(gesture.t,.78,1.14)*(1-smooth(gesture.t,2.69,3.31))
@@ -98566,10 +98581,10 @@ function walkFriend(dt,k){
   const flick=.038*Math.tanh(Math.sin(time*2.81+k)*7)
   look.set((.053*Math.sin(time*1.11)+flick)*(1-engaged)+engaged*clamp(turn-head.rotation.y,-.18,.18)-[.119,.084,.038][k]*Math.sign(eye.position.x),
    .03+.027*Math.sin(time*.67)+engaged*clamp(tilt+head.rotation.x,-.15,.18))
-  if(lookUp||gaze){
+  if(lookUp||gaze||nap?.lift){
    const aim=eye.worldToLocal(cabinEye.position.clone()).normalize()
-   look.x=blend(look.x,clamp((gaze?.28:.63)*aim.x,-.32,.32),lookUp||gaze)
-   look.y=blend(look.y,clamp(.64*aim.y,-.21,.26),lookUp||gaze)
+   look.x=blend(look.x,clamp((gaze?.28:.63)*aim.x,-.32,.32),lookUp||gaze||nap.lift)
+   look.y=blend(look.y,clamp(.64*aim.y,-.21,.26),lookUp||gaze||nap.lift)
   }
  }
  for(const [i,ear] of m.ears.entries()){
@@ -98627,6 +98642,10 @@ function walkFriend(dt,k){
    ear.rotation.x-=(i?.094:.045)*doze
    ear.rotation.z-=sign*(i?.18:.099)*doze
    ear.rotation.y+=sign*(.092*flick+(i?.085:-.035))*doze
+   if(nap){
+    ear.rotation.x-=.55*nap.touch
+    ear.rotation.z-=sign*.25*nap.touch
+   }
    if(gaze){
     const listen=Math.sin(time*3.15+2*i)
     ear.rotation.x=blend(ear.rotation.x,.285+.079*listen,gaze)
@@ -99902,7 +99921,7 @@ function homeProjects(){
   {id:'sunCat',name:'A sunny spot',place:'Galley · Runner',prize:'1 yarn + 1 heart daily',
    path:'M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
    text:'Stitch a sun into the galley runner. Aim daylight and save the design. Invite your cat and give them space to curl up. Use the yarn at the hand loom.',
-   tip:!galleyBuilt?'Install a galley first.':save.pet!==0?'Choose your cat as companion.':!baskReady(save.interiors)?'Choose Aim daylight in the Sun workshop.':cabinEvening()?'Switch to Day lights first.':life.sunCatDay===puzzleDay()?'Cosy for today. More yarn tomorrow.':'The spot is ready for '+esc(companion().name)+'.',
+   tip:!galleyBuilt?'Install a galley first.':save.pet!==0?'Choose your cat as companion.':!baskReady(save.interiors)?'Choose Aim daylight in the Sun workshop.':cabinEvening()?'Switch to Day lights first.':life.sunCatDay===puzzleDay()?(life.jobs.includes('sunPrint')?'Paw centre available in Sun workshop.':'Pet your sleeping cat to unlock a woven paw centre.'):'The spot is ready for '+esc(companion().name)+'.',
    actions:galleyBuilt?[['Sun workshop',edit(baskID,'sunMat')],save.pet===0?['Invite cat',inviteSun]:['Companions',()=>backHome('pets')],[cabinEvening()?'Day lights':'Evening lights',()=>{changeLight();cabinJobs('sunCat')}],['Hand loom',weave]]:[['Rooms +',()=>backHome('rooms')]]},
   {id:'mistStars',name:'Stars in the mist',place:'Galley · Window glass',prize:'1 dye per trail + 1 flax',
    path:'M4 16 9 5l6 10 5-8M4 14a2 2 0 1 0 .1 0M9 3a2 2 0 1 0 .1 0M15 13a2 2 0 1 0 .1 0M20 5a2 2 0 1 0 .1 0',
@@ -151134,6 +151153,7 @@ function sewSun(c,s){
   c.fillRect(-.018,.735,.036,.077)
   c.rotate(-pi/s.rays)
  }
+ if(s.paw)printSun(c,s)
  c.restore()
 }
 function baskReady(parts){
@@ -151212,6 +151232,10 @@ function sunMatPanel(){
   dial('x','Across',-30,30)+dial('z','Along',205,429)+dial('r','Radius',34,58)+dial('rays','Rays',8,32,'')+dial('turn','Turn',-45,45,'°')+
   row(...inks.map((col,i)=>'<label class="finishLine">Yarn '+(i+1)+'<input type="color" aria-label="Yarn '+(i+1)+'" data-sunink="'+i+'" value="'+col+'"></label>'))+
   row(btn('sunSwap','Rotate yarns'))+
+  (life.jobs.includes('sunPrint')?row(btn('sunPaw',s.paw?'Plain centre':'Paw centre','aria-pressed="'+!!s.paw+'"'))+
+   (s.paw?row(...inks.map((col,i)=>btn('pawInk'+i,'<i style="display:inline-block;width:.84em;height:.84em;border:1px solid #fff8;border-radius:50%;background:'+col+'"></i> Paw '+(i+1),'aria-pressed="'+(i===s.pawInk)+'" aria-label="Paw yarn '+(i+1)+'"')))+
+    dial('stamp','Paw size',55,114,'%')+dial('press','Toe spread',0,100,'%')+dial('spin','Paw angle',-180,180,'°'):''):
+   '<small>Pet your cat while they nap on the sun to unlock the paw centre.</small>')+
   '<small>Drag to position. The three yarns are shared with this runner. Aim daylight opens the Day blind and adjusts the beam. Evening stays as you set it.</small></div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save design'+oilCost(r.parts),'primary','data-cmd="save"')+'</div>','bespoke atelier beamLab')
  for(const input of home.querySelectorAll('[data-sundial],[data-sunink]')){
@@ -151244,6 +151268,12 @@ function sunMatAction(cmd){
  }else if(r.clothPage!=='sunMat')return false
  else if(cmd==='sunNear')r.sunNear=!r.sunNear
  else if(cmd==='sunPlace')sunEdit({})
+ else if(cmd==='sunPaw'&&life.jobs.includes('sunPrint')){
+  const s=sunDesign(r.parts)
+  sunEdit({paw:!s.paw,press:s.press??50,spin:s.spin??0,pawInk:s.pawInk??s.warp,stamp:s.stamp??100})
+  r.sunNear=true
+ }
+ else if(/^pawInk[012]$/.test(cmd)&&sunDesign(r.parts).paw)sunEdit({pawInk:+cmd.at(-1)})
  else if(cmd==='sunSwap')sunEdit({warp:(sunDesign(r.parts).warp+1)%3})
  else if(cmd==='sunLift'){
   sunnyRecord();delete r.parts[baskID].sunDisk;r.followSun=false;updateSun()
@@ -151304,10 +151334,10 @@ function sunRest(w,k,dt,calling){
  const b=w.bask
  if(!b)return 0
  if(k||w.state!=='walk'){delete w.bask;w.wait=0;return 0}
- if(staging||panel||petTrial)return b.u
+ if(staging||panel||petTrial||gestureForPet(k)&&gesture.nap)return b.u
  const pt=sunDestination()
  if(w.goal||w.route||w.wait<=0||calling||gestureForPet(k)||!sunnyDay()||
-   Math.hypot(w.x-pt.x,w.z-pt.z)>.025||Math.hypot(w.x-cabinEye.position.x,w.z-cabinEye.position.z)<.8)b.leaving=true
+   Math.hypot(w.x-pt.x,w.z-pt.z)>.025||Math.hypot(w.x-cabinEye.position.x,w.z-cabinEye.position.z)<.615)b.leaving=true
  if(b.leaving){
   b.u=Math.max(0,b.u-dt/.96)
   if(!b.u){delete w.bask;w.wait=0}
@@ -151329,6 +151359,160 @@ function sunRest(w,k,dt,calling){
   }
  }
  return b.u
+}
+
+// Approach from beside the sleeper. Keep the player on the near side
+// while passing the tail, then turn in to greet the cat from the front.
+function sitBySun(item){
+ const w=walker,i=save.rooms.indexOf('kitchen')+1,b=berthFor(i)
+ const eye=cabinEye.position,x=(eye.x-w.x)*b.sign,z=(eye.z-w.z)*b.sign
+ const side=x>.14?1:-1,yaw=b.yaw+side*.45
+ const to=(u,v)=>V(w.x+u*b.sign,1.61,w.z+v*b.sign)
+ const dest=to(.509*Math.sin(side*.45),.247+.509*Math.cos(.45))
+ const j=approach(item,dest,yaw,-1.116)
+ j.pet=0;j.nap=true;j.touch=0;j.lift=0;j.sweep=1;j.start=0
+ if(z<.32){
+  const path=[]
+  if(z<-.12&&Math.abs(x)<.56)path.push(to(side*.67,Math.min(z,-.47)))
+  path.push(to(side*.69,.32))
+  j.via.unshift(...path.filter(v=>walkable(v.x,v.z)))
+ }
+ const ui=$('#doing')
+ ui.className='handoff'
+ ui.querySelector('span').textContent='Beside '+save.pets[0].name
+ ui.querySelector('button').insertAdjacentHTML('beforebegin',button('sunAgain','Stroking…','sub','disabled'))
+}
+function sunAgain(j){
+ if(!j?.nap||j.walking||j.rise||!j.ready)return
+ j.ready=false;j.start=j.t
+ const b=$('[data-a=sunAgain]')
+ b.disabled=true;b.textContent='Stroking…'
+}
+function leaveSun(j){
+ if(j.rise)return
+ j.rise={time:j.t,amount:j.goal?.amount||0,bend:j.bend,lift:j.lift,touch:j.touch}
+ for(const b of home.querySelectorAll('#doing button'))b.disabled=true
+}
+// The cat responds before the hand descends. Both motions use the same
+// cycle. The contact ray uses the current, already posed head mesh.
+function sootheSun(j,dt){
+ j.t+=dt
+ const t=j.t,r=j.rise,age=t-(r?.time||0)
+ const smooth=T.MathUtils.smootherstep,blend=T.MathUtils.lerp
+ const u=t-j.start
+ const bend=j.bend=r?r.bend*(1-smooth(age,.26,1.31)):smooth(t,0,1.15)
+ const inHand=smooth(u,.62,1.38)*(1-smooth(u,2.19,2.98))
+ const amount=r?r.amount*(1-smooth(age,0,.55)):inHand
+ j.lift=r?r.lift*(1-smooth(age,.21,1.18)):smooth(t,.09,1.07)
+ j.touch=r?r.touch*(1-smooth(age,0,.46)):smooth(u,1.04,1.44)*(1-smooth(u,2.28,2.87))
+ const sweep=j.sweep=r?j.sweep:1-smooth(u,1.39,2.18)
+ cabinEye.position.copy(j.dest)
+ cabinEye.position.y-=.65*bend
+ cabinPose.pitch=blend(j.pitch,-.924,bend)
+ const head=petModels[0].head,crown=head.children[0].children[0]
+ crown.updateWorldMatrix(true,false)
+ const origin=head.localToWorld(V(.007-.011*sweep,.245,.003+.041*sweep))
+ const ray=new T.Raycaster(origin,V(0,-1,0).transformDirection(head.matrixWorld))
+ const hit=ray.intersectObject(crown,false)[0]
+ const point=hit?.point||head.localToWorld(V(0,.114,.035))
+ point.y+=.006
+ j.goal={point,amount,gentle:true,side:1,anchor:V(0,-.023,-.149),
+  q:new T.Quaternion().setFromEuler(new T.Euler(-.083,j.yaw+.79,-.042,'YXZ')),curl:.124+.026*(1-sweep)}
+ if(r){
+  if(age>=1.32){
+   gesture=null;keys.clear();cabinMenu()
+   if(j.unlocked)tell('Sun workshop · Choose Paw centre on the galley runner')
+  }
+  return
+ }
+ if(!j.ready&&u>=1.36&&!j.purr){j.purr=true;companionSound(0)}
+ if(!j.ready&&u>=2.99){
+  j.purr=false;j.ready=true
+  const next=$('[data-a=sunAgain]')
+  next.disabled=false;next.textContent='Again · E'
+  $('[data-a=stopUse]').textContent='Stand up'
+  if(!life.jobs.includes('sunPrint')){
+   life.jobs.push('sunPrint');persist();j.unlocked=true
+   tell('Paw centre unlocked · Sun workshop')
+  }
+ }
+}
+function printSun(c,s){
+ const shape=pawChart(0,false,(s.press??50)*.01)
+ c.save()
+ const ink=s.pawInk??s.warp
+ c.fillStyle=['#f00','#0f0','#00f'][(ink+2)%3]
+ c.beginPath();c.arc(0,0,.305,0,tau);c.fill()
+ c.fillStyle=['#f00','#0f0','#00f'][ink]
+ c.rotate(pi+(s.spin??0)*pi/180)
+ const size=(s.stamp??100)*.01
+ c.scale(size,size)
+ c.beginPath()
+ for(const loop of shape){
+  for(const [j,[x,z]] of loop.entries()){
+   if(j)c.lineTo(.247*x,-.247*z)
+   else c.moveTo(.247*x,-.247*z)
+  }
+  c.closePath()
+ }
+ c.fill();c.restore()
+}
+
+// Project the glove's seven contact pads onto the posed crown and both
+// ear rims before solving the elbow. The arm can still retract freely.
+// Use the same pad centres and radii for fur compression in contactHand.
+const petDrape=[.026,.012,0,.053]
+function napGrip(l,curl,amount){
+ for(let i=0;i<4;i++)flexFinger(l.fingers[i],1,i,curl+amount*petDrape[i])
+ l.thumb.rotation.set(-.43+.183*amount,.61-.48*curl-.132*amount,0)
+}
+function floatGlove(l,goal,wrist,q,curl){
+ const a=goal.amount
+ if(a<.83)return
+ napGrip(l,curl,a)
+ l.hand.position.copy(wrist);l.hand.quaternion.copy(q)
+ l.hand.updateWorldMatrix(true,true)
+ const m=petModels[0],v=V(),pads=[]
+ function project(mesh,z,r){
+  const p=V(0,0,z).applyMatrix4(mesh.matrixWorld)
+  pads.push({p,r:r+.002})
+ }
+ for(const {tip} of l.fingers)project(tip,-.021,.015)
+ project(l.thumb,-.055,.015)
+ project(l.hand,-.069,.037)
+ project(l.hand,-.014,.036)
+ let rise=0
+ for(const shell of [m.head.children[0].children[0],m.ears[0].children[0],m.ears[1].children[0]]){
+  shell.updateWorldMatrix(true,false)
+  const pos=shell.geometry.attributes.position
+  for(let i=0;i<pos.count;i++){
+   v.fromBufferAttribute(pos,i).applyMatrix4(shell.matrixWorld)
+   if(v.y<wrist.y-.13)continue
+   for(const {p,r} of pads){
+    if(v.y+r<=p.y+rise)continue
+    const h=r*r-(p.x-v.x)**2-(p.z-v.z)**2
+    if(h>0)rise=Math.max(rise,v.y+Math.sqrt(h)-p.y)
+   }
+  }
+ }
+ wrist.y+=rise
+ goal.point.y+=rise/a
+}
+
+// Brace on the knee while crouching. Follow the solved knee after
+// boot placement, including the different heights of pile and floor.
+function restOnKnee(l,wrist,q,curl,bend,yaw,right,forward){
+ const s=l.s,knee=l.shin.position
+ const t=T.MathUtils.smootherstep(bend,s<0?.018:.128,s<0?.823:.985)
+ if(!t)return curl
+ const at=knee.clone().addScaledVector(right,s*.027).addScaledVector(forward,-.098)
+ at.y+=.1115
+ wrist.lerp(at,t)
+ const arc=Math.sin(pi*t)
+ wrist.y+=.14*arc
+ wrist.addScaledVector(right,.117*s*arc)
+ q.slerp(new T.Quaternion().setFromEuler(new T.Euler(-.069,yaw+s*.249,-s*.172,'YXZ')),t)
+ return T.MathUtils.lerp(curl,.237,t)
 }
 
 // A patterned demister on the cabin face of the galley window. The
@@ -169853,6 +170037,7 @@ function poseExplorer(){
   const stride=e.pace*s*Math.sin(e.phase),lift=shoe?shoe.lift:e.pace*Math.max(0,s*Math.cos(e.phase))
   const hip=local(hips,s*.093,0,0),foot=local(base,s*.13,0,.054+.407*seated+.104*hipBend)
   if(job?.bedside)foot.addScaledVector(forward,-.065*bend)
+  if(job?.nap)foot.addScaledVector(forward,.026*bend)
   if(job?.kind==='budRelease')foot.addScaledVector(forward,.026*hipBend)
   if(job?.kind==='deskKit')foot.addScaledVector(forward,.104*hipBend)
   if(atSill){foot.z=sillMark+.067;hip.y+=.061}
@@ -169865,7 +170050,7 @@ function poseExplorer(){
    // Keep both boots planted as the chest moves out over the knee.
    foot.addScaledVector(forward,-job.advance+.026*hipBend)
   }
-  const stepping=typeof bootFloor==='function'&&((!sitting&&(!job||job.walking||windowWalk(job)||job.bedside)&&!atSill)||sitting==='sit'||sitting==='windowSet')
+  const stepping=typeof bootFloor==='function'&&((!sitting&&(!job||job.walking||windowWalk(job)||job.bedside||job.nap)&&!atSill)||sitting==='sit'||sitting==='windowSet')
   if(shoe)foot.copy(shoe.p)
   else if(planted||seat?.windowSet)foot.copy(sofaBoot(seat||job.pose,s))
   const tread=stepping?bootFloor(foot.x,foot.z,(pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s):bayAt(eye.z,eye.x)?.084:typeof rugHeight==='function'?rugHeight(foot.x,foot.z):.046
@@ -169914,6 +170099,7 @@ function poseExplorer(){
    orientation.slerp(new T.Quaternion().setFromEuler(new T.Euler(s>0?-.16:-.144,yaw+s*.202,-s*.14,'YXZ')),lap)
   }
   let curl=.38-.08*lap
+  if(job?.nap)curl=restOnKnee(l,wrist,orientation,curl,bend,yaw,right,forward)
   if(fitting){
    wrist=local(eye,s*.118,-.219+.009*s,.363-.012*s)
    orientation.setFromEuler(new T.Euler(.507+.047*s,yaw+s*.166,s*(suitDraft.palms?pi-.18:-.20),'YXZ'))
@@ -169955,9 +170141,10 @@ function poseExplorer(){
    }
    if(goal.gentle){
     const arc=Math.sin(pi*goal.amount)
-    wrist.y+=.128*arc
+    wrist.y+=(job.nap?.179:.128)*arc
     // Sweep around the cheek so the glove clears the eyes on the way back.
-    wrist.x+=.209*arc
+    if(job.nap)wrist.addScaledVector(right,.184*arc)
+    else wrist.x+=.209*arc
    }
    if(filtering){
     const arc=Math.sin(pi*goal.amount)
@@ -170059,7 +170246,10 @@ function poseExplorer(){
   if(reaching&&job.kind==='deskKit')pole.lerp(right,job.goal.amount*.86)
   // Let the elbow lead the hand around the cheek. The pole stays
   // outside the forearm axis as the shoulder comes forward.
-  if(reaching&&goal.gentle)pole.normalize().lerp(V(.83,-.155,.415).normalize(),goal.amount)
+  if(reaching&&goal.gentle){
+   const target=job.nap?right.clone().multiplyScalar(.84).addScaledVector(forward,-.42).addScaledVector(upAxis,-.26):V(.83,-.155,.415)
+   pole.normalize().lerp(target.normalize(),goal.amount)
+  }
   if(reaching&&passing)pole.set(.78,-.94,-s*.54).addScaledVector(V(0,0,1).applyQuaternion(orientation),.51*goal.amount)
   if(rest&&s<0){
    // Lift above the side welt before carrying the glove across. The
@@ -170075,8 +170265,9 @@ function poseExplorer(){
    curl=T.MathUtils.lerp(curl,(.47+.052*s+.021*stance.air)*(1-(s>0?stance.raise:0)),stance.mix)
   }
   if(writing)penArm(writing,l,wrist,orientation,pole)
+  if(job?.nap&&reaching)floatGlove(l,goal,wrist,orientation,curl)
   twoBone(shoulder,wrist,.319,.287,pole,l.upper,l.arm)
-  if(atSill||filtering||stance||windowWalk(job)){
+  if(atSill||filtering||stance||windowWalk(job)||job?.nap){
    // Resolve the sleeve roll with the lateral shoulder axis. A shortest-
    // arc quaternion jumps through half a turn when an arm hangs down.
    const axis=upAxis.clone().applyQuaternion(l.upper.quaternion)
@@ -170106,7 +170297,7 @@ function poseExplorer(){
   const bare=onPull&&job.bare
   for(let i=0;i<4;i++){
    const f=i===0&&job?.goal?.press&&s===(job.goal.side??1)?T.MathUtils.lerp(curl,pressCurl,filtering||job.kind==='cells'?job.goal.amount:1):curl
-   const drape=rubbing&&reaching?[.002,-.007,0,.031][i]:reaching&&goal.gentle?goal.amount*[.026,.012,0,.053][i]:0
+   const drape=rubbing&&reaching?[.002,-.007,0,.031][i]:reaching&&goal.gentle?goal.amount*petDrape[i]:0
    flexFinger(l.fingers[i],s,i,f+drape+(stance?(i-1.5)*.064*stance.mix*(1-(s>0?stance.raise:0)):0)-(passing&&goal&&job.cap&&i===1?.114*goal.amount:0))
    if(stance?.raise&&s>0)l.fingers[i].finger.rotation.y+=(1.5-i)*.115*stance.raise
    if(rest&&s<0)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,lounge.curls[i],rest))
@@ -170338,6 +170529,7 @@ function approachProp(item){
  }else if(a==='tea'&&g===deskCup){
   approach(item,V(mugRest.x+.675,1.61,mugRest.z+.186),pi/2,-.54)
  }else if(a==='pets'){
+  if(g.userData.pet===0&&save.pet===0&&walker.bask?.u===1&&!walker.bask.leaving)return sitBySun(item)
   if(g.userData.pet===0&&walker.quilt)return restAt('privateBed')
   if(walker.pouf&&g.userData.pet===save.pet){
    const seat=walker.pouf,side=Math.sign(seat.end)
@@ -170505,6 +170697,7 @@ function taste(j,t,curve,pulse){
 function stopUse(immediate=false){
  const j=gesture
  if(!j)return
+ if(j.nap&&!j.walking&&!immediate)return leaveSun(j)
  if(j.kind==='roomWalk')return finishRoomWalk()
  if(j.kind==='curtainPull'&&!j.walking)return immediate?finishCurtain(j,true):letGoCurtain(j,false)
  if(j.kind==='pluck')return undoPluck(j,immediate)
@@ -170639,6 +170832,7 @@ function updateUse(dt){
   }
   if(j.winch<1){waxTravel(j,dt,false);return}
  }
+ if(j.nap)return sootheSun(j,dt)
  if(j.kind==='duet')return echoTick(j,dt)
  if(j.kind==='deskLiner')return deskLinerView(j,dt)
  if(j.kind==='teaRun')return advanceRun(j,dt)
@@ -172227,6 +172421,7 @@ function dispatch(a,el){
  if(a==='skipHandoff')return skipHandoff()
  if(a==='releaseFood')return releaseFood()
  if(a==='tossToy')return tossToy()
+ if(a==='sunAgain')return sunAgain(gesture)
  if(a==='stopUse')return stopUse()
  if(gesture&&!['flight','cabin','audio','full'].includes(a))stopUse(true)
  const o=byId.get(+el?.dataset?.id)
@@ -172418,6 +172613,7 @@ window.addEventListener('keydown',e=>{
     return pressAction(gesture,cutSizes[(slot+(k==='arrowleft'?2:1))%3])
    }
   }
+  if(gesture.nap&&!panel&&k==='e'&&!e.repeat)return sunAgain(gesture)
   if(gesture.kind==='teaRun'&&!panel&&k==='e'&&!e.repeat)return trayAction(gesture)
   if(k==='e'&&!e.repeat&&gesture.kind==='pluck')return keepPluck(gesture)
   if(k==='e'&&!e.repeat&&gesture.kind==='carryApple')return appleAction('press')
