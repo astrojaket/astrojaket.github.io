@@ -1626,6 +1626,9 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
  .jobDaily{gap:8px}.jobDaily small{font-size:12px}
 }
 
+.printScope{margin:8px 0}
+#shop .printScope button{flex:1}
+#shop .printScope button[aria-pressed=true]{background:#284d55;border-color:var(--mint)}
 .stepLayout{display:grid;grid-template-columns:minmax(78px,42%) 1fr;gap:14px;align-items:center;margin:12px 0}
 .stepLayout strong{display:block;font-size:14px;margin:6px 0}
 .stepLayout .tiny{overflow-wrap:anywhere}
@@ -1641,6 +1644,24 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.stepTools>.refitNav button,#shop.stepTools .refitFoot button{padding-inline:3px;font-size:13px;min-width:0}
 #shop.stepTools>.refitNav button[aria-pressed=true]{border-color:#80c6ba;background:#284d55}
 .stepTools .refitBody small{line-height:1.4}
+#shop.stepTools .stepLayout{grid-template-columns:minmax(80px,43%) minmax(0,1fr);gap:10px;margin:8px 0}
+#shop.stepTools .stepLayout>div{min-width:0}
+#shop.stepTools .stepLayout .dial{margin:6px 0;font-size:12px}
+#shop.stepTools .stepLayout input{min-width:0;width:100%}
+#shop.stepTools .refitBody>.refitNav button{flex:1;white-space:normal}
+#shop.stepTools [data-cmd=matchWalk]{flex:1.38}
+@media(max-width:700px){
+ #shop.stepTools .stepLayout{grid-template-columns:minmax(77px,min(27vw,13dvh)) minmax(0,1fr)}
+ #shop.stepTools .trailYarns{grid-template-columns:repeat(3,1fr);margin:5px 0}
+ #shop.stepTools .trailYarns button{flex-direction:column;gap:4px;padding:3px;font-size:11px}
+ #shop.stepTools .stepLayout .refitNav button{flex:1}
+ #shop.stepTools .stepLayout .tiny{display:inline;margin-right:7px}
+ #shop.stepTools .stepLayout strong{display:inline-block;margin:1px 0 4px}
+ #shop.stepTools .printScope{margin:0 0 4px}
+ #shop.stepTools .stepLayout .dial{margin:2px 0}
+ #shop.stepTools .stepLayout .dial input{height:23px}
+ #shop.bespoke.stepTools{height:55dvh}
+}
 
 #shop.glassEtch .glassWork{display:grid;grid-template-columns:auto minmax(0,1fr);gap:15px;align-items:center;padding:5px 3px}
 #shop.glassEtch #etchPad{width:auto;height:clamp(234px,38dvh,335px);max-width:34vw;touch-action:none;cursor:crosshair;border-radius:5px;outline:1px solid #a4bdb77a;background-color:#223a3d;background-image:linear-gradient(to right,#ccf8ee1c 1px,transparent 1px),linear-gradient(#ccf8ee1c 1px,transparent 1px);background-size:25% 8.333%;box-shadow:inset 0 0 22px #0512149e}
@@ -87163,7 +87184,9 @@ function animal(root,fur,mark,k){
    // including when attention draws the whole fan back.
    const bend=.041-.069*t+.021*t*t+.01*Math.sin(5.1*seed+s)
    const tip=base.clone().add(V(s*span,lift-.018,bend))
-   const a=base.clone().add(V(s*span*.18,.007+lift*.31,.024))
+   // The medial follicles sit above a steep part of the muzzle.
+   // Leave that slope before sweeping out towards the tip.
+   const a=base.clone().add(V(s*span*.18,.007+lift*.31,.024+.008*(1-t)**3))
    const b=base.clone().add(V(s*span*.64,.012+.81*lift,.024+.54*bend))
    const line=new T.CubicBezierCurve3(base,a,b,tip)
    whiskers.push({line,radius:.000265+.000054*jitter,pale:seed%5!==2,fan:s,flex:.84-.19*t+.044*jitter})
@@ -99952,7 +99975,7 @@ function walkFriend(dt,k){
   const compression=.0025+preload*(1-tucked)
   const loaded=contact-(cushion?compression:0)
   const pawZ=leg.position.z+foot.position.z
-  let support=air?deckY:ground
+  let support=air?deckY:ground,stamp=false
   if(!onDeck&&!seated&&!air&&room&&save.rooms[room-1]==='kitchen'){
    // The dish bridges the galley runner edge. Locate the heel on
    // the woven pile or the exposed floor.
@@ -99983,8 +100006,7 @@ function walkFriend(dt,k){
      support=Math.max(support-far-.119*hop,arc)
     }
    }else support=Math.max(rugHeight(wx,wz),rugHeight(wx+Math.sin(yaw)*toe*.81,wz+Math.cos(yaw)*toe*.81))
-   if(!w.sampleLamp&&!w.fittingWalk&&velocity>0&&!air&&far+.119*hop+turnLift<.003&&support>=.064&&typeof pressRunner==='function')
-    pressRunner(foot,wx,wz,yaw,k,!fore)
+   stamp=!w.sampleLamp&&!w.fittingWalk&&velocity>0&&!air&&far+.119*hop+turnLift<.003&&support>=.064&&typeof pressRunner==='function'
   }
   const gait=seated?loaded+stretch+turnLift:support+far+.119*hop+turnLift+(sun?stretch:0)
   // Preserve the forepaw's last high step until the flight arc
@@ -100044,6 +100066,14 @@ function walkFriend(dt,k){
    fitFootprint(layers[0],foot,seated?stretch:turnLift,pitch,seated?1:1-release,bunkQuilt,bunkQuilt.userData.upper)
   if(w.quilt&&!petTrial&&(seated||air&&t<.52))
    supportPaw(layers[0],foot,seated?stretch:turnLift,pitch,seated?1:1-release)
+  if(stamp){
+   // Record the actual pad after wrist flexion and toe roll. The
+   // contact solver's projected ankle can be several mm off at lift.
+   const {cx,cy}=pawChart(k,!fore).section
+   const contact=foot.localToWorld(V(cx,-.061,-cy))
+   const m=foot.matrixWorld.elements
+   pressRunner(foot,contact.x,contact.z,Math.atan2(m[8],m[10]),k,!fore)
+  }
   // The tucked elbow bears the chest. The reaching elbow settles
   // slightly higher on the shoulder of the cushion.
   const elbowDrop=fore?(k===1?.043:k===0?(s>0?.079:.085):0)*tucked:0
@@ -112099,14 +112129,13 @@ function pressRunner(foot,x,z,yaw,k=-1,hind=false){
  if(!rug?.steps||!rug.root.visible)return
  const {x:w,y:d}=rug.uniforms.rugMetres.value
  const pet=k>=0
- let offX=0,offZ=-.046
- if(pet){
-  const {cx,cy}=pawChart(k,hind).section
-  offX=cx;offZ=-cy
+ // Paw positions already describe the centre of the planted pad.
+ // Boots are registered at the ankle, 46 mm ahead of the heel.
+ if(!pet){
+  x-=.046*Math.sin(yaw)
+  z-=.046*Math.cos(yaw)
  }
- const c=Math.cos(yaw),s=Math.sin(yaw)
- x+=offX*c+offZ*s
- z+=offZ*c-offX*s-rug.root.position.z
+ z-=rug.root.position.z
  if(Math.abs(x)>=w/2||Math.abs(z)>=d/2)return
  const old=rug.loaded.get(foot)
  if(old&&Math.hypot(x-old.x,z-old.z)<(pet?.061:.21))return
@@ -112755,17 +112784,22 @@ function stampRunner(k,match=false){
 }
 // Stitch the measured footfalls into the same dye and relief mask as
 // the rest of the design. Keep the circular bounds inside the binding.
+// The first five fields remain the measured trace. Optional sixth
+// and seventh fields override dye and size for a single stitch.
+const printScale=(step,t)=>(step[6]??t.size)/100
+const printAngle=a=>Math.round(Math.atan2(Math.sin(a*.001),Math.cos(a*.001))*180/pi)
 function trailMark(mark,w,d,scale){
  const [, ,a,k,h]=mark,margin=pawChart(k,!!h).section.r*scale+.035
  const fit=(t,size)=>clamp(t,-5000+10000*margin/size,5000-10000*margin/size)
- return [fit(mark[0],w),fit(mark[1],d),a,k,h]
+ return [fit(mark[0],w),fit(mark[1],d),a,k,h,...mark.slice(5)]
 }
 function sewTrail(c,w,d,trail){
- const W=c.canvas.width,H=c.canvas.height,scale=trail.size/100
+ const W=c.canvas.width,H=c.canvas.height
  c.save()
  c.setTransform(W/w,0,0,H/d,W/2,H/2)
- c.fillStyle=['#f00','#0f0','#00f'][trail.yarn]
  for(const step of trail.marks){
+  c.fillStyle=['#f00','#0f0','#00f'][step[5]??trail.yarn]
+  const scale=printScale(step,trail)
   printPath(c,trailMark(step,w,d,scale),w,d,scale)
   c.fill()
  }
@@ -112783,7 +112817,7 @@ function followPrint(){
  const {id,parts,trailIndex}=refit,style=parts[id],t=style?.trail
  if(!t||!refit.printClose)return rugView()
  const {width:w,length:d}=runnerSize(id,style)
- const [u,v]=trailMark(t.marks[trailIndex],w,d,t.size/100)
+ const [u,v]=trailMark(t.marks[trailIndex],w,d,printScale(t.marks[trailIndex],t))
  const x=u*w/10000,z=v*d/10000+clothFor(id).root.position.z
  const narrow=innerWidth<=700
  faceRoom(rugBerth(id),x,narrow?.62:.479,z+.373,0,narrow?-1.143:-.827)
@@ -112795,21 +112829,24 @@ function trailCard(){
  const btn=(key,title,extra='')=>button('refit',title,'sub','data-cmd="'+key+'" '+extra)
  const n=t?.marks.length||0
  const i=r.trailIndex=clamp(r.trailIndex??0,0,Math.max(0,n-1))
+ const selected=t?.marks[i],single=!!r.singlePrint
+ const chosen=single?selected?.[5]??t?.yarn:t?.yarn
  const sources=rug.paths.map((path,k)=>path.length?btn('trace'+k,stitchIcon(k,false)+' '+esc(save.pets[k].name)+' · '+path.length):'').join('')
  const note=life.jobs.includes('pawTrail')?'Familiar steps complete. Trace another walk whenever you like.':n>=4?'Save for one yarn and one seed.':'Keep at least four prints for one yarn and one seed.'
  card('Paw trail','<div class="refitNav">'+btn('pile','Pile')+btn('overview','Whole rug','aria-pressed="'+(!t||!r.printClose)+'"')+(t?btn('inspectStep','Inspect print','aria-pressed="'+!!r.printClose+'"'):'')+'</div>'+
-  '<div class="refitBody"><div class="tiny">Trace a recent walk</div>'+
-  (sources?'<div class="refitNav trailSources">'+sources+'</div><small>Choosing a walk replaces the draft trail.</small>':
-   t?'<small>Edit the saved trail below, or call a companion across the runner to collect a new one.</small>':
-   '<small>Call a companion across this rug in the cabin. Come back after they’ve taken a few steps.</small>')+
-  (t?'<div class="stepLayout"><canvas width="268" height="580" id="trailMap" aria-label="Paw positions"></canvas><div>'+
+  '<div class="refitBody">'+
+  (t?'<div class="refitNav printScope">'+btn('wholeWalk','All prints','aria-pressed="'+!single+'"')+btn('oneStep','This print','aria-pressed="'+single+'"')+'</div><div class="stepLayout"><canvas width="268" height="580" id="trailMap" aria-label="Paw positions"></canvas><div>'+
    '<div class="tiny">'+esc(save.pets[t.marks[i][3]].name)+'</div><strong>Print '+(i+1)+' of '+n+'</strong>'+
    '<div class="refitNav">'+btn('prevPrint','‹ Prev')+btn('nextPrint','Next ›')+'</div>'+
-   '<div class="trailYarns">'+['Binding','Inlay','Fringe'].map((text,j)=>btn('strand'+j,'<i style="background:'+colours[j]+'"></i>'+text,'aria-pressed="'+(t.yarn===j)+'"')).join('')+'</div>'+
-   btn('dropPrint','Remove print')+'</div></div>'+
-   '<small>Drag a print to move it. '+(wingCloths.has(id)?'Choose a yarn to recolour the whole trail.':'Each follows the rug when you resize or move it.')+'</small>'+
-   finishDial('trailSize','Print size',80,200,5,t.size,1,'%')+
-   '<div class="refitNav">'+btn('turnPrint','Rotate 30°')+btn('clearWalk','Clear trail')+'</div>':'')+
+   '<div class="trailYarns">'+['Binding','Inlay','Fringe'].map((text,j)=>btn('strand'+j,'<i style="background:'+colours[j]+'"></i>'+text,'aria-pressed="'+(chosen===j)+'"')).join('')+'</div>'+
+   finishDial('trailSize','Print size',80,200,5,single?selected[6]??t.size:t.size,1,'%')+
+   (single?finishDial('trailAngle','Print angle',-180,180,1,printAngle(selected[2]),1,'°'):'')+
+   '</div></div><small>Drag to move a print. '+(single?'Yarn and size affect this print.':'Yarn and size apply to every print.')+'</small>'+
+   '<div class="refitNav">'+btn('dropPrint','Remove print')+(single?btn('matchWalk','Use trail yarn & size'):btn('turnPrint','Rotate print 30°'))+'</div>':'')+
+  '<div class="tiny">Trace a recent walk</div>'+
+  (sources?'<div class="refitNav trailSources">'+sources+'</div><small>Choosing a walk replaces the draft trail.</small>':
+   '<small>Call a companion across this rug in the cabin. Come back after they’ve taken a few steps.</small>')+
+  (t?btn('clearWalk','Clear trail'):'')+
   '<small id="fitNote">'+note+'</small></div>'+
   '<div class="refitFoot">'+btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled'))+btn('cancel','Cancel')+
   button('refit','Save design','primary','data-cmd="save"')+'</div>','bespoke atelier stepTools')
@@ -112820,20 +112857,22 @@ function trailCard(){
   c.drawImage(rug.mask.canvas,0,0,map.width,map.height)
   c.fillStyle='#243746cc';c.fillRect(0,0,map.width,map.height)
   for(const [j,step] of t.marks.entries()){
-   const [x,z,a]=trailMark(step,w,d,t.size/100)
+   const [x,z,a]=trailMark(step,w,d,printScale(step,t))
    c.save()
    c.translate(map.width*(.5+x/10000),map.height*(.5+z/10000))
    c.rotate(-a/1000)
-   c.scale(12,-12)
-   c.fillStyle=j===r.trailIndex?'#ffe2a0':'#a9dbda'
+   const size=10*printScale(step,t)
+   c.scale(size,-size)
+   c.fillStyle=colours[step[5]??t.yarn]
+   c.strokeStyle='#fff7de';c.lineWidth=1.2/size
    if(j===r.trailIndex){
     c.beginPath();c.arc(0,0,1.68,0,tau)
-    c.strokeStyle=c.fillStyle;c.lineWidth=.22;c.stroke()
+    c.strokeStyle='#ffdf94';c.lineWidth=3/size;c.stroke();c.lineWidth=1.2/size
    }
    for(const loop of pawChart(step[3],!!step[4])){
     c.beginPath()
     for(const [x,y] of loop)c.lineTo(x,y)
-    c.fill()
+    c.closePath();c.stroke();c.fill()
    }
    c.restore()
   }
@@ -112849,11 +112888,11 @@ function trailCard(){
   origin=point(e);recorded=false
   let best=Infinity
   for(const [j,step] of t.marks.entries()){
-   const [x,z]=trailMark(step,w,d,t.size/100)
+   const [x,z]=trailMark(step,w,d,printScale(step,t))
    const dist=Math.hypot(map.width*(x-origin[0]),map.height*(z-origin[1]))
    if(dist<best){best=dist;r.trailIndex=j}
   }
-  start=trailMark(t.marks[r.trailIndex],w,d,t.size/100)
+  start=trailMark(t.marks[r.trailIndex],w,d,printScale(t.marks[r.trailIndex],t))
   map.setPointerCapture(e.pointerId)
   redraw();followPrint()
  }
@@ -112866,18 +112905,28 @@ function trailCard(){
   }
   const mark=start.slice()
   for(let j=0;j<2;j++)mark[j]+=pos[j]-origin[j]
-  t.marks[r.trailIndex]=trailMark(mark,w,d,t.size/100).map(Math.round)
+  t.marks[r.trailIndex]=trailMark(mark,w,d,printScale(mark,t)).map((x,i)=>i<2?Math.round(x):x)
   layRug(id,v);redraw();followPrint()
  }
  map.onlostpointercapture=()=>{if(refit===r&&map.isConnected)trailCard()}
- const slider=$('[data-prop=trailSize]')
- let changing=false
- slider.oninput=()=>{
-  if(!changing)recordFinish()
-  changing=true;t.size=+slider.value;slider.previousElementSibling.value=t.size+'%'
-  layRug(id,v);redraw();followPrint()
+ for(const slider of document.querySelectorAll('.stepTools input[type=range]')){
+  const angle=slider.dataset.prop==='trailAngle'
+  let changing=false
+  slider.oninput=()=>{
+   if(!changing)recordFinish()
+   changing=true
+   const value=+slider.value,mark=t.marks[r.trailIndex]
+   if(angle)mark[2]=Math.round(value*pi/180*1000)
+   else if(single)mark[6]=value
+   else{
+    t.size=value
+    for(const step of t.marks)if(step.length>6)step.length=6
+   }
+   slider.previousElementSibling.value=value+(angle?'°':'%')
+   layRug(id,v);redraw();followPrint()
+  }
+  slider.onchange=()=>changing=false
  }
- slider.onchange=()=>changing=false
 }
 function trailAction(cmd){
  const r=refit,id=r.id,old=r.parts[id]?.trail
@@ -112890,8 +112939,16 @@ function trailAction(cmd){
  else if(!t)return false
  else if(cmd==='prevPrint'||cmd==='nextPrint'){
   r.trailIndex=(r.trailIndex+(cmd==='prevPrint'?-1:1)+t.marks.length)%t.marks.length
- }else if(/^strand[0-2]$/.test(cmd))t.yarn=+cmd.at(-1)
- else if(cmd==='clearWalk')t=null
+ }else if(cmd==='wholeWalk'||cmd==='oneStep')r.singlePrint=cmd==='oneStep'
+ else if(cmd==='matchWalk')t.marks[r.trailIndex].length=5
+ else if(/^strand[0-2]$/.test(cmd)){
+  const yarn=+cmd.at(-1)
+  if(r.singlePrint)t.marks[r.trailIndex][5]=yarn
+  else{
+   t.yarn=yarn
+   for(const mark of t.marks)if(mark.length>5)mark[5]=null
+  }
+ }else if(cmd==='clearWalk')t=null
  else if(cmd==='dropPrint'){
   t.marks.splice(r.trailIndex,1)
   if(!t.marks.length)t=null
