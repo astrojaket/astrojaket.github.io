@@ -2651,6 +2651,9 @@ body:has(#doing.passage) header{display:none}
 #shop.deckLamp .cutTools label{padding:0;margin:0}
 #shop.deckLamp small{display:block;font-size:13px;line-height:1.4;margin:9px 0}
 #shop.deckLamp .refitBody .refitNav{flex-wrap:wrap}
+#shop.armBench .refitNav button{padding-inline:2px;font-size:12px}
+#shop.armBench #fitNote{margin:0;color:#ffdb9b}
+#shop.armBench .refitBody{gap:6px}
 #shop.seedBench .padTones{display:grid;grid-template-columns:1fr 1fr;gap:5px 16px}
 #shop.seedBench .padTones label{justify-content:space-between}
 #shop.seedBench .finishLine :is(input,select){min-width:0;width:61%}
@@ -99934,6 +99937,7 @@ function lampTint(lamp,night=cabinEvening()){
 }
 function lighting(){
  const night=cabinEvening()
+ for(const arm of sofaArms.values())lightRosette(arm,night)
  if(skyPanel)drawSkyPlate(refitDefaults().skyPlate)
  for(let b of bulbs)b.intensity=b.userData.power*(night?.29:1)
  nightLight.intensity=night?.55:1.48
@@ -100552,6 +100556,11 @@ function homeProjects(){
    text:'Tint six or more panes in at least two colours. Hang the sun catcher and save your design to earn dye for the loom.',
    tip:'Mix your own tints or try colours from petals you collected on the sill.',
    actions:[['Make sun catcher',edit('blind','roseOpen')]]},
+  {id:'armBloom',name:'Two in bloom',place:'Window sofa · Armrests',prize:'1 seed + 1 dye',
+   path:'M12 2C4 9 4 15 12 22C20 15 20 9 12 2ZM2 12C9 4 15 4 22 12C15 20 9 20 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+   text:'Harvest flowers in the window garden. Inlay a different bloom on each armrest and save the pair.',
+   tip:'Switch ends in the faceplate editor. You keep the pressings and can use them again.',
+   actions:[['Window garden',()=>backHome('garden')],['Inlay faceplates',edit('aftArm','armFront')]]},
   {id:'plump',name:'Settle in',place:'Window sofa',prize:'1 yarn',
    path:'M3 5Q7 3 12 7Q17 3 21 5Q19 12 21 19Q12 17 3 19Q5 12 3 5ZM7 8L10 11M17 8L14 11',
    text:'Shape two loose cushions with different pinch depths and save them on your sofa.',
@@ -117522,6 +117531,7 @@ function mountArm(sofa,stock,sign,welt){
  const thread=runningStitches(960,.77)
  thread.userData.finish=id;pad.add(thread)
  const arm={id,base,lift,pad,top,boxing,thread,brass,pattern:stock.armCrown.attributes}
+ arm.shoe=frontShoe(arm,sign,black,alloy)
  sofaArms.set(id,arm)
  dressArm(arm,{})
 }
@@ -117534,6 +117544,7 @@ function dressArm(arm,v){
  lift.position.y=.639+clamp(v.rise??0,0,76)/1000
  pad.scale.set(1,clamp(v.batting??165,122,178)/165,clamp(v.breadth??302,268,330)/302)
  armUndersides[arm.id].set(arm.base.position.x,arm.base.position.z,lift.position.y-.0395,.151*pad.scale.z)
+ paintRosette(arm,v)
  brass.color.set(v.ferrule||'#bd8e5c')
  thread.material.color.set(v.silk||'#ceb08a')
  const ribs=v.ribs??0b10000001,depth=clamp(v.draw??9,2,17),spacing=clamp(v.pitch??7,5,14)
@@ -117603,6 +117614,7 @@ function armTools(id,v,btn){
  const tabs=Array.from({length:8},(_,i)=>btn('armSeam',i+1,'sub','aria-label="Channel '+(i+1)+'" data-row="'+i+'" aria-pressed="'+!!(ribs&(1<<i))+'"')).join('')
  const dye=(key,label,base)=>'<label>'+label+'<input type="color" aria-label="'+label+'" data-seam="'+key+'" value="'+esc(v[key]||base)+'"></label>'
  return '<div class="refitNav">'+btn('armPick',aft?'Window end':'Aft end')+btn('armMount',refit.view==='armMount'?'Cover':'Mount')+btn('armMatch','Copy to '+(aft?'window':'aft'))+'</div>'+
+  '<div class="refitNav">'+btn('armFront','Customise faceplate')+'</div>'+
   (aft?'<div class="refitNav armTest">'+btn('armTry',refit.view==='armTry'?'Lift hand':'Try from seat','sub','aria-pressed="'+(refit.view==='armTry')+'"')+
    (refit.view==='armTry'?btn('armSide',refit.backFit?'Hand view':'Cushion view','sub','aria-pressed="'+!!refit.backFit+'"'):'')+
    '</div>'+finishDial('armGive','Cushion give',2,11,1,v.armGive??8,1,' mm')+finishDial('recline','Recline',0,32,1,v.recline??30,1,'°'):'')+
@@ -117617,6 +117629,7 @@ function armTools(id,v,btn){
 }
 function armCommand(cmd,el){
  const {id,parts}=refit,other=id==='aftArm'?'windowArm':'aftArm'
+ if(['armFront','armEnd','armDistance','armReturn'].includes(cmd))return shoeStudio(cmd)
  if(cmd==='armPick')return fitSelection(other,true)
  if(cmd==='armSide'&&refit.view==='armTry'){refit.backFit=!refit.backFit;refitView('armTry');return refitPanel()}
  if(cmd==='armTry'&&id==='aftArm'){refit.backFit=false;refitView(refit.view==='armTry'?'armCover':'armTry');return refitPanel()}
@@ -117894,6 +117907,238 @@ function advanceArmRest(dt){
  state.t=state.reduce||seatPose?.a!=='sit'?Number(hold):clamp(state.t+dt*(hold?1/1.17:-1/.86),0,1)
  pressArm(state,easeStep((state.t-.856)/.144))
  if(!hold&&!state.t)releaseArm()
+}
+
+// A captive sliding tongue turns through a quarter circle and bears on
+// the arm's shoe. The two outboard posts share the same lift. Dimensions
+// are in metres, relative to the axis of the front support.
+function bentTongue(){
+ const s=new T.Shape()
+ s.moveTo(-.014,-.221);s.lineTo(-.014,-.096)
+ s.absarc(.042,-.096,.056,pi,pi/2,true)
+ s.lineTo(.175,-.04);s.lineTo(.175,-.068);s.lineTo(.042,-.068)
+ s.absarc(.042,-.096,.028,pi/2,pi,false)
+ s.lineTo(.014,-.221);s.closePath()
+ const g=new T.ExtrudeGeometry(s,{depth:.073,curveSegments:14,bevelThickness:.0016,bevelSize:.0015,bevelSegments:4})
+ g.translate(0,0,-.0365)
+ // Resolve a continuous bend normal along each fillet. Preserve the
+ // bevel slope across the width and unwrap brushed grain by arc length.
+ const {position:p,normal:n,uv}=g.attributes
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i)-.042,y=p.getY(i)+.096,z=p.getZ(i),nz=n.getZ(i)
+  const r=Math.hypot(x,y),a=Math.atan2(y,-x)
+  if(x<=1e-6&&y>=-1e-6&&r>.024){
+   const sign=r>.042?1:-1,d=sign*Math.sqrt(Math.max(0,1-nz*nz))
+   n.setXYZ(i,d*x/r,d*y/r,nz)
+  }
+  const along=y<0?y:x>0?.066+x:a*.042
+  uv.setXY(i,Math.abs(nz)>.85?p.getX(i)*5:z*5,Math.abs(nz)>.85?p.getY(i)*5:along*4.5)
+ }
+ return g
+}
+function frontShoe(arm,sign,black,alloy){
+ const {base,brass,lift}=arm
+ const x=1.508-base.position.x,z=sign*.055
+ // 66 mm of exposed tray between the rolled timber lip and the pan.
+ const stem=node(base,x,.3015,z),elbow=node(lift,x,0,z)
+ const shoe=mill(stem,black,0,.002,0,.051,.004,.209,.002)
+ mill(stem,graphite,0,.013,0,.05,.018,.205,.005)
+ const column=mill(stem,graphite,0,.122,0,.043,.202,.136,.009)
+ mill(stem,black,0,.219,0,.045,.012,.139,.003)
+ mill(stem,brass,0,.209,0,.044,.004,.135,.002)
+ // The steel tongue stays inside the column even at full extension.
+ const brushed=titanium.clone()
+ brushed.color.set(0xb7af9e);brushed.roughness=.38;brushed.bumpScale=.00018
+ const tongue=part(elbow,bentTongue(),brushed,0,0,0)
+ const foot=mill(elbow,black,.125,-.039,0,.097,.005,.098,.002)
+ mill(elbow,brass,.125,-.0435,0,.095,.005,.094,.002)
+ // Recessed cap screws in a removable enamel cassette.
+ const screw=new T.CylinderGeometry(.006,.0068,.0036,24)
+ const socket=new T.CylinderGeometry(.00265,.00265,.0005,6)
+ for(const k of [-1,1]){
+  for(const [g,m,h] of [[screw,brass,.023],[socket,black,.0248]])part(stem,g,m,0,h,k*.085)
+  for(const [g,m,d] of [[screw,brass,.023],[socket,black,.0248]])
+   part(stem,g,m,-d,.038,k*.047).rotation.z=pi/2
+ }
+ mill(stem,black,-.0205,.125,0,.006,.152,.116,.003)
+ mill(stem,brass,-.0235,.125,0,.005,.148,.112,.0025)
+ const ink=canvas(520,700),map=texture(ink)
+ map.anisotropy=8
+ const relief=canvas(520,700),detail=new T.CanvasTexture(relief.canvas)
+ detail.anisotropy=8
+ const glaze=new T.MeshStandardMaterial({map,roughness:1,metalness:1,metalnessMap:detail,
+  roughnessMap:detail,bumpMap:detail,bumpScale:.00025,emissiveMap:map,emissive:0xffd498})
+ // The enamel runs into the rolled lip at the edges. A small meniscus
+ // breaks the flat reflection at close inspection.
+ const plate=new T.PlaneGeometry(.104,.14,44,58),p=plate.attributes.position
+ for(let k=0;k<p.count;k++){
+  const u=p.getX(k)/.052,v=p.getY(k)/.07
+  p.setZ(k,.00051*(1-u**8)*(1-v**8))
+ }
+ plate.computeVertexNormals()
+ const tile=part(stem,plate,glaze,-.0261,.125,0)
+ tile.rotation.y=-pi/2
+ // Slightly proud of the steel. Divisions are 2 mm apart. The top of
+ // the collar is the datum so the exposed number increases with lift.
+ const ticks=canvas(260,780)
+ ticks.fillStyle='#656864';ticks.fillRect(0,0,260,780)
+ ticks.fillStyle='#dedbc8';ticks.font='bold 42px monospace'
+ for(let mm=0;mm<=76;mm+=2){
+  const y=36+mm*9
+  ticks.fillRect(26,y,mm%10===0?80:39,mm%10===0?8:5)
+  if(mm%10===0)ticks.fillText(String(mm).padStart(2,'0'),130,y+13)
+ }
+ const scale=new T.MeshStandardMaterial({map:texture(ticks),metalness:.43,roughness:.4})
+ const rule=part(elbow,new T.PlaneGeometry(.029,.086667),scale,-.0156,-.15183,0)
+ rule.rotation.y=-pi/2
+ return {stem,elbow,shoe,column,tongue,foot,ink,tile,relief}
+}
+function lightRosette(arm,night){
+ const m=arm.shoe.tile.material
+ m.emissiveIntensity=night?arm.shoe.glow:0
+}
+function paintRosette(arm,v){
+ arm.shoe.glow=.007*clamp(v.roseGlow??32,0,100)
+ lightRosette(arm,cabinEvening())
+ const {ink:c,tile}=arm.shoe
+ const {sprig,glaze='#1c4041',foilTone='#d4ac71',petals=12,turnRose=0,diameter=69,arcCount=2}=v
+ const token=JSON.stringify([sprig,glaze,foilTone,petals,turnRose,diameter,arcCount])
+ if(arm.shoe.token===token)return
+ arm.shoe.token=token
+ const rand=seed(7319),shadow=c.createLinearGradient(0,0,48,700)
+ for(const [f,a] of [[0,.25],[.09,.46],[.72,1],[1,.58]])shadow.addColorStop(f,'#'+new T.Color(glaze).multiplyScalar(a).getHexString())
+ c.clearRect(0,0,520,700)
+ c.strokeStyle=foilTone;c.lineWidth=3
+ c.beginPath();c.roundRect(15,15,490,670,15);c.stroke()
+ c.save();c.translate(260,350)
+ // Engine-turned border with the central reserve kept clear for petals.
+ for(let j=0;j<arcCount;j++){
+  c.lineWidth=j===0?3.5:1.7
+  c.beginPath()
+  for(let i=0;i<=720;i++){
+   const t=i*pi/360,r=232-j*7-3*Math.cos(36*t+j*pi)
+   c.lineTo(r*Math.cos(t),r*Math.sin(t))
+  }
+  c.closePath();c.stroke()
+ }
+ for(let j=0;j<2;j++){
+  c.rotate(pi)
+  for(const d of [0,1]){
+   c.beginPath();c.lineWidth=d?1.4:3
+   c.moveTo(-220,-189-d*12);c.bezierCurveTo(-112,-310,112,-310,220,-189-d*12);c.stroke()
+  }
+  for(let i=-4;i<=4;i++){
+   c.fillStyle=foilTone;c.beginPath();c.arc(i*20,-303+Math.abs(i)*1.7,6-Math.abs(i),0,tau);c.fill()
+  }
+ }
+ c.restore()
+ if(!sprig){
+  c.save();c.translate(260,350);c.rotate(turnRose*pi/180)
+  c.scale(diameter/72,diameter/72);c.lineWidth=2.8
+  for(let i=0;i<petals;i++){
+   c.rotate(tau/petals)
+   c.beginPath();c.ellipse(0,-100,Math.min(45,359/petals),80,0,0,tau);c.stroke()
+   c.beginPath();c.moveTo(0,-40);c.lineTo(0,-158);c.stroke()
+  }
+  c.fillStyle=foilTone;c.beginPath();c.arc(0,0,14,0,tau);c.fill()
+  c.restore()
+ }
+ // The foil has its own reflectance and stands just above the glaze.
+ // Pack height, microsurface roughness and metal fraction into RGB.
+ const mask=arm.shoe.relief
+ mask.clearRect(0,0,520,700)
+ mask.drawImage(c.canvas,0,0)
+ mask.globalCompositeOperation='source-in'
+ mask.fillStyle='#e453ad';mask.fillRect(0,0,520,700)
+ mask.globalCompositeOperation='destination-over'
+ mask.fillStyle='#155d16';mask.fillRect(0,0,520,700)
+ mask.globalCompositeOperation='source-over'
+ tile.material.bumpMap.needsUpdate=true
+ c.globalCompositeOperation='destination-over'
+ c.fillStyle=shadow;c.fillRect(0,0,520,700)
+ c.globalCompositeOperation='source-over'
+ if(sprig)printPressing(c,{bloom:sprig,spread:100,turn:turnRose,foil:foilTone},260,350,diameter/50)
+ for(let n=0;n<6400;n++){
+  c.fillStyle=n%2?'#00000017':'#fff4d816'
+  c.fillRect(520*rand(),700*rand(),.4+rand()*2.7,1.2)
+ }
+ tile.material.map.needsUpdate=true
+}
+
+// The plate and the armrest share one stable furnishing ID. A pressing
+// is copied into the saved design so a later harvest cannot replace it.
+function rosePair(d){
+ const a=d.windowArm?.sprig,b=d.aftArm?.sprig
+ return a&&b&&!sameFlower(a,b)
+}
+function rosetteBonus(){
+ if(life.jobs.includes('armBloom')||!rosePair(save.interiors))return ''
+ life.jobs.push('armBloom');save.seeds++;save.loom.dye++
+ return 'Two in bloom · +1 seed · +1 dye'
+}
+function shoeEye(){
+ const aft=refit.id==='aftArm',sgn=aft?1:-1
+ if(refit.shoeWide)return standAt(-.55,1.51,-.65,-pi/2,-.25)
+ const {x,y,z}=sofaArms.get(refit.id).shoe.tile.getWorldPosition(V())
+ const a=.25*sgn
+ standAt(x-.49*Math.cos(a),y+.133,z+.49*Math.sin(a),a-pi/2,-.264)
+}
+function shoeLens(camera){
+ const box=$('#shop').getBoundingClientRect(),small=innerWidth<=700
+ const w=small?innerWidth:box.left,h=Math.max(90,(small?box.top:innerHeight)-92)
+ const wide=refit.shoeWide
+ camera.fov=360/pi*Math.atan(innerHeight*(wide?Math.max(6.2/w,2/h)/5.6:Math.max(.345/w,.408/h)/1.016))
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-92,innerWidth,innerHeight)
+}
+function shoeStudio(cmd){
+ if(cmd==='armReturn')return fitSelection(refit.id,true)
+ if(cmd==='armFront')refit.shoeWide=false
+ if(cmd==='armDistance')refit.shoeWide=!refit.shoeWide
+ if(cmd==='armEnd')refit.id=refit.id==='aftArm'?'windowArm':'aftArm'
+ refit.view='faceplate'
+ refitPanel()
+}
+function shoePanel(){
+ const {id,parts,past,shoeWide}=refit,v=coverStyle(parts,id)
+ const flowers=flowerChoices({bloom:v.sprig})
+ const offset=$('#shop.armBench .refitBody')?.scrollTop||0
+ const btn=(cmd,title,args='',cls='sub')=>button('refit',title,cls,'data-cmd="'+cmd+'" '+args)
+ const dye=(key,name,colour)=>'<label>'+name+'<input type="color" data-seam="'+key+'" aria-label="'+name+'" value="'+esc(v[key]||colour)+'"></label>'
+ const pressed=on=>'aria-pressed="'+!!on+'"'
+ const stamp=[null,...flowers].map((b,i)=>{
+  const use=b?sameFlower(b,v.sprig):!v.sprig
+  const name=b?flowerLabel(b):'Etched rosette'
+  return '<button data-roseprint="'+(i-1)+'" title="'+esc(name)+'" aria-label="'+esc(name)+'" '+pressed(use)+'>'+(b?'<canvas width="120" height="120"></canvas>':'✳')+'</button>'
+ }).join('')
+ const status=life.jobs.includes('armBloom')?'Two in bloom complete.':!flowers.length?'Harvest the window garden to unlock pressed flowers.':
+  rosePair(parts)?'Save to earn one seed and one dye.':'Use a different flower at each end to earn one seed and one dye.'
+ card((id==='aftArm'?'Aft':'Window')+' · Faceplate',
+  '<div class="refitNav">'+btn('armEnd',id==='aftArm'?'Window end':'Aft end')+btn('armDistance',shoeWide?'Inspect':'Whole sofa')+
+   btn('armReturn','Armrest')+'</div><div class="refitBody">'+
+  '<div class="stampTray"><span>Inlay</span><div>'+stamp+'</div></div>'+
+  '<div class="padTones">'+dye('glaze','Enamel','#1c4041')+dye('foilTone','Filigree','#d4ac71')+dye('ferrule','Hardware','#bd8e5c')+'</div>'+
+  (v.sprig?'':finishDial('petals','Petals',5,24,1,v.petals??12))+
+  finishDial('diameter','Motif size',32,76,1,v.diameter??69,1,' mm')+
+  finishDial('turnRose','Rotation',-180,180,1,v.turnRose??0,1,'°')+
+  finishDial('arcCount','Engraved rings',0,4,1,v.arcCount??2)+
+  finishDial('rise','Raise support',0,76,1,v.rise??0,1,' mm')+
+  (cabinEvening()?finishDial('roseGlow','Evening glow',0,100,1,v.roseGlow??32,1,'%'):'')+
+  '<div class="refitNav periods">'+btn('day','Day',pressed(!cabinEvening()))+btn('evening','Evening',pressed(cabinEvening()))+'</div></div>'+
+  '<small id="fitNote" role="status">'+status+'</small>'+
+  '<div class="refitFoot">'+btn('undo','Undo','id="undoFinish" '+(past.length?'':'disabled'))+btn('cancel','Cancel')+btn('save','Save'+oilCost(parts),'','primary')+'</div>','bespoke needle seedBench armBench')
+ const shop=$('#shop')
+ wireFinishInputs(shop)
+ for(const b of shop.querySelectorAll('[data-roseprint]')){
+  const flower=flowers[+b.dataset.roseprint]
+  if(flower)printPressing(b.querySelector('canvas').getContext('2d'),{bloom:flower,foil:'#ffe9ca'},60,60,.41)
+  if(b.getAttribute('aria-pressed')==='true')b.parentNode.scrollLeft=b.offsetLeft-54
+  b.onclick=()=>{
+   if(b.getAttribute('aria-pressed')==='true')return
+   recordFinish();changeFinish({sprig:flower?structuredClone(flower):null});refitPanel()
+  }
+ }
+ shop.querySelector('.refitBody').scrollTop=offset
+ shoeEye()
 }
 
 // The three loose covers share a cutting pattern but have individual
@@ -138238,6 +138483,7 @@ function refitView(view){
   const seat=seatDestination('sit')
   return standAt(...seat.p.toArray(),seat.yaw+(innerWidth<=700?1.395:1.68),-.699)
  }
+ if(view==='faceplate')return shoeEye()
  if(view==='armCover'||view==='armMount')return focusArm(view==='armMount')
  if(view==='seatCover')return focusSeat()
  if(view==='knead'){
@@ -138438,6 +138684,12 @@ function railLimits(s){
  return [from,to]
 }
 function changeFinish(patch){
+ if(refit.view==='faceplate'){
+  const {parts,id}=refit
+  Object.assign(parts[id]??={},patch)
+  dressArm(sofaArms.get(id),coverStyle(parts,id))
+  return
+ }
  if(refit.view==='handrest'){
   const v=refit.parts[refit.id]??={}
   Object.assign(v.rest??={},patch)
@@ -138658,6 +138910,7 @@ function refitPanel(){
  if(refit.id===pathPart)return pathPanel()
  if(refit.id==='portLight'&&refit.paintLight)return sillPanel()
  if(refit.id==='skyPlate')return plotPanel()
+ if(refit.view==='faceplate'&&sofaArms.has(refit.id))return shoePanel()
  if(refit.view==='handrest')return restPanel()
  if(refit.view==='seedTag')return tagPanel()
  if(refit.view==='keyDeck')return bankPanel()
@@ -139256,7 +139509,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),shapedBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
@@ -139367,7 +139620,8 @@ function refitCommand(el){
   if(r.mount&&old?.away){r.mount=null;refitView(s.view)}
   if(r.trim&&old?.away){r.trim=null;refitView(s.view)}
   if(r.needle&&old?.away){r.needle=null;refitView(s.view)}
-  if(!locked&&(switchRoom||id!==key&&r.view==='saddlery'||s.view!==fittingsByName.get(key).view||(id!==key&&(s.room==='bunk'||seatPanels.has(key)||sofaArms.has(key)||prayerId(key)))))refitView(fittingsByName.get(key).view)
+  if(r.view==='faceplate'&&sofaArms.has(key))shoeEye()
+  else if(!locked&&(switchRoom||id!==key&&r.view==='saddlery'||s.view!==fittingsByName.get(key).view||(id!==key&&(s.room==='bunk'||seatPanels.has(key)||sofaArms.has(key)||prayerId(key)))))refitView(fittingsByName.get(key).view)
   if(r.stow?.kit){r.stow.touch=null;frameBin()}
   if(panel!=null){r.panel=panel;refitView('panelCut')}
   else if(inBoardView())refitView(fittingsByName.get(key).view)
@@ -139433,7 +139687,7 @@ function selectFitting(e){
  if(refit.id===cookRailID)return grabUtensil(e)
  if(refit.view==='wax')return
  if(refit.cardClose&&refit.id===chestZone)return rubFieldCard(e,true)
- if(refit.view==='keyDeck'||refit.view==='handrest'||refit.view==='seedTag')return
+ if(refit.view==='keyDeck'||refit.view==='handrest'||refit.view==='seedTag'||refit.view==='faceplate')return
  if(refit.view==='ribbonDetail')return
  if(refit.id===orchidID)return pickOrchid(e)
  if(refit.id===draftLightID){refit.pick=null;return}
@@ -139557,7 +139811,7 @@ function chooseFitting(e){
  if(refit.id===cookRailID)return dropUtensil()
  if(refit.view==='wax')return pickWax(e)
  if(refit.pick?.card){refit.pick=null;return}
- if(refit.view==='seedTag'||refit.view==='handrest')return
+ if(refit.view==='seedTag'||refit.view==='handrest'||refit.view==='faceplate')return
  if(refit.view==='keyDeck')return pickBank(e)
  if(refit.id===orchidID)return dropOrchid()
  if(refit.id===draftLightID){
@@ -139638,6 +139892,7 @@ function chooseFitting(e){
 }
 function refitLens(camera){
  if(refit?.needle?.plump)return plumpLens(camera)
+ if(refit?.view==='faceplate')return shoeLens(camera)
  if(refit?.view==='handrest')return restLens(camera)
  if(refit?.view==='seedTag')return tagLens(camera)
  if(refit?.rose)return roseLens(camera)
