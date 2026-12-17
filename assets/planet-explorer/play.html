@@ -2455,6 +2455,28 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
  #shop.piece:has(#pieceRoom) .dial{margin:1px 0}
  #shop.piece:has(#pieceRoom) .dial input{height:27px}
 }
+#shop.piece:has([data-piece=sew]) .refitNav [data-piece]{padding-inline:4px}
+#shop.piece #sampler .refitNav button{padding:0 5px;white-space:nowrap}
+#shop.piece #sampler button[aria-pressed=true]{background-color:#294b46;color:#dafff2;border-color:#90d8bf}
+#sampler .threadRack{display:flex;align-items:center;gap:7px;margin:13px 2px}
+#sampler .threadRack button{flex:1;aspect-ratio:1;min-width:0;min-height:0;padding:0;border-radius:50%;border:1px solid #fff3;box-shadow:inset 1px -3px 6px #0004}
+#sampler .threadRack button[aria-pressed=true]{outline:2px solid #eafff4;outline-offset:2px}
+#sampler #silkDye{padding:1px;height:34px;width:36px;border-radius:6px}
+#shop.piece #sampler .finishLine{margin:7px 0;font-size:12px}
+#shop.piece #sampler select{height:32px;min-height:32px;padding:2px 6px;min-width:0}
+#shop.piece #silkTurn{flex:1;min-width:0;margin-inline:10px}
+#silkProgress{display:block;line-height:1.45;font-size:12px;color:#edcd98;margin-top:8px}
+@media(max-width:700px){
+ #shop.piece:has(#sampler){gap:7px;padding:11px}
+ #sampler .threadRack{margin:7px 3px}
+ #shop.piece #sampler .finishLine{margin:4px 0}
+}
+@media(max-width:700px) and (min-height:511px){
+ #shop.piece:has(#sampler) #pieceHint{min-height:16px}
+ #shop.piece #sampler #silkProgress{margin-top:4px;font-size:11px}
+ #shop.piece #sampler #silkTurn{height:23px}
+ #shop.piece #sampler .threadRack button{height:31px;aspect-ratio:auto;border-radius:8px}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -82658,9 +82680,9 @@ function drawCabin(dt){
  const tagLens=petTrial&&coatDetail==='graver'&&frameGraver()
  const {yaw,pitch}=cabinPose
  cabinEye.aspect=eye.aspect;cabinEye.fov=finder?.fov??(tendingPanel()?cellFov():suitDraft?tailorFov():nestEdit?nestFov():pressing?studioFov():folio?readingFov(eye.aspect):lunarEdit?lunarFov():tableGame?tableFov():artEdit?paperFov():clayEdit?clayFov():kiln?kilnFov():groveView?groveFov():reefView?reefFov():brushing?Math.max(save.pet===2?91:79,360/pi*Math.atan(.68/eye.aspect)):eye.aspect<1?84:68)
- if(draft?.stoolView||draft?.potView||draft?.relicView){
+ if(draft?.stoolView||draft?.potView||draft?.relicView||draft?.needleZoom){
   const b=$('#shop').getBoundingClientRect(),room=innerWidth<=700?Math.min(innerWidth-24,b.top-120):Math.min(b.left-58,innerHeight-159)
-  cabinEye.fov=360/pi*Math.atan((draft.relicView?1.24:draft.potDetail?1.38:draft.potView?1.27:1.11)*innerHeight/(2.78*Math.max(150,room)))
+  cabinEye.fov=360/pi*Math.atan((draft.needleZoom?draft.needleZoom:draft.relicView?1.24:draft.potDetail?1.38:draft.potView?1.27:1.11)*innerHeight/(2.78*Math.max(150,room)))
  }
  if(swatchEdit)cabinEye.fov=innerWidth<=700?77:sewingStock.get(swatchEdit.id).kind==='cone'?45:63
  if(tagLens)cabinEye.fov=tagLens
@@ -98970,7 +98992,7 @@ function homeProjects(){
    text:'Move a tool on the rug and guide your companion through the three obstacles. Weave a new cover with the flax.',
    tip:!denRoom()?'Install a pet sanctuary.':'Select a lead. Drag the hurdle, tunnel or poles and choose Save & run.',
    actions:denRoom()?[['Lead rack',()=>openAgility()],['Hand loom',speakerLoom]]:[['Rooms +',()=>backHome('rooms')]]},
-  ginghamJob(),
+  ginghamJob(),samplerJob(),
   windowBookJob(),
   windowPlaidJob(),
   wayProject(),
@@ -101419,7 +101441,7 @@ function fittingLight(g,o){
   deck.add(draft.workLamp)
  }
  const lamp=draft.workLamp,side=Math.sign(o.x),s=g.scale.x
- lamp.intensity=(draft.stoolView||draft.potView||draft.relicView)&&!draft.lampOff?(draft.potView?3.4:2.6)*s*s:0
+ lamp.intensity=(draft.stoolView||draft.potView||draft.relicView||draft.tufts&&g.userData.pouf)&&!draft.lampOff?(draft.potView?3.4:2.6)*s*s:0
  lamp.position.copy(deckPoint(o.room,o.x-.84*s*side,.039+1.11*s,o.z-.62*s*side))
 }
 function restFit(index){
@@ -102820,6 +102842,7 @@ function furnishInspector(o,price,commit,back){
  const planter=g.userData.bower?bowerEditor(o,g,remember,paint,refresh):null
  const tea=g.userData.tea,service=tea?teaEditor(o,g,remember,paint,refresh):null
  const rest=g.userData.footrest,pouf=g.userData.pouf,knitting=pouf?poufEditor(o,remember,refresh):null
+ const sampler=pouf?samplerEditor(g,o,remember,refresh,camera):null
  let overhead=false,standing=!!pouf
  let page=display?'display':planter?'stems':pouf?'stitches':tea?'service':light&&(light.lens||life.furniture.some(q=>q.id===o.id))?'light':'finish'
  const cmd=(k,label)=>'<button class="sub" data-piece="'+k+'">'+label+'</button>'
@@ -102839,7 +102862,11 @@ function furnishInspector(o,price,commit,back){
  }
  function camera(){
   reveal()
-  if(rest||planter||display)fittingLight(g,o)
+  if(rest||planter||display||pouf)fittingLight(g,o)
+  if(page==='sew'){
+   frameDisplay(Math.sign(o.x))
+   return sampler.frame(overhead)
+  }
   draft.potDetail=page==='stems'&&planter.inspect()
   if(draft.potDetail)return
   const side=Math.sign(o.x),[a,b,c,d]=pads(o.room)[padIndex(o)]
@@ -102927,6 +102954,7 @@ function furnishInspector(o,price,commit,back){
   note.textContent=reason||nap|| (price>save.credits?'Earn '+(price-save.credits)+' more credits.':
     bed&&page==='move'?'Clear jump · Drag the pouf to move or the gold tab to turn.':
     page==='nap'?(companion().napDay===puzzleDay()?'Ready for another nap. Today’s seed earned.':'First nap today · +1 heart and a seed.'):
+    page==='sew'?sampler.hint():
     hidden.length?'Foreground furniture hidden while editing. Use Move to check the aisle view.':
     page==='display'||page==='keycaps'?display.hint():
     page==='stems'?'Tap a flower or a numbered swatch to select a stem.':
@@ -102983,6 +103011,7 @@ function furnishInspector(o,price,commit,back){
   if(page==='stems'||page==='blend')return planter.content(page,cmd,dial,swatch)
   if(page==='tuft')return tuftTools(o,rest,cmd,swatch,dial)
   if(page==='stitches')return knitting.content()
+  if(page==='sew')return sampler.content()
   if(page==='shelf')return shelf.content()
   if(page==='service')return service.content()
   if(page==='stand')return '<div class="refitNav">'+cmd('pedestal',o.stand?'Set on floor':'Add display stand')+'</div>'+
@@ -103014,7 +103043,9 @@ function furnishInspector(o,price,commit,back){
    '<div class="refitNav">'+cmd('arrowleft','←')+cmd('arrowup','↑')+cmd('arrowdown','↓')+cmd('arrowright','→')+cmd('space','Find space')+'</div>'
  }
  function paint(){
-  tufts?.restore();draft.tufts=page==='tuft'?tufts:null
+  draft.tufts?.restore()
+  draft.needleZoom=0
+  draft.tufts=page==='tuft'?tufts:page==='sew'?sampler:null
   draft.stoolView=!!rest&&page!=='move'
   display?.restore();draft.artMove=page==='keycaps'||page==='display'&&(o.kind==='venus'||arcade&&o.backdrop)?display:null
   draft.relicView=!!display&&page!=='move'
@@ -103024,7 +103055,7 @@ function furnishInspector(o,price,commit,back){
   draft.grip=null;draft.guide?.dispose();draft.guide=page==='move'?mountGuide(pouf):null
   camera()
   const views=page==='move'?'<span class="poufActions">'+cmd('viewHeight',standing?'Above':'Eye level')+'</span>':display&&page!=='keycaps'?'<span class="poufActions">'+cmd('closer',display.close?'Whole':'Detail')+'</span>':page==='stems'&&planter.canInspect()?'<span class="poufActions">'+cmd('detail',draft.potDetail?'Whole plant':'Close up')+'</span>':(pouf||rest)&&page!=='move'?'<span class="poufActions">'+cmd('inspectSide','Side')+cmd('inspectTop','Seat')+'</span>':''
-  card(esc(pieceName(o))+views,'<div class="refitNav">'+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend'):'')+(pouf?cmd('stitches','Knit')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting'):'')+cmd('move','Move')+(draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+'</div>'+
+  card(esc(pieceName(o))+views,'<div class="refitNav">'+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend'):'')+(pouf?cmd('stitches','Knit')+cmd('sew','Sew')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting'):'')+cmd('move','Move')+(draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+'</div>'+
    '<div class="refitBody">'+content()+'</div><small id="pieceHint" role="status"></small>'+
    '<div class="refitFoot">'+cmd('plan','Plan')+cmd('undo','Undo')+cmd('redo','Redo')+
    '<button id="pieceSave" class="primary">Confirm'+(price?' · '+price+' CR':'')+'</button></div>','bespoke piece')
@@ -103038,6 +103069,7 @@ function furnishInspector(o,price,commit,back){
   $('#pieceSave').onclick=()=>commit()
   for(const el of home.querySelectorAll('[data-piece]'))el.onclick=()=>{
    const k=el.dataset.piece
+   if(k==='sew'&&page!=='sew')overhead=true
    if(k==='viewHeight'){standing=!standing;paint();return}
    if(k==='service')service.overview()
    if(k==='inspectSide'||k==='inspectTop'){
@@ -103128,6 +103160,7 @@ function furnishInspector(o,price,commit,back){
    remember();chooseStock(o,+e.target.value);locate(g,o);paint()
   }
   if(page==='stitches')return knitting.wire()
+  if(page==='sew')return sampler.wire()
   if(draft.service){draft.service.wire();refresh();return}
   for(const input of home.querySelectorAll('#shop input')){
    let began=false
@@ -104720,7 +104753,7 @@ function planner(o,direct=false){
   if(store)o.room=-1
   if(old)life.furniture[life.furniture.indexOf(old)]={...o}
   else acquireFurniture(o,price)
-  const prize=store?'':tuftAward(o)+relicRewards(o)+shelfAward(o)
+  const prize=store?'':samplerAward(o)+tuftAward(o)+relicRewards(o)+shelfAward(o)
   clearDraft();persist();refreshDecor();closePanel()
   if(store)return arrange()
   visitBay(o.room)
@@ -107108,7 +107141,7 @@ function knitLayer(seat){
  map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8
  const m=new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:.96,vertexColors:true,
   bumpMap:relief.height.clone(),bumpScale:.00144})
- return {c,seat,m}
+ return {c,seat,m,pile:pileLayer(m,seat)}
 }
 function colourKnit(layer,plan,scale,span=1,depth=1){
  const {m,c,seat}=layer,{wool,ink,chart,repeat,field}=plan
@@ -107146,6 +107179,7 @@ function knittedSeat(g,c,welt){
   poufStock=sewnStock(artData.pouf)
   const uv=poufStock.gusset.attributes.uv
   for(let i=0;i<uv.count;i++)uv.setXY(i,1-uv.getX(i),1-uv.getY(i))
+  joinKnitNormals(poufStock.crown,196);joinKnitNormals(poufStock.gusset,280)
   const lid=poufStock.crown.attributes
   for(let i=0;i<lid.uv.count;i++)lid.uv1.setXY(i,lid.uv.getX(i)*.68,lid.uv.getY(i)*.68)
  }
@@ -107159,12 +107193,12 @@ function knittedSeat(g,c,welt){
  welt.side=T.DoubleSide;welt.map=linenMap
  put('skid',graphite);put('plinth',timber);put('inlay',metal)
  put('under',seam);put('cord',welt)
- put('gusset',wall.m)
+ const gusset=put('gusset',wall.m)
  const crown=put('crown',c)
  put('loop',leather);put('stud',metal)
  const button=put('button',leather)
  put('stitch',new T.MeshStandardMaterial({color:0xe1c799,side:T.DoubleSide,roughness:.84}))
- g.userData.pouf={wall,seat,crown,leather,timber,button}
+ g.userData.pouf={wall,seat,gusset,crown,leather,timber,button}
 }
 function dressPouf(g,o){
  const {wall,seat,crown,leather,timber}=g.userData.pouf
@@ -107176,6 +107210,7 @@ function dressPouf(g,o){
  crown.material=o.surface?g.userData.stock.material:seat.m
  leather.color.set(o.loopTint??'#925634')
  timber.color.set(o.baseTint??'#a17252')
+ sewCover(g.userData.pouf,o)
 }
 
 
@@ -107273,6 +107308,375 @@ function poufEditor(o,remember,refresh){
  return {content,wire}
 }
 
+// Surface addresses on the Blender crown and gusset. The top uses its
+// planar UVs. The side cells wrap once round the whole seat, independently
+// of the repeated colourwork. Never mutate a chart shared with Undo or a save.
+const stitchLimit=256,sideStart=1024
+function stitchCell(id){
+ const top=id<sideStart,n=top?id:id-sideStart,w=top?32:96,h=top?32:16
+ const u=(n%w+.5)/w,v=(Math.floor(n/w)+.5)/h
+ if(top){
+  const r=Math.hypot(u-.5,v-.5)
+  if(r<.056||r>.438)return
+ }else if(v<.05||v>.95||Math.abs(u-.75)<.061&&v>.26&&v<.54)return
+ return {u,v,w,h,top}
+}
+function stitchAddress(u,v,top){
+ return top?clamp(Math.floor(v*32),0,31)*32+clamp(Math.floor(u*32),0,31):
+  sideStart+clamp(Math.floor(v*16),0,15)*96+(Math.floor(u*96)%96+96)%96
+}
+// Bilinear interpolation on the authored 280 by 26 gusset. Its seam has
+// duplicate end vertices and the knit material reverses both UV axes.
+function stitchSurface(top,u,v){
+ if(top){
+  const x=.68*(u-.5),z=.68*(.5-v)
+  return V(x,crownHeight(poufStock.crown,x,z),z)
+ }
+ const p=poufStock.gusset.attributes.position
+ const x=(1-u)*280,y=v*26,i=Math.min(279,Math.floor(x)),j=Math.floor(y)
+ const k=j*281+i
+ const row=k=>V().fromBufferAttribute(p,k).lerp(V().fromBufferAttribute(p,k+1),x-i)
+ return row(k).lerp(row(k+281),y-j)
+}
+// One draw per decorated seat. Each length of wool sinks into the cloth
+// at both ends. Lobed cross sections rotate to catch light on the plies.
+const woolSteps=14,woolSides=10,woolVertices=(woolSteps+1)*woolSides
+function threadBuffer(count){
+ const g=new T.BufferGeometry(),index=[]
+ for(const name of ['position','normal','color'])g.setAttribute(name,
+  new T.BufferAttribute(new Float32Array(count*woolVertices*3),3))
+ for(let strand=0;strand<count;strand++)for(let i=0;i<woolSteps;i++)for(let j=0;j<woolSides;j++){
+  const a=strand*woolVertices+i*woolSides+j,b=j===woolSides-1?a-j:a+1
+  index.push(a,b,a+woolSides,b,b+woolSides,a+woolSides)
+ }
+ g.setIndex(index)
+ return g
+}
+function stitchRuns(mark){
+ return mark[0]==='s'?[[0,-.42,0,.42]]:mark[0]==='v'?
+  [[-.42,.4,0,-.41],[0,-.41,.42,.4]]:[[-.4,-.41,.4,.41],[-.4,.41,.4,-.41]]
+}
+function raisedThread(record,id,mark){
+ const {top,u,v,w,h}=stitchCell(id)
+ const dye=new T.Color(mark.slice(1))
+ const runs=stitchRuns(mark)
+ const data=record.mesh.geometry.attributes
+ for(const [line,[x,y,X,Y]] of runs.entries()){
+  const centres=[],normals=[]
+  for(let j=0;j<=woolSteps;j++){
+   const t=j/woolSteps,a=u+(x+(X-x)*t)/w,b=v+(y+(Y-y)*t)/h
+   const p=stitchSurface(top,a,b)
+   const n=stitchSurface(top,a+.00038,b).sub(p).cross(stitchSurface(top,a,b+.001).sub(p)).normalize()
+   if(top?n.y<0:n.dot(V(p.x,0,p.z))<0)n.negate()
+   const lift=(line&&mark[0]==='x'?.0046:.00184)*Math.sin(pi*t)**.48-.00135*Math.pow(2*t-1,6)
+   centres.push(p.addScaledVector(n,lift));normals.push(n)
+  }
+  for(let j=0;j<=woolSteps;j++){
+   const p=centres[j],t=j/woolSteps
+   const tangent=centres[Math.min(woolSteps,j+1)].clone().sub(centres[Math.max(0,j-1)]).normalize()
+   const cross=normals[j].clone().cross(tangent).normalize(),up=tangent.clone().cross(cross)
+   const first=record.used*woolVertices+j*woolSides
+   if(top)record.rings.push({first,x:p.x,z:p.z,base:crownHeight(poufStock.crown,p.x,p.z)})
+   for(let k=0;k<woolSides;k++){
+    const a=k*tau/woolSides,twist=2*a-4*pi*t
+    const r=.00183*(1+.133*Math.cos(twist)+.043*Math.sin(k*4+j*1.3+id))
+    const dir=theta=>cross.clone().multiplyScalar(Math.cos(theta)).addScaledVector(up,Math.sin(theta))
+    const normal=dir(a+.19*Math.sin(twist))
+    const pos=p.clone().addScaledVector(dir(a),r)
+    const light=(.57+.4*Math.sin(pi*t))*(.81+.19*Math.cos(twist)+.076*Math.sin(k*7+id*3+j*2))*(.81+.19*Math.sin(a))
+    data.position.setXYZ(first+k,pos.x,pos.y,pos.z)
+    data.normal.setXYZ(first+k,normal.x,normal.y,normal.z)
+    data.color.setXYZ(first+k,dye.r*light,dye.g*light,dye.b*light)
+   }
+  }
+  record.used++
+ }
+}
+function sewCover(pouf,o){
+ const marks=Object.entries(o.embroidery||{}),signature=JSON.stringify(marks)
+ let r=pouf.silk
+ if(!r&&!marks.length||r?.signature===signature)return
+ if(!r){
+  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.79,side:T.DoubleSide})
+  const mesh=part(pouf.crown.parent,threadBuffer(16),material,0,0,0)
+  mesh.raycast=()=>{}
+  r=pouf.silk={mesh,capacity:16}
+ }
+ shadeStitches(pouf,marks)
+ r.signature=signature;r.mesh.visible=!!marks.length
+ r.rings=[]
+ if(!marks.length){r.slots=[];return}
+ const needed=Math.min(stitchLimit,marks.length)*2
+ if(needed>r.capacity){
+  r.capacity=2**Math.ceil(Math.log2(needed))
+  r.mesh.geometry.dispose();r.mesh.geometry=threadBuffer(r.capacity);r.slots=[]
+ }
+ const geo=r.mesh.geometry
+ // Keep the other stitches in place in the buffer throughout a stroke.
+ // Recycle vacated slots on unpick. Seeds use one of their two runs.
+ const old=r.slots||[],slots=[],pending=[]
+ for(const [key,mark] of marks.slice(0,stitchLimit)){
+  if(!Number.isInteger(+key)||+key<0||!stitchCell(+key)||!/^([xvs])#[a-f0-9]{6}$/i.test(mark))continue
+  const i=old.findIndex(s=>s.key===key&&s.mark===mark)
+  if(i>=0&&i<marks.length)slots[i]=old[i]
+  else pending.push({key,mark})
+ }
+ let i=0
+ for(const slot of pending){
+  while(slots[i])i++
+  slots[i]=slot
+  r.used=i*2
+  const from=r.rings.length
+  raisedThread(r,+slot.key,slot.mark)
+  slot.rings=r.rings.slice(from)
+  if(r.used===i*2+1)geo.attributes.position.array.fill(0,r.used*woolVertices*3,(r.used+1)*woolVertices*3)
+ }
+ r.slots=slots;r.used=slots.length*2
+ r.rings=slots.flatMap(s=>s.rings)
+ geo.setDrawRange(0,r.used*woolSteps*woolSides*6)
+ for(const a of Object.values(geo.attributes))a.needsUpdate=true
+ geo.computeBoundingSphere()
+ const n=r.used*woolVertices*3
+ r.rest=geo.attributes.position.array.slice(0,n)
+ r.colour=geo.attributes.color.array.slice(0,n)
+ settleThreads(pouf)
+}
+// Keep the stitch relief relative to the loaded crown. Sample once per
+// ring, always from rest, so repeated naps introduce no accumulated drift.
+function settleThreads(pouf){
+ const r=pouf.silk
+ if(!r?.rings.length)return
+ const {position,color}=r.mesh.geometry.attributes,geo=pouf.crown.geometry
+ for(const {first,x,z,base} of r.rings){
+  const sink=geo===poufStock.crown?0:crownHeight(geo,x,z)-base
+  const shade=clamp(1+sink*23,.32,1)
+  for(let k=first;k<first+woolSides;k++){
+   const i=k*3
+   position.setY(k,r.rest[i+1]+sink)
+   color.setXYZ(k,shade*r.colour[i],shade*r.colour[i+1],shade*r.colour[i+2])
+  }
+ }
+ position.needsUpdate=color.needsUpdate=true
+}
+
+function samplerReady(o){
+ const marks=Object.values(o.embroidery||{})
+ return marks.length>=8&&new Set(marks.map(x=>x.slice(1))).size>=2
+}
+function samplerAward(o){
+ if(o.kind!=='knit'||!samplerReady(o)||life.jobs.includes('sampler'))return ''
+ life.jobs.push('sampler');save.loom.yarn++;save.loom.dye++
+ return ' · My sampler · +1 yarn and +1 dye'
+}
+function samplerJob(){
+ const own=life.knits.includes(0)
+ return {id:'sampler',name:'My sampler',place:'Needlework · Knitted pouf',prize:'1 yarn + 1 dye',
+  path:'M3 6l6 6-6 6M9 6l-6 6 6 6M14 5l6 6-6 6M20 5l-6 6 6 6M3 21h17',
+  text:'Embroider a knitted pouf. Sew at least eight stitches in two or more colours anywhere on the seat or sides. Confirm to keep it.',
+  tip:'Drag across the fabric to sew a row. Try the wool from grooming or a dye from the window garden. Find nap spot in Move to invite your companion.',
+  actions:[[own?'Embroider pouf':'Knit pouf',()=>{
+   if(!own)return knit()
+   if(mode!=='cabin')enterCabin()
+   if(resting)standUp()
+   const placed=life.furniture.find(o=>o.kind==='knit'&&o.room>=0)
+   planner(placed?{...placed}:{...newPouf(),id:life.next,kind:'knit',room:bayAt(cabinEye.position.z),tint:0},true)
+   $('[data-piece=sew]')?.click()
+  }],['Furniture',arrange],['Groom',groom]]}
+}
+function samplerEditor(g,o,remember,refresh,camera){
+ const pouf=g.userData.pouf
+ const palette=[['Oat','#f8dfb6'],['Marigold','#f3ac47'],['Brick','#b3533b'],['Spruce','#244541'],['Ice','#b5e4e9'],['Ink','#252438']]
+ const collected=[]
+ for(const i of life.knits)if(life.cuffYarn?.[i])collected.push(['Needlework '+(i+1),life.cuffYarn[i]])
+ for(const pet of save.pets)pet.skein?.forEach((hex,i)=>collected.push([pet.name+' '+(i+1),hex]))
+ save.petalDyes?.forEach((hex,i)=>collected.push(['Petal '+(i+1),hex]))
+ for(const slot of Object.values(life.threadShelf||{}))if(slot.name&&slot.hex)collected.push([slot.name,slot.hex])
+ let dye=palette[0][1],tool='x',turn=0,detail=false,grip,last,warning='',top=false
+ const ray=new T.Raycaster()
+ function restore(){grip=null;placeMesh(g,o)}
+ function frame(seat){
+  top=seat
+  const side=Math.sign(o.x),k=Math.max(g.scale.x,g.scale.z),s=g.scale.y
+  const aim=last!=null&&stitchCell(last)
+  const focus=aim&&aim.top===top&&detail?stitchSurface(top,aim.u,aim.v):null
+  let spin=turn*pi/180
+  if(!top&&focus)spin=-Math.atan2(focus.x*g.scale.x,focus.z*g.scale.z)
+  g.rotation.y=(o.room?berthFor(o.room).yaw:0)-side*pi/2+spin
+  const zoom=detail?.39:1
+  // Spin the loose cover under the work light. Its mount and saved
+  // rotation are untouched, even when the handle faces the far wall.
+  const yaw=-side*pi/2,pitch=top?1.565:.095
+  const height=.049+(top?.49:focus?.y??.26)*s
+  const dist=top?1.18*k:(.38*k+.89*Math.max(s,k))
+  let x=o.x,z=o.z
+  if(top&&focus){
+   const v=focus.multiply(g.scale).applyAxisAngle(V(0,1,0),turn*pi/180+yaw)
+   x+=v.x;z+=v.z
+  }
+  draft.needleZoom=zoom*(top?1:1.1)
+  faceRoom(o.room,x-side*dist*Math.cos(pitch),height+dist*Math.sin(pitch),z,yaw,-pitch)
+ }
+ function content(){
+  return '<div id="sampler"><div class="refitNav">'+[['x','Cross'],['v','V stitch'],['s','Seed'],['lift','Unpick']].map(([v,t])=>'<button class="sub" data-needle="'+v+'">'+t+'</button>').join('')+'</div>'+
+   '<div class="threadRack">'+palette.map(([n,c])=>'<button aria-label="'+n+'" data-floss="'+c+'" style="background:'+c+'"></button>').join('')+'<input aria-label="Custom embroidery colour" id="silkDye" type="color" value="'+dye+'"></div>'+
+   (collected.length?'<label class="finishLine">My yarn <select id="silkSource"><option value="">Custom</option>'+collected.map(([n],i)=>'<option value="'+i+'">'+esc(n)+'</option>').join('')+'</select></label>':'')+
+   '<label class="finishLine">Turn <input id="silkTurn" type="range" min="-180" max="180" step="5" value="'+turn+'"><output>'+turn+'°</output></label>'+
+   '<div class="refitNav"><button class="sub" id="silkZoom">'+(detail?'Whole piece':'Close up')+'</button><button class="sub" id="silkClear">Unpick all</button></div>'+
+   '<small id="silkProgress"></small></div>'
+ }
+ function hint(){
+  const n=Object.keys(o.embroidery||{}).length
+  $('#silkClear').disabled=!n
+  $('#silkProgress').textContent=n+' / '+stitchLimit+' stitches'+(life.jobs.includes('sampler')?'':samplerReady(o)?' · Confirm for 1 yarn and 1 dye':' · Sew 8 in two colours for My sampler')
+  return warning||(tool==='lift'?'Tap or drag over stitches to unpick them.':'Tap or drag on the cloth. Close up follows the last stitch.')
+ }
+ function wire(){
+  function select(c,k=tool){
+   dye=c;tool=k;warning=''
+   for(const b of home.querySelectorAll('[data-needle]'))b.setAttribute('aria-pressed',b.dataset.needle===k)
+   for(const b of home.querySelectorAll('[data-floss]'))b.setAttribute('aria-pressed',b.dataset.floss===c)
+   $('#silkDye').value=c
+   if(collected.length){
+    const i=collected.findIndex(a=>a[1]===c)
+    $('#silkSource').value=i<0?'':String(i)
+   }
+   refresh()
+  }
+  const colour=c=>select(c,tool==='lift'?'x':tool)
+  for(const b of home.querySelectorAll('[data-needle]'))b.onclick=()=>select(dye,b.dataset.needle)
+  for(const b of home.querySelectorAll('[data-floss]'))b.onclick=()=>colour(b.dataset.floss)
+  $('#silkDye').oninput=e=>colour(e.target.value)
+  if(collected.length)$('#silkSource').onchange=e=>e.target.value===''?$('#silkDye').click():colour(collected[e.target.value][1])
+  $('#silkTurn').oninput=e=>{
+   turn=+e.target.value;e.target.nextElementSibling.value=turn+'°'
+   last=null;camera()
+  }
+  $('#silkZoom').onclick=e=>{
+   detail=!detail;e.target.textContent=detail?'Whole piece':'Close up'
+   camera()
+  }
+  $('#silkClear').onclick=()=>{remember();delete o.embroidery;sewCover(pouf,o);warning='';refresh()}
+  select(dye)
+ }
+ function pointer(e,phase){
+  if(phase==='lost'||phase==='up'){if(grip?.id===e.pointerId)grip=null;return}
+  if(!e.isPrimary)return
+  if(phase==='down'){
+   if(e.button)return
+   e.target.setPointerCapture(e.pointerId)
+   grip={id:e.pointerId}
+  }
+  if(grip?.id!==e.pointerId)return
+  g.updateWorldMatrix(true,true)
+  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cabinEye)
+  const hit=ray.intersectObject(g,true).find(h=>h.object.isMesh&&!h.object.material.transparent)
+  const lid=hit?.object===pouf.crown
+  const ok=lid||hit?.object===pouf.gusset
+  const id=ok?stitchAddress(hit.uv.x,hit.uv.y,lid):-1
+  const cell=ok&&stitchCell(id)
+  if(!cell){
+   grip.prev=null;warning='Sew on the cloth, clear of the button, seam and handle.'
+   return refresh()
+  }
+  if(grip.prev?.id===id)return
+  const from=grip.prev?.top===cell.top?grip.prev:cell
+  let dx=cell.u-from.u
+  if(!lid)dx-=Math.round(dx)
+  const dy=cell.v-from.v,steps=Math.max(1,Math.round(Math.max(Math.abs(dx*cell.w),Math.abs(dy*cell.h))))
+  const marks={...o.embroidery}
+  let changed=false,n=Object.keys(marks).length
+  warning=''
+  for(let i=1;i<=steps;i++){
+   const k=stitchAddress(from.u+dx*i/steps,from.v+dy*i/steps,lid)
+   if(!stitchCell(k))continue
+   if(tool==='lift'){
+    if(!marks[k])continue
+    delete marks[k];n--
+   }else{
+    if(marks[k]===tool+dye)continue
+    if(!marks[k]&&n>=stitchLimit){warning='All 256 stitches used. Unpick a few to make space.';break}
+    if(!marks[k])n++
+    marks[k]=tool+dye
+   }
+   changed=true
+  }
+  grip.prev={...cell,id};last=id
+  if(changed){
+   if(!grip.began){remember();grip.began=true}
+   o.embroidery=marks;sewCover(pouf,o)
+  }
+  refresh()
+ }
+ return {frame,wire,content,hint,pointer,restore}
+}
+
+// A second, non-repeating layer of slubs, stray fibres and contact shade.
+// Keep this in the cover UVs. A change to motif size must never move it.
+const woolGround=[]
+function groundWool(seat){
+ const k=Number(seat)
+ if(woolGround[k])return woolGround[k]
+ const w=seat?768:1536,h=seat?768:256,ctx=canvas(w,h),r=seed(1808+k)
+ ctx.fillStyle='#babab9';ctx.fillRect(0,0,w,h);ctx.lineCap='round'
+ for(let i=0;i<41000;i++){
+  const x=w*r(),y=h*r(),light=r()>.47,length=1+9*r()
+  const dx=(r()-.5)*length
+  ctx.lineWidth=.32+1.06*r()
+  ctx.strokeStyle=light?'rgba(255,255,255,.36)':'rgba(21,14,7,.175)'
+  ctx.beginPath()
+  ctx.moveTo(x,y);ctx.quadraticCurveTo(x+dx*.66+(r()-.5)*3,y+length*.62,x+dx,y+length)
+  ctx.stroke()
+ }
+ return woolGround[k]=ctx.canvas
+}
+function knitFinish(s){
+ s.uniforms.coverPile=this.userData.pile
+ s.vertexShader='varying vec2 weaveUV;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nweaveUV=uv;')
+ s.fragmentShader='varying vec2 weaveUV; uniform sampler2D coverPile;\n'+s.fragmentShader.replace('#include <map_fragment>',
+  '#include <map_fragment>\ndiffuseColor.rgb*=pow(texture2D(coverPile,weaveUV).rgb*1.39,vec3(1.44));')
+}
+function pileLayer(m,seat){
+ const base=groundWool(seat),layer=canvas(base.width,base.height)
+ layer.drawImage(base,0,0)
+ const map=new T.CanvasTexture(layer.canvas)
+ map.anisotropy=8
+ m.userData.pile={value:map}
+ m.onBeforeCompile=knitFinish
+ return layer
+}
+function shadeStitches(pouf,entries){
+ for(const {pile:c,m,seat} of [pouf.wall,pouf.seat]){
+  const marks=entries.filter(([key])=>(+key<sideStart)===seat)
+  if(!marks.length&&!c.stitched)continue
+  c.stitched=!!marks.length
+  const base=groundWool(seat)
+  c.drawImage(base,0,0);c.lineCap='round'
+  c.save()
+  c.scale(base.width/(seat?32:96),base.height/(seat?32:16))
+  for(const [id,mark] of marks){
+   const cell=stitchCell(+id)
+   if(!cell)continue
+   c.beginPath()
+   for(const [x,y,X,Y] of stitchRuns(mark)){
+    c.moveTo(cell.u*cell.w+x,(1-cell.v)*cell.h-y+.046)
+    c.lineTo(cell.u*cell.w+X,(1-cell.v)*cell.h-Y+.046)
+   }
+   for(const [width,alpha] of [[.41,.09],[.265,.19],[.152,.39]]){
+    c.strokeStyle='rgba(9,4,2,'+alpha+')';c.lineWidth=width;c.stroke()
+   }
+  }
+  c.restore();m.userData.pile.value.needsUpdate=true
+ }
+}
+function joinKnitNormals(geo,cols){
+ const n=geo.attributes.normal,v=V(),w=V()
+ for(let a=0;a<n.count;a+=cols+1){
+  v.fromBufferAttribute(n,a).add(w.fromBufferAttribute(n,a+cols)).normalize()
+  for(const i of [a,a+cols])n.setXYZ(i,v.x,v.y,v.z)
+ }
+ n.needsUpdate=true
+}
+
 // Cover width and length in cm, measured across the nominal 68 cm band.
 // Leave space around the tucked hips and the extended forefeet.
 const napSizes=[[68,94],[74,105],[70,88]]
@@ -107366,6 +107770,7 @@ function releasePouf(p){
  const {crown,button}=fittings.get(p.id+'-knit').userData.pouf
  if(!p.base)return
  crown.geometry.dispose();crown.geometry=p.base;button.position.y=0
+ settleThreads(fittings.get(p.id+'-knit').userData.pouf)
  delete p.base;delete p.pressure
 }
 function loadPouf(p,k,weight,tuck){
@@ -107400,6 +107805,8 @@ function loadPouf(p,k,weight,tuck){
  button.position.y=-pressure*.94
  color.needsUpdate=pos.needsUpdate=true
  crown.geometry.computeVertexNormals()
+ joinKnitNormals(crown.geometry,196)
+ settleThreads(g.userData.pouf)
  if(weight===1&&tuck===1&&walker.state==='seat'&&walker.wait>.85&&!p.slept){
   p.slept=true
   const pet=companion(),day=puzzleDay()
