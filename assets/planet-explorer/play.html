@@ -83494,6 +83494,12 @@ function drawCabin(dt){
  if(tagLens)cabinEye.fov=tagLens
  if(refit?.stow?.panorama)cabinEye.fov=360/pi*Math.atan(.96*innerHeight/(innerWidth<=700?innerWidth:innerWidth-352))
  if(petTrial&&(coatDetail==='ears'||coatDetail==='tune'&&!petTrial.index))cabinEye.fov=innerWidth<=700?69:44
+ if(petTrial?.index===2&&coatDetail==='paws'){
+  const phone=innerWidth<=700,close=wardrobe[2].heel
+  const box=$('#shop')?.getBoundingClientRect()
+  const h=Math.max(120,(phone?box?.top??innerHeight:innerHeight)-136),width=Math.max(180,phone?innerWidth:box?.left??innerWidth)
+  cabinEye.fov=360/pi*Math.atan(innerHeight*Math.max((close?.49:1.12)/width,(close?.36:1.028)/h)/(close?1.3:2.23))
+ }
  if(petTrial?.index===0&&coatDetail==='paws'){
   const mobile=innerWidth<=700
   const width=Math.max(220,mobile?innerWidth:innerWidth-361)
@@ -83925,6 +83931,22 @@ function rabbitKeys(shape){
   const low=smooth(-y,-.083,.148),knee=smooth(z,-.075,.105)
   p.setXYZ(i,x*(1+.098*low),y+low*(.017+.021*knee),z+.039*low*knee)
  })
+ // Fold the front of the stifle up against the abdomen. Narrow
+ // below the knee where the shin passes back towards the heel.
+ key(shape.hip,(p,i,x,y,z)=>{
+  const low=smooth(-y,.004,.145),front=smooth(z,-.068,.114)
+  p.setXYZ(i,x*(1-.29*low)-.005*low,y+.017*front*low,z-low*(.041*front+.012)-.024*front*front)
+ })
+ // Shape the calf above the pressure patch of the original mesh.
+ // Leave the sole and toe registration used for prints unchanged.
+ const calf=shape.hock.attributes.position
+ for(let j=0;j<calf.count;j++){
+  const above=calf.getY(j)+.186,x=calf.getX(j),z=calf.getZ(j)
+  const fill=smooth(above,-.014,.036)*(1-smooth(above,.107,.204))
+  const heel=1-smooth(z,.023,.066)
+  calf.setXYZ(j,x*(1+.46*fill*heel),calf.getY(j),z+fill*(.37*z-.009)*heel)
+ }
+ shape.hock.computeVertexNormals()
  for(const [g,dy] of [[shape.hind,0],[shape.hock,.186]]){
   // The toe caps and the lower leg share the same coordinates from
   // the ankle down. Keep the plantar surface level under weight.
@@ -84127,7 +84149,7 @@ function coatMaterial(fur,mark,k){
   fur.cheekBars=new T.Vector3()
   fur.faceStripe=new T.Color()
  }
- if(k===2)fur.rabbit=new T.Vector4()
+ if(k===2){fur.rabbit=new T.Vector4();fur.cuff=new T.Vector2()}
  if(k===1)fur.retriever=new T.Vector3(.35,.38,1)
  fur.toRibs=new T.Matrix4()
  if(k!==2)fur.toHead=new T.Matrix4()
@@ -84169,7 +84191,7 @@ function coatMaterial(fur,mark,k){
   shader.uniforms.tailBand={value:fur.band}
   if(!k)shader.uniforms.ringInk={value:fur.rings}
   shader.uniforms.tailTip={value:fur.tip}
-  if(k===2)shader.uniforms.rabbitCoat={value:fur.rabbit}
+  if(k===2){shader.uniforms.rabbitCoat={value:fur.rabbit};shader.uniforms.footInk={value:fur.cuff}}
   if(k===1)shader.uniforms.retriever={value:fur.retriever}
   shader.uniforms.baseCoat={value:fur.color}
   shader.uniforms.guard={value:mark.color}
@@ -84204,6 +84226,7 @@ function coatMaterial(fur,mark,k){
    #endif
    #ifdef RABBIT
     uniform vec4 rabbitCoat;
+    uniform vec2 footInk;
     // The base pelt integrates fine bands. On the longer guard hairs,
     // alternate inked tips and pale shafts by stable follicle position.
     float ticking(vec3 p){
@@ -84277,6 +84300,18 @@ function coatMaterial(fur,mark,k){
       float phase=float(paw)*3.75;
       float border=.012*sin(83.*p.x+phase+27.*p.z)+.008*cos(p.z*88.-phase);
       pale=.94*(1.-smoothstep(ankle-.033,ankle+.025,p.y+edge*1.8+border));
+      #ifdef RABBIT
+       // Both sides of the toe joint use the same undeformed chart.
+       // Keep a pale cuff over the heel, breaking the edge into locks.
+       float rim=p.y+edge+.61*border+.013*sin(68.*p.z+phase)*footInk.x;
+       float rimWidth=.016+.034*footInk.x;
+       pale=.93*(1.-smoothstep(ankle-rimWidth,ankle+rimWidth,rim));
+       float spots=sin(187.*p.x+45.*p.z+phase)*cos(144.*p.z-57.*p.y+phase);
+       float freckle=smoothstep(.58,.92,spots+edge*46.);
+       float ink=footInk.y*(.25*ticking(p)+1.35*freckle)*smoothstep(-.06,-.026,p.y);
+       guardShare=min(1.,ink+.21*(1.-pale)*rabbitCoat.x);
+       pale*=1.-min(.88,ink);
+      #endif
      }
      #ifdef RETRIEVER
       if(zone<=2.){
@@ -85262,6 +85297,12 @@ function coatMaterial(fur,mark,k){
     }
    #endif
    #ifdef RABBIT
+    if(region==3. || region==4.){
+     float bend=smoothstep(-.036,.036,groom.y);
+     float trace=mix(groom.y,groom.z-.31*groom.y,bend);
+     float split=groom.x+.0023*sin(43.*groom.z+33.*groom.y);
+     shaft=vec2(.91*split+.19*trace,trace-.32*split);
+    }
     if(region==1. || region==2. || region==5.){
      // The crest lies back, the bib falls forward and the tips on
      // the haunch curve around the knee. Follow those paths in fur.
@@ -85862,9 +85903,9 @@ function coatLayout(k){
  return {
   body:['body',dog?31900:rabbit?28200:23100,dog?.023:.018],
   face:['face',dog?29400:rabbit?24500:38400,.012],
-  hip:['hip',dog?8410:rabbit?6780:6460,.016],
+  hip:['hip',dog?8410:rabbit?9250:6460,rabbit?.021:.016],
   ear:['ear',k?3400:6220,dog?.029:.009],
-  arm:limb,hock:limb
+  arm:limb,hock:rabbit?['arm',5140,.014]:limb
  }
 }
 const readyCoats=new Map()
@@ -86033,6 +86074,12 @@ function growCoat(geo,zone,count,len,k){
    l*=1+wrist*(.9+.95*tuft)
    l*=1+.23*toes+(.19+.63*tuft)*fan*ease(-y,.201,.231)
   }
+  else if(k===2&&(zone==='foot'||zone==='arm')){
+   const h=zone==='arm'?y+.186:y
+   const paw=1-ease(h,-.031,.032),lock=Math.sin(142*x+37*z+21*h)
+   u.set(3.9*x+.12*lock,-.89+.42*paw,-.23+1.29*paw)
+   l*=1+(.8+.33*lock)*ease(h,-.051,-.019)*(1-ease(h,.042,.129))
+  }
   else if(zone==='foot'||(zone==='arm'&&y<-.18))u.set(x*3,-.73,.68)
   else if(zone==='body'){
    const flank=1-T.MathUtils.smoothstep(z,.052,.238)
@@ -86068,8 +86115,10 @@ function growCoat(geo,zone,count,len,k){
    l*=1+.24*ease(-z,.025,.112)
   }
   else if(k===2&&zone==='hip'){
-   u.set(.09,-1,.54*Math.sin(18*y)-.61)
-   l*=1+.5*ease(-z,.019,.104)
+   const cuff=ease(-y,.027,.136)
+   const lock=Math.sin(83*z-59*y+1.18*Math.sin(32*y))
+   u.set(.056-.25*cuff,-1,.54*Math.sin(18*y)-.61+.89*cuff+.17*lock)
+   l*=1+.24*ease(-z,.019,.104)+cuff*(.42+.27*lock)
   }
   else if(k===1&&zone==='hip'){
    const fringe=ease(-z,.018,.123)
@@ -86140,7 +86189,7 @@ function growCoat(geo,zone,count,len,k){
   if(tabby)l*=.79+.18*lock
   const guardCoat=tabby&&(zone==='body'||zone==='hip'||zone==='tail')
   const contrast=tailU?.73+.53*rand()+clump:tabby?.865+.26*rand()+clump*.69:.72+.49*rand()+clump
-  const gauge=!k&&zone==='arm'&&y>-.182&&y<-.09?1.25:!k&&ear?.59:!k&&chest?.91:tailU?1.22:k===1&&chest?.88:zone==='arm'||zone==='foot'||chest?.57:.95
+  const gauge=k===2&&(zone==='foot'||zone==='arm')?.88:!k&&zone==='arm'&&y>-.182&&y<-.09?1.25:!k&&ear?.59:!k&&chest?.91:tailU?1.22:k===1&&chest?.88:zone==='arm'||zone==='foot'||chest?.57:.95
   // Broaden the sampling footprint across the comb, leaving each root
   // centre and end intact. The shader weights the overlapping ribbons.
   const width=(guardCoat?2.92:!k&&(face||ear)?2.88+1.06*browRoot:2.23)*(tabby?.00017+rand()*.00031:.00023+rand()*.00041)*Math.min(gauge,.31+.64*ease(orbit,.053,.127))
@@ -88044,7 +88093,7 @@ function tabbyEars(p){
   d[key]=clamp(Number.isFinite(p[key])?p[key]:value,0,100)
  return d
 }
-const rabbitDefaults={ticking:62,mantle:58,earTips:46,eyeRing:68,earLength:100,earLeft:14,earRight:32}
+const rabbitDefaults={cuffSoft:48,pawFlecks:19,ticking:62,mantle:58,earTips:46,eyeRing:68,earLength:100,earLeft:14,earRight:32}
 const coatDefaults={lengthBody:100,ruff:100,bib:50,socks:50,spacing:50,breaks:16,blaze:35,saddle:38,feathers:100}
 function rabbitDetails(p){
  return Object.fromEntries(Object.entries(rabbitDefaults).map(([key,initial])=>{
@@ -88179,6 +88228,7 @@ function dyePet(m,p,k){
  m.fur.whiskers.shade(d.whiskerRoot,d.whiskerTip)
  if(k!==1)m.fur.earTufts(d.feathers/100)
  if(k===2){
+  m.fur.cuff.set(d.cuffSoft*.01,d.pawFlecks*.01)
   m.fur.rabbit.set(d.ticking/100,d.mantle/100,d.earTips/100,d.eyeRing/100)
   for(const [i,ear] of m.ears.entries()){
    ear.scale.y=d.earLength/100
@@ -88709,6 +88759,20 @@ function frameTail(){
  cabinPose.yaw=-.691;cabinPose.pitch=-.568
 }
 function framePaws(){
+ if(petTrial.index===2){
+  const {heel,front}=wardrobe[2],m=petModels[2]
+  if(heel){
+   // Follow the planted pads and their flight arc, including the
+   // forepaws when the corresponding sock is being painted.
+   const fore=front||Math.cos(petAngle)>.8,i=fore?1:0
+   const pad=n=>m.legs[n].foot.localToWorld(V(0,-.018,fore?.041:.066))
+   const centre=pad(i).lerp(pad(i+2),.5)
+   standAt(centre.x+.75,centre.y+.187,centre.z,pi/2,-.184)
+  }else{
+   standAt(1.18,.493+m.root.position.y,.085*Math.sin(petAngle),pi/2,-.094)
+  }
+  return
+ }
  if(!petTrial.index){
   // Keep the lens on the rug, clear of the sofa. Turn the framing
   // with the long tail as the player changes sides.
@@ -88915,15 +88979,18 @@ function petCard(){
   }else if(coatDetail==='paws'){
    const side=(n,label)=>button('coatView',label,'sub','data-n="'+n+'"')
    const gait=wardrobe[p.index]
-   const motion=p.index?'':'<div class="row"><button id="pawPlay" class="sub">'+(gait.playing?'Pause':'Walk')+'</button>'+
+   const rabbit=p.index===2
+   const motion=p.index===1?'':'<div class="row"><button id="pawPlay" class="sub">'+(gait.playing?'Pause':rabbit?'Hop':'Walk')+'</button>'+
     '<input aria-label="Stride position" type="range" min="0" max="100" id="catStride" style="min-width:60px;flex:1;accent-color:#86eae3" value="'+Math.round(gait.step*100)+'">'+
     '<button id="pawStand" class="sub">Stand</button></div>'
-   card(p.index?'Paw markings':'Paws & stride','<div id="petOptions" class="furStudio"><div class="row filters">'+
+   card(rabbit?'Hopscotch':p.index?'Paw markings':'Paws & stride','<div id="petOptions" class="furStudio"><div class="row filters">'+
     side(-1,'Left')+side(0,'Front')+side(1,'Right')+'</div>'+
     motion+(!p.index?range('stepHeight','Step height')+range('tailCarry','Tail lift'):'')+
-    '<small>'+(p.index?'Set the height of each sock.':'Drag through a step or press Walk. Save to use this stride around the cabin.')+' Left and right are '+esc(p.name||petKinds[p.index])+'’s own.</small>'+
+    (rabbit?'<div class="row">'+button('heelLens',gait.heel?'Full view':'Paw view','sub')+button('saveHops','Save & brush','primary')+'</div>':'')+
+    '<small>'+(rabbit?'Drag to pause a hop. Brush to take the four sock heights to the loom.':p.index?'Set the height of each sock.':'Drag through a step or press Walk. Save to use this stride around the cabin.')+' Left and right are '+esc(p.name||petKinds[p.index])+'’s own.</small>'+
     range('foreLeft','Front left')+range('foreRight','Front right')+
     range('hindLeft','Back left')+range('hindRight','Back right')+
+    (rabbit?range('cuffSoft','Soft edges')+range('pawFlecks','Freckles')+'<div class="dyeRow">'+picker('vest','Bib & socks')+picker('mark','Flecks')+'</div>':'')+
     (!p.index?range('foreBands','Front stripes')+range('hindBands','Back stripes')+range('bandSlant','Stripe slant'):'')+
     '<div class="row">'+button('matchPaws','Match socks','sub')+button('pawDetail','Back to coat')+'</div></div>'+actions,'pets')
   }else card('Coat detail','<div id="petOptions" class="furStudio"><div class="row filters">'+
@@ -89026,6 +89093,7 @@ function petCard(){
    if(pawKeys.includes(key)){
     if(!p.splitSocks)for(const name of pawKeys)p[name]=d.socks
     p.splitSocks=true
+    if(p.index===2)wardrobe[2].front=key.startsWith('fore')
     petAngle=key.endsWith('Left')?-1.32:1.32
    }
    // Picking a colour should also reveal a hidden marking. Both edits
@@ -89080,10 +89148,10 @@ function petCard(){
  }
  const stepBar=$('#catStride')
  if(stepBar){
-  const gait=wardrobe[0],play=$('#pawPlay')
+  const gait=wardrobe[p.index],play=$('#pawPlay')
   const set=(stride,playing)=>{
    gait.stride=stride;gait.playing=playing
-   play.textContent=playing?'Pause':'Walk'
+   play.textContent=playing?'Pause':p.index===2?'Hop':'Walk'
   }
   play.onclick=()=>set(true,!gait.playing)
   $('#pawStand').onclick=()=>set(false,false)
@@ -89420,9 +89488,13 @@ function homeAction(a,el){
   pose('pet');petCard();$('#petOptions').scrollTop=0;break
  case 'resetTail':
   rememberLook();Object.assign(petTrial,tailPattern({},petTrial.index));petCard();break
+ case 'heelLens':{
+  const fit=wardrobe[2];fit.heel=!fit.heel
+  petCard();break
+ }
  case 'pawDetail':
-  if(!petTrial.index&&coatDetail!=='paws')Object.assign(wardrobe[0],{step:.19,stride:false,playing:false})
-  coatDetail=coatDetail==='paws'?true:'paws';petAngle=coatDetail===true?1.07:petTrial.index?0:-1.025
+  if(petTrial.index!==1&&coatDetail!=='paws')Object.assign(wardrobe[petTrial.index],{step:.19,stride:false,playing:false,heel:false,front:false})
+  coatDetail=coatDetail==='paws'?true:'paws';petAngle=coatDetail===true?1.07:petTrial.index===1?0:-1.025
   pose('pet');petCard();$('#petOptions').scrollTop=0;break
  case 'matchPaws':
   if(petTrial.splitSocks){
@@ -89475,13 +89547,15 @@ function homeAction(a,el){
  case 'returnPet':petCard();break
  case 'note':note(n);break
  case 'weaveCoat':
+ case 'saveHops':
  case 'adopt':
   if(petTrial.wear===3&&petTrial.bond<2)return tell('Earn two hearts to unlock the hat')
   if(!petTrial.name.trim())return tell('Enter a name')
   if(save.pet!==petTrial.index&&walker.pouf)return tell("Call "+companion().name+" down from the pouf first.")
   if(save.pet!==petTrial.index)finishPetVisit(petTrial.index)
   save.pet=petTrial.index;save.pets[save.pet]={...petTrial,name:petTrial.name.trim()};persist();leaveActivity()
-  if(a==='weaveCoat')ui(()=>loom(el.clipping?{clipped:save.pet}:{combed:save.pet}))
+  if(a==='saveHops')ui(()=>groom())
+  else if(a==='weaveCoat')ui(()=>loom(el.clipping?{clipped:save.pet}:{combed:save.pet}))
   else tell('Welcome aboard, '+companion().name)
   break
  case 'garden':focusCells=!!save.crop;gardenSeat=el.userData?.slot??save.crop?.seat??gardenSeat;gardenCard(false);break
@@ -98960,12 +99034,13 @@ function jointedLimb(leg,fur,geometry,k,foot,paw){
  // the muscular part of the arm without moving the planted digits.
  const fore=foot.userData.catFore=k===0&&paw%2===1
  const hind=foot.userData.catHind=k===0&&!fore
+ const hare=foot.userData.rabbitHeel=k===2&&paw%2===0
  const start=elbow-(fore?.078:hind?.074:.048),end=elbow+(fore?.102:hind?.084:.054)
  leg.add(upper,lower)
  upper.position.y=lower.position.y=elbow
  const inverse=new T.Matrix4().makeTranslation(0,-elbow,0)
  const skeleton=new T.Skeleton([upper,lower,foot],[inverse,inverse.clone(),new T.Matrix4().makeTranslation(0,.186,0)])
- const coat=fitCoat(leg,geometry.clone(),fur,k,fore?'arm':'hock',paw)
+ const coat=fitCoat(leg,geometry.clone(),fur,k,paw%2?'arm':'hock',paw)
  // Each strand inherits its skin weights at its follicle. Bending
  // the leg then preserves the comb direction right through the elbow.
  for(const source of [...coat.children]){
@@ -98977,7 +99052,7 @@ function jointedLimb(leg,fur,geometry,k,foot,paw){
     const t=T.MathUtils.smoothstep(chart.getY(i)-.186,start,end)
     // Ease into the planted frame before the wrist. Otherwise the
     // lower bone sweeps the edge of its cuff out of the paw on flexion.
-    const bend=T.MathUtils.smoothstep(chart.getY(i),fore?-.014:-.006,fore?.141:hind?.091:.054)
+    const bend=T.MathUtils.smoothstep(chart.getY(i),fore?-.014:hare?.006:-.006,fore?.141:hind?.091:hare?.086:.054)
     ids.setXYZW(i,0,1,2,0);weights.setXYZW(i,t,(1-t)*bend,(1-t)*(1-bend),0)
    }
    geo.setAttribute('skinIndex',ids);geo.setAttribute('skinWeight',weights)
@@ -99008,7 +99083,7 @@ function rigPet(root,fur,k){
     const horn=shape.clawMaterial??=new T.MeshStandardMaterial({color:0x594238,roughness:.49})
     part(foot,fore?shape.foreClaws:shape.hindClaws,horn,0,0,0)
    }
-  }else coatMesh(foot,toes.clone(),fur,'foot',1910,.007,k,paw)
+  }else coatMesh(foot,toes.clone(),fur,'foot',2550,.009,k,paw)
   const reach=[.084,fore?.098:.09,fore?.089:.158][k]
   const pad=[.043,fore?.054:.048,fore?.039:.051][k]
   legs.push({leg,upper,lower,layers,foot,pad,reach,side,offset:side*front,fore})
@@ -99035,7 +99110,8 @@ function bendLeg(upper,lower,foot,fore,fold,air,perched,drop=0,breath=0){
  // XYZ rotates the rest axis about Z before X. Use the full length
  // of its projection in the YZ plane when a paw crosses the midline.
  const reach=Math.hypot(z-kneeZ,kneeY-y)
- lower.rotation.z=Math.atan2(.62*x,feline?reach:Math.max(.05,kneeY-y))
+ const articulated=feline||foot.userData.rabbitHeel
+ lower.rotation.z=Math.atan2(.62*x,articulated?reach:Math.max(.05,kneeY-y))
  // The top of the hock belongs inside the folded thigh. Aim it
  // toward the midline so its outside edge stays under the haunch.
  const pivotZ=fore?-.055*perched*(1-fold)+(.039+.004*side+.003*breath)*planted:.014+.024*rear
@@ -99044,7 +99120,7 @@ function bendLeg(upper,lower,foot,fore,fold,air,perched,drop=0,breath=0){
  if(!fore)upper.rotation.z=(.53-.11*rear)*Math.sign(foot.parent.position.x)+.38*x/.171
  lower.rotation.x=-Math.atan2(z-kneeZ,kneeY-y)
  upper.scale.y=Math.hypot(pivotY-kneeY,kneeZ-pivotZ)/.171
- lower.scale.y=(feline?Math.hypot(.62*x,reach):reach)/.109
+ lower.scale.y=(articulated?Math.hypot(.62*x,reach):reach)/.109
 }
 function summon(bowl=false){
  if(typeof hiddenFriend!=='undefined')hiddenFriend=false
@@ -99334,7 +99410,7 @@ function stepPet(dt){
   // Front and the side views keep the same anatomical bearing.
   if(fitting&&!i&&coatDetail==='guard'&&fitting.ruffView)
    studio.angle+=.978*T.MathUtils.smootherstep(fitting.rest,0,100)
-  if(fitting&&!i&&coatDetail==='paws'){
+  if(fitting&&i!==1&&coatDetail==='paws'){
    // This temporary walker can turn, pause and scrub on the deck.
    // Leave the timing and destination of the real walker alone.
    if(fitting.playing){
@@ -99657,7 +99733,7 @@ function walkFriend(dt,k){
  // Finish the rabbit's current landing when a path ends mid-hop.
  const aimHop=k===2&&!courseStep?.fold&&!courseStep?.lift?Math.sin(pi*clamp((cycle-.398)/.481,0,1))*velocity:0
  const lastHop=w.hop||0
- const hop=w.sampleLamp?aimHop:lastHop+clamp(aimHop-lastHop,-dt*14.9,dt*14.9)
+ const hop=w.sampleLamp||w.fittingWalk?aimHop:lastHop+clamp(aimHop-lastHop,-dt*14.9,dt*14.9)
  w.hop=hop
  root.position.set(w.x,y+.119*hop,w.z)
  root.rotation.y=w.angle
@@ -99676,7 +99752,7 @@ function walkFriend(dt,k){
   // the extended landing pose with the rump up.
   const aim=w.eating>time?.465:reach?0:1
   w.gather=(w.gather??aim)+clamp(aim-(w.gather??aim),-5*dt,3.5*dt)
-  gather=T.MathUtils.smootherstep(w.gather,0,1)*(air?T.MathUtils.smootherstep(t,.905,1):seated?0:1)
+  gather=T.MathUtils.smootherstep(w.gather,0,1)*(air?T.MathUtils.smootherstep(t,.843,1):seated?0:1)
  }
  const turning=seated&&w.pouf&&w.poufAge<knitSitEnd
  const settling=turning?T.MathUtils.smootherstep(w.poufAge,knitTurnEnd,knitSitEnd):1
@@ -100362,6 +100438,25 @@ function walkFriend(dt,k){
   // The tucked elbow bears the chest. The reaching elbow settles
   // slightly higher on the shoulder of the cushion.
   const elbowDrop=fore?(k===1?.043:k===0?(s>0?(overSeat?.0816:.079):.085):0)*tucked:0
+  if(k===2&&!fore){
+   // Carry the lower haunch with the returning ankle. The planted
+   // foot is already solved against the deck. Do not drive it from
+   // the pelvis, which has its own turn and vertical travel.
+   const hip=m.body[s>0?1:2]
+   const follow=(1-upright)*(1-tucked)
+   const ankle=leg.position.y+foot.position.y
+   const gap=hip.position.y-ankle
+   const flex=follow*(1-smooth(gap,.119,.216))
+   // Spread the vertical correction between the skin and its pivot.
+   // Raise the loaded muscle at the stifle instead of letting it
+   // sweep the folded heel through the rug on the first stride.
+   hip.position.y+=follow*Math.min(.079,.5*(.146-gap+Math.hypot(.146-gap,.014)))
+   hip.position.z+=.014*flex
+   hip.scale.y*=1-.066*flex
+   hip.scale.z*=1-.104*flex
+   hip.position.x+=.36*foot.position.x*flex
+   for(const layer of hip.children)layer.morphTargetInfluences[2]=flex
+  }
   bendLeg(upper,lower,foot,fore,fold,leap,perched,elbowDrop,breath)
   // Rotate about the elbow. On the wider sleeping dog, bring the
   // humerus under the shoulder blade without rotating the planted paw.
@@ -101534,6 +101629,7 @@ function homeProjects(){
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
   ownPlaceJob(),
   softNestJob(),
+  hopJob(),
   twinCoverJob(edit),
   {id:'petalLoom',name:'Bloom damask',place:'Hand loom · Sofa cushions',prize:'1 yarn + 1 seed',
    path:'M12 10C4 1 20 1 12 10M14 12C23 4 23 20 14 12M12 14C20 23 4 23 12 14M10 12C1 20 1 4 10 12M12 10a2 2 0 1 0 .01 0',
@@ -109550,8 +109646,61 @@ function brushedRepeat(model,k,side=-1){
  }
  return levels.map((_,i)=>i).sort((a,b)=>levels[a]-levels[b])
 }
+// A brush sample freezes four separate sock heights. Develop each as
+// a pair of stepped columns, with the long hind pair framing the front.
+function hopPalette(p){
+ const d=coatDyes(p,2),socks=sockValues(p,d.socks)
+ const order=[2,3,1,0],weights=[]
+ let crossings=0
+ for(let i=0;i<64;i++){
+  const x=i%8,y=i>>3,paw=order[x>>1]
+  const tall=2+Math.round(.04*socks[paw])
+  const short=(x===0||x===7||x===3||x===4)
+  const height=tall-(short?1:0)
+  const row=paw%2?y:7-y
+  const ink=row<height
+  if(ink)crossings++
+  weights.push((ink?2:0)+(height-row)*.094+.037*Math.sin(98*i+11*d.pawFlecks))
+ }
+ return {trace:Array.from(weights.keys()).sort((a,b)=>weights[b]-weights[a]),crossings,socks,
+  swatches:[...new Set([d.vest,d.mark,d.base])]}
+}
+function hopRepeat(sample,rows){
+ // Match a copied or rotated repeat by its actual crossing order.
+ // Changing thread colours and the dark-cell slider is allowed.
+ if(!sample)return false
+ const count=rows.reduce((n,r)=>n+r.toString(2).split('1').length-1,0)
+ if(count<4||count>60)return false
+ for(let turn=0;turn<4;turn++){
+  if(sample.trace.every((i,j)=>{
+   let x=i%8,y=i>>3
+   for(let n=0;n<turn;n++)[x,y]=[7-y,x]
+   return !!(rows[y]&(1<<x))===(j<count)
+  }))return true
+ }
+ return false
+}
+function hopReward(){
+ if(life.jobs.includes('hopscotch')||!life.hopRolls)return ''
+ if(!['centrePillow','portPillow','aftPillow'].some(id=>{
+  const v=save.interiors?.[id]
+  return v?.finish==='hand'&&!v.away&&life.hopRolls.includes(v.pattern)&&!!save.textiles[v.pattern]
+ }))return ''
+ life.jobs.push('hopscotch');save.loom.dye++;save.seeds++
+ return 'Hopscotch · +1 dye and 1 seed'
+}
+function hopJob(){
+ const p=save.pets[2],sample=p.hopSample
+ return {id:'hopscotch',name:'Hopscotch',place:'Rabbit · Hand loom',prize:'1 seed + 1 dye',
+  path:'M4 5v9l2 3 2-3V5L6 3ZM16 5v9l2 3 2-3V5l-2-2ZM10 15v5m4-5v5',
+  text:'Give '+esc(p.name)+' four sock markings. Brush your rabbit, weave the sock pattern and save the cloth on a sofa cushion.',
+  tip:sample?'Choose Hopscotch cloth, then Use pattern. Rotate or change Dark cells before weaving. A saved roll is free to reuse.':'Preview a hop, then choose Save & brush. Saving makes '+esc(p.name)+' your active companion.',
+  actions:[['Rabbit socks',()=>{backHome('pets');pets(2);homeAction('pawDetail',{})}],
+   ...(sample?[['Hopscotch cloth',()=>loom({hopscotch:true})]]:[]),['Window garden',()=>backHome('garden')]]}
+}
 function sampleYarn(k){
  const pet=save.pets[k],d=coatDyes(pet,k),colours=[d.base,d.mark,d.vest]
+ if(k===2)pet.hopSample=hopPalette(pet)
  const tipped=!k&&d.tipping>0
  if(tipped)colours.push(d.guardTint)
  if(!k&&pet.stripeDye&&d.definition>0&&(d.browInk||d.barLeft||d.barRight))colours.push(d.stripeDye)
@@ -109729,7 +109878,9 @@ function loom(print){
  }
  const daily=pawPlan().palette
  if(daily)palettes.push(daily)
- const chosen=print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
+ const rabbit=save.pets[2],hops=rabbit.hopSample
+ if(hops)palettes.push({...hops,name:rabbit.name+' · Hopscotch',hopscotch:true})
+ const chosen=print?.hopscotch&&hops?palettes.length-1:print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
  const samples=palettes.length>1?'<label class="skeins">Swatches<select id="skeins">'+palettes.map((group,i)=>'<option value="'+i+'">'+esc(group.name)+'</option>').join('')+'</select></label>':''
  const day=puzzleDay(),request=day%3,done=w.last===day
  const orders=['a mirror pattern from left to right','two identical four-row bands','a pattern with 32 weft crossings']
@@ -109843,6 +109994,10 @@ function loom(print){
     design.stripes?.some(row=>cat.tailBands.every((hex,i)=>hex===row[i]))){
    life.jobs.push('catRings');w.yarn++;w.dye++;persist()
    tell('Ring by ring · +1 yarn · +1 dye')
+  }
+  if(hopRepeat(hops,design.rows)){
+   const saved=life.hopRolls??=[]
+   if(!saved.includes(index)){saved.push(index);persist()}
   }
   fit(index,target)
  }
@@ -110007,7 +110162,7 @@ function loom(print){
   }
   changeFinish({finish:'hand',pattern:index,color:'#ffffff',rough:.95,away:false})
   refitPanel()
-  $('#fitNote').textContent=(target==='centrePillow'&&pawFit(refit.parts.centrePillow)?.note)||'Cloth saved. Try it on another textile under Surface, or save this placement.'
+  $('#fitNote').textContent=target==='centrePillow'&&life.hopRolls?.includes(index)&&!life.jobs.includes('hopscotch')?'Hopscotch · Save this cushion for a seed and dye.':(target==='centrePillow'&&pawFit(refit.parts.centrePillow)?.note)||'Cloth saved. Try it on another textile under Surface, or save this placement.'
  }
  function unpick(){
   const b=$('#unpick')
@@ -110176,7 +110331,7 @@ function loom(print){
   const palette=palettes[+group.value]
   trace.hidden=palette.trace?.length!==64
   if(trace.hidden)return
-  const title=palette.paw?palette.paw:palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
+  const title=palette.hopscotch?'Hopscotch · '+hops.socks.join(' / '):palette.paw?palette.paw:palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
   trace.querySelector('.tiny').textContent=title
   $('#traceCloth').setAttribute('aria-label',title)
   const ctx=$('#traceCloth').getContext('2d')
@@ -115295,6 +115450,7 @@ function finishGroom(inRoom){
  const cushion=sofaCushion()
  const next=cushion?'Stitch a trail of paw prints on the '+scatters.get(cushion).label.toLowerCase()+'.':'Restore a sofa cushion in Decorate to stitch paw prints.'
  card('All brushed','<p>'+esc(p.name)+(first?' · +1 heart, one seed and one soft yarn for the loom.':' is relaxed. Come back tomorrow for more yarn.')+'</p>'+(silver?'<p>Silver tips · +1 loom dye. Your tip colour is in the brushed yarn.</p>':'')+(bonus?'<p>Written in the stars · +1 loom dye</p>':'')+'<p>'+next+' Or choose '+esc(p.name)+' · brushed yarn at the loom to weave '+(save.pet===0?'the right flank. Choose '+esc(p.name)+' · left flank for the other side.':'a pattern from this coat.')+'</p>'+
+  (save.pet===2?row(tap('Hopscotch cloth',()=>{leaveActivity();ui(()=>loom({hopscotch:true}))},'primary')):'')+
   (life.homePin==='homeThread'&&save.rooms.includes('bedroom')&&!life.jobs.includes('homeThread')?
    row(tap('Wardrobe rails',()=>{leaveActivity();openStitchRail()},'primary')):'')+
   row(tap('Comb fur',()=>{
@@ -142681,7 +142837,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,tieReward(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,hopReward(),tieReward(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
@@ -143194,6 +143350,12 @@ function refitLens(camera){
  if(!el){if(camera.view?.enabled)camera.clearViewOffset();return}
  const mobile=innerWidth<=700&&(!draft||innerHeight>510)
  const pet=el.classList.contains('pets')
+ if(pet&&petTrial?.index===2&&coatDetail==='paws'){
+  // Centre between navigation and turn controls at either aspect.
+  const box=el.getBoundingClientRect()
+  camera.setViewOffset(innerWidth,innerHeight,mobile?0:(innerWidth-box.left)/2,mobile?(innerHeight-box.top-54)/2:-12,innerWidth,innerHeight)
+  return
+ }
  if(el.classList.contains('dropBench')){
   camera.setViewOffset(innerWidth,innerHeight,mobile?0:167,mobile?(innerHeight-el.offsetTop-80)/2:-34,innerWidth,innerHeight)
   return
