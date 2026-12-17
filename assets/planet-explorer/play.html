@@ -1255,6 +1255,9 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.tailorBench .stitchBeats .sub{display:flex;flex-direction:column;align-items:center;gap:0;min-width:0;padding:4px 0 5px;line-height:1.2}
 #shop.tailorBench .stitchBeats .sub:after{width:65%;content:'';display:block;height:5px;margin:4px 5px 0;border-radius:4px;background:var(--yarn);box-shadow:0 0 0 1px #080d1688}
 #shop.tailorBench .pipingDyes{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+#shop.tailorBench [data-cmd=sewLens]{flex:0 0 48px}
+#shop.tailorBench [data-cmd=sewFur][aria-pressed=true]{outline:2px solid #95e4db;outline-offset:1px}
+#shop.tailorBench #tieHint{border-block-end:1px solid #fff2;padding-bottom:10px;color:#9ee7db}
 #shop.tailorBench .pipingDyes button{min-width:0;padding:0;height:30px}
 #shop.tailorBench #sewTask{color:#f2ce96}
 @media(max-width:700px){#shop.tailorBench #sewBoard{max-height:20dvh;width:auto;max-width:100%;margin:6px auto}}
@@ -83621,6 +83624,8 @@ function drawCabin(dt){
  if(gesture?.kind==='teaSwitch'&&gesture.focus)cabinEye.fov=T.MathUtils.lerp(cabinEye.fov,eye.aspect<1?47:36,gesture.focus)
  if((gesture?.kind==='lampPull'||gesture?.kind==='curtainPull')&&gesture.reach)cabinEye.fov=T.MathUtils.lerp(cabinEye.fov,eye.aspect<1?61:47,gesture.reach)
  if(jovSession)cabinEye.fov=jovLens(cabinEye.fov)
+ if(refit?.sew?.hardware&&refit.sew.loupe&&!refit.sew.wide)
+  cabinEye.fov=360/pi*Math.atan(.5*Math.tan(cabinEye.fov*pi/360))
  cabinEye.updateProjectionMatrix();refitLens(cabinEye)
  soilDetail(cabinEye)
  resolveBindings(cabinEye)
@@ -83675,6 +83680,13 @@ function drawCabin(dt){
  eye.fov=54;eye.updateProjectionMatrix()
  // Keep all twelve panels unobstructed in the sewing preview.
  if(bootEdit?.tab==='fit')fittingPass(pass)
+ else if(refit?.sew?.lift){
+  // Show the bare backrest for the cut. The companions still move,
+  // keep their seats and reappear with the cushions in the room view.
+  const guests=petModels.filter(m=>m?.root.visible)
+  for(const m of guests)m.root.visible=false
+  try{pass()}finally{for(const m of guests)m.root.visible=true}
+ }
  else if(quiltDraft&&(save.pet===0?walker:friendsWalk[0]).quilt){
   const cat=petModels[0].root,visible=cat.visible
   cat.visible=false
@@ -101634,6 +101646,11 @@ function homeProjects(){
    text:'Brush your companion. Use a brushed colour for the binding thread or a tassel. Turn a corner or lift the hem. Save the throw, sit on the sofa and choose Together.',
    tip:esc(quietTip()),
    actions:[['Bind edges',edit('throw','tieBind')],['Fringe',edit('throw','tieStart')],['Shape',edit('throw','tieShape')],['Brush coat',groom]]},
+  {id:'tuftYarn',name:'Keepsake buttons',place:'Sofa · Tailoring',prize:'1 seed + 1 flax',
+   path:'M12 2A10 10 0 1 1 11.99 2M9 9h.5M14 9h.5M9 14h.5M14 14h.5M9 9l5 5M14 9l-5 5',
+   text:'Brush a companion. Choose one of their colours for a single button and give it at least 15 mm more or less pull than another on the same back.',
+   tip:'Try a pull of 36 mm on the middle button. You can turn the folds around it, too.',
+   actions:[['Brush coat',groom],['Tie buttons',edit('bolster2','sewKeepsake')]]},
   {id:'tiedCross',name:'Button tuft',place:'Sofa · Backrests',prize:'1 flax + 1 dye',
    path:'M3 6q0-3 3-3h12q3 0 3 3v12q0 3-3 3H6q-3 0-3-3zM3 3l7 7m4 4 7 7M3 21l7-7m4-4 7-7M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
    text:'Sew two lines across one another. Set a button where they cross and save the backrest.',
@@ -115288,7 +115305,7 @@ function finishGroom(inRoom){
   }),tap('Trim fur',()=>{
    leaveActivity();backHome('pets')
    petAngle=1.25;markings(false,true)
-  }),tap('Sofa thread',threadAfterGroom),cushion?tap('Stitch tracks',()=>stitchAfterGroom(cushion),'primary'):'',button('app','Hand loom','sub','data-app="loom"'),button('app','Pet club','sub','data-app="club"')),'grooming')
+  }),tap('Sofa thread',threadAfterGroom),tap('Tie buttons',()=>{cancelPreview();openRefit('bolster2');sewAction('sewKeepsake')}),cushion?tap('Stitch tracks',()=>stitchAfterGroom(cushion),'primary'):'',button('app','Hand loom','sub','data-app="loom"'),button('app','Pet club','sub','data-app="club"')),'grooming')
 }
 // The handle lies along the coat, away from the next target. Align the
 // palm to the brush back and carry the local handle anchor into the arm IK.
@@ -116167,10 +116184,39 @@ function runningStitches(count,roughness){
  }
  return mesh
 }
+// A dense two-over-two twill for cloth buttons. Each ply bends down
+// at its two ends. Small variations repeat across the wrap of the cap.
+let coveredButtonMap
+function capTwill(){
+ if(coveredButtonMap)return coveredButtonMap
+ const c=canvas(512),p=c.createImageData(512,512),rnd=seed(9918)
+ const rows=Float32Array.from({length:128},()=>.92+.15*rnd())
+ for(let j=0;j<512;j++)for(let i=0;i<512;i++){
+  const a=(i+.5)/8,b=(j+.5)/8
+  const course=(Math.floor(a)-Math.floor(b)+64)%4
+  const hor=course<2
+  const k=hor?b:a,t=hor?a:b
+  const phase=(hor?course:3-course)+t%1
+  const ply=rows[Math.floor(k)+(hor?0:64)]
+  const x=(k%1-.5)*2+.063*Math.cos(t*pi*.5)+.035*Math.sin(.25*t*pi+k)
+  const crown=Math.sqrt(Math.max(0,1-x*x))
+  const spin=Math.sin(5*x+pi*4*t)
+  const dip=(phase-1)**4
+  const fibre=(rnd()-.5)*32+7*spin
+  const value=clamp((158+78*crown-49*dip+fibre)*ply*(hor?.975:1),54,255)
+  const n=4*(j*512+i)
+  p.data[n]=p.data[n+1]=p.data[n+2]=value;p.data[n+3]=255
+ }
+ c.putImageData(p,0,0)
+ const t=texture(c);t.anisotropy=4
+ return coveredButtonMap=t
+}
 function furnishBack(root,index,stock){
  const id='bolster'+index
  const mat=textile(cloth)
- const face=part(root,stock.bolsterFace.clone(),mat,0,0,0)
+ const face=part(root,stock.bolsterFace.clone(),mat.clone(),0,0,0)
+ // Separate face shader, shared source dye until a player overrides it.
+ face.material.color=mat.color
  const band=part(root,stock.boxBand.clone(),mat,0,0,0)
  for(const m of [face,band]){
   const grain=m.geometry.attributes.uv1
@@ -116184,8 +116230,8 @@ function furnishBack(root,index,stock){
  const cord=part(root,new T.BufferGeometry(),
   new T.MeshStandardMaterial({roughness:.78}),0,0,0)
  const thread=runningStitches(4096,.7)
- const buttons=new T.InstancedMesh(new T.BufferGeometry(),finishSurface(new T.MeshStandardMaterial({map:linenMap,roughness:.81}),linenMap,.00048),24)
- const rims=new T.InstancedMesh(new T.BufferGeometry(),new T.MeshStandardMaterial({metalness:.49,roughness:.34}),24)
+ const buttons=new T.InstancedMesh(new T.BufferGeometry(),finishSurface(new T.MeshStandardMaterial({map:capTwill(),roughness:.84}),capTwill(),.00054),24)
+ const rims=new T.InstancedMesh(new T.BufferGeometry(),finishSurface(new T.MeshStandardMaterial({metalness:.59,roughness:.285,map:titanium.map}),titanium.map,.000037),24)
  for(const m of [thread,buttons,rims]){
   root.add(m);m.count=0;m.frustumCulled=false;m.userData.finish=id
  }
@@ -116220,11 +116266,16 @@ function turnStud(panel,layout){
  panel.tooling=key
  const r=diameter/2,c=r-bezel
  function spin(mesh,path){
-  const geo=new T.LatheGeometry(path.map(([x,y])=>new T.Vector2(x*.001,y*.001)),48)
+  const geo=new T.LatheGeometry(path.map(([x,y])=>new T.Vector2(x*.001,y*.001)),80)
   const {uv,position:p}=geo.attributes
   // Cut the cloth across the face instead of pinching all the warp
   // ends into the pole. Fold the final millimetre inside the ferrule.
-  if(mesh===buttons)for(let i=0;i<p.count;i++)uv.setXY(i,.5+p.getX(i)*11,.5+p.getZ(i)*11)
+  if(mesh===buttons){
+   for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getZ(i),wrap=1+Math.min(1,(x*x+y*y)*1e6/(c*c))*.103
+    uv.setXY(i,.5+x*15.9*wrap,.5+y*15.9*wrap)
+   }
+  }else for(let i=0;i<p.count;i++)uv.setXY(i,uv.getX(i)*3,.16*uv.getY(i))
   mesh.geometry.dispose()
   mesh.geometry=geo
  }
@@ -116432,13 +116483,127 @@ function wrapPad(panel){
  cord.geometry=new T.TubeGeometry(new T.CatmullRomCurve3(rim,true),420,.0068,8,true)
 }
 
+// The Blender mesh carries stuffing and load. The smaller channels cut
+// by the needle sit between vertices. Bake their local slopes in the
+// unrotated slipcover so changing grain or dye leaves the pulls in place.
+const tuftFields=new WeakMap()
+function stitchedBack(shader){
+ const panel=tuftFields.get(this)
+ shader.uniforms.seamField={value:panel.field}
+ shader.vertexShader='attribute vec2 cutPoint;varying vec2 cutAt;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+  #include <uv_vertex>
+  cutAt=cutPoint;
+ `)
+ shader.fragmentShader='varying vec2 cutAt;uniform sampler2D seamField;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',`
+  vec4 pressed=texture2D(seamField,cutAt);
+  vec2 grad=(pressed.rg*255.-128.)/132.;
+  vec2 dx=dFdx(cutAt)*vec2(1.186,.846),dy=dFdy(cutAt)*vec2(1.186,.846);
+  vec3 axisU=cross(dFdy(-vViewPosition),normal);
+  vec3 axisV=cross(normal,dFdx(-vViewPosition));
+  float det=dot(dFdx(-vViewPosition),axisU);
+  vec3 tilt=axisU*dot(grad,dx)+axisV*dot(grad,dy);
+  normal=normalize(normal+tilt*sign(det)/max(abs(det),1.e-11));
+  diffuseColor.rgb*=pressed.b*(.78+pressed.a*.22);
+  #include <lights_physical_fragment>
+ `)
+ if(this.normalMap)mappedShader(shader)
+ shadeNap(shader,this)
+}
+let tuckDepths
+function needleRelief(panel,layout,seams,studs){
+ const {pitch,show,gauge}=stitchCut(layout)
+ const key=JSON.stringify([layout.runs,layout.pins,layout.pins.map(pin=>localTie(layout,pin)),layout.diameter,layout.spread,layout.depth,pitch,show,gauge])
+ if(panel.fieldKey===key)return
+ panel.fieldKey=key
+ const w=1152,h=822,s=w/1.186
+ if(!panel.field){
+  const t=new T.DataTexture(new Uint8Array(w*h*4),w,h)
+  t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter
+  panel.field=t
+  const pts=[]
+  for(let j=0;j<=coverRows;j++)for(let i=0;i<=coverCols;i++)pts.push(i/coverCols,j/coverRows)
+  panel.face.geometry.setAttribute('cutPoint',new T.Float32BufferAttribute(pts,2))
+ }
+ const pixels=panel.field.image.data
+ // Temporary height in millimetres, shared by all four synchronous cuts.
+ const relief=tuckDepths??=new Float32Array(w*h)
+ relief.fill(0)
+ function stroke(x,y,dx,dy,span,fn){
+  const len=Math.hypot(dx,dy),a=dx/len,b=dy/len
+  const vertical=Math.abs(b)>Math.abs(a),stride=vertical?w:1
+  const origin=vertical?y:x,across=vertical?x:y
+  const u=vertical?b:a,v=vertical?a:b
+  const start=Math.max(1,Math.floor((origin+Math.min(0,len*u)-span)*s))
+  const end=Math.min((vertical?h:w)-2,Math.ceil((origin+Math.max(0,len*u)+span)*s))
+  for(let i=start;i<=end;i++){
+   const along=(i+.5)/s-origin,centre=across+along*v/u
+   const lo=Math.max(1,Math.floor((centre-span*1.43)*s))
+   const hi=Math.min((vertical?w:h)-2,Math.ceil((centre+span*1.43)*s))
+   for(let j=lo;j<=hi;j++){
+    const cross=(j+.5)/s-across
+    const t=along*u+cross*v
+    if(t<0||t>len)continue
+    const d=(cross*u-along*v)*(vertical?-1:1)
+    if(Math.abs(d)>span)continue
+    const k=i*stride+j*(vertical?1:w)
+    relief[k]+=fn(t,d,len)
+   }
+  }
+ }
+ const bell=x=>Math.exp(-x*x)
+ let line=0
+ for(const {x,y,dx,dy} of seams){
+  const phase=panel.index*3.81+line++*2.49
+  const count=Math.ceil(Math.hypot(dx,dy)*1000/pitch)
+  const force=.5+.5*Math.min(1.4,layout.depth/19)
+  stroke(x,y,dx,dy,.029,(t,d,l)=>{
+   const sign=d>0?1:-1
+   const sweep=t+.39*d+.003*Math.sin(t*98+phase)
+   const wave=Math.sin(177*sweep+phase+1.5*Math.cos(58*t+sign))+.47*Math.cos(311*sweep-phase)
+   const a=d+.0009*Math.sin(56*t+phase)+.00039*wave
+   const step=t/l*count
+   const hole=z=>bell((z-Math.round(z))*pitch/1.34)
+   const puncture=(hole(step)+hole(step-show*.01))*bell(d/.00165)*gauge*.32
+   const ridge=bell((Math.abs(a)-.006)/.004)
+   const ripple=wave*(ridge+.43*bell(d/.014))*(.62+.38*Math.sin(72*t+phase))
+   return force*(1.63*bell(a/.0025)-.37*ridge+.36*ripple+puncture)*Math.min(1,t*100,(l-t)*100)
+  })
+ }
+ const rim=(layout.diameter??studStock.diameter)*.0005
+ for(const [x,y,folds,depth] of studs){
+  for(const d of folds){
+   const len=d.run*1.12
+   stroke(x,y,len*d.x,len*d.y,.036,(t,b)=>{
+    const start=T.MathUtils.smoothstep(t,rim-.004,rim+.012)
+    const turn=t*t*d.bend*(1-T.MathUtils.smoothstep(Math.abs(t*t*d.bend),.016,.055)*.6)
+    const offset=b+turn+.0018*Math.sin(63*t+d.x*6)
+    const q=offset/(.0036+.013*t)
+    const roll=bell(q)-.37*bell((q-1.8)*.69)+.15*bell((q-3.1)*1.2)
+    return (.84+Math.min(1.6,depth*56))*d.power*roll*start*(1-T.MathUtils.smoothstep(t,rim,len))
+   })
+  }
+ }
+ for(let i=0;i<relief.length;i++){
+  const n=i*4
+  pixels[n]=clamp(128+64.11*(relief[i+1]-relief[i-1]||0),0,255)
+  pixels[n+1]=clamp(128+64.11*(relief[i+w]-relief[i-w]||0),0,255)
+  pixels[n+2]=clamp(255-43*relief[i],65,255)
+  pixels[n+3]=clamp(255-45*Math.abs(relief[i]),0,255)
+ }
+ panel.field.needsUpdate=true
+}
+
+function localTie(v,pin){
+ const tie=v.ties?.[pin]
+ return {cinch:tie?.cinch??v.depth,fanTurn:tie?.fanTurn??0}
+}
 function pullCover(panel,layout){
  const {face,base,cord,buttons}=panel
  cord.material.color.set(layout.cord);buttons.material.color.set(layout.stud)
- const {runs,pins,spread,depth,crown,roll,ease}=layout,key=JSON.stringify([runs,pins,spread,depth,crown,roll,ease,layout.diameter,layout.folds])
+ const {runs,pins,spread,depth,crown,roll,ease}=layout,key=JSON.stringify([runs,pins,spread,depth,crown,roll,ease,layout.diameter,layout.folds,pins.map(pin=>localTie(layout,pin))])
  const stitching=JSON.stringify(stitchCut(layout))
  if(panel.key===key){
-  if(stitching!==panel.stitching)sewTrim(panel,layout)
+  if(stitching!==panel.stitching){sewTrim(panel,layout);needleRelief(panel,layout,panel.channels,panel.gathers)}
   panel.stitching=stitching
   dyeStitches(panel,layout)
   turnStud(panel,layout)
@@ -116458,29 +116623,41 @@ function pullCover(panel,layout){
  // elsewhere must not reshuffle the folds on the rest of the panel.
  const studs=pins.map(pin=>{
   const rng=seed(1785+panel.index*412+pin)
-  const count=5+Math.floor(3*rng()),phase=rng()*tau
+  const {cinch,fanTurn}=localTie(layout,pin)
+  const count=5+Math.floor(3*rng()),phase=rng()*tau+fanTurn*pi/180
   const darts=Array.from({length:count},(_,i)=>{
    const a=phase+(i+rng()*.49)*tau/count
    return {x:Math.cos(a),y:Math.sin(a),bend:(rng()-.5)*2.2,
-    run:(.085+.068*rng())*(.8+width*2.3),size:.008+rng()*.007,power:.46+.54*rng()}
+    run:(.114+.077*rng())*(.8+width*2.3),size:.010+rng()*.005,power:.48+.52*rng()}
   })
-  return [...metric(pin),darts]
+  return [...metric(pin),darts,cinch*.001]
  })
+ panel.channels=seams;panel.gathers=studs
+ needleRelief(panel,layout,seams,studs)
  const g=face.geometry,{position:p,color:c}=g.attributes
  for(let k=0;k<p.count;k++){
   const u=(k%(coverCols+1))/coverCols,v=Math.floor(k/(coverCols+1))/coverRows
   const x=u*1.186,y=v*.846,edge=Math.min(u,1-u,v,1-v)
-  let tuck=0,pinch=0,wrinkles=0
+  let tuck=0,pinch=0,wrinkles=0,crimp=0
   for(const l of seams){
    const a=x-l.x,b=y-l.y,t=clamp((a*l.dx+b*l.dy)*l.inv,0,1)
    const d=(a-t*l.dx)**2+(b-t*l.dy)**2
-   if(d<width*width*6)tuck=Math.max(tuck,.36*Math.exp(-d/(width*width))+.44*Math.exp(-d/.00023))
+   if(d<width*width*6){
+    const side=(b*l.dx-a*l.dy)*Math.sqrt(l.inv)
+    const along=t/Math.sqrt(l.inv)
+    const ph=panel.index*4.38+17*l.x+11*l.y
+    const slope=along+.31*side+.006*Math.sin(68*along+ph)
+    const wave=Math.sin(99*slope+ph)*.59+Math.sin(144*slope+ph*2)*.41
+    const soft=.8+.17*Math.sin(34*along+ph)+.14*wave
+    tuck=Math.max(tuck,tension*(.35*Math.exp(-d/(width*width))+.39*soft*Math.exp(-d/.000196)))
+    crimp+=Math.min(.003,tension*.092)*Math.exp(-d/.00186)*wave
+   }
   }
-  for(const [sx,sy,darts] of studs){
+  for(const [sx,sy,darts,force] of studs){
    const a=x-sx,b=y-sy,r=a*a+b*b
    if(r>.055)continue
    const radial=Math.exp(-r/(width*width*1.58))
-   pinch=Math.max(pinch,.89*radial+.4*Math.exp(-r/.00086))
+   pinch=Math.max(pinch,force*(1.03*radial+.36*Math.exp(-r/.0012)))
    if(r<.00011)continue
    for(const d of darts){
     const length=d.x*a+d.y*b
@@ -116489,14 +116666,14 @@ function pullCover(panel,layout){
     const q=(d.x*b-d.y*a+length*length*d.bend)/(d.size+length*.039)
     if(Math.abs(q)>3.8)continue
     const gather=Math.exp(-q*q)-.54*Math.exp(-(((q-1.45)*.86)**2))
-    wrinkles+=gather*.37*d.power*Math.exp(-t*t*1.83)*T.MathUtils.smoothstep(length,.009,.031)
+    wrinkles+=gather*Math.min(.018,force*.595)*d.power*Math.exp(-t*t*1.6)*T.MathUtils.smoothstep(length,.011,.038)
    }
   }
   const mask=T.MathUtils.smoothstep(edge,0,.068)
-  const pull=mask*(Math.max(pinch,tuck)+.22*Math.min(pinch,tuck)+wrinkles)
+  const pull=mask*(Math.max(pinch,tuck)+.18*Math.min(pinch,tuck)+wrinkles+crimp)
   const clothLight=form(k,u,v,p)
-  p.setX(k,p.getX(k)+tension*pull)
-  const shade=base.color.getX(k)*Math.exp(-(pull+wrinkles*.54)*tension*20)*clothLight
+  p.setX(k,p.getX(k)+pull)
+  const shade=base.color.getX(k)*Math.exp(-pull*11-4*pinch-8*wrinkles-12*crimp)*clothLight
   c.setXYZ(k,shade,shade,shade)
  }
  fixStuds(panel,layout)
@@ -116582,23 +116759,69 @@ function studFocus(panel,style,sew){
  standAt(at.x-dx,at.y+.034,at.z+dz,-pi/2+Math.atan2(dz,dx),-Math.atan2(.034,Math.hypot(dx,dz)))
  return true
 }
+function tiePatch(key,value){
+ const {id,parts,sew}=refit,v=backPattern(parts,id),pin=v.pins[sew.pick]
+ const ties={...v.ties}
+ if(key)ties[pin]={...ties[pin],[key]:value}
+ else delete ties[pin]
+ return {ties}
+}
+function keepsakeTies(v){
+ if(save.textiles[v.capBolt]||v.pins.length<2)return false
+ return v.pins.some(pin=>{
+  const tie=v.ties?.[pin]
+  return tie?.cinch!=null&&save.pets.some(p=>p.skein?.includes(tie.capInk))&&
+   v.pins.some(other=>Math.abs(localTie(v,other).cinch-tie.cinch)>=15)
+ })
+}
+function tieReward(){
+ if(life.jobs.includes('tuftYarn')||![...sofaBacks.keys()].some(id=>keepsakeTies(backPattern(save.interiors,id))))return ''
+ life.jobs.push('tuftYarn');save.seeds++;save.loom.flax++
+ return 'Keepsake buttons · +1 seed and 1 flax'
+}
+function tieHelp(style,sew){
+ if(life.jobs.includes('tuftYarn'))return 'Keepsake buttons complete · You earned flax and a seed.'
+ if(keepsakeTies(style))return 'Keepsake buttons · Save to earn flax and a seed.'
+ if(style.pins.length<2)return 'Keepsake buttons · Add a second button in Seams.'
+ if(save.textiles[style.capBolt])return 'Choose Dyed linen under Caps for a companion colour.'
+ if(!save.pets.some(p=>p.skein?.length))return 'Brush a companion to collect colours for Keepsake buttons.'
+ const pin=style.pins[sew.pick],v=style.ties?.[pin]
+ if(!save.pets.some(p=>p.skein?.includes(v?.capInk)))return 'Choose a brushed colour for this button.'
+ const other=style.pins.find(k=>k!==pin),depth=localTie(style,other).cinch
+ return 'Change this pull by 15 mm from button '+(style.pins.indexOf(other)+1)+'. Try '+(depth<=39?depth+15:depth-15)+' mm.'
+}
+function tieControls(style,btn,dye){
+ const {sew}=refit,pin=style.pins[sew.pick],v=style.ties?.[pin]
+ const {cinch,fanTurn}=localTie(style,pin)
+ const yarn=save.pets.map((p,i)=>!p.skein?.length?'':'<small>'+esc(p.name)+' · brushed colours</small><div class="pipingDyes">'+
+  p.skein.map((c,j)=>btn('sewFur','','data-pet="'+i+'" data-ink="'+j+'" aria-label="'+esc(p.name)+' colour '+(j+1)+'" aria-pressed="'+(v?.capInk===c)+'" style="background:'+esc(c)+'"')).join('')+'</div>').join('')
+ return '<small>Button '+(sew.pick+1)+' · Individual settings</small>'+
+  finishDial('cinch','Button pull',4,54,1,cinch,1,' mm')+
+  finishDial('fanTurn','Fold direction',-180,180,1,fanTurn,1,'°')+
+  (save.textiles[style.capBolt]?'':yarn)+
+  '<div class="sewTrim">'+(save.textiles[style.capBolt]?'':dye('capInk','This cap'))+btn('sewUntie','Match back',v?'':'disabled')+'</div>'+
+  '<small id="tieHint" role="status">'+tieHelp(style,sew)+'</small>'
+}
 function studPanel(panel,style,btn,dye,samples){
  const {sew}=refit
  const {diameter,bezel,dome}={...studStock,...style}
  const n=style.pins.length
- if(!n)refitView('bolster')
+ if(!n){sew.loupe=false;refitView('bolster')}
  if(!n)return '<p>This back has no buttons. Choose Seams → Button and tap a dot to fit one.</p>'+
   '<div class="refitNav">'+btn('sewStud','Place buttons')+'</div>'
  studFocus(panel,style,sew)
+ style.capInk=style.ties?.[style.pins[sew.pick]]?.capInk??style.stud
  const colours=(life.cuts||[])
  return '<div class="refitNav">'+btn('sewZoom',sew.wide?'Inspect':'Full back')+
+  btn('sewLens','2×','aria-label="Magnify button" aria-pressed="'+!!(sew.loupe&&!sew.wide)+'"')+
   btn('sewNext','Next · '+(sew.pick+1)+' / '+n,n<2?'disabled':'')+'</div>'+
   '<div class="refitNav periods">'+['Day','Evening'].map((n,i)=>btn(n.toLowerCase(),n,'aria-pressed="'+(!!i===cabinEvening())+'"')).join('')+'</div>'+
-  capTable(style,btn)+
+  tieControls(style,btn,dye)+
+  '<small>Whole back</small>'+capTable(style,btn)+
   finishDial('diameter','Diameter',24,54,1,diameter,1,' mm')+
   finishDial('dome','Crown rise',2,9,1,dome,1,' mm')+
   finishDial('bezel','Metal rim',0,4,.5,bezel,1,' mm')+
-  '<div class="sewTrim">'+(save.textiles[style.capBolt]?'':dye('stud','Cloth cap'))+dye('metal','Rim')+'</div>'+
+  '<div class="sewTrim">'+(save.textiles[style.capBolt]?'':dye('stud','Base cap'))+dye('metal','Rim')+'</div>'+
   (!save.textiles[style.capBolt]&&samples.length?'<small>Cap dye from flowers, companions and the loom</small><div class="pipingDyes">'+samples.map((c,i)=>btn('sewCap','','aria-label="Cap '+esc(c)+'" data-sample="'+i+'" style="background:'+esc(c)+'"')).join('')+'</div>':'')+
   (colours.length?'<small>Rim from the mineral case</small><div class="pipingDyes">'+colours.map(k=>btn('sewMetal','','aria-label="Rim '+ores[k]+'" data-ore="'+k+'" style="background:'+orePaint[k]+'"')).join('')+'</div>':'')+
   '<small>Dimensions apply to this back. Set the rim to zero for cloth only.</small>'
@@ -116743,7 +116966,7 @@ function tailorPanel(){
    '<small>Brush a pet, save flower dye or weave cloth to collect matching thread colours.</small>')
  const samples=[...new Set([...(save.petalDyes||[]),...save.pets.flatMap(p=>p.skein||[]),...save.textiles.flatMap(t=>t.colors)])].slice(-8)
  card('Sofa · tailoring',
- '<div class="refitNav sewTabs">'+Array.from(sofaBacks,([k,p])=>btn('sewPanel','0'+(p.index+1),'data-section="'+k+'" aria-pressed="'+(k===id)+'"')).join('')+btn('sewLift',sew.lift?'Show cushions':'Lift cushions')+'</div>'+
+ '<div class="refitNav sewTabs">'+Array.from(sofaBacks,([k,p])=>btn('sewPanel','0'+(p.index+1),'data-section="'+k+'" aria-pressed="'+(k===id)+'"')).join('')+btn('sewLift',sew.lift?'In room':'Clear view')+'</div>'+
  '<div class="refitBody">'+
  '<div class="refitNav periods">'+btn('sewCut','Seams','aria-pressed="'+(!sew.filling&&!sew.hardware&&!sew.folding&&!sew.threading)+'"')+btn('sewYarn','Thread','aria-pressed="'+!!sew.threading+'"')+btn('sewFill','Filling','aria-pressed="'+!!sew.filling+'"')+btn('sewFasteners','Buttons','aria-pressed="'+!!sew.hardware+'"')+btn('sewFolds','Folds','aria-pressed="'+!!sew.folding+'"')+'</div>'+
  (sew.threading?sewing():sew.folding?foldBench(sew,btn):sew.hardware?studPanel(panel,style,btn,dye,samples):sew.filling?
@@ -116772,7 +116995,10 @@ function tailorPanel(){
    if(sew.folding){sew[key]=+input.value;input.previousElementSibling.value=input.value+' mm';return}
    if(!held){recordFinish();held=true}
    if(key)input.previousElementSibling.value=input.value+input.dataset.unit
-   setSeams({[key||input.dataset.trim]:key?+input.value:input.value},false)
+   const local=key==='cinch'||key==='fanTurn'||input.dataset.trim==='capInk'
+   const prop=key||input.dataset.trim,value=key?+input.value:input.value
+   setSeams(local?tiePatch(prop,value):{[prop]:value},false)
+   if(local||prop==='stud')showTie()
   }
   input.onchange=()=>{held=false}
  }
@@ -116811,12 +117037,24 @@ function tailorPanel(){
  }
  drawSewBoard()
 }
+function showTie(){
+ const {parts,sew,id}=refit
+ if(!sew.hardware||!$('#tieHint'))return
+ const v=backPattern(parts,id),tie=v.ties?.[v.pins[sew.pick]]
+ $('#tieHint').textContent=tieHelp(v,sew)
+ $('[data-cmd=sewUntie]').disabled=!tie
+ const ink=$('[data-trim=capInk]')
+ if(ink)ink.value=tie?.capInk??v.stud
+ for(const b of $('#shop').querySelectorAll('[data-cmd=sewFur]'))
+  b.setAttribute('aria-pressed',tie?.capInk===save.pets[b.dataset.pet].skein[b.dataset.ink])
+}
 function setSeams(patch,remember=true,replace=false){
  const {id,parts}=refit
  if(remember)recordFinish()
  const layout=replace?patch:{...backPattern(parts,id),...patch}
  ;(parts[id]??={}).tailoring=layout
  pullCover(sofaBacks.get(id),layout)
+ if(refit.sew.hardware)studFocus(sofaBacks.get(id),layout,refit.sew)
  if(!refit.sew.lift)settleBlankets()
  drawSewBoard()
 }
@@ -116824,7 +117062,11 @@ function tapPeg(k){
  const {id,parts,sew}=refit,{pins,runs}=backPattern(parts,id)
  sew.notice=''
  if(sew.stud){
-  if(pins.includes(k))setSeams({pins:pins.filter(x=>x!==k)})
+  if(pins.includes(k)){
+   const v=backPattern(parts,id),ties={...v.ties},capCuts={...v.capCuts}
+   delete ties[k];delete capCuts[k]
+   setSeams({pins:pins.filter(x=>x!==k),ties,capCuts})
+  }
   else if(pins.length>=24)sew.notice='Remove a button before adding another.'
   else setSeams({pins:[...pins,k]})
  }else if(sew.first==null)sew.first=k
@@ -116886,6 +117128,7 @@ function drawSewBoard(){
 }
 function sewAction(cmd,el){
  const r=refit
+ if(cmd==='sewKeepsake'){sewAction('sewStart');return sewAction('sewFasteners')}
  if(cmd==='sewStart'||cmd==='sewFan'){
   r.sew={cursor:58,stud:false,lift:true,folding:cmd==='sewFan'}
   if(!sofaBacks.has(r.id))r.id='bolster2'
@@ -116898,7 +117141,12 @@ function sewAction(cmd,el){
   refitView('bolster');return tailorPanel()
  }
  switch(cmd){
-  case 'sewZoom':sew.wide=!sew.wide;refitView('bolster');return tailorPanel()
+  case 'sewFur':
+   setSeams(tiePatch('capInk',save.pets[el.dataset.pet].skein[el.dataset.ink]))
+   return showTie()
+  case 'sewUntie':setSeams(tiePatch());return tailorPanel()
+  case 'sewLens':sew.loupe=sew.wide||!sew.loupe;sew.wide=false;return tailorPanel()
+  case 'sewZoom':sew.wide=!sew.wide;sew.loupe=false;refitView('bolster');return tailorPanel()
   case 'sewRotate':{
    const v=backPattern(parts,id),pin=v.pins[sew.pick],[x,y,r]=capMark(v,pin)
    setSeams({capCuts:{...v.capCuts,[pin]:[x,y,(r+1)%4]}})
@@ -116913,6 +117161,7 @@ function sewAction(cmd,el){
    const color=rim?orePaint[+el.dataset.ore]:sew.samples[+el.dataset.sample]
    setSeams({[key]:color})
    $('[data-trim='+key+']').value=color
+   showTie()
    return
   }
   case 'sewResetFolds':return setSeams({folds:[]})
@@ -116926,16 +117175,16 @@ function sewAction(cmd,el){
    sew.threading=cmd==='sewYarn'
    sew.folding=cmd==='sewFolds'
    if(sew.folding&&!sew.lift){sew.lift=true;finishCabin()}
-   sew.hardware=cmd==='sewFasteners';sew.wide=false;sew.pick=undefined
+   sew.hardware=cmd==='sewFasteners';sew.wide=sew.loupe=false;sew.pick=undefined
    sew.filling=cmd==='sewFill';sew.side=sew.filling
    refitView('bolster');return tailorPanel()
   case 'sewProfile':sew.side=!sew.side;refitView('bolster');return tailorPanel()
   case 'sewResetFill':setSeams(insertSpec);return tailorPanel()
   case 'sewExit':r.sew=null;finishCabin();refitView('bolster');return refitPanel()
   case 'sewLift':sew.lift=!sew.lift;finishCabin();return tailorPanel()
-  case 'sewPanel':r.id=el.dataset.section;sew.pick=undefined;refitView('bolster');return tailorPanel()
+  case 'sewPanel':r.id=el.dataset.section;sew.pick=undefined;sew.loupe=false;refitView('bolster');return tailorPanel()
   case 'sewLines':case 'sewStud':sew.stud=cmd==='sewStud';return tailorPanel()
-  case 'sewClear':return setSeams({runs:[],pins:[]})
+  case 'sewClear':return setSeams({runs:[],pins:[],ties:{},capCuts:{}})
   case 'sewCopy':
    sew.copy=structuredClone(backPattern(parts,id))
    sew.notice='Copied filling, folds, seams and trim. Choose another back and paste.'
@@ -118973,6 +119222,12 @@ function printCap(shader){
 function fitCaps(panel,v){
  const {buttons:b}=panel,m=b.material,g=b.geometry
  const cloth=save.textiles?.[v.capBolt]
+ // Individual linen dyes follow pin identity through reordering.
+ // Printed caps use their original bolt colours.
+ m.color.set(0xffffff)
+ const tint=new T.Color()
+ for(const [i,pin] of v.pins.entries())b.setColorAt(i,tint.set(cloth?0xffffff:v.ties?.[pin]?.capInk??v.stud))
+ if(b.instanceColor)b.instanceColor.needsUpdate=true
  if(!cloth&&!panel.capLinen)return
  panel.capLinen??={map:m.map,bump:m.bumpMap}
  const t=cloth?wovenMap(v.capBolt):panel.capLinen
@@ -141086,6 +141341,8 @@ function applyLayer(m,original,style,id,trial){
  if(receive)m.defines.TABLE_RECEIVER=receive
  if(id==='sillWood')m.defines.SILL_RECEIVER=1
  if(original.userData.caseKey) dressLocker(m,original,style,id,scan)
+ const back=sofaBacks.get(id)
+ if(back&&back.face.material===m){tuftFields.set(m,back);m.onBeforeCompile=stitchedBack}
  if(scatters.has(id))finishCushion(m,style)
  if(nappedPanel(id)||scatters.has(id)||id==='throw'||id==='seatCord')m.defines.SOFA_CLOTH=1
  // Three caches multiple programs per material with one current uniform
@@ -142424,7 +142681,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,tieReward(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
