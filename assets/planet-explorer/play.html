@@ -2440,6 +2440,21 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
  .checkStudio .markGrid button{height:38px}
 }
 
+#turnGrip{position:fixed;z-index:6;left:0;top:0;transform:translateX(-120%);border:1px solid #fdd298;background:#241a12ee;color:#ffdb9b;border-radius:23px;box-shadow:0 3px 12px #0006;display:flex;align-items:center;gap:5px;justify-content:center;min-height:40px;width:88px;padding:0;cursor:ew-resize;font:600 13px monospace;touch-action:none;user-select:none}
+#turnGrip:active{color:#261509;background:#ffdb9b}
+#shop.piece .jumpButtons{margin:6px 0}
+#shop.piece .jumpButtons [data-piece=invite]{flex:1.26;color:#dffff2;border-color:#639285;background:#214a43}
+#shop.piece:has(#pieceRoom) .dial{display:grid;grid-template-columns:65px minmax(0,1fr) 40px;gap:6px;align-items:center;font-size:12px;margin:3px 0}
+#shop.piece:has(#pieceRoom) .dial input{grid-column:2;grid-row:1;height:30px;margin:0}
+#shop.piece:has(#pieceRoom) .dial output{grid-column:3;grid-row:1;text-align:right}
+#shop.piece:has(#pieceRoom) .finishLine{margin:4px 0}
+@media(max-width:700px){#shop.piece:has(#pieceRoom){gap:7px;padding:11px}#shop.piece:has(#pieceRoom) .refitBody{padding-right:3px}}
+@media(max-width:700px) and (min-height:511px){
+ #shop.piece:has(#pieceRoom) .finishLine select{height:30px;min-height:30px;padding:2px 6px}
+ #shop.piece:has(#pieceRoom) .finishLine{margin:1px 0;min-height:32px}
+ #shop.piece:has(#pieceRoom) .dial{margin:1px 0}
+ #shop.piece:has(#pieceRoom) .dial input{height:27px}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -82814,6 +82829,7 @@ function drawCabin(dt){
  if(flowerEdit?.macro==='leaves')markLeaf()
  if(refit?.trim?.shape)dropGuide()
  if(brushing||gesture?.phase==='coat'){cabinEye.updateMatrixWorld();guideBrush(brushing||gesture)}
+ if(draft?.guide)draft.guide.project()
  if(galleyRig?.cookRail)resolveSieve(cabinEye)
  curlSteam()
  solarMotion()
@@ -102592,6 +102608,106 @@ function leaveEcho(j){
  gesture=null;keys.clear();cabinMenu()
 }
 
+// Search in the room's coordinates so the same preference works on both
+// sides of the gallery. Never move, shrink or charge for a failed preview.
+function napSpot(o){
+ const [w,l]=napSizes[save.pet],area=padIndex(o)
+ const next={...o,width:Math.max(w,o.width||0),length:Math.max(l,o.length||0)}
+ const zones=pads(o.room)
+ const ready=q=>!napClearance(q)
+ const order=zones.map((_,i)=>i).sort((i,j)=>Number(i!==area)-Number(j!==area))
+ for(const i of order){
+  const zone=zones[i]
+  next.angle=i===area&&(o.angle===1||o.angle===3)?o.angle:zone[0]>0?3:1
+  if(i===area){
+   snapMount(next)
+   if(ready(next)&&validPlace(next))return next
+  }
+  if(findPlace(next,[zone],ready))return next
+ }
+}
+function napMap(c,X,Y,o,blocked){
+ const p=poufPerch(o,save.pet),x=X(o.z),y=Y(p.start)
+ c.save()
+ c.strokeStyle=c.fillStyle=blocked||napClearance(o)?'#ffae7a':'#adffe1'
+ c.globalAlpha=.23
+ c.fillRect(X(o.z-.32),y,X(.64)-X(0),Y(p.end)-y)
+ c.globalAlpha=1;c.lineWidth=3;c.setLineDash([3,4])
+ c.beginPath();c.moveTo(x,y);c.lineTo(x,Y(p.end));c.stroke()
+ c.beginPath();c.arc(x,y,5,0,2*pi);c.fill()
+ c.restore()
+}
+// Preview the same take-off, free flight and braking used by the companion.
+// The dotted line sits slightly above the feet so the tips clear the knit.
+function jumpTrace(root){
+ const count=21
+ const dots=new T.InstancedMesh(new T.SphereGeometry(1,12,8),new T.MeshBasicMaterial(),count)
+ dots.frustumCulled=false
+ root.add(dots)
+ const m=new T.Matrix4()
+ function bead(i,x,y,z,a,b=a,c=a){
+  dots.setMatrixAt(i,m.makeScale(a,b,c).setPosition(x,y,z))
+ }
+ return (o,bad)=>{
+  const p=poufPerch(o,save.pet),side=Math.sign(o.x)
+  const floor=rugHeight(p.entryX,p.entryZ,.204)
+  dots.material.color.set(bad?0xffa566:0x9fffdc)
+  bead(0,p.start,floor+.022,p.lane,.058,.013,.063)
+  for(let i=1;i<=4;i++){
+   const u=i-2.5
+   bead(i,p.start+side*(.108-.022*u*u),floor+.024,p.lane+u*.047,.03,.012,.02)
+  }
+  for(let i=5;i<count;i++){
+   const t=.817-(i-5)*.587/(count-6)
+   const x=T.MathUtils.lerp(p.end,p.start,leapTravel(t))
+   const y=leapPose({state:'up'},t,p,floor).y
+   bead(i,x,y+.058,p.lane,i===count-1?.033:.013)
+  }
+  dots.instanceMatrix.needsUpdate=true
+ }
+}
+// Keep a finger-sized drag target on the near edge of the footprint, even
+// when a tall shade hides the far side or the viewport changes aspect.
+function turnGrip(){
+ const el=document.createElement('button')
+ el.id='turnGrip';el.type='button'
+ el.setAttribute('aria-label','Drag sideways to rotate, or use left and right arrows')
+ el.innerHTML='<svg width="36" height="15" viewBox="0 0 36 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2 2 7l6 5M28 2l6 5-6 5M2 7q16 8 32 0"/></svg><span></span>'
+ document.body.append(el)
+ let grip,point,last
+ const begin=e=>({id:e.pointerId,left:e.clientX,angle:Math.round(draft.o.angle*90),x:draft.o.x,z:draft.o.z})
+ el.onpointerdown=e=>{
+  if(e.button||!e.isPrimary||draft.grip)return
+  grip=begin(e);el.setPointerCapture(e.pointerId)
+ }
+ el.onpointermove=e=>{
+  if(grip?.id===e.pointerId)draft.turn(grip,Math.round((e.clientX-grip.left)/6))
+ }
+ el.onlostpointercapture=()=>{grip=null}
+ el.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+  e.preventDefault();e.stopPropagation()
+  draft.turn(begin(e),e.key==='ArrowRight'?1:-1)
+ }
+ return {
+  show(o,f){
+   point=deckPoint(o.room,o.x+(o.x>0?f.left-.08:f.right+.08),.061,o.z)
+   el.lastChild.textContent=Math.round(o.angle*90)+'°'
+  },
+  project(){
+   if(!point)return
+   cabinEye.updateMatrixWorld()
+   const p=point.clone().project(cabinEye)
+   const mobile=innerWidth<=700&&innerHeight>510,card=$('#shop')
+   const x=clamp(Math.round((1+p.x)*innerWidth/2),44,(mobile?innerWidth:card.offsetLeft)-44)
+   const y=clamp(Math.round((1-p.y)*innerHeight/2)+21,93,(mobile?card.offsetTop:innerHeight)-26)
+   const pos='translate('+x+'px,'+y+'px) translate(-50%,-50%)'
+   if(last!==pos)el.style.transform=last=pos
+  },
+  dispose(){el.remove()}
+ }
+}
+
 // One inspector transaction across finish, lighting and room changes.
 // Keep the origin of a drag in room space, including in the rotated forward bays.
 function editPiece(root){
@@ -102601,8 +102717,8 @@ function editPiece(root){
 function padIndex(o){
  return Math.max(0,pads(o.room).findIndex(([a,b,c,d])=>o.x>=a&&o.x<=b&&o.z>=c&&o.z<=d))
 }
-function mountGuide(){
- const root=node(deck)
+function mountGuide(knit){
+ const root=node(deck),turn=turnGrip(),trace=knit?jumpTrace(root):null
  const mint=0x6bf7d0,linen=0xffe5aa
  const surface=new T.MeshBasicMaterial({color:mint,transparent:true,opacity:.15,side:T.DoubleSide,depthWrite:false})
  const panel=part(root,new T.PlaneGeometry(),surface,0,.055,0)
@@ -102615,13 +102731,16 @@ function mountGuide(){
  const tab=part(root,new T.ShapeGeometry(shape),new T.MeshBasicMaterial({color:linen,side:T.DoubleSide}),0,0,0)
  root.add(wire)
  return {
+  project:turn.project,
   show(o,blocked){
    const [a,b,c,d]=pads(o.room)[padIndex(o)]
    root.position.copy(deckPoint(o.room,0,0,0))
    root.rotation.y=o.room?berthFor(o.room).yaw:0
    panel.position.set((a+b)/2,.056,(c+d)/2);panel.scale.set(b-a,d-c,1)
    border.position.copy(panel.position);border.position.y+=.002;border.scale.set(b-a,1,d-c)
-   const points=shapeOf(o).points
+   const f=shapeOf(o),points=f.points
+   turn.show(o,f)
+   if(trace)trace(o,blocked||napClearance(o))
    if(wire.geometry.attributes.position?.count!==points.length){
     wire.geometry.dispose();wire.geometry=new T.BufferGeometry()
     wire.geometry.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(3*points.length),3))
@@ -102641,8 +102760,8 @@ function mountGuide(){
    surface.color.set(blocked?0xff4020:mint)
   },
   dispose(){
-   root.removeFromParent()
-   for(const m of root.children){m.geometry.dispose();m.material.dispose()}
+   turn.dispose();root.removeFromParent()
+   for(const m of root.children){if(m.isInstancedMesh)m.dispose();m.geometry.dispose();m.material.dispose()}
   }
  }
 }
@@ -102701,7 +102820,7 @@ function furnishInspector(o,price,commit,back){
  const planter=g.userData.bower?bowerEditor(o,g,remember,paint,refresh):null
  const tea=g.userData.tea,service=tea?teaEditor(o,g,remember,paint,refresh):null
  const rest=g.userData.footrest,pouf=g.userData.pouf,knitting=pouf?poufEditor(o,remember,refresh):null
- let overhead=false
+ let overhead=false,standing=!!pouf
  let page=display?'display':planter?'stems':pouf?'stitches':tea?'service':light&&(light.lens||life.furniture.some(q=>q.id===o.id))?'light':'finish'
  const cmd=(k,label)=>'<button class="sub" data-piece="'+k+'">'+label+'</button>'
  const swatch=(id,label,c)=>'<label class="finishLine">'+label+' <input type="color" id="'+id+'" value="#'+c.getHexString()+'"></label>'
@@ -102731,6 +102850,16 @@ function furnishInspector(o,price,commit,back){
    const portrait=innerWidth<=700&&innerHeight>510
    const margin=Math.max(1,.46*innerHeight/innerWidth)
    const dist=portrait?Math.max(2.62,(1.43+.93*(d-c))*margin):o.kind==='saturn'?2.61:1.39
+   if(standing){
+    const reach=portrait?Math.min(3.22,Math.max(2.38,1.38+(d-c)*.89)):Math.max(1.79,1.14+.44*(d-c))
+    // Sight diagonally across the jump. Centre the space between the paw
+    // and crown so the grip stays beside the arc, including on a phone.
+    const yaw=-side*pi/2+(pouf?(o.room?.32:.54):0)
+    const x=target-(pouf?side*.29:0)
+    const r=reach+(pouf?(portrait?.17:.19):0)
+    faceRoom(o.room,x+r*Math.sin(yaw),1.6,(c+d)/2+r*Math.cos(yaw),yaw,Math.atan2((pouf?.165:height)-1.6,r))
+    return
+   }
    faceRoom(o.room,target-side*dist,2.55,(c+d)/2,-side*pi/2,Math.atan2(height-2.55,dist))
   }else{
    const scale=placementScale(o)
@@ -102790,11 +102919,13 @@ function furnishInspector(o,price,commit,back){
   draft.service?.mark()
   draft.guide?.show(o,reason)
   $('#pieceSave').disabled=!!reason||price>save.credits
-  const nap=page==='nap'&&!reason?napIssue(o):''
-  if(page==='nap')$('[data-piece=invite]').disabled=!!nap||$('#pieceSave').disabled
+  const bed=pouf&&(page==='move'||page==='nap')
+  const nap=bed&&!reason?napIssue(o):''
+  if(bed)$('[data-piece=invite]').disabled=!!nap||$('#pieceSave').disabled
   const note=$('#pieceHint')
   note.classList.toggle('warning',!!reason||price>save.credits)
   note.textContent=reason||nap|| (price>save.credits?'Earn '+(price-save.credits)+' more credits.':
+    bed&&page==='move'?'Clear jump · Drag the pouf to move or the gold tab to turn.':
     page==='nap'?(companion().napDay===puzzleDay()?'Ready for another nap. Today’s seed earned.':'First nap today · +1 heart and a seed.'):
     hidden.length?'Foreground furniture hidden while editing. Use Move to check the aisle view.':
     page==='display'||page==='keycaps'?display.hint():
@@ -102805,7 +102936,7 @@ function furnishInspector(o,price,commit,back){
     page==='shelf'?shelf.hint():
     page==='service'?service.hint():
     page==='move'&&arcade?echoStation(o)?'Keys within reach · Drag or use arrow keys.':'Keys out of reach. Choose Set up for play for Dusk duet.':
-    page==='move'?'Drag on the mount · Arrow keys move 1 cm.':
+    page==='move'?'Drag furniture to move, gold tab to turn. Arrow keys move 1 cm.':
     page==='light'?'Set each mode separately. Your lamp follows the cabin lighting.':'Drag to look · Close to discard changes.')
   $('[data-piece=undo]').disabled=!past.length
   $('[data-piece=redo]').disabled=!future.length
@@ -102822,6 +102953,16 @@ function furnishInspector(o,price,commit,back){
   if(!grip?.began)remember()
   if(grip)grip.began=true
   Object.assign(o,next);placeMesh(g,o);refresh()
+ }
+ draft.turn=(h,n)=>{
+  const deg=((h.angle+5*n)%360+360)%360
+  if(deg===Math.round(o.angle*90))return
+  if(!h.began){remember();h.began=true}
+  Object.assign(o,{x:h.x,z:h.z,angle:deg/90})
+  snapMount(o);placeMesh(g,o)
+  const field=$('[data-prop=angle]')
+  field.value=deg;field.previousElementSibling.value=deg+'°'
+  refresh()
  }
  draft.nudge=k=>{
   const step=Math.sign(o.x)*.01
@@ -102867,6 +103008,7 @@ function furnishInspector(o,price,commit,back){
    (o.room?(a<0?'Left':'Right')+' · '+(c>3?'Window':'Entrance'):c>0?'By the sofa':'By the window')+'</option>')
   return '<label class="finishLine">Room <select id="pieceRoom">'+['',...save.rooms].map((_,i)=>'<option value="'+i+'" '+(o.room===i?'selected':'')+'>'+roomName(i)+'</option>').join('')+'</select></label>'+
    '<label class="finishLine">Mount <select id="piecePad">'+names.join('')+'</select></label>'+
+   (pouf?'<div class="refitNav jumpButtons">'+cmd('landing','Find nap spot')+cmd('invite','Confirm &amp; invite')+'</div>':'')+
    (display?'<div class="refitNav">'+cmd('faceAisle','Face aisle')+(arcade?cmd('setupDuet','Set up for play'):'')+'</div>':'')+dial('angle','Rotation',0,355,Math.round(o.angle*90),'°',5)+
    (o.kind==='saturn'?'':dial('size',pouf&&o.width!=null&&o.length!=null?'Height':'Size',70,115,Math.round((o.size??1)*100),'%'))+
    '<div class="refitNav">'+cmd('arrowleft','←')+cmd('arrowup','↑')+cmd('arrowdown','↓')+cmd('arrowright','→')+cmd('space','Find space')+'</div>'
@@ -102879,9 +103021,9 @@ function furnishInspector(o,price,commit,back){
   draft.potView=!!planter&&page!=='move'
   draft.pickBloom=page==='stems'?planter.pick:null
   draft.service?.dispose();draft.service=page==='service'?service:page==='shelf'?shelf:null
-  draft.grip=null;draft.guide?.dispose();draft.guide=page==='move'?mountGuide():null
+  draft.grip=null;draft.guide?.dispose();draft.guide=page==='move'?mountGuide(pouf):null
   camera()
-  const views=display&&page!=='move'&&page!=='keycaps'?'<span class="poufActions">'+cmd('closer',display.close?'Whole':'Detail')+'</span>':page==='stems'&&planter.canInspect()?'<span class="poufActions">'+cmd('detail',draft.potDetail?'Whole plant':'Close up')+'</span>':(pouf||rest)&&page!=='move'?'<span class="poufActions">'+cmd('inspectSide','Side')+cmd('inspectTop','Seat')+'</span>':''
+  const views=page==='move'?'<span class="poufActions">'+cmd('viewHeight',standing?'Above':'Eye level')+'</span>':display&&page!=='keycaps'?'<span class="poufActions">'+cmd('closer',display.close?'Whole':'Detail')+'</span>':page==='stems'&&planter.canInspect()?'<span class="poufActions">'+cmd('detail',draft.potDetail?'Whole plant':'Close up')+'</span>':(pouf||rest)&&page!=='move'?'<span class="poufActions">'+cmd('inspectSide','Side')+cmd('inspectTop','Seat')+'</span>':''
   card(esc(pieceName(o))+views,'<div class="refitNav">'+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend'):'')+(pouf?cmd('stitches','Knit')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting'):'')+cmd('move','Move')+(draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+'</div>'+
    '<div class="refitBody">'+content()+'</div><small id="pieceHint" role="status"></small>'+
    '<div class="refitFoot">'+cmd('plan','Plan')+cmd('undo','Undo')+cmd('redo','Redo')+
@@ -102896,6 +103038,7 @@ function furnishInspector(o,price,commit,back){
   $('#pieceSave').onclick=()=>commit()
   for(const el of home.querySelectorAll('[data-piece]'))el.onclick=()=>{
    const k=el.dataset.piece
+   if(k==='viewHeight'){standing=!standing;paint();return}
    if(k==='service')service.overview()
    if(k==='inspectSide'||k==='inspectTop'){
     tufts?.restore();overhead=k==='inspectTop';camera()
@@ -102927,12 +103070,22 @@ function furnishInspector(o,price,commit,back){
     if(!draft)invitePouf(o)
     return
    }
-   if(k==='fit'||k==='round'){
+   if(k==='fit'||k==='landing'){
+    const next=napSpot(o)
+    if(!next){
+     const note=$('#pieceHint')
+     note.classList.add('warning')
+     note.textContent='No clear spot at this size. Try a smaller cover in Nap, clear a mount or change rooms.'
+     return
+    }
+    if(Object.keys(next).some(k=>next[k]!==o[k])){
+     remember();Object.assign(o,next)
+    }
+    locate(g,o);paint();return
+   }
+   if(k==='round'){
     remember()
-    if(k==='fit'){
-     ;[o.width,o.length]=napSizes[save.pet]
-     o.angle=o.x>0?3:1
-    }else{delete o.width;delete o.length}
+    delete o.width;delete o.length
     snapMount(o)
     if(!validPlace(o))findPlace(o)
     locate(g,o);paint();return
@@ -104558,6 +104711,7 @@ function planner(o,direct=false){
  }
  let valid
  function commit(store=false){
+  if(o.kind==='knit'&&reservedPouf()?.id===o.id)return tell('Call your companion down before moving this pouf.')
   if(draft?.o===o&&o.kind==='table'&&teaIssue(o,draft.g.userData.tea))return
   if(!store&&(!validPlace(o)||price>save.credits))return
   if(o.kind==='pennant')o.emblem=awardKeys[relicSubject(o)]
@@ -104599,6 +104753,7 @@ function planner(o,direct=false){
   c.fillStyle='#18283b';c.fillRect(24,Y(1.47),612,138)
   c.fillStyle='#bbcbde';c.font='15px sans-serif';c.textAlign='center';c.fillText(o.room?'←   CROSSWAY                     WALKWAY                     WINDOW   →':'←   FLIGHT DECK                    WALKWAY                    SLEEPING NOOK   →',330,166)
   for(const [a,b,r,s] of pads(o.room)){c.fillStyle='#237e75';c.fillRect(X(r),Y(b),X(s)-X(r),Y(a)-Y(b))}
+  if(o.kind==='knit')napMap(c,X,Y,o,blocked)
   for(const q of [...life.furniture.filter(q=>q.room===o.room&&q.id!==o.id),o]){
    const shape=shapeOf(q),angle=q.angle*pi/2
    c.save();c.beginPath()
@@ -104610,6 +104765,7 @@ function planner(o,direct=false){
    c.restore()
   }
   $('#placeHint').textContent=blocked?'Blocked. '+blocked:price>save.credits?'Earn '+(price-save.credits)+' more credits.':o.kind==='arcade'&&!echoStation(o)?'Keys out of reach. Choose Set up for play to preview another position.':'Clear to place · '+(Math.abs(o.z-start)).toFixed(2)+' m from front'
+  if(valid&&o.kind==='knit')$('#placeHint').textContent+=' · '+(napClearance(o)||'Clear jump')
   $('#inspect').disabled=!valid
   $('#place').disabled=!valid||price>save.credits
  }
@@ -107138,12 +107294,17 @@ function poufPerch(o,k){
  return {id:o.id,room:o.room,offset:Math.abs(end-o.x),start,end,lane:o.z,x:at.x,y:at.y,z:at.z,
   entryX:entry.x,entryZ:entry.z,yaw,rest:yaw-side*pi}
 }
-function napIssue(o){
+function napClearance(o){
  const k=save.pet,[width,length]=napSizes[k],s=coverScale(o)
  if(s[0]<width/68||s[1]<length/68)return 'Allow at least '+width+' × '+length+' cm for '+companion().name+'.'
  if(Math.abs(Math.cos(o.angle*pi/2))>.0001)return 'Turn the long side towards the aisle at 90° or 270°.'
  const p=poufPerch(o,k)
  if(!walkable(p.entryX,p.entryZ)||life.furniture.some(q=>blocksJump(q,p)))return 'Leave a clear jump from the aisle. Try another mount.'
+ return ''
+}
+function napIssue(o){
+ const blocked=napClearance(o)
+ if(blocked)return blocked
  if(bedtimeBusy(walker)||reservedPouf())return 'Finish the current meal, game or nap first.'
  return ''
 }
