@@ -665,6 +665,8 @@ nav svg{width:21px;height:21px}
  #shop.pets .tailStudio .marking{min-height:25px}
  #shop.pets .tailStudio .marking input{height:23px}
  #shop.pets .tailStudio .filters button{min-height:27px}
+ #shop.pets .lensStudio small:last-child{display:none}
+ #shop.pets .lensStudio .tiny{margin-block:0}
  #turnPet{left:50%;bottom:calc(44dvh + 14px);white-space:nowrap}
  #turnPet .sub{min-height:27px;width:27px;font-size:19px}
 }
@@ -84283,7 +84285,7 @@ function coatMaterial(fur,mark,k){
        vec3 axis=normalize(mat3(viewMatrix)*transpose(mat3(toHead))*scalp);
        float align=joinWeight*(.8+.13*smoothstep(-.4,.36,dot(axis,vNormal)));
        vNormal=normalize(mix(vNormal,axis,align));
-       float warmth=.68-.21*smoothstep(.043,.1,abs(headPoint.x));
+       float warmth=.76-.19*smoothstep(.043,.1,abs(headPoint.x));
        vColor.rgb=mix(vColor.rgb,baseCoat*warmth,joinWeight*.83);
        earLight*=1.-joinWeight;
       #endif
@@ -85033,7 +85035,7 @@ function coatMaterial(fur,mark,k){
        // out of the loom's unlit pigment readback.
        float socket=smoothstep(.057,.097,groom.y+.003*locks)*smoothstep(.028,.079,side);
        socket*=1.-smoothstep(.014,.076,abs(groom.z+.009));
-       diffuseColor.rgb*=1.-.23*dip*smoothstep(.094,.123,groom.z)-.21*temple*cheek-.37*socket;
+       diffuseColor.rgb*=1.-.23*dip*smoothstep(.094,.123,groom.z)-.21*temple*cheek-.24*socket;
        // Interpolating crown and cheek coordinates creates a whirl at
        // the ear. Crossfade the filtered locks instead. Keep both fields
        // fixed to the follicles when the head turns or the eyelids move.
@@ -85070,7 +85072,7 @@ function coatMaterial(fur,mark,k){
        // Break up the intersection with the ear in the same grain.
        float hinge=smoothstep(.043,.094,groom.y+.009*fringe)*smoothstep(.045,.089,side);
        float rootShadow=1.-smoothstep(.012,.068,groom.z+.014*sideHair);
-       diffuseColor.rgb*=1.-.56*hinge*rootShadow;
+       diffuseColor.rgb*=1.-.32*hinge*rootShadow;
       }
      #endif
      #if defined(STANDARD) && !defined(GUARD_HAIR)
@@ -85195,6 +85197,14 @@ function coatMaterial(fur,mark,k){
     float ruffMask=region==5.?smoothstep(-.012,.063,-groom.y)
        *(1.-smoothstep(.095,.156,groom.z)*(1.-smoothstep(.045,.084,-groom.y))):
      jawCover;
+    // The same translucent hair crosses the scalp and the ear. Fade
+    // contact lighting out on the crown before it reaches the rim,
+    // otherwise the depth resolve draws the skull through those hairs.
+    if(region==5.){
+     float crown=smoothstep(.005,.056,groom.y)*smoothstep(.012,.046,abs(groom.x));
+     crown*=1.-smoothstep(.044,.1,groom.z);
+     ruffMask=max(ruffMask,crown);
+    }
     if(ruffMask>0.)surfaceInfo.zw=vec2(ruffMask,124./255.);
    #endif
    #if defined(STANDARD) && defined(GUARD_HAIR)
@@ -85540,7 +85550,7 @@ function coatMesh(root,geo,fur,zone,count,len,k,paw=0){
   normal.normalize()
   const {x,y,z}=v,face=zone==='face',ear=zone==='ear'
   const ease=T.MathUtils.smoothstep
-  const browRoot=!k&&face?templeFur(x,y,z)*(1-ease(z,.021,.049))*ease(z,-.045,-.006):0
+  const browRoot=!k&&face?templeFur(x,y,z)*(1-ease(z,.045,.073))*ease(z,-.029,.008):0
   const cheek=face?ease(Math.abs(x),.071,.118)*(1-ease(z,.032,.093))*(1-ease(y,-.024,.032)):0
   const nape=face?(1-ease(z,-.081,.003))*(1-ease(y,-.051,.074)):0
   const lock=.78+.22*Math.sin(91*y+24*z+1.1*Math.cos(57*z))
@@ -85559,11 +85569,11 @@ function coatMesh(root,geo,fur,zone,count,len,k,paw=0){
     const temple=templeFur(x,y,z)
     u.lerp(b.set(Math.sign(x)*(.56+part),.92+part,-1.14+part),temple)
     // Tufts at the socket stand proud of the pinna root.
-    l*=1-.32*browRoot*lock
+    l*=1+.28*browRoot*lock
     // Carry short guard hairs up across the ear socket. A comb
     // straight back would disappear into the bowl at this angle.
     const parting=.41*Math.sin(104*x+71*z+3*Math.sin(55*y))
-    u.lerp(b.set(Math.sign(x)*(.35+parting),1,-.16+.33*parting),browRoot)
+    u.lerp(b.set(Math.sign(x)*(.35+parting),1,-.06+.52*parting),browRoot)
     const chin=ease(-y,.068,.101)*ease(z,.082,.14)
     const throat=ease(-y,.046,.102)*(1-ease(z,.044,.139))
     const tuft=.76+.24*Math.sin(202*x+5*Math.sin(32*z)+y*68)
@@ -85701,12 +85711,17 @@ function coatMesh(root,geo,fur,zone,count,len,k,paw=0){
   u.add(b.set(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(.31))
   u.addScaledVector(normal,-normal.dot(u)).normalize()
   side.crossVectors(normal,u)
-  // At the ear base the follicles face upwards. Spread the ribbons
-  // along the brow so they stay visible when viewed from in front.
+  // The scalp tangent turns behind the ear. Lift groups of short hairs
+  // towards the rim so they break the silhouette in front of the bowl.
+  // Keep the broad side facing forwards as the surface rolls away.
   if(browRoot>.01){
-   const rim=b.set(normal.y,-normal.x,.18*normal.z).normalize()
-   if(side.dot(rim)<0)rim.negate()
-   side.lerp(rim,.88*browRoot).normalize()
+   const tuft=Math.sin(193*x+107*y+1.2*Math.cos(185*z))
+   const fan=.44+.31*tuft+.18*Math.sin(572*z+881*x)
+   const slope=.88+.19*Math.sin(613*y+438*x)
+   u.lerp(b.set(Math.sign(x)*fan,slope,-.12-.16*tuft),browRoot)
+   const rim=b.set(-slope,Math.sign(x)*fan,0).normalize()
+   side.lerp(rim,browRoot).normalize()
+   l*=1-.24*browRoot
   }
   const tone=coatTint(k,zone,x,y,z,normal.z)
   const clump=.116*Math.sin(388*x+Math.sin(y*196)+44*z)*Math.sin(y*316-z*280)
@@ -85723,7 +85738,7 @@ function coatMesh(root,geo,fur,zone,count,len,k,paw=0){
   const width=(guardCoat?2.92:!k&&(face||ear)?2.88+1.06*browRoot:2.23)*(tabby?.00017+rand()*.00031:.00023+rand()*.00041)*Math.min(gauge,.31+.64*ease(orbit,.053,.127))
   for(let m=0;m<3;m++){
    const f=9*j+3*m
-   b.copy(v).addScaledVector(side,m===0?width:m===1?-width:0).addScaledVector(normal,m===2?l*(.39+clump+.41*browRoot):-.0001).addScaledVector(u,m===2?l:0)
+   b.copy(v).addScaledVector(side,m===0?width:m===1?-width:0).addScaledVector(normal,m===2?l*(.39+clump+.08*browRoot):-.0001).addScaledVector(u,m===2?l:0)
    b.toArray(pos,f);normal.toArray(norm,f)
    for(let t=0;t<3;t++)pig[f+t]=tone[t]*contrast*(tabby?(m===2?1.18:.91):(m===2?1.31:.81))
   }
@@ -86281,7 +86296,25 @@ function animalEye(head,s,k,fur){
   skin.setAttribute('brushLay',new T.Int8BufferAttribute(fill.count*4,4,true))
   skin.setAttribute('follicle',new T.BufferAttribute(new Float32Array(fill.count*4),4))
   skin.setAttribute('furInk',new T.Uint8BufferAttribute(fill.count*4,4,true))
-  const sockets=[],bones=[],closed=[],tints=[]
+  const sockets=[],bones=[],closed=[]
+  // Sample the actual triangles under each fold once, in the two end
+  // poses. The outer lid should meet the coat at its own colour and
+  // normal, even across a light brow or a narrow painted stripe.
+  const patches=[],inv=eye.quaternion.clone().invert()
+  const {color,normal}=anatomy(k).face.attributes
+  function patch(x,y,fallback,shade){
+   const hits=[],z=surfaceDepth(x,y,hits),hit=hits[0]||fallback
+   if(!hit){
+    const q=V(x,y,z).applyQuaternion(eye.quaternion).add(eye.position)
+    return {z,base:coatTint(k,'face',q.x,q.y,q.z).map(c=>c*shade)}
+   }
+   const read=attr=>{
+    const v=V(),q=V()
+    for(let i=0;i<3;i++)v.addScaledVector(q.fromBufferAttribute(attr,hit.indices[i]),hit.weights[i])
+    return v
+   }
+   return {z,hit,base:read(color).multiplyScalar(shade).toArray(),axis:read(normal).applyQuaternion(inv).normalize()}
+  }
   for(let j=0;j<=cols;j++){
    const at=edges[3*j+(side>0?2:1)]
    const u=j*2/cols-1
@@ -86295,27 +86328,19 @@ function animalEye(head,s,k,fur){
      const f=row/4
      const y=T.MathUtils.lerp(seam.y+side*width*.8,sockets[j].y,f)
      const roll=.00048+(k===1?.00232:k===2?.00167:side>0?.00228:.00156)*Math.sin(f*pi)*(1-u*u)-.00178*f*f
-     closed[j+L*row]=V(at.x,y,surfaceDepth(at.x,y)+roll)
-    }
-   }
-   const point=edges[3*j+(side>0?2:1)].clone().applyQuaternion(eye.quaternion).add(eye.position)
-   const rgb=coatTint(k,'face',point.x,point.y,point.z)
-   for(let a=0;a<=4;a++){
-    const idx=j+a*L
-    const base=rgb.map(t=>t*[.63,.91,1.03,.92,1][a])
-    tint.setXYZ(idx,...base)
-    {
-     const q=closed[idx].clone().applyQuaternion(eye.quaternion).add(eye.position)
-     const shade=(!k?(side>0?[.52,1.32,1.29,.98,1]:[.55,1.16,1.14,1,1]):
-      side>0?[.61,1.04,1,.84,1]:[.53,.93,1,.95,1])[a]
-     tints[idx]=[base,coatTint(k,'face',q.x,q.y,q.z).map(t=>t*shade)]
+     const idx=j+L*row
+     const start=at.y+side*lidWidth(side,u,0)*.86
+     const fallback=row<2?seams[j]||bones[j]:bones[j]||seams[j]
+     const awake=patch(at.x,T.MathUtils.lerp(start,sockets[j].y,f*f),fallback,[.56,.84,.98,1,1][row])
+     const asleep=patch(at.x,y,fallback,(k?[.58,1.03,1,1,1]:[.55,1.13,1.08,1,1])[row])
+     patches[idx]=[awake,asleep]
+     closed[idx]=V(at.x,y,asleep.z+roll)
     }
    }
   }
   const cover=part(eye,skin,fur.wool,0,0,0)
   cover.userData.fibres=obj.userData.fibres=true
-  const bindings=seams.map((lash,j)=>[lash,bones[j]])
-  return {side,skin,fill,rim,v,cover,sockets,bindings,closed,tints}
+  return {side,skin,fill,rim,v,cover,sockets,closed,patches}
  })
  const fringe=k?upperFringe(eye,k,s,cols):null
  function lidWidth(side,u,amount){
@@ -86336,29 +86361,22 @@ function animalEye(head,s,k,fur){
    }
    return rgba
   }
-  for(const {bindings,skin} of lids){
-   const colour=skin.attributes.furInk
-   for(let j=0;j<L;j++){
-    const [seam,brow]=bindings[j].map(sample)
-    for(let row=0;row<=4;row++){
-     const at=4*(j+row*L),opacity=T.MathUtils.lerp(seam[3],brow[3],row/4)
-     colour.array[at+3]=Math.round(opacity)
-     for(let c=0;c<3;c++)colour.array[at+c]=opacity?Math.round(T.MathUtils.lerp(seam[c],brow[c],row/4)/opacity):0
-    }
-   }
-   colour.needsUpdate=true
+  for(const {patches} of lids)for(const pair of patches){
+   for(const v of pair)v.paint=sample(v.hit)
   }
  }
  let last=-1
  const p=V(),root=V()
  function blink(amount){
-  if(ink.version!==inkVersion)tintLids()
-  if(Math.abs(amount-last)<.002)return
+  const repainted=ink.version!==inkVersion
+  if(repainted)tintLids()
+  if(!repainted&&Math.abs(amount-last)<.002)return
   last=amount;film.visible=amount<.988
   eye.userData.closed=amount
   // At rest the fur and any painted pigment continue to the lash line.
   // Ease the lids into the socket so the dome cannot show through sleep.
   const rest=T.MathUtils.smootherstep(amount,.63,.986)
+  const fold=T.MathUtils.lerp(amount,1,rest)
   for(let j=0;j<=cols;j++){
    const idx=3*j,c=edges[idx],u=j*2/cols-1
    const low=edges[idx+1],high=edges[idx+2]
@@ -86380,7 +86398,7 @@ function animalEye(head,s,k,fur){
     const upper=gap*(1-i/rows),lower=gap*i/rows
     shade.setXY(i*L+j,(.19+.81*T.MathUtils.smoothstep(upper,0,.011))*(.6+.4*T.MathUtils.smoothstep(lower,0,.004)),lower)
    }
-   for(const {side,fill,v,sockets,skin,closed,tints} of lids){
+   for(const {side,fill,v,sockets,skin,closed,patches} of lids){
     const edge=side>0?top:bottom
     dome(edge)
     const width=lidWidth(side,u,amount)
@@ -86404,9 +86422,14 @@ function animalEye(head,s,k,fur){
       fill.setXYZ(idx,root.x,root.y,root.z)
      }
      {
-      const idx=j+i*L,[open,shut]=tints[idx]
-      const tint=skin.attributes.color
-      for(let channel=0;channel<3;channel++)tint.array[idx*3+channel]=T.MathUtils.lerp(open[channel],shut[channel],rest)
+      const idx=j+i*L,[a,b]=patches[idx]
+      const tint=skin.attributes.color.array,mark=skin.attributes.furInk.array
+      const alpha=T.MathUtils.lerp(a.paint[3],b.paint[3],fold)
+      for(let c=0;c<3;c++){
+       tint[idx*3+c]=T.MathUtils.lerp(a.base[c],b.base[c],fold)
+       mark[idx*4+c]=alpha?Math.round(T.MathUtils.lerp(a.paint[c],b.paint[c],fold)/alpha):0
+      }
+      mark[idx*4+3]=Math.round(alpha)
      }
      // Anchor the short fur to the moving lid in skull coordinates.
      root.fromBufferAttribute(fill,j+i*L).applyQuaternion(eye.quaternion).add(eye.position)
@@ -86424,20 +86447,15 @@ function animalEye(head,s,k,fur){
   {
    // Blend the shading normal at the rim back into the bone. The roll
    // stays rounded near the lash line without an abrupt outer contour.
-   const inv=eye.quaternion.clone().invert(),n=surface.geometry.attributes.normal
-   for(const {skin,bindings} of lids){
+   for(const {skin,patches} of lids){
+    skin.attributes.furInk.needsUpdate=true
     const normal=skin.attributes.normal
-    for(let j=0;j<L;j++){
-     const anchor=bindings[j][1]
-     if(!anchor)continue
-     root.setScalar(0)
-     for(let i=0;i<3;i++)root.addScaledVector(p.fromBufferAttribute(n,anchor.indices[i]),anchor.weights[i])
-     root.applyQuaternion(inv).normalize()
-     for(let i=1;i<5;i++){
-      const idx=j+i*L
-      p.fromBufferAttribute(normal,idx).lerp(root,T.MathUtils.smoothstep(i,0,3)).normalize()
-      normal.setXYZ(idx,p.x,p.y,p.z)
-     }
+    for(let i=1;i<5;i++)for(let j=0;j<L;j++){
+     const idx=j+i*L,[a,b]=patches[idx]
+     if(!a.axis||!b.axis)continue
+     root.lerpVectors(a.axis,b.axis,fold).normalize()
+     p.fromBufferAttribute(normal,idx).lerp(root,T.MathUtils.smoothstep(i,0,2.45)).normalize()
+     normal.setXYZ(idx,p.x,p.y,p.z)
     }
    }
   }
@@ -88338,7 +88356,6 @@ function petCard(){
    '<small>Left and right are '+esc(p.name)+'’s own. Brush after saving to add the stripe colour to your yarn.</small>'+
    '<div class="row">'+button('resetBars','Reset stripes','sub')+button('irisBack','Back to face')+'</div></div>'+actions,'pets')
  }else if(eyeDetail==='mask'){
-  const pose=wardrobe[p.index].blink??0
   card('Face markings','<div id="petOptions" class="furStudio">'+
    '<div class="row filters">'+button('faceView','Left','sub','data-n="-1"')+button('faceView','Front','sub','data-n="0"')+button('faceView','Right','sub','data-n="1"')+'</div>'+
    '<div class="dyeRow">'+picker('faceDye',p.index?'Patch & freckles':'Patches')+picker('base','Fur')+(!p.index?picker('blazeDye','Blaze'):'')+'</div>'+
@@ -88346,24 +88363,19 @@ function petCard(){
     range('blazeLean','Blaze lean')+'<small>50% centres the tip. Set width to zero to hide the blaze.</small>':'')+
    range('patchLeft','Left patch')+range('patchRight','Right patch')+
    range('freckles','Freckles')+range('spotSize','Spot size')+
-   '<label class="marking"><span>Test blink</span><input type="range" id="testBlink" min="0" max="100" value="'+pose+'"><output>'+pose+'%</output></label>'+
+   blinkSlider()+
    '<small>Left and right are '+esc(p.name)+'’s own. Brush to add these colours to your yarn. The blink is a preview.</small>'+
    '<div class="row">'+button('clearFace','Clear markings','sub')+button('irisBack','Back to face')+'</div></div>'+actions,'pets')
-  const test=$('#testBlink')
-  test.oninput=()=>{
-   wardrobe[p.index].blink=+test.value
-   test.nextElementSibling.textContent=test.value+'%'
-  }
  }else if(irisClose()){
   const side=p.splitEyes?eyeDetail:'Left',arc='arc'+side,dir='direction'+side
   const angle=(key,label,max)=>'<label class="marking"><span>'+label+'</span><input aria-label="'+label+'" type="range" data-dye="'+key+'" data-degrees min="0" max="'+max+'" value="'+d[key]+'"><output>'+d[key]+'°</output></label>'
   const choose=(which,n)=>button('irisDetail',which+' eye',eyeDetail===which?'chosen':'sub','data-n="'+n+'" aria-pressed="'+(eyeDetail===which)+'"')
-  card('Iris detail','<div id="petOptions" class="furStudio tailStudio">'+
+  card('Iris detail','<div id="petOptions" class="furStudio tailStudio lensStudio">'+
    '<div class="row filters">'+choose('Right',1)+choose('Left',0)+'</div>'+
    '<div class="tiny">'+(p.splitEyes?eyeDetail+' iris':'Both irises · mirrored')+'</div>'+
    '<div class="dyeRow">'+picker(side==='Right'?'irisRight':'iris','Iris')+picker('accent'+side,'Accent')+'</div>'+
    angle(arc,'Accent width',300)+angle(dir,'Direction',359)+
-   '<small>Widen the accent to reveal a second colour. Start at the top and turn towards the ear. Set width to 0° to remove it.</small>'+
+   blinkSlider()+'<small>0° hides the accent. Blinks are preview only.</small>'+
    '<div class="row">'+button('pairEyes',p.splitEyes?'Match both eyes':'Colour separately','sub')+button('irisBack','Back to face','sub')+'</div>'+
    '<small>Keep an awake portrait to use these colours at the loom.</small></div>'+actions,'pets')
  }else if(eyeDetail){
@@ -88394,6 +88406,15 @@ function petCard(){
  '<div class="row care">'+button('pet','Pet')+button('play','Play')+button('app','Pet club','sub','data-app="club"')+'</div></div>'+
  actions,'pets')
  if(!coatDetail||coatDetail==='guard'||coatDetail===true)portraitLight()
+ function blinkSlider(){
+  const pose=wardrobe[p.index].blink??0
+  return '<label class="marking"><span>Test blink</span><input type="range" aria-label="Test blink" id="testBlink" min="0" max="100" value="'+pose+'"><output>'+pose+'%</output></label>'
+ }
+ const test=$('#testBlink')
+ if(test)test.oninput=()=>{
+  wardrobe[p.index].blink=+test.value
+  test.nextElementSibling.textContent=test.value+'%'
+ }
  $('#petOptions').scrollTop=scroll
  function bind(el,key){
   let active=false
@@ -99565,7 +99586,7 @@ function walkFriend(dt,k){
  const size=blend(lightSize,.42,gaze)
  for(const eye of m.eyes){
   const {blink:close,look,pupil}=eye.userData
-  close(petTrial&&typeof eyeDetail!=='undefined'&&eyeDetail==='mask'?(wardrobe[k].blink??0)*.01:blink)
+  close(petTrial&&typeof eyeDetail!=='undefined'&&(eyeDetail==='mask'||irisClose())?(wardrobe[k].blink??0)*.01:blink)
   pupil.value+=(size-pupil.value)*(1-Math.exp(-dt*3.7))
   const flick=.038*Math.tanh(Math.sin(time*2.81+k)*7)
   look.set((.053*Math.sin(time*1.11)+flick)*(1-engaged)+engaged*clamp(turn-head.rotation.y,-.18,.18)-[.119,.084,.038][k]*Math.sign(eye.position.x),
