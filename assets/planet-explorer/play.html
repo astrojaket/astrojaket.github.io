@@ -2703,6 +2703,7 @@ body:has(#doing.passage) header{display:none}
 #shop.keySong .pitchGrid button{font:600 13px Arial,sans-serif}
 @media(max-width:700px){#shop.keySong{height:53dvh;gap:7px}#shop.keySong .refitBody{flex:1}}
 
+#shop.landingBench .refitNav [aria-pressed=true]{background:#25524f;border-color:#7bcfc7;color:#eefffa}
 #shop.landingBench #flightPhase{width:100%;margin:4px 0 9px;accent-color:#8ce4da}
 #shop.landingBench .stampTray button span{display:block;width:27px;height:27px;border-radius:50%;box-shadow:inset 1px 2px 5px #0006}
 #shop.landingBench .refitNav label{display:flex;align-items:center;gap:8px;margin:0}
@@ -98994,6 +98995,26 @@ function petStride(w,k,g,dt,side){
  }
  return 0
 }
+// A reader can invite the cat back from the very spot it just landed
+// on. Face the sofa on the rug, before gathering for the next spring.
+// Keep the turn on the destination so a fresh call cancels it naturally.
+const seatBeat=.114,seatBeatAngle=.366
+function faceSofa(w,g,dt){
+ if(!g.seat||g.bunk||g.pouf||g.quilt||g.bed!=null||Math.hypot(g.x-w.x,g.z-w.z)>=.032)return
+ if(!g.seatTurn){
+  const a=perchFor(false).yaw-w.angle
+  // Either direction is equally short on an exact reversal. Turn
+  // towards the reader, keeping the tail away from their shins.
+  const arc=Math.abs(Math.cos(a)+1)<1e-8?pi:Math.atan2(Math.sin(a),Math.cos(a))
+  if(Math.abs(arc)<.29)return
+  g.seatTurn={start:w.angle,arc,beats:Math.max(2,Math.ceil(Math.abs(arc)/seatBeatAngle)),u:0}
+ }
+ const pivot=g.seatTurn
+ if(pivot.u===1)return
+ pivot.u=Math.min(1,pivot.u+dt/(seatBeat*pivot.beats))
+ w.angle=pivot.start+pivot.arc*easeStep(pivot.u)
+ return pivot
+}
 // Fold the wrist as it leaves the pile, then extend it before contact.
 // The toe points down by more than the rise of the ankle. Compensate
 // around the ball of the paw to keep the toe arc clear of the floor.
@@ -99011,7 +99032,7 @@ function rollCatPaw(foot,fore,weight){
 function walkFriend(dt,k){
  const w=walker,m=petModels[k]
  const {root,head,tail,legs}=m,pet=time-petTime<2.8&&k===(petTrial?.index??save.pet)
- let velocity=0,pivot
+ let velocity=0,pivot=w.sampleSeat?w.sampleTurn:null
  const jumping=w.state==='up'||w.state==='down'
  const calling=typeof finder!=='undefined'&&finder?.inside&&(finder.attention===k||finder.crew&&w.posed)&&time<finder.until
  const sun=sunRest(w,k,dt,calling),sit=T.MathUtils.smootherstep(sun,0,.47)
@@ -99072,7 +99093,11 @@ function walkFriend(dt,k){
    }else if(side?Math.hypot(side.x-w.x,side.z-w.z)>.032:w.wait<=0){
     if(!side&&!w.goal)pickStop()
     const g=side||(typeof nextStrideGoal==='function'?nextStrideGoal(w):w.goal)
-    const speed=petStride(w,k,g,dt,side)
+    if(!k&&!side)pivot=faceSofa(w,g,dt)
+    // At zero distance petStride has no travel heading. Hand the
+    // last supported pose directly to the takeoff without a yaw step.
+    const facing=!side&&!k&&g.seatTurn?.u===1&&Math.hypot(g.x-w.x,g.z-w.z)<.032
+    const speed=pivot?0:facing?null:petStride(w,k,g,dt,side)
     if(speed==null){
      w.x=g.x;w.z=g.z;w.goal=null
      if(g.hold&&g.reading&&!nightReader()){w.goal=g;w.wait=.12}
@@ -99147,6 +99172,7 @@ function walkFriend(dt,k){
  const landing=perch.y
  const deckY=air&&w.quilt?.084:air&&onDeck?rugHeight(perch.entryX,perch.entryZ,.204):ground
  const transit=air?leapPose(w,t,perch,deckY):null
+ const sofaJump=air&&!k&&!w.bunk&&!w.quilt&&!w.pouf&&w.bed==null
  const leap=transit?.reach??0
  const y=seated?landing:air?transit.y:ground
  const cycle=w.phase/tau%1
@@ -99433,6 +99459,14 @@ function walkFriend(dt,k){
    foot.position.z-=.024*knead+.013*raised
   }
   foot.position.z+=leap*(fore?.073:-.063)
+  if(sofaJump){
+   // The wrists clear the welt first. Extend a leading foreleg while
+   // the hind pair lengthens behind, then draw the hocks underneath.
+   const airborne=smooth(t,.359,.49)*(1-smooth(t,.669,.818))
+   const trail=smooth(t,.463,.674)
+   const leadSide=s*(w.state==='up'?-1:1)
+   foot.position.z+=airborne*(fore?.065+.022*leadSide:.069-.158*trail-.019*leadSide)
+  }
   let turnLift=0
   if(sun&&sun<.47){
    // Draw in one hind foot at a time, keeping the other pad planted.
@@ -99487,7 +99521,7 @@ function walkFriend(dt,k){
    const target=(leg.position.z+remaining)*Math.cos(pitch)-leg.position.z-(deckY+.061-y)*Math.sin(pitch)
    foot.position.z=blend(foot.position.z,clamp(target,-.121,.121),smooth(t,.688,.818))
   }
-  if(!seated&&!air&&w.firstStep&&w.firstStep.age<.204){
+  if(!seated&&!air&&!pivot&&w.firstStep&&w.firstStep.age<.204){
    // Pivot in two steps rather than rotating the four pads together.
    const {age,angle,turn}=w.firstStep
    const progress=clamp((age-(offset<0?0:.103))/.099,0,1)
@@ -99598,17 +99632,21 @@ function walkFriend(dt,k){
   // Lift the tail before the hips pass the seat edge, then let it
   // trail back down as the companion walks clear of the upholstery.
   const clear=air&&w.state==='down'?smooth(t,.39,.78):
-   !air&&!seated&&w.firstStep?1-smooth(w.firstStep.travel,0,.25):0
+   !air&&!seated&&w.firstStep?(1-smooth(w.firstStep.travel,0,.25))*(k?1:1-smooth(w.firstStep.age,.06,.57)):0
   tail.rotation.x+=clear*(k===1?.85:.644)
   // Inside an individual berth the tail must already be curled
   // when the pelvis crosses the jamb. Unwind again in the aisle.
-  const curl=air?(w.bed!=null?1-smooth(t,.379,.802):1-smooth(t,.107,.664)):0
+  // Spread the swivel over the whole jump. The tip must follow the
+  // pelvis through the turn, with a shallower arc on the way back.
+  const curl=sofaJump?1-T.MathUtils.smoothstep(t,.049,.835):
+   air?(w.bed!=null?1-smooth(t,.379,.802):1-smooth(t,.107,.664)):0
   const parked=showingFeet&&!w.fittingWalk?.38:seated?1:Math.max(curl,sit)
-  const sweep=air||sun?4*parked*(1-parked):0
+  const sweep=air||sun?(sofaJump?1.22:4)*parked*(1-parked):0
   if(air){
    tail.rotation.x*=1-parked
    tail.position.y+=.025*parked*smooth(t,0,.137)
   }
+  if(sofaJump)tail.position.y+=.055*smooth(t,.08,.43)*(1-smooth(t,.723,.977))
   if(!k)tail.userData.bend(parked,tucked,sweep,tail.userData.hook)
   else for(const layer of tail.children[0].children){
    layer.morphTargetInfluences[0]=parked*(1-sweep)*(1-tucked)
@@ -99682,11 +99720,19 @@ function walkFriend(dt,k){
   // Preserve the forepaw's last high step until the flight arc
   // clears the lip.
   const tuck=!k&&fore&&overSeat&&w.state==='down'?.052*(1-smooth(t,.277,.429)):0
-  const flying=y+arch+tuck-Math.sin(pitch)*pawZ
+  const gatherFeet=sofaJump?smooth(t,.314,.487)*(1-smooth(t,.614,.79)):0
+  const flying=y+arch+tuck-Math.sin(pitch)*pawZ+gatherFeet*(fore?.021:.061)
   const sole=air?blend(blend(loaded+turnLift,flying,release),support,caught):gait
   // Solve the pad against its support after pitching the trunk.
   foot.position.y=(sole+.061-root.position.y+Math.sin(pitch)*pawZ)/Math.cos(pitch)-leg.position.y
   foot.rotation.x=-pitch+leap*(lead?.16:.34)*release*(1-caught)
+  if(sofaJump){
+   // Let the toes trail after push-off and open flat before contact.
+   const flex=smooth(t,.365,.548)*(1-smooth(t,.731,.824))
+   const a=(fore?-.22:.61)*flex
+   foot.rotation.x+=a
+   foot.position.y+=.023*flex
+  }
   if(walking)rollCatPaw(foot,fore,walking)
   if(!k&&foot.userData.arrival){
    if(w.state!=='up'||w.u>=.185)delete foot.userData.arrival
@@ -99780,6 +99826,21 @@ function walkFriend(dt,k){
  head.rotation.y=T.MathUtils.lerp(head.rotation.y,clamp(turn*.74,-.66,.66),engaged)
  head.rotation.x=T.MathUtils.lerp(head.rotation.x,clamp(-tilt*.81,-.55,.22),engaged)
  if(k===1)head.rotation.z+=engaged*.167*Math.sin(time*1.44)
+ // Lead a turn with the nose. Look up to choose the landing spot,
+ // then sight down over the reaching paws as the shoulders pitch up.
+ const orient=!k&&pivot&&(w.sampleTurn===pivot||w.goal?.seatTurn===pivot)
+ const watchSeat=sofaJump?smooth(t,.047,.281)*(w.state==='up'?1:1-smooth(t,.783,1)):0
+ if(orient){
+  const u=pivot.u,look=smooth(u,0,.27)
+  head.rotation.y=blend(head.rotation.y,Math.sign(pivot.arc)*.47*(1-smooth(u,.61,1)),look)
+  head.rotation.x=blend(head.rotation.x,-.177,smooth(u,.44,.94))
+ }
+ if(watchSeat){
+  const up=w.state==='up',arc=smooth(t,.38,.89)
+  head.rotation.y=blend(head.rotation.y,(up?-.36:.185)*(1-arc),watchSeat)
+  head.rotation.x=blend(head.rotation.x,up?.36-.537*arc:.44-.254*arc,watchSeat)
+  head.rotation.z*=1-watchSeat
+ }
  // Turn into the approaching palm and raise the chin. Preserving a
  // slight sideways lean keeps the eyes in view below the glove.
  const stroking=!nap&&typeof gesture!=='undefined'&&gesture?.kind==='pets'&&gesture?.pet===k&&!gesture.walking
@@ -99877,6 +99938,7 @@ function walkFriend(dt,k){
  const cycleBlink=(time+k*.73+.23*Math.sin(time*.59))%5.37
  let blink=Math.max(fold,knead*(.63+.23*Math.cos(elapsed*3.15)),scratch*(k===1?.69:.941),k===2?.02:k===0?.144:.092,T.MathUtils.smootherstep(cycleBlink,2.156,2.247)*(1-T.MathUtils.smootherstep(cycleBlink,2.28,2.466)),
   comfort*(k===1?.62:.92),pet?.64*Math.max(0,Math.sin(time*3.1)):0)
+ if(watchSeat)blink=blend(blink,.082,watchSeat)
  if(nap){
   const since=nap.t-nap.start
   const slow=nap.ready?Math.max(0,Math.cos((since-5.8)*1.18))**14:0
@@ -115932,22 +115994,45 @@ function borderPanel(){
 
 // Seat fitting uses a disposable actor on the same flight and contact
 // curves as the live companion. Only upholstery settings enter the save.
+// One lap runs through the turn on the rug and the first 70 ticks
+// of takeoff before it rejoins the approach. Keep the original seat
+// marks stable so the foam and stitch previews still agree.
+const sofaTicks=330*1.22
+const turnEnd=1000+Math.round(Math.ceil(pi/seatBeatAngle)*seatBeat*sofaTicks)
+function replayEnd(k){return k===0?turnEnd+70:1000}
+function jumpLabel(t){
+ return t>turnEnd?'Gather':t>1000?'Turn on the rug':t>943?'Touch down':t>787?'Jump down':
+  t>670?'Push off':t>511?'Wake':t>325?'Curl up':t>184?'Settle':t>149?'Land':'Jump up'
+}
+function setReplayBar(bar,at){
+ bar.value=Math.round(at)
+ const title=jumpLabel(at)
+ if(bar.getAttribute('aria-valuetext')!==title){
+  bar.setAttribute('aria-valuetext',title)
+  $('#jumpStage').textContent=title
+ }
+}
 function previewLanding(dt,k){
  if(typeof refit==='undefined'||refit?.view!=='landing')return null
  const trial=refit.landing
  if(trial.play){
-  trial.at=(trial.at+dt*100)%1000
+  trial.at=(trial.at+dt*100)%replayEnd(k)
   const bar=$('#flightPhase')
-  if(bar)bar.value=Math.round(trial.at)
+  if(bar)setReplayBar(bar,trial.at)
  }
  landingEye()
  const perch=perchFor(false),at=trial.at
  const w={sampleSeat:true,state:'seat',phase:0,angle:perch.rest,x:perch.x,z:perch.z,wait:10,
   previewRest:T.MathUtils.smootherstep(at,263,450)*(1-T.MathUtils.smootherstep(at,510,665))}
- if(at<260||at>670){
-  const down=at>670
+ if(!k&&at>1000&&at<=turnEnd){
+  const age=(at-1000)/sofaTicks
+  Object.assign(w,{state:'walk',x:perch.entryX,z:perch.entryZ,angle:perch.yaw+pi,
+   firstStep:{age,travel:0,angle:perch.yaw+pi,turn:0}})
+  w.sampleTurn=faceSofa(w,{seat:true,x:w.x,z:w.z},age)
+ }else if(at<260||at>670){
+  const down=at>670&&at<=1000
   Object.assign(w,{state:down?'down':'up',turnFrom:down?perch.rest:perch.yaw,
-   u:down?(at-670)/330:1-(260-at)/330})
+   u:down?(at-670)/330:at>turnEnd?(at-turnEnd)/330:1-(260-at)/330})
   placeLeap(w,perch,k)
  }
  return w
@@ -115956,16 +116041,36 @@ function napFraming(){
  const {at,close}=refit.landing
  return close?0:T.MathUtils.smootherstep(at,271,449)*(1-T.MathUtils.smootherstep(at,511,650))
 }
+function groundFraming(at){
+ if(save.pet!==0||refit.landing.close)return 0
+ // Hold the upholstery still during Prints. Pull out far enough
+ // to show the returning paws before following them back to the seat.
+ return T.MathUtils.smootherstep(at<260?at+replayEnd(0):at,823,979)*
+  (1-T.MathUtils.smootherstep(at<260?at+replayEnd(0):at,turnEnd+48,replayEnd(0)+148))
+}
 function landingEye(){
- const close=refit.landing.close,nap=napFraming()
- const x=close?1.24:.91+nap*.217,y=close?.802:1.084+nap*.147,z=close?.53:.816-nap*.173
- standAt(x,y,z,Math.atan2(x-1.946,z-sofaPetZ),Math.atan2((close?.626:.834-.183*nap)-y,Math.hypot(x-1.946,z-sofaPetZ)))
+ const {side,close,at}=refit.landing,nap=napFraming()
+ if(side){
+  // Slide parallel to the seat, keeping the floor visible through
+  // the turn. The lens never follows individual paw or head bobs.
+  const t=at>turnEnd?1-(at-turnEnd)/330:at>1000?1:at>670?(at-670)/330:Math.max(0,(260-at)/330)
+  const slide=T.MathUtils.smootherstep(t,.06,.96)
+  const targetX=1.89-1.03*slide
+  const targetY=.728-.31*slide+.277*Math.sin(pi*slide)
+  return standAt(targetX-.327,1.097,1.966,Math.atan2(-.327,1.966-sofaPetZ),
+   Math.atan2(targetY-1.097,Math.hypot(.327,1.966-sofaPetZ)))
+ }
+ const pull=groundFraming(at)
+ const x=close?1.24:.91+nap*.217-.58*pull,y=close?.802:1.084+nap*.147,z=close?.53:.816-nap*.173+.812*pull
+ const dx=x-1.946+pull
+ standAt(x,y,z,Math.atan2(dx,z-sofaPetZ),Math.atan2((close?.626:.834-.183*nap-.343*pull)-y,Math.hypot(dx,z-sofaPetZ)))
 }
 function landingLens(camera){
  const box=$('#shop').getBoundingClientRect(),small=innerWidth<=700
  const w=small?innerWidth:box.left,h=Math.max(90,(small?box.top:innerHeight)-88)
- const nap=napFraming()
- const scale=refit.landing.close?Math.max(.82/w,.395/h)/1.99:Math.max((1.18-.079*nap)/w,(1.04-.132*nap)/h)/2.91
+ const nap=napFraming(),pull=groundFraming(refit.landing.at)
+ const scale=refit.landing.side?Math.max(2.07/w,1.47/h)/4.32:
+  refit.landing.close?Math.max(.82/w,.395/h)/1.99:Math.max((1.18-.079*nap+.485*pull)/w,(1.04-.132*nap+.12*pull)/h)/2.91
  camera.fov=360/pi*Math.atan(innerHeight*scale)
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-88,innerWidth,innerHeight)
 }
@@ -115987,8 +116092,10 @@ function landingPanel(){
  const threads=samples.map((c,i)=>'<button data-spool="'+i+'" aria-label="Thread '+c+'" title="'+c+'" '+pressed(c===v.twine&&v.quilted)+'><span style="background:'+c+'"></span></button>').join('')
  card('Soft landing',
   '<div class="refitNav">'+btn('seatPick','Seat 03')+btn('landingZoom',t.close?'Whole view':'Paw view',pressed(t.close))+btn('landingPlay',t.play?'Pause':'Play slowly',pressed(t.play))+'</div>'+
-  '<div class="refitBody"><div class="refitNav">'+mark(161,'Land')+mark(480,'Nap')+mark(770,'Leap')+mark(823,'Prints')+'</div>'+
-  '<input type="range" id="flightPhase" min="0" max="1000" value="'+Math.round(t.at)+'" aria-label="Jump replay">'+
+  '<div class="refitBody">'+(save.pet===0?'<div class="refitNav">'+btn('landingSide','Side view',pressed(t.side))+btn('landingTurn','Follow turn')+'</div>':'')+
+  '<div class="refitNav">'+mark(161,'Land')+mark(480,'Nap')+mark(770,'Leap')+mark(823,'Prints')+'</div>'+
+  '<label for="flightPhase" class="tiny">Replay · <span id="jumpStage"></span></label>'+
+  '<input type="range" id="flightPhase" min="0" max="'+replayEnd(save.pet)+'" value="'+Math.round(t.at)+'" aria-label="Jump replay">'+
   finishDial('give','Give under paws',3,16,1,v.give??9,1,' mm')+
   finishDial('rebound','Rebound',80,520,10,v.rebound??260,1,' ms')+
   '<div class="refitNav">'+btn('quiltSeat',v.quilted?'Unpick quilt':'Quilt seat',pressed(v.quilted))+
@@ -116010,8 +116117,9 @@ function landingPanel(){
  }
  wireFinishInputs(shop)
  const bar=$('#flightPhase')
+ setReplayBar(bar,t.at)
  const seek=n=>{
-  t.play=false;t.at=n;bar.value=n
+  t.play=false;t.at=n;setReplayBar(bar,n)
   const button=shop.querySelector('[data-cmd=landingPlay]')
   button.textContent='Play slowly';button.setAttribute('aria-pressed','false')
  }
@@ -139890,7 +139998,9 @@ function refitCommand(el){
  }
  if(id==='seatCover2'&&cmd.startsWith('landing')){
   if(cmd==='landing')r.landing={at:161,play:false,close:false}
-  if(cmd==='landingZoom')r.landing.close=!r.landing.close
+  if(cmd==='landingZoom'){r.landing.side=false;r.landing.close=!r.landing.close}
+  if(cmd==='landingSide'){r.landing.close=false;r.landing.side=!r.landing.side}
+  if(cmd==='landingTurn')Object.assign(r.landing,{at:1000,side:true,play:true,close:false})
   if(cmd==='landingPlay')r.landing.play=!r.landing.play
   r.view='landing'
   return refitPanel()
