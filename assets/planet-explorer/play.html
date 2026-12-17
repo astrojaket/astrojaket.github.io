@@ -2418,10 +2418,38 @@ body:has(#home:not([hidden]):not(:empty)) #shade{background:linear-gradient(#020
  #shop.windowSew .refitBody{padding-right:4px}
 }
 
+
+.pawPattern,.pawStep,#launchCraft{display:flex;align-items:center;gap:16px}
+.pawDay{max-width:560px;margin:auto}
+.pawPattern{background:linear-gradient(110deg,#283c46,#1b2a36);border-radius:14px;padding:16px}
+.pawPattern svg{width:82px;flex:none}
+.pawPattern h3{margin:5px 0}
+.pawStep{padding:16px 0;border-bottom:1px solid #768d983e}
+.pawStep>span{font-size:18px;color:var(--mint)}
+.pawStep>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.pawStep small,.pawDay>small{display:block;line-height:1.5;margin-top:6px}
+.pawStep button{flex:none}
+.pawDyes{display:flex;gap:4px;flex-wrap:wrap}
+.pawDyes i{width:21px;height:21px;border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff50}
+#launchCraft{border-top:1px solid #a4ccdb38;padding-top:18px;text-align:left;line-height:1.55;color:#c5d5e3;max-width:min(90vw,360px);font-size:14px}
+#launchCraft b{display:block;color:#f4dab6}
+#launchCraft svg{width:52px;flex:none}
+@media(max-width:560px){
+ .pawStep{gap:8px;flex-wrap:wrap;padding:12px 0}
+ .pawStep>div{flex-basis:82%}
+ .pawStep button{margin-left:22px}
+}
+@media(max-height:545px){
+ #launch:has(#launchCraft)>svg{width:min(35vh,180px)}
+ #launchCraft{padding-top:6px;font-size:12px}
+ #launchCraft svg{width:34px}
+}
+@media(max-height:343px){#launchCraft{display:none}}
+
 /* The shell is parsed long before the last model arrives. */
 html[data-boot] body>:not(#launch){visibility:hidden!important}
 #launch{position:fixed;inset:0;z-index:9999;background:radial-gradient(ellipse at 50% 40%,#192f40,#091523 51%,#040912);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:min(16px,3vh);text-align:center;padding:12px}
-#launch svg{width:min(380px,91vw,65vh);flex:none}
+#launch>svg{width:min(380px,91vw,65vh);flex:none}
 #launch strong{font-size:clamp(17px,4.8vw,32px);letter-spacing:.23em;padding-left:.23em;text-transform:uppercase;font-weight:540}
 #launchNote,#launch noscript{color:#c5d5e3;line-height:1.45;max-width:330px}
 #launch progress{appearance:none;width:min(300px,73vw);height:3px;border:0;background:#293e50;color:var(--mint);accent-color:var(--mint)}
@@ -82956,6 +82984,11 @@ async function boardCabin(){
   return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
  }
  try{
+  const plan=pawPlan(),hint=document.createElement('div')
+  hint.id='launchCraft'
+  const tip=plan.done?'Today’s cushion is finished.':!plan.pet?'Brush '+esc(companion().name)+' for yarn.':!plan.petals.length?'Harvest the window garden for dye.':'Your '+plan.motif+' pattern is ready to weave.'
+  hint.innerHTML=pawSketch(plan)+'<div><b>Missions  ›  Petal &amp; paw  ·  '+plan.steps+' / 3</b>'+tip+'</div>'
+  launchScreen.append(hint)
   for(const label of cabinAssembly())await step(label)
   enterCabin()
   await surfacesReady
@@ -89623,6 +89656,12 @@ function harvestWindow(seat,bud){
  const picked=bud?[bud,...plan.stems]:plan.stems
  keepPressings(picked)
  const tones=picked.flatMap(s=>s.border?[s.tint,s.rim||'#fff1d2']:[s.tint])
+ // Preserve today's starting palette across further harvests and reloads.
+ const day=puzzleDay()
+ if(life.pawPick?.day!==day){
+  const colors=tones.length?tones:[life.flowers[save.blooms%life.flowers.length]]
+  life.pawPick={day,colors:[...new Set(colors.map(c=>c.toLowerCase()))].slice(0,12)}
+ }
  save.petalDyes=[...new Set([...tones,...(save.petalDyes||[])])].slice(0,12)
  const tagged=plan.press
  if(tagged?.kind===plan.foliage){
@@ -107689,7 +107728,9 @@ function loom(print){
    if(pour)palettes.push(pour)
   }
  }
- const chosen=print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
+ const daily=pawPlan().palette
+ if(daily)palettes.push(daily)
+ const chosen=print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
  const samples=palettes.length>1?'<label class="skeins">Swatches<select id="skeins">'+palettes.map((group,i)=>'<option value="'+i+'">'+esc(group.name)+'</option>').join('')+'</select></label>':''
  const day=puzzleDay(),request=day%3,done=w.last===day
  const orders=['a mirror pattern from left to right','two identical four-row bands','a pattern with 32 weft crossings']
@@ -107953,7 +107994,7 @@ function loom(print){
   }
   changeFinish({finish:'hand',pattern:index,color:'#ffffff',rough:.95,away:false})
   refitPanel()
-  $('#fitNote').textContent='Cloth saved. Try it on another textile under Surface, or save this placement.'
+  $('#fitNote').textContent=(target==='centrePillow'&&pawFit(refit.parts.centrePillow)?.note)||'Cloth saved. Try it on another textile under Surface, or save this placement.'
  }
  function unpick(){
   const b=$('#unpick')
@@ -108121,7 +108162,7 @@ function loom(print){
   const palette=palettes[+group.value]
   trace.hidden=palette.trace?.length!==64
   if(trace.hidden)return
-  const title=palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
+  const title=palette.paw?palette.paw:palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
   trace.querySelector('.tiny').textContent=title
   $('#traceCloth').setAttribute('aria-label',title)
   const ctx=$('#traceCloth').getContext('2d')
@@ -108191,6 +108232,94 @@ function loom(print){
  redrawWeave()
 }
 apps.loom=loom
+
+// A shared daily project. Use the actual fibres and flowers collected
+// today. Keep the reward separate from the loom's pattern commission.
+function pawPlan(){
+ const day=puzzleDay(),done=life.pawDay===day
+ const brushed=p=>p.groomDay===day&&p.skein?.length
+ const pet=brushed(companion())?companion():save.pets.find(brushed)
+ const petals=life.pawPick?.day===day?life.pawPick.colors:[]
+ const wool=(pet?.skein||[]).map(c=>c.toLowerCase())
+ const [motif,rows]=[
+  ['North star',[24,24,60,231,231,60,24,24]],
+  ['Wild rose',[24,90,255,102,102,255,90,24]],
+  ['Twin peaks',[0,24,60,102,195,153,60,0]],
+  ['Moonflower',[66,36,90,60,60,90,36,66]]
+ ][day%4]
+ const trace=Array.from({length:64},(_,i)=>i)
+ const raised=i=>(rows[i>>3]>>(i%8))&1
+ trace.sort((a,b)=>raised(b)-raised(a))
+ // Pick the most legible pair, but keep every collected colour available.
+ let pair,contrast=-1
+ for(const a of petals)for(const b of wool){
+  const c=new T.Color(a)
+  const d=new T.Color(b)
+  const diff=Math.abs(.2126*(c.r-d.r)+.7152*(c.g-d.g)+.0722*(c.b-d.b))
+  if(diff>contrast){pair=[a,b];contrast=diff}
+ }
+ if(pair&&pair[0]===pair[1])pair.push(pair[0]==='#fff1d2'?'#26344a':'#fff1d2')
+ const palette=pair&&{name:'Petal & paw',paw:motif,trace,crossings:trace.filter(raised).length,
+  swatches:[...new Set([...pair,...petals,...wool])]}
+ return {day,done,pet,petals,wool,motif,rows,palette,steps:done?3:Number(!!pet)+Number(!!petals.length)}
+}
+function pawFit(cushion){
+ if(!cushion||cushion.away||cushion.finish!=='hand')return
+ const design=save.textiles[cushion.pattern]
+ if(!design)return
+ const {palette,petals,wool,done}=pawPlan()
+ if(!palette||done)return
+ const old=save.interiors?.centrePillow
+ if(old?.finish==='hand'&&!old.away&&old.pattern===cushion.pattern)
+  return {note:'Change a crossing to make a different cloth for Petal & paw.'}
+ // Test visible crossings, including stripes and dyed rows, rather than
+ // awarding points for a hidden base colour.
+ const threads=threadCount(design)
+ let flower=false,yarn=false
+ for(let y=0;y<threads&&!(flower&&yarn);y++)for(let x=0;x<threads;x++){
+  const color=crossing(design,x,y,threads).toLowerCase()
+  flower||=petals.includes(color)
+  yarn||=wool.includes(color)
+  if(flower&&yarn)break
+ }
+ if(!flower||!yarn)return {note:'Use both a flower colour and a yarn colour from Petal & paw for the daily reward.'}
+ return {earns:true,note:'Save the cushion to earn 1 seed and 1 dye for Petal & paw.'}
+}
+function pawPrize(parts){
+ if(!pawFit(parts.centrePillow)?.earns)return ''
+ life.pawDay=puzzleDay()
+ life.pawCount=(life.pawCount||0)+1
+ save.seeds++;save.loom.dye++
+ return 'Petal & paw · +1 seed and +1 dye'
+}
+function pawSketch(plan){
+ const colors=plan.palette?coatThreads(plan.palette.swatches).map(esc):['#eac494','#334850']
+ let cells=''
+ for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+  const dark=plan.rows[y]>>x&1
+  cells+='<rect x="'+(x*8)+'" y="'+(y*8)+'" width="'+(dark?7:8)+'" height="'+(dark?8:7)+'" rx="1.4" fill="'+colors[dark]+'"/>'
+ }
+ return '<svg viewBox="0 0 64 64" aria-hidden="true">'+cells+'</svg>'
+}
+function pawDay(){
+ const plan=pawPlan(),{pet,petals,palette,done,motif}=plan
+ const who=esc((pet||companion()).name)
+ const loomTip=!palette?'Gather both colours to open today’s pattern.':
+  'Select “Use pattern”. Keep a colour from each source and edit the weave as you like. Select “Weave & try” and save a different cloth on the cushion.'
+ const task=(complete,label,detail,action,fn,active)=>'<div class="pawStep">'+
+  '<span aria-hidden="true">'+(complete?'✓':'○')+'</span><div><b>'+label+'</b><small>'+detail+'</small></div>'+
+  (fn?tap(action,fn,active?'primary':'sub'):'')+'</div>'
+ const chips=tones=>'<span class="pawDyes">'+tones.map(c=>'<i style="background:'+esc(c)+'"></i>').join('')+'</span>'
+ page('Petal & paw','<div class="pawDay">'+
+  '<div class="pawPattern">'+pawSketch(plan)+'<div><div class="tiny">Daily pattern · '+plan.steps+' / 3</div><h3>'+motif+'</h3>'+
+  '<small>'+(done?'Earned':'Reward')+' · 1 seed + 1 dye</small></div></div>'+
+  task(pet,'Yarn from '+who,pet?chips(plan.wool):'Brush along the coat three times.','Brush coat',groom,!pet&&!done)+
+  task(petals.length,'Flower dye',petals.length?chips(petals):save.crop?'Light all nine keys to harvest.':save.seeds?'Plant a seed and light all nine keys.':'Play with your pet to earn a seed.','Window garden',()=>backHome('garden'),pet&&!petals.length&&!done)+
+  task(done,'Sofa cushion',done?'Your reward is in stores. Come back tomorrow for another pattern.':loomTip,'Hand loom',palette?()=>loom({paw:true}):null,palette&&!done)+
+  '<small>Resets at local midnight · '+(life.pawCount||0)+' completed</small></div>',missions,'Aster  /  Daily craft')
+}
+apps.pawDay=pawDay
+
 
 // The front of the reed is local +Z. The uprights and shuttle track
 // share an incline, so a single pose works at every desk rail location.
@@ -137538,9 +137667,10 @@ function refitCommand(el){
   if(!orchidWaterReady(r.parts)||!payForOil(r.parts))return
   const bloomReward=commitOrchid(r.parts)
   if(pruning)takeShelfCut(r.parts.vinePot)
+  const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
@@ -174766,7 +174896,7 @@ function missions(){
  page('Missions','<div id="missionPage" class="row between"><strong>'+ranks[g][0]+' · '+num(xp)+' XP</strong><small>'+(next?num(next[1]-xp)+' XP to '+next[0]:'Highest rank')+'</small></div>'+
  (j?'<article class="assignment"><div class="tiny">'+(pathsHome.find(p=>p.ids.includes(j.id))?.name||'Expedition')+' · '+voyage.claims.length+'/15 complete · '+j.amount+' CR + 35 XP</div><h3>'+j.name+'</h3><p>'+j.detail+'</p>'+row(tap(j.done?'Claim reward':'Continue mission',j.done?claim:j.go,'primary'),tap('Progression tree',()=>tree(),'sub pathButton'))+'</article>':'<article><h3>✦ Atlas complete</h3><p>Your catalogue is a complete survey of the onboard sky. Keep flying, publishing and making Aster your own.</p></article>')+
  grid([tile('Survey programme',save.finds.length+' / '+bodies.length,programme,'focus'),tile('Research',Object.keys(voyage.papers).length+' papers',papers,'scan',1),tile('Shipyard',voyage.tech.length+' upgrades',hangar,'flight',2),tile('Supplies',num(voyage.water,1)+' L · '+voyage.meals+' meals',stores,'garden',3)])+
- row(!j?tap('Progression tree',()=>tree()):'',tap('Field contracts',contracts),tap('Cabin jobs',()=>openApp('missionJobs')),tap('Radio',()=>openApp('radio')),tap('Arcade',()=>openApp('arcade'))),null,'Expedition   /   Aster')
+ row(!j?tap('Progression tree',()=>tree()):'',tap('Field contracts',contracts),tap('Cabin jobs',()=>openApp('missionJobs')),tap('Petal & paw',()=>openApp('pawDay')),tap('Radio',()=>openApp('radio')),tap('Arcade',()=>openApp('arcade'))),null,'Expedition   /   Aster')
 }
 function programme(){
  page('Survey programme','<p>Complete the onboard catalogue. This is a finite sample of the sky. Unknown objects require a tracking fix before interception.</p>'+
