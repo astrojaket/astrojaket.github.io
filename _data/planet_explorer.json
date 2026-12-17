@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "6a99971b86cfdc0af5d12f5c12f069afcfd3547bc2757cbdc3bee2048e5cc6be",
+    "title": "Cabin view",
+    "note": "Settle on a field of view that feels comfortable from the aisle. Preview your stride in place, soften the movement of your head and smooth fine lines on hardware and upholstery. Tripod photos also keep the same sunlight across all four samples.",
+    "tip": "Stand in the cabin and open ? → Cabin view. Compare Standing and Walking. Set Head movement to zero for a steady eye. Walking detail starts at 85% to reduce the rendering work. Raise it to 100% for the clearest view in motion. The cabin returns to full detail at rest. Choose Save to keep your changes.",
+    "alt": "Saturn framed by the command cabin window. The view panel previews a 60 degree field of view and has controls for smoothing, walking detail and head movement.",
+    "date": "2026-12-17",
+    "build": "6a99971b86cf",
+    "number": 37,
+    "mb": 51.4,
+    "image": "6a99971b86cf.jpg"
+  },
+  {
     "sha256": "8995ca0f1526bba3a9903e2216ca680e6a8af6d295eb87967eb3bd9f9df3fa01",
     "title": "Tailored edges",
     "note": "Pull up close to the sofa and follow the stitches around a cushion. Set the thickness and height of its fabric cord, choose where the stitches run and pick a thread colour. You can carry a shade from a flower, a woven cloth or a brushed companion into the seam.",

@@ -2515,6 +2515,28 @@ body.shoot:has(#finder.tripod)::after{
 #shop.weltBench .weltDyes button{padding:3px;min-height:30px}
 #shop.weltBench .weltDyes i{display:block;width:22px;height:22px;border-radius:50%}
 @media(max-width:700px){#shop.weltBench{height:49dvh}#shop.weltBench .refitBody{flex:1}}
+
+/* Keep the actual view and lighting visible through the display test. */
+.viewLink{display:flex;align-items:center;gap:13px;flex-wrap:wrap;margin:4px 0 15px}
+#overlay:has(.viewTune){background:none;backdrop-filter:none;align-items:end;justify-items:end;padding:16px}
+.dialog.viewTune{width:min(342px,100%);padding:19px;background:linear-gradient(136deg,#162937f5,#0c1721f5);max-height:calc(100dvh - 124px)}
+.viewTune .heading{margin-bottom:12px}
+.viewTune h2{font-size:23px}
+.viewTune .viewSwitch,.viewButtons{display:flex;gap:6px}
+.viewTune button:not(.close){flex:1;min-width:0;justify-content:center;padding:7px;min-height:36px;font-size:13px}
+.viewTune .viewSwitch button[aria-pressed=true]{color:#082433;background:var(--mint)}
+.viewDial{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center;font-size:13px;margin-top:12px;font-weight:600}
+.viewDial output{font-variant-numeric:tabular-nums;color:#ffc381}
+.viewDial input{grid-column:1/3;width:100%;margin:0;accent-color:var(--mint)}
+#viewHint{font-size:12px;line-height:1.45;min-height:2.9em;margin:14px 0;color:#c8dae4}
+@media(max-width:700px){
+ #overlay:has(.viewTune){padding:9px;justify-items:center}
+ .dialog.viewTune{width:100%;max-height:min(60dvh,calc(100dvh - 110px));padding:13px 16px}
+ .viewTune .heading{margin-bottom:7px}
+ .viewTune .tiny{display:none}
+ .viewDial{margin-top:8px;gap:3px}
+ #viewHint{margin:8px 0}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -83034,7 +83056,9 @@ function drawCabin(dt){
  const bindFov=bindDraft?.detail&&bindingCamera(bindDraft)
  const tagLens=petTrial&&coatDetail==='graver'&&frameGraver()
  const {yaw,pitch}=cabinPose
+ const display=cabinDisplay()
  cabinEye.aspect=eye.aspect;cabinEye.fov=finder?.fov??(tendingPanel()?cellFov():suitDraft?tailorFov():nestEdit?nestFov():pressing?studioFov():folio?readingFov(eye.aspect):lunarEdit?lunarFov():tableGame?tableFov():artEdit?paperFov():clayEdit?clayFov():kiln?kilnFov():groveView?groveFov():reefView?reefFov():brushing?Math.max(save.pet===2?91:79,360/pi*Math.atan(.68/eye.aspect)):eye.aspect<1?84:68)
+ cabinEye.fov+=display.angle
  if(draft?.stoolView||draft?.potView||draft?.relicView||draft?.needleZoom){
   const b=$('#shop').getBoundingClientRect(),room=innerWidth<=700?Math.min(innerWidth-24,b.top-120):Math.min(b.left-58,innerHeight-159)
   cabinEye.fov=360/pi*Math.atan((draft.needleZoom?draft.needleZoom:draft.relicView?1.24:draft.potDetail?1.38:draft.potView?1.27:1.11)*innerHeight/(2.78*Math.max(150,room)))
@@ -83173,7 +83197,9 @@ function drawCabin(dt){
  if(jovSession)cabinEye.fov=jovLens(cabinEye.fov)
  cabinEye.updateProjectionMatrix();refitLens(cabinEye)
  resolveBindings(cabinEye)
- const sway=matchMedia('(prefers-reduced-motion: reduce)').matches||finder||$('#shop')?0:explorer.pace
+ const phase=display.trial?time*5.7:explorer.phase
+ const sway=matchMedia('(prefers-reduced-motion: reduce)').matches||finder||$('#shop')?0:
+  display.sway*(display.trial?1:panel==='viewTune'?0:explorer.pace)
  const still=cabinEye.position.clone()
  if(explorer.lounge&&(!explorer.lounge.reduce||explorer.lounge.preview)&&!(refit?.view==='armTry'&&refit.backFit)){
   // Follow the supported shoulder as the player bends to look down.
@@ -83195,8 +83221,8 @@ function drawCabin(dt){
   const tilt=easeStep((-pitch-.72)/.56)
   cabinEye.position.addScaledVector(V(-Math.sin(yaw),0,-Math.cos(yaw)),.122*tilt)
  }
- cabinEye.position.y+=.016*sway*Math.sin(2*explorer.phase)
- cabinEye.rotation.set(pitch,yaw+(jovSession?.optical||0),.007*sway*Math.sin(explorer.phase),'YXZ')
+ cabinEye.position.y+=.016*sway*Math.sin(2*phase)
+ cabinEye.rotation.set(pitch,yaw+(jovSession?.optical||0),.007*sway*Math.sin(phase),'YXZ')
  if(gesture?.wax){
   cabinEye.rotation.y-=.256*easeStep(gesture.winch)
   cabinEye.rotation.x+=.322*gesture.bend
@@ -105596,7 +105622,9 @@ function tripodExposure(f){
  const linear=Float32Array.from({length:256},(_,i)=>new T.Color(i/255,0,0).convertSRGBToLinear().r)
  const encode=Uint8ClampedArray.from({length:4097},(_,i)=>255*new T.Color(i/4096,0,0).convertLinearToSRGB().r)
  const heading=rot.clone().multiply(portRotation).multiply(cabinEye.quaternion)
- const shadows=renderer.shadowMap.autoUpdate
+ // Each pass applies the blind and hatch transmission. All four
+ // samples need the same incoming sunlight before that attenuation.
+ const shadows=renderer.shadowMap.autoUpdate,sun=roomCover.intensity
  try{
   let pixels
   for(const [x,y] of [[3,1],[-1,3],[-3,-1],[1,-3]]){
@@ -105604,6 +105632,7 @@ function tripodExposure(f){
     camera.setViewOffset(sw,sh,x/8,y/8,sw,sh)
    }
    drawSpace(pos,heading,target)
+   roomCover.intensity=sun
    pass()
    renderer.shadowMap.autoUpdate=false
    sample.drawImage(screen,0,0,w,h)
@@ -165631,6 +165660,148 @@ function pickBlock(e){
  }
 }
 
+// View preferences are separate from workshop optics and the finder.
+// The draft lives on its panel and vanishes on any exit without Save.
+const viewStock={angle:0,sway:100,smooth:100,walking:85}
+function freeView(){
+ return mode==='cabin'&&!resting&&!gesture&&!finder&&!scopeView&&!$('#shop')&&!seatPose
+}
+function cabinDisplay(){
+ const panelView=panel==='viewTune'?$('.viewTune'):null
+ const source=panelView?.draft||save.cabinView||viewStock
+ const free=freeView()
+ const moving=free&&(panelView?panelView.walk:!panel&&explorer.pace>.095)
+ return {
+  angle:free?clamp(source.angle??0,-12,12):0,
+  scale:moving?clamp(source.walking??85,70,100)*.01:1,
+  smooth:clamp(source.smooth??100,0,100)*.01,
+  sway:free?clamp(source.sway??100,0,100)*.01:1,
+  trial:!!panelView?.walk
+ }
+}
+function cabinViewPanel(){
+ if(!freeView())return tell('Stand in the cabin to adjust the view')
+ const draft={...viewStock,...save.cabinView}
+ const slider=(key,title,min,max,step)=>'<label class="viewDial">'+title+'<output for="view-'+key+'"></output><input type="range" id="view-'+key+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>'
+ openPanel('viewTune','Cabin view','Aster  /  Display',
+  '<div class="viewSwitch"><button class="sub" id="stillTest">Standing</button><button class="sub" id="walkTest">Walking</button></div>'+
+  slider('angle','Field of view',-12,12,1)+slider('smooth','Edge smoothing',0,100,5)+
+  slider('walking','Walking detail',70,100,5)+slider('sway','Head movement',0,100,5)+
+  '<p id="viewHint"></p><div class="viewButtons"><button class="sub" id="restoreView">Reset</button>'+
+   button('close','Cancel')+'<button class="primary" id="keepView">Save</button></div>')
+ const el=$('.viewTune'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ el.draft=draft
+ el.walk=false
+ const paint=()=>{
+  const base=innerWidth<innerHeight?84:68
+  for(const key of Object.keys(viewStock)){
+   const input=$('#view-'+key)
+   input.value=draft[key]
+   const value=key==='angle'?base+draft.angle+'°':key==='sway'&&reduced?'Off':draft[key]+'%'
+   input.previousElementSibling.value=value
+   input.setAttribute('aria-valuetext',value)
+  }
+  el.animateStride=el.walk&&!reduced&&draft.sway>0
+  $('#stillTest').setAttribute('aria-pressed',String(!el.walk))
+  $('#walkTest').setAttribute('aria-pressed',String(el.walk))
+  $('#viewHint').textContent=reduced?'Reduced motion is on. Head movement stays off.':el.walk?'Previewing your stride in place. Lower walking detail for faster drawing.':'Full detail at rest. Use Walking to preview your stride and resolution.'
+  redraw=true
+ }
+ el.refresh=paint
+ $('#view-sway').disabled=reduced
+ for(const key of Object.keys(viewStock)){
+  const input=$('#view-'+key)
+  input.oninput=()=>{
+   draft[key]=+input.value
+   if(key==='walking'||key==='sway')el.walk=true
+   paint()
+  }
+ }
+ $('#stillTest').onclick=()=>{el.walk=false;paint()}
+ $('#walkTest').onclick=()=>{el.walk=true;paint()}
+ $('#restoreView').onclick=()=>{Object.assign(draft,viewStock);el.walk=false;paint()}
+ $('#keepView').onclick=()=>{
+  save.cabinView={...draft};persist();closePanel();tell('Cabin view saved')
+ }
+ paint()
+}
+
+// Final display-space edge reconstruction. Depth-selected occlusion and
+// bright trim can leave a step after the multisample colour resolve. Read
+// the current exposure only, so an animal or glove cannot leave a trail.
+function cabinEdges(quad,vertexShader,cam,px){
+ const plate=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
+ const screen=new T.Scene(),gain={value:1},footprint={value:0}
+ const ink=new T.ShaderMaterial({
+  transparent:true,premultipliedAlpha:true,depthTest:false,depthWrite:false,
+  uniforms:{shot:{value:plate.texture},px,gain,footprint},vertexShader,
+  fragmentShader:`
+  uniform sampler2D shot;
+  uniform vec2 px;
+  uniform float gain,footprint;
+  varying vec2 st;
+  float light(vec4 c){return dot(c.rgb,vec3(.25,.65,.10));}
+  void main(){
+   vec4 c=texture2D(shot,st);
+   gl_FragColor=c;
+   // Do not draw opaque highlights into the separately composited sky.
+   if(c.a<.998)return;
+   vec2 x=vec2(px.x,0.),y=vec2(0.,px.y);
+   vec4 l=textureLod(shot,st-x,0.),r=textureLod(shot,st+x,0.);
+   vec4 d=textureLod(shot,st-y,0.),u=textureLod(shot,st+y,0.);
+   if(min(min(l.a,r.a),min(d.a,u.a))<.998)return;
+   float center=light(c);
+   vec4 delta=vec4(light(l),light(r),light(d),light(u))-center;
+   vec2 contrast=max(abs(delta.xz),abs(delta.yw));
+   float peak=max(contrast.x,contrast.y);
+   if(peak<.045)return;
+   vec4 a=textureLod(shot,st-x-y,0.),b=textureLod(shot,st+x-y,0.);
+   vec4 e=textureLod(shot,st-x+y,0.),f=textureLod(shot,st+x+y,0.);
+   if(min(min(a.a,b.a),min(e.a,f.a))<.998)return;
+   vec4 corner=vec4(light(a),light(b),light(e),light(f));
+   // Estimate the local axis from curvature, including the side rows.
+   // Unlike a first derivative this also finds a one-pixel line.
+   vec2 axial=abs(delta.xz+delta.yw);
+   vec2 cost=2.*axial+abs(corner.xx+corner.yz-2.*(center+delta.zx))
+                     +abs(corner.zy+corner.ww-2.*(center+delta.wy));
+   bool horizontal=cost.y>cost.x;
+   vec2 side=horizontal?delta.xy:delta.zw;
+   vec2 crossEdge=horizontal?delta.zw:delta.xy;
+   vec3 pair=horizontal?l.rgb+r.rgb:u.rgb+d.rgb;
+   // Straight runs have no tangent error. Shift toward the adjacent
+   // tread where it changes, retaining the centre of continuous strokes.
+   float jump=abs(side.x-side.y);
+   float ridge=abs(side.x+side.y);
+   float stepWeight=smoothstep(.025,.15,max(jump,.55*ridge));
+   float slope=abs(crossEdge.x-crossEdge.y);
+   float single=1.-smoothstep(.04,.21,slope);
+   vec3 along=.5*pair;
+   float amount=(.32+.24*stepWeight)*(1.-.43*single);
+   vec3 value=mix(c.rgb,along,amount);
+   vec3 mean=.25*(l.rgb+r.rgb+u.rgb+d.rgb);
+   float grain=smoothstep(.08,.31,abs(center-dot(mean,vec3(.25,.65,.10))));
+   value=mix(value,mean,.24*grain*single);
+   // With fewer samples per degree, very fine repeating details
+   // can switch phase between steps. Widen the filter on those edges.
+   value=mix(value,mean,footprint);
+   gl_FragColor.rgb=mix(c.rgb,value,gain*smoothstep(.045,.15,peak));
+  }`
+ })
+ screen.add(new T.Mesh(quad,ink))
+ return (scene,size,strength,scale)=>{
+  if(!strength){
+   renderer.setRenderTarget(null);renderer.setClearColor(0,1);renderer.render(scene,cam)
+   return
+  }
+  gain.value=strength
+  footprint.value=Math.min(.44,2.4*(1-scale))
+  plate.setSize(size.x,size.y)
+  renderer.setRenderTarget(plate);renderer.setClearColor(0,0);renderer.clear()
+  renderer.render(scene,cam)
+  renderer.setRenderTarget(null);renderer.setClearColor(0,1);renderer.render(screen,cam)
+ }
+}
+
 // Procedural surface library. Height maps remain linear, colour maps use sRGB.
 function surfaceMap(kind){
  const w=512,h=kind==='oak'?1024:w,c=canvas(w,h),p=c.createImageData(w,h),r=seed(737)
@@ -166142,6 +166313,7 @@ function cabinPass(windowFill,skyFill){
  })
  scene.add(new T.Mesh(quad,film))
  let sleeveVersion=-1,hideVersion=-1,gripVersion=-1
+ const present=cabinEdges(quad,vertexShader,cam,uniforms.px)
  const focusPass=manualLens(uniforms.zmap,quad,vertexShader,cam,size)
  return ()=>{
   const glassLight=daylightAnchor()
@@ -166180,7 +166352,9 @@ function cabinPass(windowFill,skyFill){
   }
   nightLight.intensity=night?.112+.03*daylight:.125+.155*daylight
   deck.environmentIntensity=.61
+  const display=cabinDisplay()
   renderer.getDrawingBufferSize(size)
+  if(display.scale<1)size.multiplyScalar(display.scale).floor().clampScalar(1,Infinity)
   rt.setSize(size.x,size.y)
   seatShadow()
   deskReturn.values.deskWeight.value=tableReturn.values.deskWeight.value=0
@@ -166222,7 +166396,7 @@ function cabinPass(windowFill,skyFill){
   renderer.setRenderTarget(spread);renderer.render(highlights,cam)
   scatterHighlights()
   renderer.setRenderTarget(ambient);renderer.render(shading,cam)
-  renderer.setRenderTarget(null);renderer.setClearColor(0,1);renderer.render(scene,cam)
+  present(scene,size,finder||cabinEye.view?.enabled||gesture?.kind==='pluck'?0:display.smooth,display.scale)
   if(finder?.focus){readFocus();focusPass(finder.focus)}
   else if(gesture?.kind==='pluck'&&gesture.look>.06)focusPass(clippingFocus(gesture))
  }
@@ -169770,6 +169944,7 @@ let sweep=false,redraw=true
 repaint()
 function resize(){
  redraw=true
+ $('.viewTune')?.refresh?.()
  const scale=Math.min(devicePixelRatio||1,1.75,Math.sqrt(2950000/(innerWidth*innerHeight)))
  renderer.setPixelRatio(scale);renderer.setSize(innerWidth,innerHeight)
  eye.aspect=chase.aspect=innerWidth/innerHeight
@@ -170060,6 +170235,7 @@ function paintChart(){
 }
 function guide(){
  openPanel('help','Flight guide','Aster · Expedition manual',`<div class="scroll guide">
+ ${freeView()?'<div class="viewLink">'+button('viewTune','Cabin view','primary')+'<small>Field of view, walking detail and motion</small></div>':''}
  <h3>Your expedition</h3><p>Open Progression (T) to choose a path after your first scan. Open Missions (J) to follow a chapter, claim rewards, outfit Aster or pick a field contract. Supplies shows the crew’s needs. Each trip and active play use water and energy. Cook for the crew and extract water from surveyed asteroids and comets. Use Cabin → Computer → Radio for music and flight audio levels.</p>
  <h3>Earn your first fitting</h3><p>Press F to scan within six target radii. Each new survey pays 120 CR. Use the evidence to answer a question for another 60 CR. Research opens a visual question. Look for features such as cloud bands or repeating dips in starlight. Publish once per object for 150–200 CR. Revisit the Atlas at any time. Every new discovery brings a miniature for your shelf and a seed. Play patterns with your companions to earn more seeds, grow flowers for credits and decorate your cabin.</p>
  <h3>Fly the ship</h3><p>Hold W or S to accelerate forward or reverse. Release to coast. Hold Shift with thrust to boost. Space brakes. Q/E roll and Z/X strafe. Pilot (R) controls damping, centring and a cinematic orbit around a nearby target. Steering cancels the orbit. Drag to point the nose, or use A/D and ↑/↓. C centres your target. The radar shows directions to Solar System bodies and your target. The centre is straight ahead, the rim is behind you.</p>
@@ -170104,6 +170280,7 @@ function dispatch(a,el){
  case 'audio':save.sound=!save.sound;if($('#callMute'))$('#callMute').hidden=save.sound;if(mixer)fade(mixer.master,save.sound?1:0);nav();persist();ping();break
  case 'full':if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>tell('Fullscreen unavailable'));break
  case 'help':guide();break
+ case 'viewTune':cabinViewPanel();break
  case 'close':closePanel();break
  case 'flight':flight();break
  case 'chart':chart();break
@@ -170629,7 +170806,7 @@ function frame(now){
  tick(elapsed);lifeTick(dt);campaignTick(dt)
  if(finder){renderFinder(dt);requestAnimationFrame(frame);return}
  if(!travel&&time-lastSave>4){persist();lastSave=time}
- if(panel&&!redraw){requestAnimationFrame(frame);return}
+ if(panel&&!redraw&&!(panel==='viewTune'&&$('.viewTune')?.animateStride)){requestAnimationFrame(frame);return}
  redraw=false
  if(!panel){
   if(mode==='flight'){
