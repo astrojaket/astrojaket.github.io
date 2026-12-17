@@ -83259,6 +83259,7 @@ function drawCabin(dt){
  else if(flowerEdit||$('#shop.windowCare'))gardenView()
  if(folio)holdGuide(folio.root,dt)
  if(refit?.oil?.rub)advanceRub(refit.oil,dt)
+ if(bootEdit?.tab==='fit')stridePreview(dt)
  walkCycle(dt);poseExplorer();swingPull(dt);relaxPile();contactHand();trackBookPads();updateScreen()
  settleInsignia()
  slideStow(dt);slideBedDrapes(dt);passScreens(dt);slideLinen(dt);slideWardrobe(dt);runPathLights(dt);traceAisle(dt)
@@ -94570,6 +94571,9 @@ function walkInput(yaw){
  const dx=Number(keys.has('d'))-Number(keys.has('a')),dz=Number(keys.has('s'))-Number(keys.has('w'))
  return V(dx,0,dz).normalize().applyAxisAngle(V(0,1,0),yaw)
 }
+function cabinSpeed(v){
+ return Number.isFinite(v?.speedCM)?clamp(v.speedCM,90,178)/100:1.78
+}
 function walkInside(dt){
  if($('#shop')||panel)return
  if(resting){
@@ -94581,7 +94585,7 @@ function walkInside(dt){
  }
  cabinPose.yaw+=walkTurn(dt)
  cabinPose.pitch=clamp(cabinPose.pitch+(Number(keys.has('arrowup'))-Number(keys.has('arrowdown')))*dt,-1.27,1.27)
- const p=cabinEye.position,move=walkInput(cabinPose.yaw).multiplyScalar(dt*1.78)
+ const p=cabinEye.position,move=walkInput(cabinPose.yaw).multiplyScalar(dt*cabinSpeed(life.deckwear))
  if(typeof carefulStep==='function')carefulStep(p,move)
  // Subdivide a long frame so even a diagonal stride cannot pass a jamb.
  const steps=Math.max(1,Math.ceil(move.length()/.075));move.divideScalar(steps)
@@ -174536,6 +174540,8 @@ function deckDesign(d){
  const v={}
  for(const [k,value] of Object.entries(bootDyes))v[k]=/^#[a-f0-9]{6}$/i.test(d?.[k])?d[k]:value
  for(const key of ['pants','knees','stripe'])if(/^#[a-f0-9]{6}$/i.test(d?.[key]))v[key]=d[key]
+ v.stepMM=Math.round(stepSpan(d)*1000)
+ v.speedCM=Math.round(cabinSpeed(d)*100)
  v.ease=clamp(d?.ease??6,0,16)
  v.band=clamp(d?.band??0,0,32)
  v.bandY=clamp(d?.bandY??182,154,328)
@@ -174729,7 +174735,11 @@ function bootStand(){
 function bootLens(){
  const rect=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
  const w=phone?innerWidth:rect.left,h=(phone?rect.top:innerHeight)-92
- if(bootEdit.tab==='fit')return 360/pi*Math.atan(Math.max(.98/Math.max(120,w),.939/Math.max(130,h))*innerHeight/2.38)
+ if(bootEdit.tab==='fit'){
+  // Leave room for the nearer toe at the longest step when orbiting.
+  const span=bootEdit.step?1.095:.98,height=bootEdit.step?1.04:.939
+  return 360/pi*Math.atan(Math.max(span/Math.max(120,w),height/Math.max(130,h))*innerHeight/2.38)
+ }
  const fit=Math.max(.208*innerHeight/Math.max(120,w),.186*innerHeight/Math.max(130,h))
  return 360/pi*Math.atan(fit/.61)
 }
@@ -174743,7 +174753,7 @@ function lookAtBoot(){
 }
 function openBoots(){
  viewBefore??=snapshot()
- bootEdit={v:deckDesign(life.deckwear),history:[],angle:48,tilt:28,orbit:52,step:0,tab:'laces',part:'laceA'}
+ bootEdit={v:deckDesign(life.deckwear),history:[],angle:48,tilt:28,orbit:52,step:0,cycle:0,playing:false,tab:'laces',part:'laceA'}
  bootBench??=bootStand()
  deck.add(bootBench.stand)
  lookAtBoot();bootCard()
@@ -174882,16 +174892,26 @@ function treadContact(shin,boot){
   }
  }
 }
-function fittingEye(){
- // Match the shortest available reach to the floor under each boot.
- const step=bootEdit.step
- let y=2
- for(const s of [-1,1]){
-  const x=.174-s*.17*step
-  const reach=Math.sqrt(.874**2-(x-.199)**2-.048**2)
-  y=Math.min(y,.672+.086+bootFloor(x,-1.31-s*.141,pi/2-.1*s)+reach)
- }
- return V(.078,y,-1.31)
+// Sample the same two consecutive steps as placeBoots, in the
+// player's moving frame. At each contact the support leg swaps.
+function fittingEye(){return V(.078,1.61,-1.31)}
+function fittingShoe(s){
+ const b=bootEdit,boot={p:V(.145,0,-1.31-s*.13),yaw:pi/2,lift:0}
+ if(!b.step)return boot
+ const phase=b.cycle*2,swing=phase%2<1?s<0:s>0
+ const t=phase%1,span=stepSpan(b.v)
+ const advance=span*(10/21-t+(swing?2*easeStep(t)-1:0))
+ boot.p.x-=advance
+ if(swing)swingBoot(boot,t,1)
+ return boot
+}
+function stridePreview(dt){
+ const b=bootEdit
+ if(!b.playing||!b.step||!dt)return
+ b.cycle=(b.cycle+dt*cabinSpeed(b.v)/(2*stepSpan(b.v)))%1
+ const dial=$('[data-prop=cycle]')
+ dial.value=Math.round(b.cycle*100)
+ dial.previousElementSibling.value=dial.value+'%'
 }
 function fittingPass(pass){
  // Only omit walkers from this render. Keep their simulation running.
@@ -175016,7 +175036,12 @@ function trouserCard(){
  const pressed=on=>'aria-pressed="'+on+'"'
  card('Deck wear · Try on',
   '<div class="refitNav">'+btn('back','Boots')+btn('stand','Stand',pressed(!b.step))+btn('step','Stride',pressed(!!b.step))+'</div>'+
-  '<div class="refitBody"><small>Drag to turn the view.</small>'+
+  '<div class="refitBody">'+
+  (b.step?'<div class="refitNav">'+btn('play',b.playing?'Pause':'Walk',pressed(b.playing))+btn('resetWalk','Default walk')+'</div>'+
+   finishDial('cycle','Walk cycle',0,100,1,Math.round(b.cycle*100),1,'%')+
+   finishDial('stepMM','Step length',420,540,2,v.stepMM,1,' mm')+
+   finishDial('speedCM','Walking speed',90,178,1,v.speedCM,1,' cm/s')+
+   '<small>Applies to walking with WASD. Drag the view to turn.</small>':'<small>Drag to turn the view.</small>')+
   finishDial('orbit','Turn',-180,180,1,b.orbit,1,'°')+
   '<div class="padTones">'+colour('pants','Twill','#'+explorer.work.panel.getHexString())+colour('knees','Knees','#545454')+
   colour('stripe','Stripe',v.laceB)+colour('thread','Thread',v.thread)+'</div>'+
@@ -175045,15 +175070,27 @@ function trouserCard(){
   const k=el.dataset.tailor
   if(k==='wear')return wearBoots()
   if(k==='cancel')return leaveActivity()
-  if(k==='back'){b.tab='laces';b.part='laceA';lookAtBoot();return bootCard()}
+  if(k==='play'){
+   b.playing=!b.playing
+   el.textContent=b.playing?'Pause':'Walk'
+   el.setAttribute('aria-pressed',b.playing)
+   return
+  }
+  if(k==='back'){b.playing=false;b.tab='laces';b.part='laceA';lookAtBoot();return bootCard()}
   if(k==='undo')b.v=history.pop()||v
-  else if(k==='reset'){
+  else if(k==='resetWalk'){
+   record();Object.assign(v,{stepMM:462,speedCM:178})
+  }else if(k==='reset'){
    record()
    for(const field of ['pants','knees','stripe'])delete v[field]
    Object.assign(v,{ease:6,band:0,bandY:182})
   }else if(k.startsWith('sample')){
    record();v.stripe=samples[+k.slice(6)];v.band||=16
-  }else b.step=Number(k==='step')
+  }else{
+   b.step=Number(k==='step');b.playing=false
+   if(!b.step)b.cycle=0
+   shop.querySelector('.refitBody').scrollTop=0
+  }
   tieBoots(explorer.work,b.v);trouserCard()
  }
  for(const el of shop.querySelectorAll('input')){
@@ -175061,6 +175098,11 @@ function trouserCard(){
   el.oninput=()=>{
    const key=el.dataset.prop||el.dataset.dyeleg
    if(el.dataset.prop)el.previousElementSibling.value=el.value+el.dataset.unit
+   if(key==='cycle'){
+    if(b.playing)shop.querySelector('[data-tailor=play]').click()
+    b.cycle=+el.value/100
+    return
+   }
    if(key==='orbit'){b.orbit=+el.value;return trouserEye()}
    if(!started)record()
    started=true
@@ -175887,6 +175929,26 @@ function settleExplorer(e,dt,walking){
   self.wave=quietMotion.matches?target:clamp(self.wave+Math.sign(target-self.wave)*dt*1.38,0,1)
  }
 }
+// The chest transform starts at the bottom of the jacket. In an upright
+// stance both femur heads sit higher, inside the belt. Solve the pelvis
+// *after* locating the two treads. Neither the eye nor an operating hand
+// follows the rise of a rug or the swing of the unloaded ankle.
+function supportHips(left,right,weight,pace){
+ if(weight<=0)return
+ const reach=.8805-.004*pace
+ function height({hip,foot}){
+  const dx=hip.x-foot.x,dz=hip.z-foot.z
+  const leg=Math.sqrt(Math.max(0,reach*reach-dx*dx-dz*dz))
+  return foot.y+leg-hip.y
+ }
+ const a=height(left),b=height(right)
+ // A little pelvic roll on a threshold. On a single support leg,
+ // limit how far the opposite hip can follow the swinging ankle.
+ const roll=clamp((b-a)*.5,-.011,.011)
+ const level=Math.min(.125,a+roll,b-roll)
+ left.hip.y+=Math.max(0,level-roll)*weight
+ right.hip.y+=Math.max(0,level+roll)*weight
+}
 function naturalStance(e,hips,right){
  const t=quietMotion.matches?0:e.breath||0
  const mix=easeStep(e.settle||0)
@@ -176094,6 +176156,46 @@ function twoBone(start,end,a,b,pole,first,last){
   g.position.copy(p);g.scale.y=v.length();g.quaternion.setFromUnitVectors(upAxis,v.normalize())
  }
 }
+// Release the keys at any phase. Finish the airborne step from its
+// current pose, then gather the support boot. Never move both at once.
+function gatherBoots(g,sole,p,yaw,dt){
+ if(g.parked)return
+ if(!g.stop){
+  g.stop=[]
+  for(const s of [g.s,-g.s]){
+   const boot=g.steps[s>0?1:0],end=sole(s,p),start=boot.p.clone()
+   const angle=blendAngle(boot.yaw,yaw,1)-boot.yaw
+   const distance=start.distanceTo(end)+Math.abs(angle)*.12
+   if(distance<.00001&&!boot.lift)continue
+   g.stop.push({boot,start,end,angle,heading:boot.yaw,lift:boot.lift,
+    pitch:boot.swing||0,h:Math.min(.55,distance*2.2),elapsed:0,
+    duration:clamp(.072+distance*.29+boot.lift*.037,.08,.16)})
+  }
+ }
+ while(g.stop.length&&dt>0){
+  const a=g.stop[0],b=a.boot
+  const part=Math.min(dt,a.duration-a.elapsed)
+  a.elapsed+=part;dt-=part
+  const t=a.elapsed/a.duration,u=easeStep(t)
+  b.p.lerpVectors(a.start,a.end,u)
+  b.yaw=a.heading+a.angle*u
+  b.swing=a.pitch*(1-u)
+  b.lift=a.lift*(1-u)+(1-a.lift)*a.h*Math.sin(pi*t)
+  if(t<1-1e-7)break
+  b.lift=0;b.yaw=yaw;b.p.copy(a.end)
+  g.stop.shift()
+ }
+ if(!g.stop.length){
+  g.parked=true;g.u=0;g.first=true
+ }
+}
+function stepSpan(v){
+ return Number.isFinite(v?.stepMM)?clamp(v.stepMM,420,540)/1000:.462
+}
+function swingBoot(boot,t,forward){
+ boot.swing=forward*(-.23+.36*easeStep((t-.22)/.56))
+ boot.lift=Math.sin(pi*t)**1.4
+}
 // The planted boot stays in ship coordinates through the other boot's
 // swing. Use shorter shuffling steps across the aisle, and lead with
 // the outside foot so the two legs do not cross when strafing.
@@ -176114,30 +176216,43 @@ function placeBoots(e,p,delta,yaw,dt){
  // Integrate heading as well as distance. Looking around with the
  // arrow keys can require a pivot even with the stick centred.
  const spin=Math.abs(angle)
- if(!travel&&!spin&&!g.u)return
+ if(!travel&&!spin)return gatherBoots(g,sole,p,yaw,dt)
+ if(g.stop){
+  if(g.parked)g.s=side<-.05?-1:1
+  else{
+   g.s=g.stop[0].boot===g.steps[0]?-1:1
+   g.u=0;g.first=true
+  }
+  g.stop=null;g.parked=false
+ }
  const lateral=T.MathUtils.smoothstep(Math.abs(side),.24,.97)
- const span=.462-.222*lateral
+ const span=T.MathUtils.lerp(stepSpan(life.deckwear),.24,lateral)
  let amount=travel/span+spin/(travel?.9:.42)
- if(!travel&&!spin)amount=Math.min(g.length-g.u,dt*5.4)
  while(amount>1e-7){
   const s=g.s,boot=g.steps[s>0?1:0],other=g.steps[s>0?0:1]
   if(!g.u){
    g.origin=boot.p.clone();g.heading=boot.yaw
-   g.length=g.first?.52:1
+   g.length=g.first?.52:1;g.lift=boot.lift;g.pitch=boot.swing||0
   }
   const part=Math.min(amount,g.length-g.u)
   amount-=part;g.u+=part
   const t=g.u/g.length
   const target=sole(s,p)
   if(travel){
-   target.addScaledVector(dir,span*(g.length-g.u-amount)+.22-.106*lateral)
+   target.addScaledVector(dir,span*(g.length-g.u-amount+10/21))
    // Keep a little space between the boot edges on a sideways plant.
    const spacing=target.clone().sub(other.p).dot(right)*s
    if(spacing<.171)target.addScaledVector(right,s*(.171-spacing))
   }
   boot.p.lerpVectors(g.origin,target,easeStep(t))
   boot.yaw=blendAngle(g.heading,yaw,easeStep(t))
-  boot.lift=Math.sin(pi*t)**1.4*(travel?1:.58)
+  const toe=dir.dot(V(-Math.sin(yaw),0,-Math.cos(yaw)))
+  swingBoot(boot,t,toe)
+  if(!travel)boot.lift*=.58
+  if(g.lift){
+   boot.swing=T.MathUtils.lerp(g.pitch,boot.swing,easeStep(t*2))
+   boot.lift=boot.lift*(1-g.lift)+g.lift*(1-easeStep(t))
+  }
   if(g.u>=g.length-1e-7){
    boot.lift=0;g.first=false;g.u=0;g.s=-s
   }
@@ -176289,12 +176404,12 @@ function poseExplorer(){
  const base=hips.clone()
  const stance=(!job||windowWalk(job)&&job.walking)&&!seat&&!lounge&&!reading&&!fitting&&!operating&&!grooming&&e.settle>0?naturalStance(e,hips,right):null
  for(const l of e.limbs){
-  const {s,hand,thumb,boot}=l
+  const {s}=l
   const turning=(windowWalk(job)||job?.kind==='seat'&&sitting==='sit')&&job.walking
   // A carrier pickup has a standing approach and its own six footfalls.
   const planted=sitting==='sit'&&!turning&&(job?.kind!=='collect'||job.t>=5.12)
   const aligning=(turning&&job.plants)||(planted&&job?.kind==='rise')
-  const shoe=trying?{p:V(.174-s*.17*bootEdit.step,0,-1.31-s*.141),yaw,lift:0}:job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
+  const shoe=trying?fittingShoe(s):job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
    ((!job&&!seat&&!operating&&!grooming&&!reading)||turning||job?.kind==='curtainPull'&&job.phase==='back'||['teaSwitch','lampPull'].includes(job?.kind)&&!job.hips)&&e.gait?.steps[s>0?1:0]
   const stride=e.pace*s*Math.sin(e.phase),lift=shoe?shoe.lift:e.pace*Math.max(0,s*Math.cos(e.phase))
   const hip=local(hips,s*.093,0,0),foot=local(base,s*.13,0,.054+.407*seated+.104*hipBend)
@@ -176316,20 +176431,35 @@ function poseExplorer(){
   if(shoe)foot.copy(shoe.p)
   else if(planted||seat?.windowSet)foot.copy(sofaBoot(seat||job.pose,s))
   const tread=stepping?bootFloor(foot.x,foot.z,(pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s):bayAt(eye.z,eye.x)?.084:typeof rugHeight==='function'?rugHeight(foot.x,foot.z):.046
-  foot.y=tread+(atSill?.0855:.086)+sideLift+(pivot?.064*pivot.lift:.089*lift)
+  foot.y=tread+(atSill?.0855:.086)+sideLift+(pivot?.064*pivot.lift:(shoe&&shoe.swing!=null?.067:.089)*lift)
   if(job?.kind==='goodnight'&&(!job.perch||job.perch.room))foot.y-=.038
   if(sitting==='dine'||job?.kind==='studio'||privateBed||sitting==='starsSeat'||sitting==='reefSeat'||sitting==='window'||sitting==='readSeat')foot.y-=.045*seated
   // The aft berth faces the 40 mm crossway deck. Blend the boot sole
   // onto that surface independently of the approach tread or rug.
   if(sitting==='sleep')foot.y=T.MathUtils.lerp(foot.y,.040+.0855,seated)
   if(picking&&!drawing||pouring||(pulling||job?.kind==='oven'||job?.kind==='cards')&&job.feet)foot.copy(job.feet[s>0?1:0])
+  l.step={hip,foot,shoe,pivot,stride,lift,tread}
+ }
+ // Fade into the seated and folded hip positions before making
+ // contact. Let the try-on use the same support as a real walk.
+ const stand=(atSill?0:T.MathUtils.smoothstep(hips.y,.76,.932))*
+  (1-T.MathUtils.smoothstep(seated,0,.52))
+ const pace=trying?bootEdit.step*Math.min(1,cabinSpeed(bootEdit.v)/1.55):e.pace
+ supportHips(e.limbs[0].step,e.limbs[1].step,stand,pace)
+ // Use separation along the chest heading so that the hands follow
+ // the opposite feet at every step length, including when scrubbing.
+ const armSwing=(trying||e.gait&&!job&&!seat)?
+  clamp(e.limbs[1].step.foot.clone().sub(e.limbs[0].step.foot).dot(forward)/.49,-1,1):null
+ for(const l of e.limbs){
+  const {s,hand,thumb,boot}=l
+  const {hip,foot,shoe,pivot,stride,lift,tread}=l.step
   twoBone(hip,foot,.448,.436,forward.clone().addScaledVector(right,s*(filtering?.131-.111*easeStep(job.progress):pouring?.131-job.fold*.175:.131)),l.thigh,l.shin)
   // Keep the pad on the front of the bent knee instead of letting the long axis twist it.
   const thighAxis=upAxis.clone().applyQuaternion(l.thigh.quaternion)
   const padNormal=thighAxis.clone().cross(right).normalize()
   const sideAxis=thighAxis.clone().cross(padNormal)
   l.thigh.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(sideAxis,thighAxis,padNormal))
-  boot.position.copy(foot);boot.rotation.set(pivot?.10*pivot.lift:.14*lift,(pouring||service||(job?.kind==='rugRun'||job?.kind==='coatCare'||job?.kind==='softFetch')&&job.feet?job.feet[s>0?1:0].heading:pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s,0,'YXZ')
+  boot.position.copy(foot);boot.rotation.set(pivot?.10*pivot.lift:shoe&&shoe.swing!=null?shoe.swing*lift:.14*lift,(pouring||service||(job?.kind==='rugRun'||job?.kind==='coatCare'||job?.kind==='softFetch')&&job.feet?job.feet[s>0?1:0].heading:pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s,0,'YXZ')
   l.trousers()
   if(e.pace>.2&&lift<.015&&tread>=.064&&Math.abs(foot.y-tread-.086)<.003&&typeof pressRunner==='function')
    pressRunner(boot,foot.x,foot.z,boot.rotation.y)
@@ -176338,7 +176468,7 @@ function poseExplorer(){
    const span=atSill?.2-.009*job.t:rest&&!twist?.2-.009*rest:.191
    shoulder.set(span*s,.474,-.024).applyQuaternion(e.chest.quaternion).add(hips)
   }
-  let wrist=local(hips,(.267-.107*seated)*s,-.087+.262*seated,.125+.114*seated-.16*stride)
+  let wrist=local(hips,(.267-.107*seated)*s,-.087+.262*seated,.125+.114*seated-.16*(armSwing==null?stride:s*armSwing))
   const orientation=new T.Quaternion().setFromEuler(new T.Euler(-1.13+seated*.96,yaw+s*seated*.202,-s*(.64-.42*seated),'YXZ'))
   if(unpacking){
    wrist=local(hips,.338*s,-.03,.122)
