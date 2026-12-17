@@ -2311,6 +2311,9 @@ body:has(.groupLens #crewControls:not([hidden])) #view{inset:auto;left:16px;top:
 .bandRow button:hover{box-shadow:inset 0 0 0 2px #fffa}
 #shop label:has(#bandDye),#shop label:has(#seamDye){display:flex;align-items:center;gap:8px}
 
+/* The asymmetric flight gradient dims the left half of illuminated
+   instruments. Keep only the header and footer scrims aboard. */
+body:has(#home:not([hidden]):not(:empty)) #shade{background:linear-gradient(#020711ab,transparent 15%,transparent 85%,#0208138c)}
 #shop.paperDesk .sub[aria-pressed=true]{background:#173940;color:var(--mint);border-color:var(--mint)}
 #shop.paperDesk #paperHint{font-size:12px;line-height:1.35;min-height:32px}
 #shop.paperDesk #paperHint.blocked{color:#ffd396}
@@ -98552,6 +98555,9 @@ function pickAt(x,y){
  picker.far=7.7
  const hit=firstCabinSurface(picker,true)
  if(!hit)return
+ // A click on the monitor footer asks the explorer to press the
+ // matching page key. The computer and encoder keep separate targets.
+ if(hit.object===monitor&&hit.uv.y<.15)return deskPageKey(hit.uv.x<.5?-1:1)
  for(let cur=hit.object;cur;cur=cur.parent){
   const item=cur.userData.use
   if(item){item.hit=hit.point.clone();return item}
@@ -98619,7 +98625,7 @@ function updateInteraction(){
   const prompt=what+(cursor?'':'   ·   E')
   if(label.textContent!==prompt)label.textContent=prompt
   let dx=x,dy=y+20
-  if(focusItem.root===monitor.parent||focusItem.a==='watchPanel'){
+  if(focusItem.root===monitor.parent||focusItem.a==='watchPanel'||focusItem.a==='deskPage'&&y<innerHeight*.72){
    const corner=monitor.localToWorld(V(-.235,-.331,.014)).project(cabinEye)
    dx=(1+corner.x)*innerWidth*.5
    dy=Math.min(innerHeight-174,(1-corner.y)*innerHeight*.5+7)
@@ -99240,7 +99246,7 @@ function notes(){
   for(const key of pocketIds)if(life.pocketMarks?.[key]?.id===n.id)delete life.pocketMarks[key]
   syncPockets()
   const watch=save.interiors?.terminal?.watch
-  if(watch?.entry===n.id)delete watch.entry
+  if(watch?.entry===n.id){delete watch.entry;if(watch.page>=2)watch.page=0}
   const board=save.interiors?.fieldBoard
   if(board?.note===n.id){delete board.note;mountPapers(board)}
   persist();notes()
@@ -99486,8 +99492,8 @@ function homeProjects(){
   {id:'watchLog',name:'On my watch',place:'Desk · Monitor',prize:'1 dye + 1 seed',
    path:'M2 4h20v13H2zM8 21h8m-4-4v4M9 8a3 3 0 1 0 .1 0m5 1h5m-5 3h3',
    text:'Survey an object in flight. Log an observation about it in the journal. On the watch display, pin that survey, choose your entry and save.',
-   tip:'Each new object you pair with a note earns another seed. The watch follows it even when you fly elsewhere.',
-   actions:[['Watch display',openWatch],['Astro journal',notes]]},
+   tip:'Each new object you pair with a note earns another seed. Choose Large readout or a Log page under Display. Use Page Up or Page Down at the desk to turn pages.',
+   actions:[['Watch display',openWatch],['Astro journal',notes],['Turn page at desk',walkToDisplay]]},
   {id:'deskBind',name:'Bound by hand',place:'Desk · Manuals',prize:'1 dye + 1 flax',
    path:'M3 3h5v18H3zM8 3h5v18H8zM14 4l4-1 4 17-4 1zM4 7h3m2 0h3M4 17h3m2 0h3',
    text:'Harvest a window flower. Tap a garden dye in Desk manuals, add your initials and pull the same book forward or swap it with another. Save the set.',
@@ -117806,9 +117812,12 @@ function stationDesk(){
  glass.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
    float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-   outgoingLight=diffuseColor.rgb*(1.-.22*grazing*grazing)
-     +.17*min(vec3(.095),reflectedLight.indirectSpecular+reflectedLight.directSpecular)
-     +vec3(.007,.009,.012)*smoothstep(.57,.99,vMapUv.y+.08*vMapUv.x);
+   outgoingLight=diffuseColor.rgb*(1.08-.32*grazing*grazing)
+     +(.065+.33*pow(grazing,4.))*min(vec3(.14),reflectedLight.indirectSpecular+reflectedLight.directSpecular)
+     +vec3(.003,.005,.007)*smoothstep(.57,.99,vMapUv.y+.08*vMapUv.x);
+   // The recessed lip masks a little of the lit diffuser at the edges.
+   vec2 edgeDist=min(vMapUv,1.-vMapUv)*vec2(911.,526.);
+   outgoingLight*=.72+.28*smoothstep(0.,3.,min(edgeDist.x,edgeDist.y));
    surfaceInfo=vec4(0.);
    #include <opaque_fragment>`)
  }
@@ -117859,6 +117868,12 @@ function stationDesk(){
   cap.userData={group,label,slot,keyIndex:i,finish:'keycaps',stroke:.004,top:.0108}
   workstation.keys.push(cap)
   if(group==='enter')kb.userData.key=cap
+  if(label==='PG↑'||label==='PG↓'){
+   cap.userData.step=label==='PG↑'?-1:1
+   usable(cap,label==='PG↑'?'Previous display page':'Next display page','deskPage')
+   // Twin tactile bars on the outer shoulders leave the dish free.
+   for(const x of [-.007,.007])padded(cap,edge,x,.011,0,.0009,.0011,.008,.00042)
+  }
   if(slot!=null){
    workstation.shortcuts.push(cap)
    usable(cap,'Shortcut','computer')
@@ -118285,7 +118300,15 @@ function fastLegend(c,slot,body,title,size){
 }
 function keyLegend(c,word,units,size){
  const arrow='→↓←↑'.indexOf(word)
- if(arrow>=0||word==='⌫'){
+ if(word==='PG↑'||word==='PG↓'){
+  c.save();c.scale(size,size)
+  c.font='bold 32px Arial, sans-serif'
+  c.fillText('PG',0,-13,46)
+  c.translate(0,19)
+  if(word==='PG↑')c.rotate(pi)
+  c.beginPath();c.moveTo(-19,-9);c.lineTo(0,3);c.lineTo(19,-9);c.lineTo(19,0);c.lineTo(0,13);c.lineTo(-19,0);c.fill()
+  c.restore()
+ }else if(arrow>=0||word==='⌫'){
   c.scale(size,size)
   if(word==='⌫'){
    c.strokeStyle=c.fillStyle;c.lineWidth=4
@@ -118302,6 +118325,13 @@ function keyLegend(c,word,units,size){
   c.font='bold '+(word.length>1?32:56)*size+'px Arial, sans-serif'
   c.fillText(word==='＼'?'\\':word,0,2,78*units)
   if(word==='F'||word==='J')c.fillRect(-13,32,26,4)
+ }
+}
+function pressDeskPage(step){
+ const key=workstation.keys.find(k=>k.userData.step===step)
+ if(key&&key.getWorldPosition(V()).distanceTo(cabinEye.position)<1.65){
+  useObject(key.userData.use)
+  return true
  }
 }
 function capColour(v,scope){
@@ -118476,52 +118506,151 @@ function lightDelay(km){
  const t=km/299792.458
  return t<60?num(t,2)+' s':t<3600?num(t/60,2)+' min':t<86400?num(t/3600,2)+' h':t<31557600?num(t/86400,2)+' d':num(t/31557600,2)+' yr'
 }
+// A display page is a view of a live survey or a saved observation.
+// Keep the bookmark on the terminal. Never duplicate the journal text.
+const deskFonts={book:'Georgia, serif',sans:'Arial, sans-serif',mono:'monospace'}
+function deskLeaves(d,note){
+ const size=d.printSize??66,face=deskFonts[d.printFace]||deskFonts.book
+ const last=workstation.typeset
+ if(last?.note===note&&last?.size===size&&last?.face===face)return {...last,page:clamp(Math.trunc(d.page||0),0,last.pages.length+1)}
+ const pages=[],rows=Math.max(1,Math.floor(530/(size*1.23)))
+ if(note){
+  const c=monitor.material.map.image.getContext('2d')
+  c.save();c.font=size+'px '+face
+  // Wrap by measured glyph width. Keep hard returns, and split a long
+  // unbroken name at a grapheme boundary instead of losing its suffix.
+  const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter():null
+  const lines=[]
+  for(const paragraph of note.body.split(/\r?\n/)){
+   const letters=segmenter?Array.from(segmenter.segment(paragraph),s=>s.segment):Array.from(paragraph)
+   if(!letters.length)lines.push('')
+   while(letters.length){
+    let end=1,gap=0
+    for(;end<letters.length;end++){
+     if(/\s/.test(letters[end]))gap=end
+     if(c.measureText(letters.slice(0,end+1).join('')).width>1300)break
+    }
+    const split=end<letters.length&&gap?gap+1:end
+    lines.push(letters.splice(0,split).join('').trimEnd())
+   }
+  }
+  while(lines.length)pages.push(lines.splice(0,rows))
+  c.restore()
+ }
+ workstation.typeset={note,pages,size,face}
+ const page=clamp(Math.trunc(d.page||0),0,pages.length+1)
+ return {page,pages,size,face}
+}
+function deskPageKey(step){
+ return workstation.keys.find(k=>k.userData.step===step).userData.use
+}
+function walkToDisplay(){
+ if(mode!=='cabin'){if(travel)finishTravel(true);enterCabin()}
+ closePanel()
+ if(resting)standUp()
+ if($('#shop'))leaveActivity()
+ useObject(deskPageKey(1))
+}
+function deskPagePreview(step){
+ const d=refitDefaults().terminal?.watch||{}
+ const {page,pages}=deskLeaves(d,watchNote(d,watchSource(d)))
+ return (page+step+pages.length+2)%(pages.length+2)
+}
+function saveDeskPage(page){
+ const parts=save.interiors??={},terminal=parts.terminal??={},d=terminal.watch??={}
+ d.page=page
+ updateScreen();persist()
+}
+function paintDeskPage(c,o,status,note,d,layout){
+ const {page,pages,size,face}=layout
+ const next=page===1?(pages.length?'FIELD LOG':'INSTRUMENTS'):page===pages.length+1?'INSTRUMENTS':'NEXT PAGE'
+ const width=1440,light='#fff4df',faint='#c6d6d7',mono='monospace'
+ const rule=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
+ const ink=(s,x,y,size,colour,font=mono,w=1310,weight='')=>{
+  c.fillStyle=colour;c.font=weight+' '+size+'px '+font;c.fillText(s,x,y,w)
+ }
+ // Keep even very light glass tints behind the emissive lettering.
+ rule(0,0,width,832,'rgba(0,9,17,.36)')
+ ink(page===1?'✦  '+status:'✦  FIELD LOG',62,92,46,d.scale,mono,446,'bold')
+ ink(page===1?'SIMULATED RANGE':note.date.slice(0,10),1375-(page===1?415:279),92,43,faint)
+ rule(64,128,1312,3,'#a3bcbd66')
+ if(page===1){
+  c.save();c.translate(-19,20);c.scale(.94,.94);watchIllustration(c,o,d,known(o));c.restore()
+  const km=dist(o)
+  ink(designation(o),685,287,116,light,'Georgia, serif',695)
+  ink(range(km),693,426,78,d.scale,mono,684,'bold')
+  rule(693,482,683,2,'#a3bcbd66')
+  ink('LIGHT TIME',695,556,48,faint)
+  ink(lightDelay(km),693,657,84,light,mono,679)
+ }else{
+  ink(designation(o),501,94,60,light,'Georgia, serif',556)
+  const lines=pages[page-2],y0=412-(lines.length-1)*size*.615+size*.32
+  for(const [i,line] of lines.entries())ink(line,68,y0+i*size*1.23,size,light,face)
+ }
+ rule(64,698,1312,3,'#a3bcbd66')
+ const total=pages.length+2
+ ink('‹  '+String(page+1).padStart(2,'0')+' / '+String(total).padStart(2,'0'),62,787,48,d.accent)
+ const w=Math.min(58,344/total)
+ for(let n=0;n<total;n++)rule(402+n*w,764,w*.78,10,n===page?d.accent:'#acc4ca55')
+ ink(next+'  ›',865,785,45,faint,mono,510)
+}
 function updateScreen(){
  if(!monitor)return
- const style=refitDefaults().terminal?.watch
+ const saved=refitDefaults().terminal?.watch
+ const style=gesture?.pendingPage==null?saved:{...saved,page:gesture.pendingPage}
  const pin=watchSource(style),o=pin||target,note=watchNote(style,pin)
  const status=pin?'ON WATCH':found(o)?'IN ATLAS':inRange()?'IN RANGE':'EN ROUTE'
  const stamp=when(save.t).slice(0,18)
- const key=[o.id,status,known(o),Math.round(dist(o)),stamp,note?.id,save.credits,save.finds.length,JSON.stringify(style)].join('|')
+ const key=[o.id,status,known(o),Math.round(dist(o)),stamp,note?.id,JSON.stringify(style)].join('|')
  if(key===lastScreen)return
  lastScreen=key
  const d={...watchStock,...style}
  workstation.controls.pointer.rotation.z=(80-d.power)*.052
  const map=monitor.material.map
- paintWatch(map.image.getContext('2d'),o,status,stamp,note,d)
+ const c=map.image.getContext('2d')
+ const layout=deskLeaves(d,note)
+ paintWatch(c,o,status,stamp,note,d,layout)
  map.needsUpdate=true
 }
-function paintWatch(c,o,status,stamp,note,d){
- const visible=known(o),light='#e4e9e6',muted='#b2c6c7',km=dist(o)
+function paintWatch(c,o,status,stamp,note,d,layout){
+ // Enforce a minimum emission level for the tiny illuminated legends.
+ const lift=hex=>{
+  const v=new T.Color(hex),y=.2126*v.r+.7152*v.g+.0722*v.b
+  return y<.4?'#'+v.lerp(new T.Color(0xffffff),(.4-y)/(1-y)).getHexString():hex
+ }
+ d={...d,scale:lift(d.scale),accent:lift(d.accent)}
+ const visible=known(o),light='#f5f5ec',muted='#c8dada',km=dist(o)
  const rule=(x,y,w,h=2,col='#a6cece55')=>{c.fillStyle=col;c.fillRect(x,y,w,h)}
  const type=(s,x,y,size,tone=light,face='monospace',w=644)=>{
-  c.fillStyle=tone;c.font=size+'px '+face;c.fillText(s,x,y,w)
+  c.fillStyle=tone;c.font=(face==='monospace'?'600 ':'')+size+'px '+face;c.fillText(s,x,y,w)
  }
  c.save()
  const bg=c.createLinearGradient(0,0,1320,740)
  bg.addColorStop(0,d.paper);bg.addColorStop(1,'#050e14')
  c.fillStyle=bg;c.fillRect(0,0,1440,832)
  rule(0,0,1440,832,'#02081166')
+ if(layout.page)paintDeskPage(c,o,status,note,d,layout)
+ else{
  rule(56,113,1328);rule(56,713,1328)
  type('✧',52,85,58,d.accent,'serif')
  type('A S T E R   /   ORBITAL',128,75,30)
- type(stamp+'  TDB',658,75,26,muted)
+ type(stamp+'  TDB',638,75,29,muted,'monospace',434)
  rule(1110,52,18,18,d.scale)
- type(status,1156,75,32,d.scale)
+ type(status,1156,75,35,d.scale,'monospace',230)
  watchIllustration(c,o,d,visible)
- type(status==='ON WATCH'?'PINNED SURVEY':'FLIGHT TARGET',738,196,27,d.accent)
- type(designation(o),732,290,88,light,'Georgia, serif')
- type(visible?o.kind.toUpperCase():'UNRESOLVED SIGNAL',738,342,31,d.scale)
+ type(status==='ON WATCH'?'PINNED SURVEY':'FLIGHT TARGET',738,196,32,d.accent)
+ type(designation(o),732,290,98,light,'Georgia, serif')
+ type(visible?o.kind.toUpperCase():'UNRESOLVED SIGNAL',738,342,36,d.scale)
  rule(738,381,642)
  for(const [i,[title,value]] of [['SHIP RANGE',range(km)],['LIGHT TIME',lightDelay(km)]].entries()){
   const x=738+i*331
-  type(title,x,434,26,muted)
-  type(value,x,494,41,light,'monospace',309)
+  type(title,x,434,31,muted)
+  type(value,x,494,48,light,'monospace',309)
  }
  rule(738,532,642)
  if(note){
-  type('FIELD LOG   /   '+note.date.slice(0,10),738,587,25,d.accent)
-  c.font='35px Georgia, serif'
+  type('FIELD LOG   /   '+note.date.slice(0,10),738,587,31,d.accent)
+  c.font='40px Georgia, serif'
   let words=Array.from(note.body.replace(/\s+/g,' '))
   for(let i=0;i<2&&words.length;i++){
    let end=Math.min(60,words.length)
@@ -118529,15 +118658,15 @@ function paintWatch(c,o,status,stamp,note,d){
    const stop=words.lastIndexOf(' ',end)
    if(end<words.length&&stop>0)end=stop+1
    const row=words.splice(0,end).join('').trim()+(i&&words.length?'…':'')
-   type(row,738,637+44*i,35,light,'Georgia, serif')
+   type(row,738,634+46*i,40,light,'Georgia, serif')
   }
  }else{
-  type(visible?'ATLAS   /   '+(o.exo||o.star&&o.id!==10?'MODEL RADIUS':o.minor?'EST. RADIUS':'RADIUS'):'TRACKING',738,593,26,d.accent)
-  type(visible?num(o.r,o.r<1?3:o.r<10?2:0)+' km':'Approach to identify',738,657,42)
+  type(visible?'ATLAS   /   '+(o.exo||o.star&&o.id!==10?'MODEL RADIUS':o.minor?'EST. RADIUS':'RADIUS'):'TRACKING',738,593,31,d.accent)
+  type(visible?num(o.r,o.r<1?3:o.r<10?2:0)+' km':'Approach to identify',738,657,50)
  }
- type(visible?'ILLUSTRATION   /   SIMULATED RANGE':'SIMULATED RANGE',56,784,25,muted)
- type(num(save.finds.length)+' IN ATLAS',738,784,28,d.scale)
- type(num(save.credits)+' CR',1110,784,28,light,'monospace',273)
+ type(visible?'‹  ILLUSTRATION   /   SIMULATED RANGE':'‹  SIMULATED RANGE',56,784,29,muted,'monospace',645)
+ type('LARGE READOUT  ›',956,787,42,d.scale,'monospace',424)
+ }
  rule(0,0,1440,832,'rgba(1,4,7,'+((100-d.power)*.01)+')')
  c.restore()
 }
@@ -118676,6 +118805,11 @@ function watchPanel(){
   rows.map(([k,name])=>'<option value="'+k+'" '+(k===current?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>'
  const surveys=save.finds.map(id=>byId.get(id)).filter(o=>o&&found(o))
  const notes=life.notes.filter(n=>n.object===pin?.id&&pin)
+ const {page,pages}=deskLeaves(d,note)
+ const layouts=[[0,'Instruments'],[1,'Large readout'],...pages.map((_,i)=>[2+i,'Log '+(1+i)+' of '+pages.length])]
+ const paging=options('watchPage','Display',layouts,page)+
+  (note&&page>=2?options('watchFace','Type',[['book','Book'],['sans','Sans serif'],['mono','Typewriter']],d.printFace??'book')+
+   options('watchSize','Letter size',[48,54,60,66,72,78,84].map(n=>[n,n+' px']),d.printSize??66):'')
  const pick=options('watchObject','Subject',[['','Flight target'],...surveys.map(o=>[o.id,designation(o)])],pin?.id??'')+
   (notes.length?options('watchEntry','Field log',[['','Show radius'],...notes.map(n=>[n.id,n.body.slice(0,44)])],note?.id??''):'')
  const hint=!surveys.length?'Survey an object in flight to pin it here.':!pin?'Choose a survey. Your flight target stays the same.':
@@ -118686,15 +118820,21 @@ function watchPanel(){
   '<label class="finishLine">'+label+'<input aria-label="'+label+'" data-watch="'+k+'" type="color" value="'+d[k]+'"></label>').join('')
  const scroll=$('#paperTools')?.scrollTop||0
  card('Watch display','<div class="refitNav">'+btn('watchOpen','Screen',!r.watchDetail)+btn('watchDetail','Dial',r.watchDetail)+btn('watchBack','Housing')+'</div>'+
-  '<small id="paperHint" role="status">'+(r.watchDetail?'Drag the brass dial up or down, or tap − and + on the bezel.':hint)+'</small><div class="refitBody" id="paperTools">'+pick+
+  '<small id="paperHint" role="status">'+(r.watchDetail?'Drag the brass dial up or down, or tap − and + on the bezel.':hint)+'</small><div class="refitBody" id="paperTools">'+pick+paging+
   finishDial('power','Backlight',42,100,1,d.power,1,'%')+colours+finishDial('size','Illustration',68,108,1,d.size,1,'%')+
   finishDial('roll','Art angle',-45,45,1,d.roll,1,'°')+
+  '<p>After saving, tap the left or right end of the screen’s bottom strip or press Page Up or Page Down at the desk. Pin a field log to read it in full and choose the type.</p>'+
   '<p>Light time is the one-way estimate at the simulated distance. Art scale and angle are decorative.</p>'+btn('watchReset','Reset colours and dials')+
   '</div><div class="refitFoot">'+button('refit','Undo','sub','data-cmd="undo" id="undoFinish" '+(r.past.length?'':'disabled'))+btn('cancel','Cancel')+
   button('refit','Save design','primary','data-cmd="save"')+'</div>','bespoke paperDesk')
  $('#paperTools').scrollTop=scroll
- $('#watchObject').onchange=e=>{setWatch({object:e.target.value===''?null:Number(e.target.value),entry:null});watchPanel()}
- if($('#watchEntry'))$('#watchEntry').onchange=e=>{setWatch({entry:e.target.value===''?null:Number(e.target.value)});watchPanel()}
+ $('#watchObject').onchange=e=>{setWatch({object:e.target.value===''?null:Number(e.target.value),entry:null,page:Math.min(page,1)});watchPanel()}
+ if($('#watchEntry'))$('#watchEntry').onchange=e=>{setWatch({entry:e.target.value===''?null:Number(e.target.value),page:e.target.value===''?Math.min(page,1):page>=2?2:page});watchPanel()}
+ $('#watchPage').onchange=e=>{setWatch({page:+e.target.value});watchPanel()}
+ if($('#watchFace')){
+  $('#watchFace').onchange=e=>{setWatch({printFace:e.target.value,page:2});watchPanel()}
+  $('#watchSize').onchange=e=>{setWatch({printSize:+e.target.value,page:2});watchPanel()}
+ }
  for(const input of $('#paperTools').querySelectorAll('input')){
   let stroke={}
   input.oninput=()=>{
@@ -168366,10 +168506,10 @@ function approachProp(item){
   if(j.walkFrom.z<3.2||j.walkFrom.z>4.44||j.via.length>1)
    j.via.splice(-1,0,V(1.047,1.61,j.dest.z))
   j.keyZ=g.position.z
- }else if(a==='computer'||a==='chart'){
-  const key=a==='chart'?workstation.keys.find(k=>k.userData.label==='ENTER'):g.userData.slot!=null?g:uses.find(u=>u.root.userData.key).root.userData.key
+ }else if(a==='computer'||a==='chart'||a==='deskPage'){
+  const key=a==='chart'?workstation.keys.find(k=>k.userData.label==='ENTER'):a==='deskPage'||g.userData.slot!=null?g:uses.find(u=>u.root.userData.key).root.userData.key
   const pt=key.localToWorld(V(0,key.userData.top,0))
-  const j=approach(item,V(-1.24,1.61,pt.z+.173),pi/2,-.52,'computer')
+  const j=approach(item,V(-1.24,1.61,pt.z+.173),pi/2,a==='deskPage'?-.72:-.52,'computer')
   j.pt=pt;j.key=key;j.keyRest=key.position.y
  }else if(a==='fieldBook'){
   const pt=g.localToWorld(V(.126,.024,.034))
@@ -168828,6 +168968,15 @@ function updateUse(dt){
    j.goal.anchor=j.contact??=indexContact(j.goal.q,upAxis)
   }else reach(j,j.pt.clone().add(V(0,.014-.032*down,0)),pulse(.08,.59,.86,1.22),-.55,.84,.166,true)
   if(!j.pressed&&!j.dose?.returning&&t>.66){j.pressed=true;ping();if(j.bedside)clickLantern();else if(j.kind==='switch')changeLight()}
+  if(j.item.a==='deskPage'){
+   if(j.pendingPage==null&&t>.66)j.pendingPage=deskPagePreview(key.userData.step)
+   // Look back up as the wrist withdraws, without moving the fingertip.
+   const look=curve(.98,1.86),delta=monitor.getWorldPosition(V()).sub(j.dest)
+   cabinPose.pitch+=look*(Math.atan2(delta.y,Math.hypot(delta.x,delta.z))-j.pitch)
+   cabinPose.yaw=j.yaw+look*(Math.atan2(-delta.x,-delta.z)-j.yaw)
+   if(t>=1.86)finish(()=>saveDeskPage(j.pendingPage))
+   return
+  }
   if(j.item.a==='linenDrawer'&&t>1.39){
    // Retreat before the powered slide releases. Keep the player
    // facing the cabinet, with clear space in front of both boots.
@@ -170510,6 +170659,10 @@ window.addEventListener('keydown',e=>{
   else if(k==='arrowright'||k==='arrowleft'){
    e.preventDefault();turnPage(folio,k==='arrowright')
   }
+  return
+ }
+ if(mode==='cabin'&&!resting&&!scopeView&&!jovSession&&!$('#shop')&&$('#cabinBar')&&(k==='pageup'||k==='pagedown')){
+  if(pressDeskPage(k==='pageup'?-1:1))e.preventDefault()
   return
  }
  if(k==='h'&&mode==='cabin'&&$('#labelBtn'))flipLabels()

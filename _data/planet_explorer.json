@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "5398b840f71b2bf89ccde156f25480ee162cd12c7718d1c06a380f166ddb3152",
+    "title": "Desk pages",
+    "note": "Bring a favourite observation back to the command desk. Read your full journal entry on the monitor, set the type and size, or switch to a larger view of distance and light time. Your explorer presses the key, looks back up and leaves the screen on the page you chose.",
+    "tip": "Choose Missions → Cabin jobs → On my watch. Under Watch display, choose Large readout or pair a survey with a field log and select a log page. Save, then choose Turn page at desk. Tap the left or right end of the screen’s bottom strip or use Page Up and Page Down nearby.",
+    "alt": "The command monitor shows an illustration of Saturn with an enlarged ship distance and light time. The Watch display panel is set to Large readout.",
+    "date": "2026-12-17",
+    "build": "5398b840f71b",
+    "number": 38,
+    "mb": 51.4,
+    "image": "5398b840f71b.jpg"
+  },
+  {
     "sha256": "6a99971b86cfdc0af5d12f5c12f069afcfd3547bc2757cbdc3bee2048e5cc6be",
     "title": "Cabin view",
     "note": "Settle on a field of view that feels comfortable from the aisle. Preview your stride in place, soften the movement of your head and smooth fine lines on hardware and upholstery. Tripod photos also keep the same sunlight across all four samples.",
