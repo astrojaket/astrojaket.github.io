@@ -2498,6 +2498,14 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
 #shop.stepPanel #fitNote{font-size:12px;line-height:1.3}
 @media(max-width:700px){#shop.stepPanel{width:auto}}
 @media(max-height:740px),(max-width:700px){#shop.stepPanel{max-height:60dvh;gap:6px;padding:10px}#stepMap button{height:32px}}
+
+/* The composition guides are outside the camera render target. */
+body.shoot:has(#finder.tripod)::after{
+ content:"";position:fixed;inset:0;z-index:1;pointer-events:none;
+ background:linear-gradient(90deg,transparent calc(33.333% - .5px),#fff4 33.333%,transparent calc(33.333% + 1px),transparent calc(66.667% - .5px),#fff4 66.667%,transparent calc(66.667% + 1px)),
+ linear-gradient(transparent calc(33.333% - .5px),#fff4 33.333%,transparent calc(33.333% + 1px),transparent calc(66.667% - .5px),#fff4 66.667%,transparent calc(66.667% + 1px))
+}
+#finder.tripod #stack{color:#ffdcaa;border-color:#ca9658;background:#4f3826}
 </style></head>
 <body>
 <div id="launch">
@@ -83194,6 +83202,10 @@ function drawCabin(dt){
  curlSteam()
  solarMotion()
  eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='inkDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
+ if(finder?.tripod&&finder.remaining){
+  try{tripodExposure(finder)}finally{cabinEye.position.copy(still)}
+  return
+ }
  // The glass is rigidly mounted. Keep the stars fixed to the ship when
  // the player leans, rolls or turns towards a side room.
  drawSpace(pos,rot.clone().multiply(portRotation).multiply(cabinEye.quaternion),target)
@@ -99331,6 +99343,11 @@ function homeProjects(){
    text:'Move a tool on the rug and guide your companion through the three obstacles. Weave a new cover with the flax.',
    tip:!denRoom()?'Install a pet sanctuary.':'Select a lead. Drag the hurdle, tunnel or poles and choose Save & run.',
    actions:denRoom()?[['Lead rack',()=>openAgility()],['Hand loom',speakerLoom]]:[['Rooms +',()=>backHome('rooms')]]},
+  {id:'stillLife',name:'Still life',place:'Photo studio · Command cabin',prize:'1 dye · 1 flax',
+   path:'M2 6h5l2-3h6l2 3h5v11H2zM16 11a4 4 0 1 1-8 0 4 4 0 0 1 8 0M9 17l-3 5m9-5 3 5m-6-5v5',
+   text:'Photograph your home. Line up the window, a favourite plant or a sleeping companion. Tripod blends four samples of a single instant.',
+   tip:'Drag to aim and choose Capture. Adjust the print, then choose Keep & frame. Save it beside the sofa. The grid stays off the print.',
+   actions:[['Tripod camera',()=>cameraMode(true,null,true)],['Photo studio',studio],['Hand loom',speakerLoom]]},
   {id:'quietSteps',name:'Quiet steps',place:'Aisle lights · Command cabin',prize:'1 yarn',
    path:'M3 3v18m18-18v18M7 6h3m4 0h3M7 12h3m4 0h3M7 18h3m4 0h3',
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
@@ -105555,29 +105572,79 @@ function manualLens(zmap,quad,vertexShader,cam,size){
   uniforms.negative.value=null
  }
 }
-function cameraMode(inside,self=null){
+// Four rotated samples of the same instant. Offset the optical centres
+// of both scenes together. No simulation, footsteps or pet movement
+// between reads. Average in linear light before developing the print.
+function tripodExposure(f){
+ const ctx=f.buffer,{width:w,height:h}=ctx.canvas,screen=renderer.domElement
+ const {width:sw,height:sh}=screen,view=eye.aspect,aspect=cabinEye.aspect
+ const sample=canvas(w,h),light=new Float32Array(w*h*3)
+ const linear=Float32Array.from({length:256},(_,i)=>new T.Color(i/255,0,0).convertSRGBToLinear().r)
+ const encode=Uint8ClampedArray.from({length:4097},(_,i)=>255*new T.Color(i/4096,0,0).convertLinearToSRGB().r)
+ const heading=rot.clone().multiply(portRotation).multiply(cabinEye.quaternion)
+ const shadows=renderer.shadowMap.autoUpdate
+ try{
+  let pixels
+  for(const [x,y] of [[3,1],[-1,3],[-3,-1],[1,-3]]){
+   for(const camera of [eye,cabinEye]){
+    camera.setViewOffset(sw,sh,x/8,y/8,sw,sh)
+   }
+   drawSpace(pos,heading,target)
+   pass()
+   renderer.shadowMap.autoUpdate=false
+   sample.drawImage(screen,0,0,w,h)
+   pixels=sample.getImageData(0,0,w,h)
+   const a=pixels.data
+   for(let i=0,j=0;i<a.length;i+=4){
+    light[j++]+=linear[a[i]];light[j++]+=linear[a[i+1]];light[j++]+=linear[a[i+2]]
+   }
+  }
+  const a=pixels.data
+  for(let i=0,j=0;i<a.length;i+=4){
+   a[i]=encode[Math.round(light[j++]*1024)]
+   a[i+1]=encode[Math.round(light[j++]*1024)]
+   a[i+2]=encode[Math.round(light[j++]*1024)]
+  }
+  sample.putImageData(pixels,0,0)
+  ctx.filter=f.exposure;ctx.drawImage(sample.canvas,0,0);ctx.filter='none'
+ }finally{
+  renderer.shadowMap.autoUpdate=shadows
+  eye.aspect=view;eye.fov=54;eye.clearViewOffset()
+  cabinEye.aspect=aspect;cabinEye.clearViewOffset()
+ }
+}
+function captureMode(){
+ const f=finder
+ if(f.remaining)return
+ if(f.count===5){f.count=1;f.tripod=f.inside&&!f.crew}
+ else if(f.tripod)f.tripod=false
+ else f.count=5
+ $('#stack').textContent=f.tripod?'Tripod':f.count===1?'Single':'Stack ×5'
+ $('#finder').classList.toggle('tripod',f.tripod)
+}
+function cameraMode(inside,self=null,tripod=false){
  if(inside&&mode!=='cabin'&&!travel)enterCabin()
  if(travel||scan||scopeView||$('#shop'))return tell('Finish your current activity first')
  closePanel();speed=0
- finder={inside,self,fov:self?(eye.aspect<1?52:28):inside?68:54,original:rot.clone(),effect:0,count:1,remaining:0}
+ finder={inside,self,tripod,fov:self?(eye.aspect<1?52:28):inside?68:54,original:rot.clone(),effect:0,count:1,remaining:0}
  if(!inside)rot.copy(look(target.p.clone().sub(pos)))
  document.body.classList.add('shoot')
- const d=$('#finder');d.hidden=false
+ const d=$('#finder');d.hidden=false;d.classList.toggle('tripod',tripod)
  d.innerHTML=(inside?'<small id="subjectHint"></small>':'')+row(self?portraitControls():inside?tap('Look here',beckon,'sub','id="beckon"')+tap('Focus',closeFocus,'sub','id="focusMode" aria-pressed="false"'):'<small>Drag to frame</small>',slider('lens','FOV',4,90,finder.fov),slider('ev','EV',-2,2,0,.25),tap('Natural',e=>{
   finder.effect=(finder.effect+1)%4;$('#filterName').textContent=['Natural','Honey','Silver','Aurora'][finder.effect]
- },'sub','id="filterName"'),self?'':tap('Single',()=>{finder.count=finder.count===1?5:1;$('#stack').textContent=finder.count===1?'Single':'Stack ×5'},'sub','id="stack"'),tap('Capture',shutter,'primary','id="shutter"'),tap('Exit',()=>endCamera()))
+ },'sub','id="filterName"'),self?'':tap(tripod?'Tripod':'Single',captureMode,'sub','id="stack" title="Cycle capture mode"'),tap('Capture',shutter,'primary','id="shutter"'),tap('Exit',()=>endCamera()))
 }
 function endCamera(){
  if(!finder)return
  releaseLens()
  if(finder.crew)releaseCrew(finder.crew)
  rot.copy(finder.original);finder=null;drag=null
- $('#finder').hidden=true;$('#finder').replaceChildren();document.body.classList.remove('shoot')
+ $('#finder').classList.remove('tripod');$('#finder').hidden=true;$('#finder').replaceChildren();document.body.classList.remove('shoot')
  $('#view').style.filter='';eye.fov=54;eye.updateProjectionMatrix()
 }
 function shutter(){
  if(finder.remaining||finder.self&&!finder.self.framed)return
- const w=Math.round(Math.min(960,720*eye.aspect)),h=Math.round(w/eye.aspect)
+ const w=Math.round(finder.tripod?Math.min(1440,1080*eye.aspect,renderer.domElement.width):Math.min(960,720*eye.aspect)),h=Math.round(w/eye.aspect)
  finder.buffer=canvas(w,h);finder.remaining=finder.total=finder.count
  $('#shutter').disabled=true;ping(990,.12)
 }
@@ -105588,6 +105655,7 @@ function renderFinder(dt){
  $('#view').style.filter=effect
  if(f.inside){
   if(f.self)f.self.turn=+$('#turnPose').value
+  f.exposure=effect
   drawCabin(dt)
   if(f.self)framePortrait(f)
   else if(f.remaining||!f.lastHint||performance.now()-f.lastHint>180){
@@ -105616,7 +105684,9 @@ function renderFinder(dt){
  }
  else{eye.fov=f.fov;eye.updateProjectionMatrix();drawSpace(pos,rot,target)}
  if(!f.remaining)return
- const c=f.buffer,w=c.canvas.width,h=c.canvas.height,sample=canvas(w,h)
+ const c=f.buffer
+ if(!f.tripod){
+ const w=c.canvas.width,h=c.canvas.height,sample=canvas(w,h)
  sample.filter=effect;sample.drawImage(renderer.domElement,0,0,w,h)
  // Independent simulated sensor grain averages out in a registered stack.
  const pixels=sample.getImageData(0,0,w,h),a=pixels.data
@@ -105625,11 +105695,16 @@ function renderFinder(dt){
  }
  sample.putImageData(pixels,0,0)
  c.globalAlpha=1/(f.total-f.remaining+1);c.drawImage(sample.canvas,0,0);c.globalAlpha=1
+ }
  if(--f.remaining)return
  const framed=bearing(target)>Math.cos(f.fov*pi/360*Math.min(1,eye.aspect)*.83)&&dist()<target.r*50&&known(target)
  const subject=f.port?designation(target)+' through glass':f.inside?areaName(cabinEye.position):framed?designation(target):'Deep sky'
  const portrait=f.portrait
  developing={cast:f.cast,portrait,port:f.port,awake:f.awake,image:c.canvas,title:f.cast?'Together · '+f.cast.design.order.map(k=>save.pets[k].name).join(', '):portrait!=null?save.pets[portrait].name+(f.awake?' awake':' asleep'):subject,date:when(save.t),job:!f.inside&&framed?target.id:0,meta:f.total+(f.total===1?' frame · ':' frames · ')+f.fov+'° · EV '+$('#ev').value}
+ if(f.tripod){
+  developing.tripod=true
+  developing.meta='Tripod · 4 samples · '+f.fov+'° · EV '+$('#ev').value
+ }
  if(f.self){
   developing.self={turn:f.self.turn,wave:f.self.wave>.5}
   developing.title='Wish you were here'
@@ -105645,7 +105720,7 @@ function renderFinder(dt){
 function develop(){
  const d=developing
  page('Darkroom',proofControls(d,row(slider('black','Contrast',70,170,105),slider('sat','Colour',0,200,105),slider('lift','Light',50,160,100))+
- row(tap('Keep print',()=>keepPrint(d,$('#proof')),'primary'),d.closeLens||d.self?tap('Keep & frame',()=>keepPrint(d,$('#proof'),true)):'',tap('Discard',studio))),studio)
+ row(tap('Keep print',()=>keepPrint(d,$('#proof')),'primary'),d.closeLens||d.self||d.tripod?tap('Keep & frame',()=>keepPrint(d,$('#proof'),true)):'',tap('Discard',studio))),studio)
  const el=$('#proof'),c=el.getContext('2d')
  el.width=d.image.width;el.height=d.image.height
  el.parentElement.style.width='min(100%, '+(42*el.width/el.height)+'vh)'
@@ -105673,6 +105748,7 @@ function keepPrint(d,el,frame=false){
  }catch{return tell('Storage full · download or remove older prints first')}
  else memoryPhotos.set(id,data)
  const print={id,title:d.title,date:d.date,meta:d.meta}
+ if(d.tripod)print.tripod=true
  if(d.closeLens)life.closeLens=d.closeLens
  if(layers)print.layers=layers
  if(d.watch)print.watch=d.watch
@@ -105719,7 +105795,7 @@ function keepPrint(d,el,frame=false){
 function studio(){
  developing=null
  if(mode!=='cabin')enterCabin()
- page('Photo studio',row(tap('Sky camera',()=>cameraMode(false),'primary'),tap('Cabin camera',()=>cameraMode(true)),save.rooms.includes('kitchen')&&portraitGlass().silver>=25?tap('Mirror portrait',mirrorStudio):'',tap('Paint',paintWorld),tap('Sky calendar',calendar),...(save.rooms.includes('studio')?[tap('Easel',()=>openPaper(false)),tap('Sun prints',()=>openPaper(true))]:[]))+'<p><b>Eye contact · '+save.pets.filter((_,k)=>life.jobs.includes(alertJob(k))).length+'/'+save.pets.length+'</b> · Face a companion and choose Look here. Keep a shot with both eyes open to earn a heart, dye and their eye colours at the loom once per companion.</p><p><b>Nap portraits · '+save.pets.filter((_,k)=>life.jobs.includes(napJob(k))).length+'/'+save.pets.length+'</b> · Centre a sleeping face in the cabin camera. The first print you keep for each companion earns a heart and yarn for your loom.</p><p><b>Window colours</b> · Photograph a nearby world through the cabin glass. Select Sample colours in the darkroom and keep the print. The first palette for each world earns one dye. Open a print to use its colours on cabin fittings or at the loom.</p><p><b>Night watch</b> · At the observatory, centre and focus a world. Keep a print for 60 CR and a dye the first time for each world. Select a print below to preview it on the observation wall.</p><p>Frame a known target near the centre from within 50 radii. Each new portrait earns 75 CR. Hang a print over your bunk or use Decorate → Landscape frame to display it beside the sofa.</p><div class="album">'+life.photos.map(p=>tap('<img alt="" src="'+(getPhoto(p.id)||'')+'"><b>'+esc(p.title)+'</b><small>'+p.date+'</small>',()=>albumPage(p),'print')).join('')+'</div>')
+ page('Photo studio',row(tap('Sky camera',()=>cameraMode(false),'primary'),tap('Cabin camera',()=>cameraMode(true)),tap('Tripod',()=>cameraMode(true,null,true)),save.rooms.includes('kitchen')&&portraitGlass().silver>=25?tap('Mirror portrait',mirrorStudio):'',tap('Paint',paintWorld),tap('Sky calendar',calendar),...(save.rooms.includes('studio')?[tap('Easel',()=>openPaper(false)),tap('Sun prints',()=>openPaper(true))]:[]))+'<p><b>Tripod</b> · Frame a still life with the grid. Capture combines four views of one instant for smoother edges. Keep & frame a print beside the sofa for dye and flax.</p><p><b>Eye contact · '+save.pets.filter((_,k)=>life.jobs.includes(alertJob(k))).length+'/'+save.pets.length+'</b> · Face a companion and choose Look here. Keep a shot with both eyes open to earn a heart, dye and their eye colours at the loom once per companion.</p><p><b>Nap portraits · '+save.pets.filter((_,k)=>life.jobs.includes(napJob(k))).length+'/'+save.pets.length+'</b> · Centre a sleeping face in the cabin camera. The first print you keep for each companion earns a heart and yarn for your loom.</p><p><b>Window colours</b> · Photograph a nearby world through the cabin glass. Select Sample colours in the darkroom and keep the print. The first palette for each world earns one dye. Open a print to use its colours on cabin fittings or at the loom.</p><p><b>Night watch</b> · At the observatory, centre and focus a world. Keep a print for 60 CR and a dye the first time for each world. Select a print below to preview it on the observation wall.</p><p>Frame a known target near the centre from within 50 radii. Each new portrait earns 75 CR. Hang a print over your bunk or use Decorate → Landscape frame to display it beside the sofa.</p><div class="album">'+life.photos.map(p=>tap('<img alt="" src="'+(getPhoto(p.id)||'')+'"><b>'+esc(p.title)+'</b><small>'+p.date+'</small>',()=>albumPage(p),'print')).join('')+'</div>')
 }
 function albumPage(p,confirm=false){
  const data=getPhoto(p.id)
@@ -130735,6 +130811,14 @@ function dragPrint(e,phase){
   }
  }
 }
+function stillLifeBonus(){
+ const v=save.interiors?.gallery
+ if(life.jobs.includes('stillLife')||v?.away||!v?.mount||!deck.getObjectByName(frameSites.gallery))return ''
+ const {panes,count}=picturePlan(v)
+ if(!panes.slice(0,count).some(q=>life.photos.some(p=>p.id===q.photo&&p.tripod)&&getPhoto(q.photo)))return ''
+ life.jobs.push('stillLife');save.loom.dye++;save.loom.flax++
+ return 'Still life · +1 dye · +1 flax'
+}
 function pairBonus(){
  if(life.jobs.includes('printPair'))return ''
  for(const key of Object.keys(frameSites)){
@@ -135125,7 +135209,7 @@ function refitCommand(el){
   if(pruning)takeShelfCut(r.parts.vinePot)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[bloomReward,planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[bloomReward,planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
   if(pruning&&cmd==='save'){viewBefore=snapshot();openIvy(2)}
   if(cmd==='saveWhisk')startWhisk()
@@ -148795,7 +148879,14 @@ function drawThroughHatch(){
  try{renderer.render(deck,cabinEye)}
  finally{renderer.renderBufferDirect=direct}
 }
-function collectGlass(cam,across,patch){
+// Keep the wearer and companions intact, including individual paws and fingers.
+function reflectedActor(m){
+ for(let n=m.parent;n;n=n.parent){
+  if(n===explorer.root||petModels.some(p=>p?.root===n))return true
+ }
+ return false
+}
+function collectGlass(cam,across,patch,farGlass){
  const hidden=hatchSight(cam)
  const q=cam.position,axis=across?'x':'z'
  const focus=Math.max(reflected.width*cam.projectionMatrix.elements[0],
@@ -148812,10 +148903,11 @@ function collectGlass(cam,across,patch){
   portSphere.copy(g.boundingSphere).applyMatrix4(m.matrixWorld)
   const depth=Math.max(cam.near,Math.abs(portSphere.center[axis]-q[axis])-portSphere.radius)
   const density=densityLimit/depth
-  // Subpixel hardware has negligible contrast after glazing. Retain
-  // even very fine lit strips, indicators and decorative light sources.
-  if(2*portSphere.radius*density<1.65&&mat.isMeshStandardMaterial&&
-     !mat.emissiveMap&&!mat.emissive.getHex())return hideFromGlass(m)
+  // Distant hardware loses contrast through the unsilvered port.
+  // Keep lit strips, instruments and lamps even at subpixel size.
+  const pixels=2*portSphere.radius*density
+  if(pixels<(farGlass?10:1.65)&&mat.isMeshStandardMaterial&&
+     !mat.emissiveMap&&!mat.emissive.getHex()&&(pixels<1.65||!reflectedActor(m)))return hideFromGlass(m)
   // Group like finishes. A square edge suffices only when its entire
   // fillet falls inside one reflection pixel. Detailed replacement
   // materials with per-part UV sets keep the original mesh.
@@ -148985,7 +149077,7 @@ function reflectPort(){
    optics.foilPatch.value.copy(patch)
   }
   if(roomCover.shadow.map)renderer.shadowMap.autoUpdate=false
-  collectGlass(cam,across,patch)
+  collectGlass(cam,across,patch,!id&&!silver&&d>2.4&&!finder&&!refit&&!gesture)
   renderer.setRenderTarget(reflected);renderer.setClearColor(0,0);renderer.clear()
   renderer.render(deck,cam)
   if(silver){
