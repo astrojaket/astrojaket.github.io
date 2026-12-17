@@ -787,6 +787,20 @@ nav svg{width:21px;height:21px}
 #pieceHint{color:#bbcec9;font-size:12px;min-height:32px;line-height:16px}
 #pieceHint.warning{color:#ffb291}
 #shop.piece button:disabled{opacity:.43}
+#shop.piece:has([data-piece=badge])>.refitNav{gap:4px}
+#shop.piece:has([data-piece=badge])>.refitNav button{min-width:0;flex:1;padding-inline:2px}
+#shop.piece #leatherMark{font-size:13px}
+#shop.piece #badgeName{box-sizing:border-box;display:block;width:100%;font:inherit;font-size:16px;background:#0c1923;color:white;padding:8px;border:1px solid #527174;border-radius:7px;margin:5px 0}
+#shop.piece #leatherMark .refitNav{display:flex;margin:7px 0;gap:5px}
+#shop.piece #leatherMark button{flex:1;overflow-wrap:anywhere;min-width:0;padding:5px}
+#shop.piece #leatherMark [aria-pressed=true]{background:#26504d;color:#ecfff8;border-color:#81d2c3}
+#shop.piece #badgePet{flex:1.8}
+#shop.piece .markInks{display:flex;gap:6px;margin:10px 0}
+#shop.piece .markInks label{flex:1;min-width:0}
+#shop.piece .markInks input{display:block;width:100%;padding:1px;margin:3px 0;height:34px;cursor:pointer}
+#shop.piece #leatherMark .dial{display:grid;grid-template-columns:52px 41px minmax(0,1fr);align-items:center}
+#shop.piece #leatherMark .dial input{grid-area:1/3;margin:0;height:28px}
+#shop.piece #leatherMark output{grid-area:1/2}
 #shop.piece .refitBody{min-height:0}
 @media(max-width:700px){#shop.piece{height:48dvh}#shop.piece .refitBody{flex:1}}
 @media(max-height:510px){#shop.piece{height:auto;max-height:calc(100dvh - 60px);width:295px;left:auto;padding:9px;gap:4px}}
@@ -86856,9 +86870,10 @@ function tabbyTail(group,curves){
   return {position,normal,row,local,slope,hair}
  })
  const weights=[0,0,0,0,0],dir=V()
- let lastSit,lastFold,lastFlick,lastSweep
- return (sit,fold,sweep,flick)=>{
-  if(sit===lastSit&&fold===lastFold&&sweep===lastSweep&&flick===lastFlick)return
+ let lastSit,lastFold,lastFlick,lastSweep,lastSeat
+ return (sit,fold,sweep,flick,seat,turning)=>{
+  if(sit===lastSit&&fold===lastFold&&sweep===lastSweep&&flick===lastFlick&&lastSeat===seat&&!turning)return
+  lastSeat=seat
   lastSit=sit;lastFold=fold;lastSweep=sweep;lastFlick=flick
   const loose=(1-fold)*(1-sweep)
   weights[0]=loose*(1-sit)*(1-flick)
@@ -86866,6 +86881,7 @@ function tabbyTail(group,curves){
   weights[2]=fold
   weights[3]=(1-fold)*sweep
   weights[4]=loose*(1-sit)*flick
+  const guide=turning&&knitTailGuide(turning,group)
   posed[0].set(0,0,0)
   for(let k=0;k<5;k++)posed[0].addScaledVector(guides[k].line[0],weights[k])
   for(let i=0;i<rows;i++){
@@ -86876,6 +86892,7 @@ function tabbyTail(group,curves){
    }
    const h=Math.cos(b)
    dir.set(-h*Math.sin(a),Math.sin(b),-h*Math.cos(a))
+   if(guide)guide(posed[i],dir)
    posed[i+1].copy(posed[i]).addScaledVector(dir,link)
   }
   const ease=T.MathUtils.smoothstep
@@ -86888,6 +86905,7 @@ function tabbyTail(group,curves){
    mat.scale(side.set(taper*(1+fold*(.126*roll+.16*end)),taper,1))
    mat.elements[13]-=fold*(.0032*roll+.0025*end+.0038*ease(t,.952,1))
   }
+  if(seat)restOnKnit(seat,group,layers[0],frames,fold)
   for(const {position,normal,row,local,slope,hair} of layers){
    const p=position.array,n=normal.array
    for(let j=0,f=0;j<row.length;j++,f+=3){
@@ -98830,8 +98848,8 @@ function fitFootprint(mesh,foot,lift,pitch,planted,surface,sample){
   g.userData.sole=[...samples.values()]
  }
  foot.updateWorldMatrix(true,false)
- surface.updateWorldMatrix(true,false)
- const toBed=new T.Matrix4().copy(surface.matrixWorld).invert().multiply(foot.matrixWorld)
+ surface?.updateWorldMatrix(true,false)
+ const toBed=surface?new T.Matrix4().copy(surface.matrixWorld).invert().multiply(foot.matrixWorld):foot.matrixWorld
  const pt=V()
  let dip=-Infinity
  for(const i of g.userData.sole){
@@ -98839,7 +98857,7 @@ function fitFootprint(mesh,foot,lift,pitch,planted,surface,sample){
   pt.y+=.186
   pt.applyMatrix4(toBed)
   const y=sample(pt.x,pt.z)
-  dip=Math.max(dip,y-pt.y)
+  if(y!=null)dip=Math.max(dip,y-pt.y)
  }
  if(Number.isFinite(dip)){
   const correction=dip-.0025+lift*planted
@@ -99721,7 +99739,7 @@ function walkFriend(dt,k){
   const balance=!k&&w.pouf
   const curl=w.pouf&&w.state==='up'?(balance?.12:1)*(1-smooth(t,.09,.8)):sofaJump?1-T.MathUtils.smoothstep(t,.049,.835):
    air?(w.bed!=null?1-smooth(t,.379,.802):1-smooth(t,.107,.664)):0
-  const wrapped=turning&&balance?.12+.88*smooth(w.poufAge,.29,1.14):1
+  const wrapped=turning&&balance?.12+.88*smooth(w.poufAge,.026,w.pouf.start<0?.624:.782):1
   const parked=showingFeet&&!w.fittingWalk?.38:seated?wrapped:Math.max(curl,sit)
   const sweep=air||sun||turning&&balance?(sofaJump||w.pouf?1.22:4)*parked*(1-parked):0
   if(air){
@@ -99729,7 +99747,12 @@ function walkFriend(dt,k){
    tail.position.y+=.025*parked*smooth(t,0,.137)
   }
   if(sofaJump)tail.position.y+=.055*smooth(t,.08,.43)*(1-smooth(t,.723,.977))
-  if(!k)tail.userData.bend(parked,tucked,sweep,tail.userData.hook)
+  if(!k){
+   const support=seated&&w.pouf&&!petTrial&&tucked>.85?w.pouf:null
+   if(support)loadPouf(support,k,1,tucked)
+   tail.userData.bend(parked,tucked,sweep,tail.userData.hook,support,w.pouf?.room&&(turning||air)?w.pouf:null)
+   if(support)head.position.y-=((support.jawDrop||0)+.001*T.MathUtils.smootherstep(tucked,.85,1))*(1-greet)
+  }
   else for(const layer of tail.children[0].children){
    layer.morphTargetInfluences[0]=parked*(1-sweep)*(1-tucked)
    layer.morphTargetInfluences[1]=tucked
@@ -99846,6 +99869,11 @@ function walkFriend(dt,k){
     layer.morphTargetInfluences[1]=load
    }
    foot.children[0].children[0].morphTargetInfluences[0]=load
+  }
+  if(!k&&w.pouf&&seated&&tucked>.01&&!petTrial){
+   const pan=fittings.get(w.pouf.id+'-knit'),prior=foot.position.y
+   fitFootprint(layers[0],foot,stretch,pitch,1,null,(x,z)=>poufHeight(pan,x,z))
+   foot.position.y=blend(prior,foot.position.y,tucked)
   }
   if(onBunk&&(seated||air&&t<.52))
    fitFootprint(layers[0],foot,seated?stretch:turnLift,pitch,seated?1:1-release,bunkQuilt,bunkQuilt.userData.upper)
@@ -100989,6 +101017,7 @@ function homeProjects(){
    text:'Fit a leather handrest to a planter. Change its height or stitching and save. Harvest from that planter.',
    tip:'Plant a seed and light all nine keys in Window garden. Choose Side view to watch the grip rise.',
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
+  ownPlaceJob(),
   softNestJob(),
   {id:'petalLoom',name:'Bloom damask',place:'Hand loom · Sofa cushions',prize:'1 yarn + 1 seed',
    path:'M12 10C4 1 20 1 12 10M14 12C23 4 23 20 14 12M12 14C20 23 4 23 12 14M10 12C1 20 1 4 10 12M12 10a2 2 0 1 0 .01 0',
@@ -105353,6 +105382,7 @@ function furnishInspector(o,price,commit,back){
  const planter=g.userData.bower?bowerEditor(o,g,remember,paint,refresh):null
  const tea=g.userData.tea,service=tea?teaEditor(o,g,remember,paint,refresh):null
  const rest=g.userData.footrest,pouf=g.userData.pouf,knitting=pouf?poufEditor(o,remember,refresh):null
+ const badge=pouf?badgeBench(g,o,remember,refresh,paint):null
  const sampler=pouf?samplerEditor(g,o,remember,refresh,camera):null
  let overhead=false,standing=!!pouf
  let page=display?'display':planter?'stems':pouf?'stitches':tea?'service':light&&(light.lens||life.furniture.some(q=>q.id===o.id))?'light':'finish'
@@ -105376,6 +105406,10 @@ function furnishInspector(o,price,commit,back){
   if(rest||planter||display||pouf)fittingLight(g,o)
   draft.napOverhead=overhead
   if(draft.napTrial)return knitTrialCamera(o,overhead)
+  if(page==='badge'){
+   frameDisplay(Math.sign(o.x))
+   return badge.frame()
+  }
   if(page==='sew'){
    frameDisplay(Math.sign(o.x))
    return sampler.frame(overhead)
@@ -105481,6 +105515,7 @@ function furnishInspector(o,price,commit,back){
     bed&&page==='move'?'Clear jump · Drag the pouf to move or the gold tab to turn.':
     draft.napTrial?'Preview only · Confirm & invite for a visit.':
     page==='nap'?(companion().napDay===puzzleDay()?'Ready for another nap. Today’s seed earned.':'First nap today · +1 heart and a seed.'):
+    page==='badge'?(seatBadge(o).text?'Drag to move the tag. Choose Whole to check the position, then Nap for a visit.':'Type a message or choose your companion’s name to stamp the leather.'):
     page==='sew'?sampler.hint():
     hidden.length?'Foreground furniture hidden while editing. Use Move to check the aisle view.':
     page==='display'||page==='keycaps'?display.hint():
@@ -105527,6 +105562,7 @@ function furnishInspector(o,price,commit,back){
   draft.move(o.x+dx,o.z+dz,pads(o.room)[padIndex(o)])
  }
  function content(){
+  if(page==='badge')return badge.content(dial)
   if(page==='keycaps')return display.controls(swatch,dial)
   if(page==='display')return display.content(dial,swatch)
   if(page==='nap'){
@@ -105586,7 +105622,7 @@ function furnishInspector(o,price,commit,back){
   if(page!=='nap')trial.enabled=false
   draft.tufts?.restore()
   draft.needleZoom=0
-  draft.tufts=page==='tuft'?tufts:page==='sew'?sampler:null
+  draft.tufts=page==='tuft'?tufts:page==='badge'?badge:page==='sew'?sampler:null
   draft.stoolView=!!rest&&page!=='move'
   display?.restore();draft.artMove=page==='keycaps'||page==='display'&&(o.kind==='venus'||arcade&&o.backdrop)?display:null
   draft.relicView=!!display&&page!=='move'
@@ -105595,13 +105631,13 @@ function furnishInspector(o,price,commit,back){
   draft.service?.dispose();draft.service=page==='service'?service:page==='shelf'?shelf:null
   draft.grip=null;draft.guide?.dispose();draft.guide=page==='move'?mountGuide(pouf):null
   camera()
-  const views=page==='move'?'<span class="poufActions">'+cmd('viewHeight',standing?'Above':'Eye level')+'</span>':display&&page!=='keycaps'?'<span class="poufActions">'+cmd('closer',display.close?'Whole':'Detail')+'</span>':page==='stems'&&planter.canInspect()?'<span class="poufActions">'+cmd('detail',draft.potDetail?'Whole plant':'Close up')+'</span>':(pouf||rest)&&page!=='move'?'<span class="poufActions">'+cmd('inspectSide','Side')+cmd('inspectTop','Seat')+'</span>':''
-  card(esc(pieceName(o))+views,'<div class="refitNav">'+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend'):'')+(pouf?cmd('stitches','Knit')+cmd('sew','Sew')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting'):'')+cmd('move','Move')+(draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+(light?.pull?cmd('pull','Pull'):'')+'</div>'+
+  const views=page==='badge'?'<span class="poufActions">'+cmd('badgeLens',badge.close?'Whole':'Detail')+'</span>':page==='move'?'<span class="poufActions">'+cmd('viewHeight',standing?'Above':'Eye level')+'</span>':display&&page!=='keycaps'?'<span class="poufActions">'+cmd('closer',display.close?'Whole':'Detail')+'</span>':page==='stems'&&planter.canInspect()?'<span class="poufActions">'+cmd('detail',draft.potDetail?'Whole plant':'Close up')+'</span>':(pouf||rest)&&page!=='move'?'<span class="poufActions">'+cmd('inspectSide','Side')+cmd('inspectTop','Seat')+'</span>':''
+  card(esc(pieceName(o))+views,'<div class="refitNav">'+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend'):'')+(pouf?cmd('stitches','Knit')+cmd('sew','Sew')+cmd('badge','Tag')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting'):'')+cmd('move','Move')+(draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+(light?.pull?cmd('pull','Pull'):'')+'</div>'+
    '<div class="refitBody">'+content()+'</div><small id="pieceHint" role="status"></small>'+
    '<div class="refitFoot">'+cmd('plan','Plan')+cmd('undo','Undo')+cmd('redo','Redo')+
    '<button id="pieceSave" class="primary">Confirm'+(price?' · '+price+' CR':'')+'</button></div>','bespoke piece')
   $('[data-piece='+page+']').setAttribute('aria-pressed','true')
-  if((pouf||rest)&&page!=='move')$('[data-piece='+(overhead?'inspectTop':'inspectSide')+']').setAttribute('aria-pressed','true')
+  if((pouf||rest)&&page!=='move'&&page!=='badge')$('[data-piece='+(overhead?'inspectTop':'inspectSide')+']').setAttribute('aria-pressed','true')
   if(page==='light')$('[data-piece='+(cabinEvening()?'evening':'day')+']').setAttribute('aria-pressed','true')
   if(page==='display'||page==='keycaps')display.wire()
   planter?.wire(page)
@@ -105631,6 +105667,7 @@ function furnishInspector(o,price,commit,back){
   }
   for(const el of home.querySelectorAll('[data-piece]'))el.onclick=()=>{
    const k=el.dataset.piece
+   if(k==='badgeLens')return badge.toggle()
    if(k==='sew'&&page!=='sew')overhead=true
    if(k==='viewHeight'){standing=!standing;paint();return}
    if(k==='service')service.overview()
@@ -105727,6 +105764,7 @@ function furnishInspector(o,price,commit,back){
   }
   if(page==='stitches')return knitting.wire()
   if(page==='sew')return sampler.wire()
+  if(page==='badge')return badge.wire()
   if(draft.service){draft.service.wire();refresh();return}
   for(const input of home.querySelectorAll('#shop input:not(#napPhase)')){
    let began=false
@@ -110522,6 +110560,7 @@ function dressPouf(g,o){
  leather.color.set(o.loopTint??'#925634')
  timber.color.set(o.baseTint??'#a17252')
  sewCover(g.userData.pouf,o)
+ mountSeatBadge(g,o)
 }
 
 
@@ -110617,6 +110656,204 @@ function poufEditor(o,remember,refresh){
   update()
  }
  return {content,wire}
+}
+
+// The badge follows the authored gusset, above the carry loop. The stamp
+// lives on a single seating instance, including after the pet is renamed.
+function seatBadge(o){
+ return {text:(o.badgeName||'').trim().slice(0,28),emblem:o.brand||'paw',
+  hide:o.hideDye||'#804024',foil:o.leafDye||'#ffda98',thread:o.cordDye||'#f6d7a4',
+  arc:o.badgeArc??38,shift:o.badgeShift??0,spacing:o.saddlePitch??6}
+}
+function badgeFrame(b,u,v){
+ const x=.75+(b.shift+(u-.5)*b.arc)/360,y=.74+.242*(v-.5)
+ // Bridge the tight knit gathers under the stiffer hide. Keep the
+ // raw cloth at the turned edge and wrap around the UV seam.
+ const at=t=>stitchSurface(false,t-Math.floor(t),y)
+ const q=at(x),radius=Math.hypot(q.x,q.z)
+ const n=V(q.x,0,q.z).normalize()
+ let total=0,height=0
+ for(let i=-4;i<=4;i++){
+  const v=at(x+i/420),weight=5-Math.abs(i)
+  total+=weight*Math.hypot(v.x,v.z)
+  height+=weight*v.y
+ }
+ const middle=T.MathUtils.smoothstep(Math.min(u*3,3-3*u,v,1-v),0,.11)
+ q.addScaledVector(n,middle*clamp(total/25-radius,-.0017,.003))
+ q.y=T.MathUtils.lerp(q.y,height/25,.81*middle)
+ return {q,n}
+}
+// A turned edge with clipped corners. UVs are material coordinates on
+// the seat before blocking. Refitting the cover stretches the entire piece.
+function cutBadge(){
+ const cols=88,rows=32
+ const geometry=new T.PlaneGeometry(1,1,cols,rows)
+ const face=canvas(768,256),relief=canvas(768,256)
+ const map=texture(face),bumpMap=texture(relief)
+ map.anisotropy=bumpMap.anisotropy=8
+ bumpMap.colorSpace=T.NoColorSpace
+ const material=new T.MeshStandardMaterial({map,bumpMap,bumpScale:.0025,roughness:.55,side:T.DoubleSide})
+ const mesh=new T.Mesh(geometry,material)
+ mesh.frustumCulled=false
+ return {mesh,face,relief}
+}
+function stampBadge(c,b,height){
+ const rng=seed(8413),grey=height?'#888':b.hide
+ const aspect=clamp(b.aspect||1,.51,1.4)
+ const ink=height?'#303030':b.foil
+ const rect=(pad,r)=>{c.beginPath();c.roundRect(pad,pad,768-2*pad,256-2*pad,r)}
+ c.fillStyle=height?'#181818':'#261911';c.fillRect(0,0,768,256)
+ c.fillStyle=grey;rect(6,24);c.fill()
+ c.save()
+ c.strokeStyle=height?'#494949':'#1306028f';c.lineWidth=7;rect(12,22);c.stroke()
+ c.strokeStyle=height?'#5b5b5b':'#351f146a';c.lineWidth=3;rect(37,16);c.stroke()
+ // Cut the die before laying in the foil. A narrow light lip catches
+ // around the bottom edge of the impression.
+ function imprint(offset,color){
+  c.save();c.translate(0,offset)
+  c.lineCap='round';c.fillStyle=c.strokeStyle=color;c.lineWidth=8
+  c.font='bold 123px Georgia,serif';c.textBaseline='middle';c.textAlign='center'
+  const mark=b.emblem!=='plain'
+  c.save();c.translate(mark?466:384,136);c.scale(aspect,1)
+  c.fillText(b.text,0,0,(mark?455:614)/aspect)
+  c.restore()
+  if(mark){
+   c.translate(138,128)
+   c.beginPath();c.moveTo(89,-59);c.lineTo(89,59);c.lineWidth=3;c.stroke()
+   c.scale(Math.min(1,aspect),1)
+   if(b.emblem==='paw'){
+    for(let j=-1.5;j<=1.5;j++){
+     c.beginPath();c.ellipse(j*32,Math.abs(j)*15-51,13,20,j*.29,0,tau);c.fill()
+    }
+    c.beginPath();c.moveTo(-41,23);c.bezierCurveTo(-2,-30,5,-30,41,23)
+    c.bezierCurveTo(62,51,30,59,12,52);c.quadraticCurveTo(0,47,-12,52)
+    c.bezierCurveTo(-30,59,-62,51,-41,23);c.fill()
+   }else{
+    c.rotate(-.49);c.lineWidth=7;c.beginPath();c.arc(0,0,42,0,tau);c.stroke()
+    c.beginPath();c.ellipse(0,0,72,14,0,-.71,pi+.71);c.stroke()
+    c.beginPath();c.arc(51,-38,7,0,tau);c.fill()
+   }
+  }
+  c.restore()
+ }
+ imprint(4,height?'#bbb':'#f8ce8a99');imprint(-3,height?'#111':'#130a05df');imprint(0,ink)
+ const pixels=c.getImageData(0,0,768,256),a=pixels.data
+ for(let i=0;i<a.length;i+=4){
+  const noise=(rng()+rng()-1)*(height?35:23)
+  for(let j=0;j<3;j++)a[i+j]+=noise
+ }
+ c.putImageData(pixels,0,0)
+ // Each stitch starts in a punched hole, with a burnished strand above it.
+ const pitch=10+2*b.spacing
+ c.setLineDash([pitch*.7,pitch*.3])
+ for(const [width,color] of [[11,height?'#222':'#1e0d0a'],[7,height?'#bbb':b.thread],[2,height?'#ddd':'#ffffff60']]){
+  c.lineWidth=width;c.strokeStyle=color;rect(25,17);c.stroke()
+ }
+ c.restore()
+}
+function mountSeatBadge(g,o){
+ const seat=g.userData.pouf,b=seatBadge(o)
+ if(!b.text){
+  if(seat.badge)seat.badge.mesh.visible=false
+  return
+ }
+ if(!seat.badge){seat.badge=cutBadge();g.add(seat.badge.mesh)}
+ const tag=seat.badge,{mesh,face,relief}=tag
+ mesh.visible=true
+ const shape=b.arc+'/'+b.shift
+ if(tag.shape!==shape){
+  tag.shape=shape
+  const {position,uv}=mesh.geometry.attributes
+  for(let i=0;i<position.count;i++){
+   const u=uv.getX(i),v=uv.getY(i),y=Math.abs(2*v-1)
+   const x=.5+(u-.5)*(1-.063*(1-Math.sqrt(1-Math.max(0,(y-.78)/.22)**2)))
+   const {q,n}=badgeFrame(b,x,v)
+   const edge=T.MathUtils.smoothstep(Math.min(3*u,3-3*u,v,1-v),0,.06)
+   q.addScaledVector(n,.0003+.0049*edge)
+   position.setXYZ(i,q.x,q.y,q.z)
+  }
+  position.needsUpdate=true;mesh.geometry.computeVertexNormals()
+ }
+ const a=b.shift*pi/180
+ const horizontal=Math.hypot(g.scale.x*Math.cos(a),g.scale.z*Math.sin(a))
+ b.aspect=3*.075*g.scale.y/(horizontal*.334*b.arc*pi/180)
+ const dye=[b.text,b.emblem,b.hide,b.foil,b.thread,b.spacing,b.aspect].join('/')
+ if(dye!==tag.dye){
+  tag.dye=dye
+  stampBadge(face,b,false);stampBadge(relief,b,true)
+  mesh.material.map.needsUpdate=mesh.material.bumpMap.needsUpdate=true
+ }
+}
+
+// Spin the loose cover for the stamp view. Its saved mount never moves.
+function badgeBench(g,o,remember,refresh,paint){
+ let close=true
+ const restore=()=>{grip=null;placeMesh(g,o)}
+ function frame(){
+  const b=seatBadge(o),side=Math.sign(o.x)
+  const target=badgeFrame(b,.5,.5).q.multiply(g.scale)
+  const spin=close?-Math.atan2(target.x,target.z):0
+  g.rotation.y=(o.room?berthFor(o.room).yaw:0)-side*pi/2+spin
+  const radius=Math.hypot(target.x,target.z),yaw=-side*pi/2
+  const height=.049+(close?target.y:.29*g.scale.y)
+  const pitch=close?.042:.235,dist=close?.68:1.54
+  draft.needleZoom=close?.59*Math.max(1,g.scale.x,g.scale.z*Math.abs(Math.sin(b.shift*pi/180))):1.48
+  faceRoom(o.room,o.x-side*((close?radius:0)+dist*Math.cos(pitch)),height+dist*Math.sin(pitch),o.z,yaw,-pitch)
+ }
+ function content(dial){
+  const b=seatBadge(o)
+  return '<div id="leatherMark"><label for="badgeName">Inscription</label>'+
+   '<input id="badgeName" maxlength="28" autocomplete="off" placeholder="Type a name or message">'+
+   '<div class="refitNav"><button class="sub" id="badgePet">Use '+esc(companion().name)+'</button><button class="sub" id="badgeOff">Remove</button></div>'+
+   '<div class="refitNav">'+['Paw','Orbit','Plain'].map((s,i)=>'<button class="sub" data-brand="'+['paw','orbit','plain'][i]+'" aria-pressed="'+(s.toLowerCase()===b.emblem)+'">'+s+'</button>').join('')+'</div>'+
+   '<div class="markInks">'+[['hideDye','Hide',b.hide],['leafDye','Foil',b.foil],['cordDye','Thread',b.thread]].map(([k,label,v])=>'<label>'+label+'<input id="'+k+'" type="color" value="'+v+'"></label>').join('')+'</div>'+
+   dial('badgeShift','Rotate',-120,120,b.shift,'°')+dial('badgeArc','Width',26,52,b.arc,'°')+dial('saddlePitch','Stitch',1,12,b.spacing,'')+'</div>'
+ }
+ function wire(){
+  $('#badgeName').value=o.badgeName||''
+  const set=(field,value)=>{remember();o[field]=value;mountSeatBadge(g,o);paint()}
+  $('#badgeOff').onclick=()=>set('badgeName','')
+  $('#badgePet').onclick=()=>set('badgeName',companion().name)
+  for(const el of home.querySelectorAll('[data-brand]'))el.onclick=()=>set('brand',el.dataset.brand)
+  for(const input of home.querySelectorAll('#leatherMark input')){
+   let editing=false
+   input.onblur=input.onchange=()=>{editing=false}
+   input.oninput=()=>{
+    if(!editing){remember();editing=true}
+    if(input.type==='range'){
+     o[input.dataset.prop]=+input.value
+     input.previousElementSibling.value=input.value+input.dataset.unit
+    }else o[input.id]=input.value
+    mountSeatBadge(g,o);frame();refresh()
+   }
+  }
+  refresh()
+ }
+ let grip
+ function pointer(e,stage){
+  if(stage==='down'&&seatBadge(o).text){
+   grip={x:e.clientX,id:e.pointerId,start:seatBadge(o).shift}
+   e.target.setPointerCapture?.(e.pointerId)
+  }else if(e.pointerId===grip?.id){
+   if(stage!=='move'){grip=null;return}
+   const gain=close?.14:.31
+   const value=clamp(grip.start+Math.round(gain*(e.clientX-grip.x)),-120,120)
+   if(value===seatBadge(o).shift)return
+   if(!grip.began){remember();grip.began=true}
+   o.badgeShift=value
+   const input=$('[data-prop=badgeShift]')
+   input.value=value;input.previousElementSibling.value=value+'°'
+   mountSeatBadge(g,o);frame();refresh()
+  }
+ }
+ return {content,wire,frame,restore,pointer,get close(){return close},toggle(){close=!close;paint()}}
+}
+function ownPlaceJob(){
+ const {actions}=poufJobTools('badge')
+ return {id:'ownPlace',name:'A place of their own',place:'Needlework · Leather stamp',prize:'1 yarn + 1 seed',
+  path:'M3 5h12l7 7-7 7H3zM6 8h8l4 4-4 4H6zM8 12h5',
+  text:'Stamp '+esc(companion().name)+'’s name on a leather tag and let them fall asleep on the pouf.',
+  tip:'Open Tag on a knitted pouf. Choose the name, dye the leather and position the stamp. In Nap, choose Fit and then Confirm &amp; invite.',actions}
 }
 
 // Surface addresses on the Blender crown and gusset. The top uses its
@@ -111099,6 +111336,56 @@ function poufContact(p,point,yaw,reach){
  }
  return Number.isFinite(support)?support:p.y
 }
+// Feed each new tangent along the bulkhead when the curled tip runs
+// out of room. Preserve the length of every segment, lifting the plume
+// as it approaches a corner. The deck transform includes reversed bays.
+function knitTailGuide(p,group){
+ group.updateWorldMatrix(true,false)
+ const world=group.matrixWorld,inv=world.clone().invert()
+ const at=V(),bay=berthFor(p.room),ease=T.MathUtils.smoothstep
+ return (origin,d)=>{
+  at.copy(origin).applyMatrix4(world)
+  const x=at.x-bay.x,z=(at.z-bay.z)*bay.sign
+  const fx=ease(Math.abs(x),2.59,2.756)
+  const fz=ease(z,6.02,6.196)
+  if(!fx&&!fz)return
+  d.transformDirection(world)
+  const dx=x*d.x>0?fx:0,dz=d.z*bay.sign>0?fz:0
+  d.y+=.98*(Math.abs(d.x)*dx+Math.abs(d.z)*dz)
+  d.x*=1-dx;d.z*=1-dz
+  d.transformDirection(inv)
+ }
+}
+// Fit the underside of the tail to the loaded crown. Work in the same
+// ring frames as the coat, so the guard hairs and skin stay together.
+// Smooth the corrections along the spine of the tail before lowering the jaw.
+function restOnKnit(p,group,skin,frames,fold){
+ const surface=fittings.get(p.id+'-knit')
+ group.updateWorldMatrix(true,false)
+ const {row,local}=skin,n=frames.length
+ const gaps=new Float32Array(n).fill(.032)
+ const point=V()
+ for(let j=0;j<row.length;j++){
+  const i=row[j]
+  if(i<n*.27)continue
+  point.fromArray(local,3*j).applyMatrix4(frames[i]).applyMatrix4(group.matrixWorld)
+  const h=poufHeight(surface,point.x,point.z)
+  if(h!=null)gaps[i]=Math.min(gaps[i],point.y-h)
+ }
+ const weight=T.MathUtils.smootherstep(fold,.85,1)
+ for(let i=0;i<n;i++){
+  const t=i/(n-1)
+  if(t<.28)continue
+  let sum=0,count=0
+  for(let j=Math.max(i-7,0);j<=Math.min(n-1,i+7);j++){
+   const a=8-Math.abs(i-j)
+   sum+=a*gaps[j];count+=a
+  }
+  const drop=weight*T.MathUtils.smootherstep(t,.28,.47)*clamp(sum/count+.0009,-.009,.028)
+  frames[i].elements[13]-=drop
+  if(i===Math.round(.91*(n-1)))p.jawDrop=drop
+ }
+}
 function releasePouf(p){
  const {crown,button}=fittings.get(p.id+'-knit').userData.pouf
  if(!p.base)return
@@ -111149,10 +111436,13 @@ function loadPouf(p,k,weight,tuck){
   const pet=companion(),day=puzzleDay()
   const first=p.give!==15&&!life.jobs.includes('softNest')
   if(first){life.jobs.push('softNest');save.loom.yarn++;save.loom.dye++}
-  const message=pet.name+' settled into your knit'+(first?' · +1 yarn and 1 dye':'')
+  const label=life.furniture.find(o=>o.id===p.id&&o.kind==='knit')?.badgeName?.trim()
+  const named=label===pet.name&&!life.jobs.includes('ownPlace')
+  if(named){life.jobs.push('ownPlace');save.loom.yarn++;save.seeds++}
+  const message=pet.name+' settled into your knit'+(first?' · +1 yarn and 1 dye':'')+(named?' · Named tag +1 yarn and 1 seed':'')
   if(pet.napDay!==day){
    pet.napDay=day;bondPoint(message)
-  }else if(first){persist();tell(message)}
+  }else if(first||named){persist();tell(message)}
  }
 }
 
@@ -111234,24 +111524,33 @@ function knitTrialLens(camera){
  const t=T.MathUtils.smootherstep(draft.napTrial.at,.32,1.19)
  const scale=Math.max(draft.g.scale.x,draft.g.scale.z)*.68
  const wide=Math.max(2.28/w,1.49/h)/4.7
- const margin=draft.napOverhead?1:1.19
+ // Leave space behind the hips for the balancing tail and ease into
+ // the closer view only once the companion is facing the aisle.
+ const settle=T.MathUtils.smootherstep(draft.napTrial.at,1.25,2.28)
+ const margin=(draft.napOverhead?1:1.19)*(1+(save.pet===0?.39:0)*(1-settle))
  const near=margin*Math.max((scale+.34)/w,Math.max(1.12,scale+.14)/h)/(save.pet===1?3.28:2.9)
  camera.fov=360/pi*Math.atan(innerHeight*T.MathUtils.lerp(wide,near,t))
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-92,innerWidth,innerHeight)
 }
-function softNestJob(){
+function poufJobTools(panel){
  const piece=life.furniture.find(q=>q.kind==='knit'&&q.room>=0)
  const edit=()=>{
   closePanel()
   if(resting)standUp()
   planner(piece?{...piece}:{...newPouf(),id:life.next,kind:'knit',room:0,tint:0},true)
-  $('[data-piece=nap]')?.click()
+  $('[data-piece='+panel+']')?.click()
  }
+ const actions=[['Needlework',()=>openApp('knit')]]
+ if(piece||life.knits.length)actions.unshift([piece?'Fit pouf':'Make pouf',edit])
+ return {piece,actions}
+}
+function softNestJob(){
+ const {piece,actions}=poufJobTools('nap')
  return {id:'softNest',name:'A soft spot',place:'Needlework · Knitted pouf',prize:'1 yarn + 1 dye',
   path:'M4 12c0-6 16-6 16 0v5c0 5-16 5-16 0zM4 12c0 5 16 5 16 0M6 5 4 2m14 3 2-3M10 4h4',
   text:'Knit a pouf. In Nap, fit the cover to '+esc(companion().name)+' and change Give from 15 mm. Confirm &amp; invite, then let your companion fall asleep.',
   tip:piece||life.knits.length?'Try a nap to watch the jump and turn before you commit. Only a real visit earns the reward.':'Choose Needlework and stitch the stars. Make a pouf and open Nap.',
-  actions:[...(piece||life.knits.length?[[piece?'Fit pouf':'Make pouf',edit]]:[]),['Needlework',()=>openApp('knit')]]}
+  actions}
 }
 
 // Fold the binding over the actual long edges. The knot repeat is in mm,
