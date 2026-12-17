@@ -787,6 +787,14 @@ nav svg{width:21px;height:21px}
 #pieceHint{color:#bbcec9;font-size:12px;min-height:32px;line-height:16px}
 #pieceHint.warning{color:#ffb291}
 #shop.piece button:disabled{opacity:.43}
+#shop.piece #pleatBench .dial{display:grid;align-items:center;grid-template-columns:86px 51px minmax(0,1fr);gap:4px;font-size:12px;margin:6px 0;padding:0}
+#shop.piece #pleatBench .dial input{grid-area:1/3;margin:0;min-width:0;height:27px}
+#shop.piece #pleatBench .dial output{grid-area:1/2}
+#shop.piece #pleatBench .refitNav{display:flex;gap:5px;margin:6px 0}
+#shop.piece #pleatBench button{flex:1;padding:5px 4px;white-space:nowrap}
+#shop.piece #pleatBench label.finishLine{flex:1;min-width:0;justify-content:space-between}
+#shop.piece #pleatBench label input[type=color]{width:52px}
+#shop.piece #hoodRoll{max-width:74%;min-width:0}
 #shop.piece:has([data-piece=badge])>.refitNav{gap:4px}
 #shop.piece:has([data-piece=badge])>.refitNav button{min-width:0;flex:1;padding-inline:2px}
 #shop.piece #leatherMark{font-size:13px}
@@ -82075,13 +82083,15 @@ const wingLighting=()=>`
 `
 
 function captureShell(scene,wing=false){
+ const trio=make=>Array.from({length:3},make)
+ const lamps=trio(()=>new T.Vector4()),flux=trio(()=>new T.Color()),filters=trio(()=>new T.Color()),lampCount={value:0}
  const sectionFlux={value:taskLevels},railTint={value:new T.Color()},taskTint={value:new T.Color()},beam={value:new T.Vector2()}
  const inverse=new T.Matrix4(),rel=new T.Matrix4()
  const rows=['portCeiling','starCeiling','deskLight','sofaLight']
  const colour=rows.map(()=>new T.Color()),aim=rows.map(()=>V())
  const fill={value:new T.Color()},height={value:0},ambient={value:new T.Color()}
  const material=new T.ShaderMaterial({
-  uniforms:{sectionFlux,railTint,taskTint,beam,rowColour:{value:colour},fixture:{value:aim},daylight:fill,skyHeight:height,ambient},
+  uniforms:{localShade:{value:lamps},shadeFlux:{value:flux},shadeFilter:{value:filters},lampCount,sectionFlux,railTint,taskTint,beam,rowColour:{value:colour},fixture:{value:aim},daylight:fill,skyHeight:height,ambient},
   vertexShader:`
    varying vec3 at,face,pigment;
    void main(){
@@ -82094,6 +82104,10 @@ function captureShell(scene,wing=false){
   fragmentShader:`
    varying vec3 at,face,pigment;
    uniform vec3 fixture[4],rowColour[4],ambient;
+   uniform vec4 localShade[3];
+   uniform vec3 shadeFlux[3],shadeFilter[3];
+   uniform int lampCount;
+   ${hoodFlux}
    uniform vec3 daylight;
    uniform float skyHeight;uniform vec4 sectionFlux;uniform vec2 beam;uniform vec3 railTint,taskTint;
    void main(){
@@ -82121,6 +82135,12 @@ function captureShell(scene,wing=false){
      light+=rowColour[i]*(.09+.91*incidence)*beam/(.52+d2*.54);
     }
     `}
+    for(int j=0;j<3;j++){
+     if(j>=lampCount)break;
+     vec3 ray=localShade[j].xyz-at;
+     float incidence=max(0.,dot(face,ray)*inversesqrt(max(.0001,dot(ray,ray))));
+     light+=shadeFlux[j]*(.1+.9*incidence)*hoodLight(ray,vec4(localShade[j].w,.76,0.,0.),shadeFilter[j]);
+    }
     gl_FragColor=vec4(pigment*light${wing?'*.79':''},1.);
    }`
  })
@@ -82161,7 +82181,10 @@ function captureShell(scene,wing=false){
   world.multiplyMatrices(transform,local)
   if(world.determinant()<0)world.scale(V(-1,1,1))
   tint.copy(m.material.color)
-  if(wing&&m.material.emissive?.getHex()){
+  if(m===m.parent?.userData.light?.hood?.panel){
+   const l=m.parent.userData.light
+   if(l.level)tint.copy(l.tint).multiply(l.transmission).multiplyScalar(-2.26*l.level).addScalar(-.0001)
+  }else if(wing&&m.material.emissive?.getHex()){
    tint.copy(m.material.emissive).multiplyScalar(-m.material.emissiveIntensity).addScalar(-.0001)
   }else if(emitter){
    tint.multiplyScalar(-1.68).addScalar(-.0001)
@@ -82198,18 +82221,19 @@ function captureShell(scene,wing=false){
      add(m,instance,false)
     }
    }else if(m.geometry===cube||m.geometry.userData.box||m.geometry.userData.portFillet||
-     emitter||wing&&m.material.emissive?.getHex()||m.userData.finish||m.userData.sofa||m===portBlind.foot)add(m,m.matrixWorld,emitter)
+     m===m.parent?.userData.light?.hood?.panel||emitter||wing&&m.material.emissive?.getHex()||m.userData.finish||m.userData.sofa||m===portBlind.foot)add(m,m.matrixWorld,emitter)
   }
   for(const child of m.children)visit(child)
  }
  return (night,bay)=>{
   batch.count=0
   for(const frame of reveals.values())frame.visible=false
-  if(!wing)deck.updateMatrixWorld()
+  if(!wing){deck.updateMatrixWorld();lampCount.value=fillShadeUniforms(lamps,flux,filters,0)}
   lights.clear();lights.add(strip)
   if(wing){
    const {i,root,rig,l,bar,day}=bay
    inverse.copy(root.matrixWorld).invert()
+   lampCount.value=fillShadeUniforms(lamps,flux,filters,i,inverse)
    lights.add(rig.trim);lights.add(rig.opal)
    railTint.value.copy(rig.trim.color).multiplyScalar(night?.064:.12)
    fill.value.copy(day).multiplyScalar(1.36)
@@ -82324,8 +82348,10 @@ function roomAtlas(){
     const mat=part.targets[0]?.material
     if(mat?.color)values.push(mat.color.getHex(),mat.metalness>.5)
    }
-   for(const g of fittings.values())if(g.visible&&g.userData.room===i)
+   for(const g of fittings.values())if(g.visible&&g.userData.room===i){
     values.push(g.id,g.position.x,g.position.z,g.rotation.y,g.scale.x,g.userData.stock?.material.color.getHex())
+    shadeSignature(values,g)
+   }
    const finish=values.join(',')
    if(old?.signature===signature&&old.finish===finish)continue
    windowTint.color.setRGB(.18,.288,.524).lerp(glass.ink.value,.49*absorption)
@@ -82383,6 +82409,7 @@ function reflectedCabin(){
   }
   for(const g of fittings.values()){
    if(!g.visible||g.userData.room!==0)continue
+   shadeSignature(values,g)
    values.push(g.id,g.position.x,g.position.z,g.rotation.y,g.scale.x,g.userData.stock?.material.color.getHex())
   }
   const hash=values.join(',')
@@ -101564,6 +101591,11 @@ function homeProjects(){
    text:'Print your field guide on a lampshade. Choose a world you surveyed for at least one panel. Confirm the table and switch on the lamp by hand.',
    tip:'Survey Saturn in flight for a print and credits. A new side table costs 50 CR. Tap the lamp to press its enamel button. Tap the table edge to edit.',
    actions:[['Design shade',designCanopy],...(tableLantern()?.still?.lamp?[['Press button',lightCanopy]]:[])]},
+  {id:'litLinen',name:'Pool of light',place:'Hand loom · Floor lamp',prize:'1 flax + 1 dye',
+   path:'M6 4h12l3 11H3zM9 4 7 15m5-11v11m3-11 2 11m-5 0v6m-5 0h10',
+   text:'Weave cloth for a floor lamp. Fit the roll, change the top radius, pleat count or fold depth and confirm the new shade.',
+   tip:'A new lamp costs 60 CR. Survey Saturn to earn credits. Use Room to check the pool of light beside your furniture.',
+   actions:[['Hand loom',()=>{loom();$('#loomTarget').value='lampShade'}],['Fit shade',()=>prepareLamp(null,true)]]},
   {id:'lampPull',name:'Lamplight',place:'Cabin · Floor lamp',prize:'Yarn and a seed',
    path:'M7 3h10l4 9H3zM12 12v9m-5 0h10m1-9v5m0 1v1',
    text:'Wrap a floor lamp pull in your own weaving. Take the chain and pull once to earn yarn and a seed. The lamp remembers separate day and evening settings.',
@@ -105384,7 +105416,7 @@ function furnishInspector(o,price,commit,back){
  const rest=g.userData.footrest,pouf=g.userData.pouf,knitting=pouf?poufEditor(o,remember,refresh):null
  const badge=pouf?badgeBench(g,o,remember,refresh,paint):null
  const sampler=pouf?samplerEditor(g,o,remember,refresh,camera):null
- let overhead=false,standing=!!pouf
+ let wideShade=false,overhead=false,standing=!!pouf
  let page=display?'display':planter?'stems':pouf?'stitches':tea?'service':light&&(light.lens||life.furniture.some(q=>q.id===o.id))?'light':'finish'
  const cmd=(k,label)=>'<button class="sub" data-piece="'+k+'">'+label+'</button>'
  const swatch=(id,label,c)=>'<label class="finishLine">'+label+' <input type="color" id="'+id+'" value="#'+c.getHexString()+'"></label>'
@@ -105406,6 +105438,10 @@ function furnishInspector(o,price,commit,back){
   if(rest||planter||display||pouf)fittingLight(g,o)
   draft.napOverhead=overhead
   if(draft.napTrial)return knitTrialCamera(o,overhead)
+  if(page==='pleat'){
+   if(!wideShade)frameDisplay(Math.sign(o.x))
+   return frameShade(o,wideShade)
+  }
   if(page==='badge'){
    frameDisplay(Math.sign(o.x))
    return badge.frame()
@@ -105528,6 +105564,7 @@ function furnishInspector(o,price,commit,back){
     page==='move'&&arcade?echoStation(o)?'Keys within reach · Drag or use arrow keys.':'Keys out of reach. Choose Set up for play for Dusk duet.':
     page==='move'?'Drag furniture to move, gold tab to turn. Arrow keys move 1 cm.':
     page==='pull'?'Confirm, then tap the grip in the cabin to take hold.':
+    page==='pleat'?'Room shows the light spill. Day and Evening keep separate colours and brightness.':
     page==='light'?'Set each mode separately. Your lamp follows the cabin lighting.':'Drag to look · Close to discard changes.')
   $('[data-piece=undo]').disabled=!past.length
   $('[data-piece=redo]').disabled=!future.length
@@ -105599,6 +105636,7 @@ function furnishInspector(o,price,commit,back){
     swatch('pullTrim','Caps',p.trim.color)+swatch('pullThread','Thread',p.thread.color)+'</div>'+
     (!save.textiles.length?'<small>Weave a roll at the hand loom to add a cloth wrap.</small>':'')
   }
+  if(page==='pleat')return pleatTools(o,light,cmd,swatch,dial)
   if(page==='light'){
    const night=cabinEvening(),on=night?o.eveningOn:o.on
    return '<div class="refitNav">'+cmd('day','Day')+cmd('evening','Evening')+'</div><div class="refitNav">'+swatch('pieceLight','Light',light.tint)+swatch('pieceFrame','Frame',light.metal.color)+'</div>'+
@@ -105631,14 +105669,17 @@ function furnishInspector(o,price,commit,back){
   draft.service?.dispose();draft.service=page==='service'?service:page==='shelf'?shelf:null
   draft.grip=null;draft.guide?.dispose();draft.guide=page==='move'?mountGuide(pouf):null
   camera()
-  const views=page==='badge'?'<span class="poufActions">'+cmd('badgeLens',badge.close?'Whole':'Detail')+'</span>':page==='move'?'<span class="poufActions">'+cmd('viewHeight',standing?'Above':'Eye level')+'</span>':display&&page!=='keycaps'?'<span class="poufActions">'+cmd('closer',display.close?'Whole':'Detail')+'</span>':page==='stems'&&planter.canInspect()?'<span class="poufActions">'+cmd('detail',draft.potDetail?'Whole plant':'Close up')+'</span>':(pouf||rest)&&page!=='move'?'<span class="poufActions">'+cmd('inspectSide','Side')+cmd('inspectTop','Seat')+'</span>':''
-  card(esc(pieceName(o))+views,'<div class="refitNav">'+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend'):'')+(pouf?cmd('stitches','Knit')+cmd('sew','Sew')+cmd('badge','Tag')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting'):'')+cmd('move','Move')+(draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+(light?.pull?cmd('pull','Pull'):'')+'</div>'+
+  const views=page==='pleat'?'<span class="poufActions">'+cmd('shadeView',wideShade?'Detail':'Room')+'</span>':page==='badge'?'<span class="poufActions">'+cmd('badgeLens',badge.close?'Whole':'Detail')+'</span>':page==='move'?'<span class="poufActions">'+cmd('viewHeight',standing?'Above':'Eye level')+'</span>':display&&page!=='keycaps'?'<span class="poufActions">'+cmd('closer',display.close?'Whole':'Detail')+'</span>':page==='stems'&&planter.canInspect()?'<span class="poufActions">'+cmd('detail',draft.potDetail?'Whole plant':'Close up')+'</span>':(pouf||rest)&&page!=='move'?'<span class="poufActions">'+cmd('inspectSide','Side')+cmd('inspectTop','Seat')+'</span>':''
+  card(esc(pieceName(o))+views,'<div class="refitNav">'+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend'):'')+(pouf?cmd('stitches','Knit')+cmd('sew','Sew')+cmd('badge','Tag')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting'):'')+cmd('move','Move')+(draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+(light?.pull?cmd('pleat','Shade')+cmd('pull','Pull'):'')+'</div>'+
    '<div class="refitBody">'+content()+'</div><small id="pieceHint" role="status"></small>'+
    '<div class="refitFoot">'+cmd('plan','Plan')+cmd('undo','Undo')+cmd('redo','Redo')+
    '<button id="pieceSave" class="primary">Confirm'+(price?' · '+price+' CR':'')+'</button></div>','bespoke piece')
   $('[data-piece='+page+']').setAttribute('aria-pressed','true')
   if((pouf||rest)&&page!=='move'&&page!=='badge')$('[data-piece='+(overhead?'inspectTop':'inspectSide')+']').setAttribute('aria-pressed','true')
-  if(page==='light')$('[data-piece='+(cabinEvening()?'evening':'day')+']').setAttribute('aria-pressed','true')
+  if(page==='pleat')$('#hoodRoll').onchange=e=>{
+   remember();chooseStock(o,+e.target.value);locate(g,o);paint()
+  }
+  if(page==='light'||page==='pleat')$('[data-piece='+(cabinEvening()?'evening':'day')+']').setAttribute('aria-pressed','true')
   if(page==='display'||page==='keycaps')display.wire()
   planter?.wire(page)
   if(draft.stoolView||draft.potView||draft.relicView)$('[data-piece=workLamp]').setAttribute('aria-pressed',!draft.lampOff)
@@ -105667,6 +105708,7 @@ function furnishInspector(o,price,commit,back){
   }
   for(const el of home.querySelectorAll('[data-piece]'))el.onclick=()=>{
    const k=el.dataset.piece
+   if(k==='shadeView'){wideShade=!wideShade;return paint()}
    if(k==='badgeLens')return badge.toggle()
    if(k==='sew'&&page!=='sew')overhead=true
    if(k==='viewHeight'){standing=!standing;paint();return}
@@ -105776,7 +105818,7 @@ function furnishInspector(o,price,commit,back){
     if(arcade&&input.type==='color'&&page!=='finish'){o[input.id]=input.value;dressEcho(g,o);refresh();return}
     if(input.id==='leagueText'){o.motto=input.value;dressRelic(g,o);refresh();return}
     if(input.type==='color'){
-     o[({ink:'ink',metal:'metal',night:'night',wood:'wood',lip:'lip',ring:'ring',leaves:'leaves',tray:'tray',boxDye:'boxDye',railDye:'railDye',hardware:'hardware',sewDye:'sewDye',capDye:'capDye',teaLeg:'legTint',teaRim:'rimTint',teaStrap:'strapTint',standWood:'wood',pieceDye:'color',pipingDye:'trim',baseTint:'baseTint',loopTint:'loopTint',pieceLight:cabinEvening()?'eveningColor':'lightColor',pieceFrame:'frame',pullHide:'pullHide',pullTrim:'pullTrim',pullThread:'pullThread'})[input.id]]=input.value
+     o[({ink:'ink',metal:'metal',night:'night',wood:'wood',lip:'lip',ring:'ring',leaves:'leaves',tray:'tray',boxDye:'boxDye',railDye:'railDye',hardware:'hardware',sewDye:'sewDye',capDye:'capDye',teaLeg:'legTint',teaRim:'rimTint',teaStrap:'strapTint',standWood:'wood',pieceDye:'color',pipingDye:'trim',baseTint:'baseTint',loopTint:'loopTint',pieceLight:cabinEvening()?'eveningColor':'lightColor',pieceFrame:'frame',tapeDye:'tapeDye',pullHide:'pullHide',pullTrim:'pullTrim',pullThread:'pullThread'})[input.id]]=input.value
     }else{
      const field=input.dataset.prop
      input.previousElementSibling.value=input.value+input.dataset.unit
@@ -105795,6 +105837,126 @@ function furnishInspector(o,price,commit,back){
  paint()
 }
 
+// The floor shade has its own liner, binding tapes and three stays.
+// Keep the Blender topology and unchanged bottom ring as the mounting
+// envelope. Each cover has independent fabric, crown and tension.
+const fluteSlots=new Float32Array(24)
+function shadeStyle(o){
+ return {radius:(o.aperture??194)*.001,folds:o.folds??56,depth:(o.foldDepth??17)*.001,
+  lining:(o.liner??53)*.01,edge:o.tapeDye??'#4c3931',repeat:o.bands??12}
+}
+function formShade(g,o){
+ const l=g.userData.light,{panel,wire,tape,stays}=l.hood
+ const b=shadeStyle(o),m=panel.material
+ const cloth=save.textiles[o.surface-pieceSurfaces.length]
+ const key=[b.radius,b.folds,b.depth].join('/')
+ if(l.cut!==key){
+  l.cut=key
+  const geom=panel.geometry,{uv,position,color}=geom.attributes
+  for(let j=0;j<uv.count;j++){
+   const a=tau*uv.getX(j),v=uv.getY(j)
+   const tension=Math.pow(Math.max(0,Math.sin(pi*v)),.45)
+   const wave=Math.cos(b.folds*a+.22*Math.sin(pi*v)*Math.sin(9*a))
+   const crease=(1-Math.sqrt(.514-.5*wave))*tension
+   const r=.278+(b.radius-.278)*v-b.depth*(1+.054*Math.sin(a*7))*crease+.0009*tension*Math.sin(4*a+5*v)
+   position.setXYZ(j,r*Math.sin(a),1.434+.403*v,r*Math.cos(a))
+   const value=.96-.39*crease*Math.min(1,b.depth/.017)-.2*(Math.exp(-((v/.046)**2))+Math.exp(-(((1-v)/.046)**2)))
+   color.setXYZ(j,value,value,value)
+  }
+  position.needsUpdate=color.needsUpdate=true
+  geom.computeVertexNormals();joinKnitNormals(geom,336)
+  geom.computeBoundingSphere();geom.computeBoundingBox()
+  tape.scale.x=tape.scale.z=b.radius/.194
+  const end=b.radius-.009
+  wire.scale.x=wire.scale.y=end/.185
+  // The top hoop is local XY, rotated to lie flat on the shade.
+  const foot=V(.264,-.18,0),delta=V(end-.264,.39,0)
+  for(const stay of stays){
+   stay.position.copy(foot).addScaledVector(delta,.5)
+   stay.scale.y=delta.length()/stay.geometry.parameters.height
+   stay.quaternion.setFromUnitVectors(V(0,1,0),delta.clone().normalize())
+  }
+ }
+ tape.material.color.set(b.edge)
+ const tint=l.filter??=new T.Color()
+ tint.copy(m.color)
+ if(cloth){
+  // Keep the single join in register as the shade tapers.
+  for(const t of [m.map,m.bumpMap])if(t)t.repeat.set(b.repeat,b.repeat*.403/(pi*(.278+b.radius)))
+  const mean=new T.Color(cloth.colors[0]).lerp(new T.Color(cloth.colors[1]),.5)
+  tint.multiply(mean)
+ }
+ l.through=b.lining
+ l.cutoff=.205/Math.hypot(b.radius,.205)
+ l.transmission??=new T.Color()
+ l.transmission.copy(tint).multiplyScalar(.68).addScalar(.32).multiplyScalar(b.lining)
+ l.fabricRadius.value=b.radius
+ m.emissive.copy(l.tint).multiplyScalar(l.level*(.22+1.63*b.lining))
+}
+// The open bottom and top admit direct light. The cloth filters the
+// broad middle band, the socket cuts out the core under the bulb.
+// The same angular distribution illuminates the real and reflected rooms.
+const hoodFlux=`
+ vec3 hoodLight(vec3 ray,vec4 cut,vec3 cloth){
+  float d2=max(.0001,dot(ray,ray));
+  float vertical=ray.y*inversesqrt(d2);
+  float cone=smoothstep(.464,.716,vertical);
+  float top=smoothstep(cut.x-.111,cut.x+.111,-vertical);
+  float core=1.-.92*smoothstep(.907,.998,vertical);
+  float base=smoothstep(.045,.238,sqrt(dot(ray.xz,ray.xz))/cut.y);
+  vec3 flux=mix(cloth,vec3(1.08),max(cone,top));
+  return flux*core*mix(.16,1.,max(base,top))*(1.-smoothstep(4.25,6.4009,d2))/(.043+d2);
+ }
+`
+function shadeSignature(values,g){
+ const l=g.userData.light
+ if(!l)return
+ values.push(l.level,l.tint.getHex(),g.scale.y,g.scale.z)
+ if(l.hood)values.push(l.cutoff,l.transmission.getHex())
+}
+function fillShadeUniforms(centres,colours,filters,i,inverse){
+ let count=0
+ for(const g of fittings.values()){
+  const lamp=g.userData.light
+  if(!g.visible||g.userData.room!==i||!lamp?.hood||!lamp.level)continue
+  const p=lamp.globes[0].getWorldPosition(V())
+  if(i)p.applyMatrix4(inverse)
+  centres[count].set(p.x,p.y,p.z,lamp.cutoff)
+  colours[count].copy(lamp.tint).multiplyScalar(lamp.level*1.18)
+  filters[count].copy(lamp.transmission)
+  if(++count===3)break
+ }
+ return count
+}
+
+function pleatTools(o,l,cmd,swatch,dial){
+ const v=shadeStyle(o),night=cabinEvening(),on=night?o.eveningOn:o.on
+ const fabric=(o.surface??0)-pieceSurfaces.length
+ return '<div id="pleatBench"><div class="refitNav">'+cmd('day','Day')+cmd('evening','Evening')+cmd('switch',on===false?'Switch on':'Switch off')+'</div>'+
+  '<label class="finishLine">Cover<select id="hoodRoll">'+pieceOptions(o)+'</select></label>'+
+  '<div class="refitNav">'+swatch('tapeDye','Binding',l.hood.tape.material.color)+swatch('pieceLight','Light',l.tint)+'</div>'+
+  dial('aperture','Top radius',145,246,o.aperture??194,' mm')+
+  dial('folds','Pleats',12,56,v.folds,'')+
+  dial('foldDepth','Depth',2,24,o.foldDepth??17,' mm')+
+  dial('liner','Light through',6,98,o.liner??53,'%')+
+  (save.textiles[fabric]?dial('bands','Repeats',4,24,v.repeat,''):'')+
+  dial(night?'eveningPower':'power','Brightness',1,150,(night?o.eveningPower:o.power)??75,'%')+'</div>'
+}
+function frameShade(o,wide){
+ const s=placementScale(o),side=Math.sign(o.x)
+ const yaw=-side*pi/2+(o.room&&o.z>3?-1:1)*side*(wide?.45:.19)
+ const pitch=wide?.323:.117,dist=wide?2.69:1.04*s
+ const y=wide?1.61:.039+s*1.634+dist*Math.sin(pitch)
+ draft.needleZoom=wide?1.31:1.05
+ faceRoom(o.room,o.x+dist*Math.sin(yaw),y,o.z+dist*Math.cos(yaw),yaw,-pitch)
+}
+function wovenShadePrize(o){
+ if(o.kind!=='lamp'||!save.textiles[o.surface-pieceSurfaces.length]||life.jobs.includes('litLinen')||
+   (o.aperture??194)===194&&(o.folds??56)===56&&(o.foldDepth??17)===17)return ''
+ life.jobs.push('litLinen');save.loom.flax++;save.loom.dye++
+ return ' · Pool of light · +1 flax and 1 dye'
+}
+
 // Portable lighting. The floor lamp's shared textile and spun base meshes
 // come from Lamps.blend. Each piece owns its own dyes, dimmer and switch.
 let spunStock
@@ -105809,7 +105971,7 @@ function standingLight(root,k,finish){
  root.userData.light={metal,opal,tint:new T.Color(),height,globes:[]}
  function bead(g,r,y,w,m=metal){
   const hoop=part(g,new T.TorusGeometry(r,w,8,72),m,0,y,0)
-  hoop.rotation.x=pi/2
+  hoop.rotation.x=pi/2;return hoop
   return hoop
  }
  function globe(g,x,y,r){
@@ -105849,14 +106011,19 @@ function standingLight(root,k,finish){
  for(let i=0;i<5;i++)bead(socket,.037,-.213+i*.009,.002)
  if(k==='lamp'){
   finish.vertexColors=true;finish.side=T.DoubleSide
-  part(root,spunStock.pleats,finish,0,0,0)
-  for(let i=0;i<2;i++)part(root,spunStock['binding'+i],enamel,0,0,0)
+  const panel=part(root,spunStock.pleats.clone(),finish,0,0,0)
+  const edge=enamel.clone(),stays=[]
+  part(root,spunStock.binding0,edge,0,0,0)
+  const tape=part(root,spunStock.binding1,edge,0,0,0)
   for(let i=0;i<3;i++){
    const frame=node(head);frame.rotation.y=i*tau/3
    beam(frame,metal,[.032,-.157,0],[.264,-.18,0],.003)
-   beam(frame,metal,[.265,-.18,0],[.184,.213,0],.002)
+   stays.push(beam(frame,metal,[.264,-.18,0],[.185,.21,0],.002))
   }
-  bead(head,.265,-.181,.003);bead(head,.185,.21,.003)
+  bead(head,.265,-.181,.003)
+  const wire=bead(head,.185,.21,.003)
+  root.userData.light.hood={panel,tape,wire,stays}
+  root.userData.light.fabricRadius={value:.194}
   root.userData.light.pull=lampSwitch(root,metal)
   tube(head,foam,0,-.085,0,.043,.056)
   globe(head,0,.012,.093)
@@ -105884,6 +106051,7 @@ function standingLight(root,k,finish){
 function setPortable(g,o){
  const l=g.userData.light
  l.settings=o
+ if(typeof cabinProbe!=='undefined'&&cabinProbe)cabinProbe.dirty=true
  const evening=cabinEvening()
  const on=evening?o.eveningOn:o.on
  l.level=on===false?0:((evening?o.eveningPower:o.power)??75)/100
@@ -105896,13 +106064,16 @@ function setPortable(g,o){
   const m=g.userData.stock.material
   // Modulate transmitted light with the player's chosen cloth and albedo.
   m.emissive.copy(l.tint).multiplyScalar(l.level*.92)
+  if(l.hood)formShade(g,o)
   const stock=m.normalMap
   m.onBeforeCompile=shader=>{
    if(stock)mappedShader(shader)
+   shader.uniforms.fabricRadius=l.fabricRadius||{value:.194}
+   shader.fragmentShader='uniform float fabricRadius;\n'+shader.fragmentShader
    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
     `
     float rise = vUv.y - .49;
-    float r = .278 - .084*vUv.y;
+    float r = mix(.278, fabricRadius, vUv.y);
     float falloff = pow(.056 / (r*r+.162*rise*rise),1.45);
     float stay = smoothstep(.0,.014,abs(fract((vUv.x-.25)*3.+.5)-.5));
     float edge = smoothstep(.009,.069,min(vUv.y,1.-vUv.y));
@@ -105966,7 +106137,7 @@ function dressSwitch(p,o){
  p.drop=(o.drop??225)*.001
  lowerChain(p)
 }
-function prepareLamp(index){
+function prepareLamp(index,shade=false){
  const placed=life.furniture.find(q=>q.kind==='lamp'&&q.room>=0)
  const packed=life.furniture.find(q=>q.kind==='lamp'&&q.room<0)
  closePanel()
@@ -105974,6 +106145,14 @@ function prepareLamp(index){
  const room=bayAt(cabinEye.position.z)
  planner(placed?{...placed}:packed?{...packed,room,x:undefined,z:undefined}:{kind:'lamp',tint:0,color:'#f3dbad',id:life.next,room},true)
  if(!draft)return
+ if(shade){
+  $('[data-piece=pleat]')?.click()
+  if(index!=null){
+   const roll=$('#hoodRoll')
+   roll.value=pieceSurfaces.length+index;roll.onchange({target:roll})
+  }
+  return
+ }
  $('[data-piece=pull]')?.click()
  if(index!=null){
   const wrap=$('#pullWrap')
@@ -106102,7 +106281,7 @@ function illuminateFurniture(p){
   if(!g.userData.light?.level)continue
   const l=g.userData.light
   if(l.lens&&l.settings.lunarTime==null&&Math.abs(save.t-l.exposure)>180)setPhaseLamp(l)
-  const center=V(0,l.height*g.scale.y,0).add(g.position)
+  const center=l.hood?l.globes[0].getWorldPosition(V()):V(0,l.height*g.scale.y,0).add(g.position)
   lit.push({l,center,room,weight,distance:g===draft?.g?-1:center.distanceToSquared(p)/weight})
  }
  if(lit.length&&!portableSpots.length)for(let i=0;i<3;i++){
@@ -106121,6 +106300,13 @@ function illuminateFurniture(p){
   spot.color.copy(source.l.tint)
   spot.decay=source.room?31:2
   spot.intensity=source.weight*source.l.level*(source.power??2.06)
+  if(source.l.hood){
+   const l=source.l
+   spot.decay=41+i
+   spot.intensity*=1.43
+   fluteSlots.set([l.cutoff,l.hood.panel.parent.scale.y,source.room?1:0,0],8*i)
+   l.transmission.toArray(fluteSlots,8*i+4)
+  }
  })
 }
 
@@ -107538,7 +107724,7 @@ function planner(o,direct=false){
   if(store)o.room=-1
   if(old)life.furniture[life.furniture.indexOf(old)]={...o}
   else acquireFurniture(o,price)
-  const prize=store?'':samplerAward(o)+tuftAward(o)+relicRewards(o)+shelfAward(o)
+  const prize=store?'':wovenShadePrize(o)+samplerAward(o)+tuftAward(o)+relicRewards(o)+shelfAward(o)
   clearDraft();persist();refreshDecor();closePanel()
   if(store)return arrange()
   visitBay(o.room)
@@ -109153,6 +109339,7 @@ function loom(print){
  function fit(index,target=$('#loomTarget').value){
   closePanel()
   if(target.startsWith('curtain:'))return drapeRoll(target.slice(8),index)
+  if(target==='lampShade')return prepareLamp(index,true)
   if(target==='lampPull')return prepareLamp(index)
   if(target==='palmRest')return openKeyLayout(index)
   if(target==='stoneSilk'){
@@ -109330,7 +109517,7 @@ function loom(print){
  '<div class="handLoomAction">'+manual+(paperFlowers({}).length?tap('Bloom damask',()=>openDamask(),'sub','id="loomBloom"')+'<small>Fit a flower weave on the sofa before spending yarn.</small>':'')+'</div>'+
  '</div><div><div class="tiny">Cloth preview</div><canvas id="bolt" width="576" height="192"></canvas>'+
  '<button class="sub" id="resetDyes" hidden>Use base weft on all rows</button>'+samples+'<button id="tailStripe" class="sub" hidden>Use tail stripes</button>'+stripePanel()+w.colors.map((col,i)=>'<label class="yarn">'+['Warp','Weft'][i]+'<input aria-label="'+['Warp','Weft'][i]+'" type="color" value="'+col+'" id="thread'+i+'"><span id="chips'+i+'">'+chips(i,palettes[0].swatches)+'</span>'+'</label>').join('')+
- '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
+ '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="lampShade">Floor lamp shade</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
  [...seatPanels.keys()].map((id,i)=>'<option value="'+id+'">Seat '+(i+1)+' · border</option>').join('')+'<option value="duvet">Bunk quilt</option><option value="pillows">Pillow · Aisle</option><option value="wallPillow">Pillow · Wall</option><option value="bedFold">Bunk sheet &amp; cuff</option><option value="starDrape">Starboard curtain</option><option value="portDrape">Port curtain</option>'+
  (save.rooms.includes('games')?'<option value="games:baize">Games table</option><option value="games:clubBrass">Engrave expedition handle</option>'+clubIDs.map((id,i)=>'<option value="'+id+'">'+['Left','Centre','Right'][i]+' arcade speaker</option>').join(''):'')+
  (save.rooms.includes('bedroom')?'<option value="bedroom:scarf">Travel scarf</option>'+[0,1,2].map(i=>'<option value="bedroom:jersey'+i+'">Folded knit · '+['Lower','Middle','Upper'][i]+'</option>').join('')+liningIds.map((id,i)=>'<option value="'+id+'">Wall cloth · '+['Entrance','Bed','Window'][i]+'</option>').join(''):'')+
@@ -154263,7 +154450,7 @@ function installLineLights(){
  installSillLight()
  for(const shader of Object.values(T.ShaderLib)){
   if(shader.uniforms.pointLights)Object.assign(shader.uniforms,{
-   deckFlux:{value:stepBeam},deckCut:{value:stepCuts},deckSoles:{value:stepFeet},
+   fluteSlots:{value:fluteSlots},deckFlux:{value:stepBeam},deckCut:{value:stepCuts},deckSoles:{value:stepFeet},
    roseBeam:{value:roseBeam},planetField:{value:planetField},lampSlabs:{value:lampSlabs},sillLevels:{value:sillLevels},deskFront:{value:portGains.front},deskAft:{value:portGains.aft},
    seatFront:{value:starGains.front},seatAft:{value:starGains.aft},
    aisleDesk:{value:aisleDesk},aisleSeat:{value:aisleSeat},
@@ -154513,6 +154700,8 @@ function installLineLights(){
    return lampsAt(cell.x)&lampsAt(16+cell.y)&lampsAt(24+cell.z);
   }
  #endif
+  uniform highp vec4 fluteSlots[6];
+  ${hoodFlux}
   uniform highp vec4 roseBeam[5];
   vec3 roseTint(int k){
    highp uint rgb=uint(roseBeam[1+k/4][k%4]);
@@ -154575,7 +154764,7 @@ function installLineLights(){
    light.visible=true;
    return;
   }
-  if(pointLight.decay==31.){
+  if(pointLight.decay==31.||pointLight.decay>=41.){
    light.visible=false;light.color=vec3(0.);light.direction=vec3(0.,1.,0.);
    float d2=dot(lVector,lVector);
    if(d2>=pow2(pointLight.distance))return;
@@ -154584,7 +154773,9 @@ function installLineLights(){
    float side=bulb.z>7.45?1.:-1.;
    float reach=side*(bulb.z-(side>0.?9.9:5.));
    float f=1.;
-   if(ray.z*side>reach){
+   bool hood=pointLight.decay>=41.;
+   int index=2*int(max(0.,pointLight.decay-41.));
+   if((!hood||fluteSlots[index].z>.5)&&ray.z*side>reach){
     float t=reach/(ray.z*side);
     vec2 at=bulb.xy-ray.xy*t;
     float dx=abs(at.x-7.*floor(bulb.x/7.+.5))-.991;
@@ -154592,7 +154783,8 @@ function installLineLights(){
     f=1.-smoothstep(-width,width,max(dx,at.y-2.34));
    }
    light.direction=normalize(lVector);
-   light.color=pointLight.color*f*getDistanceAttenuation(sqrt(d2),pointLight.distance,2.);
+   light.color=pointLight.color*f*(hood?hoodLight(ray,fluteSlots[index],fluteSlots[index+1].rgb):
+       vec3(getDistanceAttenuation(sqrt(d2),pointLight.distance,2.)));
    light.visible=f>0.;
    return;
   }
