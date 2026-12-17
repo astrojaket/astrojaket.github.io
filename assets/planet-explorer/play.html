@@ -2544,6 +2544,12 @@ body.shoot:has(#finder.tripod)::after{
  .viewDial{margin-top:8px;gap:3px}
  #viewHint{margin:8px 0}
 }
+#shop .journey{display:flex;gap:5px;margin:8px 0;padding:4px;border-radius:24px;background:#071723}
+#shop .journey button{flex:1;border-radius:20px;min-height:36px;font-size:14px}
+body:has(#doing.passage) header{display:none}
+#doing.passage{pointer-events:auto;font-variant-numeric:tabular-nums;width:max-content}
+#doing.passage span{overflow-wrap:anywhere;padding-right:6px}
+#walkLeft{display:block;color:#91dcd8;font-size:12px;margin-top:3px}
 </style></head>
 <body>
 <div id="launch">
@@ -93427,7 +93433,9 @@ function roomMenu(){
  const welcome=save.rooms.length?'<div class="housewarming">'+
  (life.jobs.includes('doors')?'Housewarming complete · Dress another entrance.':'Housewarming · Name a room and pair your art with a surveyed world for 2 loom dyes.')+
  button('dressDoor','Dress entrance','sub')+'</div>':''
- card('Rooms aboard Aster',built+button('wayOpen','Crossway display cases','sub')+welcome+(choices?'<p>'+(price?'Add a room for '+price+' CR':'First room free · choose a wing room')+'. Preview it before building.</p>'+choices:'<p>All 15 rooms open off the crossway.</p>'),'rooms')
+ const travel='<div class="journey" role="group" aria-label="Travel mode">'+button('journey','Quick visit','sub','data-mode="quick"')+button('journey','Walk','sub','data-mode="walk"')+'</div>'
+ card('Rooms aboard Aster',travel+built+button('wayOpen','Crossway display cases','sub')+welcome+(choices?'<p>'+(price?'Add a room for '+price+' CR':'First room free · choose a wing room')+'. Preview it before building.</p>'+choices:'<p>All 15 rooms open off the crossway.</p>'),'rooms')
+ travelMode(!!save.walkRooms)
 }
 function previewBay(id){
  if(!plans[id]||save.rooms.includes(id))return
@@ -93443,13 +93451,84 @@ function installBay(){
  persist();visitBay(save.rooms.length)
  ping(870,.8);tell(plans[id][0]+' connected · walk through the illuminated arch')
 }
+function roomArrival(i){
+ if(i>0)return {p:deckPoint(i,0,1.61,.51),yaw:berthFor(i).yaw+pi,pitch:-.136}
+ if(!i)return {p:V(0,1.61,2.57),yaw:0,pitch:-.148}
+ if(i===-2)return {p:V(0,1.47,aisleZ-.48),yaw:pi,pitch:-.07}
+ return {p:V(0,1.61,aisleZ),yaw:-pi/2,pitch:-.096}
+}
 function visitBay(i){
  staging='';restorePose=null;configureBays()
- if(i===-2)pose('aft')
- else if(!i)pose('front')
- else if(i<0)standAt(0,1.61,aisleZ,-pi/2,-.096)
- else faceRoom(i,0,1.61,.51,pi,-.136)
+ returnTo(roomArrival(i))
  cabinMenu()
+}
+function travelMode(walk){
+ for(const b of home.querySelectorAll('[data-a=journey]')){
+  const on=walk===(b.dataset.mode==='walk')
+  b.setAttribute('aria-pressed',String(on))
+  b.className=on?'primary':'sub'
+ }
+}
+function chooseRoom(i){
+ const walk=!!$('#shop [data-mode=walk][aria-pressed=true]')
+ if(!!save.walkRooms!==walk){save.walkRooms=walk;persist()}
+ if(!walk)return visitBay(i)
+ const end=roomArrival(i),p=cabinEye.position
+ // Avoid stepping backwards to the gallery centre when already lined
+ // up with the destination, for example after stopping under an arch.
+ const aligned=Math.abs(p.x-end.p.x)<=.7&&lineOnDeck(p,end.p.x,end.p.z)
+ const path=aligned?[end.p]:[...floorPath(p,end.p),end.p]
+ const name=i===-2?'Bunk':i===-1?'Crossway':areaName(end.p)
+ staging='';restorePose=viewBefore=cursor=focusItem=drag=null;keys.clear()
+ const j=gesture={kind:'roomWalk',item:{root:deck},walking:true,end,path,speed:0,wait:0}
+ j.left=path.reduce((sum,q,k)=>{
+  const a=path[k-1]||p
+  return sum+Math.hypot(q.x-a.x,q.z-a.z)
+ },0)
+ home.innerHTML='<div id="doing" class="handoff passage"><span>'+esc(name)+'<small id="walkLeft"></small></span><button class="sub" id="arrive">Arrive now</button>'+button('stopUse','Stop here')+'</div>'
+ $('#arrive').onclick=()=>{if(gesture===j){gesture=null;visitBay(i)}}
+ j.label=$('#walkLeft')
+ nextRoomLeg(j,p)
+ roomStep(j,p,0)
+}
+function nextRoomLeg(j,p){
+ const dir=V()
+ while(j.path.length){
+  dir.subVectors(j.path[0],p);dir.y=0
+  if(dir.lengthSq()>1e-10)break
+  j.path.shift()
+ }
+ j.dir=dir.normalize()
+ j.from=snapshot()
+ const goal=j.path.length?Math.atan2(-dir.x,-dir.z):j.end.yaw
+ j.turn=blendAngle(j.from.yaw,goal,1)-j.from.yaw
+ j.duration=Math.max(.27,Math.abs(j.turn)/1.77,Math.abs(j.from.pitch+.1)/1.4)
+ j.elapsed=j.speed=0
+}
+function finishRoomWalk(){
+ gesture=null;keys.clear();cabinMenu()
+}
+function roomStep(j,p,dt){
+ j.elapsed+=dt
+ const f=easeStep(j.elapsed/j.duration),q=j.path[0]
+ cabinPose.yaw=j.from.yaw+j.turn*f
+ cabinPose.pitch=T.MathUtils.lerp(j.from.pitch,q?-.098:j.end.pitch,f)
+ p.y=T.MathUtils.lerp(j.from.p.y,q?1.61:j.end.p.y,f)
+ const line=j.wait>.6?'Waiting for a clear path':q?Math.ceil(j.left*10)/10+' m to go':'Arriving'
+ if(j.label.textContent!==line)j.label.textContent=line
+ if(!q){if(f===1)finishRoomWalk();return}
+ if(f<.76||!dt)return
+ const d=Math.hypot(q.x-p.x,q.z-p.z)
+ j.speed=Math.min(1.68,j.speed+dt*3.6,Math.sqrt(7.2*d))
+ const step=j.dir.clone().multiplyScalar(Math.min(d,dt*j.speed))
+ carefulStep(p,step)
+ const travel=step.length()
+ j.wait=travel<dt*.03?j.wait+dt:0
+ if(j.wait>5||!lineOnDeck(p,p.x+step.x,p.z+step.z)){
+  finishRoomWalk();tell('Path blocked · Choose Quick visit in Rooms to continue');return
+ }
+ p.add(step);j.left-=travel
+ if(d-travel<.00001){j.path.shift();nextRoomLeg(j,p)}
 }
 function walkTurn(dt){
  return (Number(keys.has('arrowleft'))-Number(keys.has('arrowright')))*dt*1.63
@@ -98804,7 +98883,8 @@ function activity(a,el){
   terminal();break
  case 'manageRooms':closePanel();if(resting)standUp();roomMenu();break
  case 'rooms':roomMenu();break
- case 'visit':visitBay(+el.dataset.room);break
+ case 'journey':travelMode(el.dataset.mode==='walk');break
+ case 'visit':chooseRoom(+el.dataset.room);break
  case 'previewBay':previewBay(el.dataset.plan);break
  case 'installBay':installBay();break
  case 'tend':gardenCard(true);break
@@ -143141,8 +143221,9 @@ const footTraffic={passing:new Map(),near:[]}
 function watchSteps(dt){
  const j=footTraffic
  j.near.length=0
- const canWalk=!gesture&&!panel&&!resting&&!staging&&!petTrial&&!$('#shop')&&!finder&&!scopeView
- const v=canWalk&&walkInput(cabinPose.yaw+walkTurn(dt))
+ const route=gesture?.kind==='roomWalk'
+ const canWalk=(!gesture||route)&&!panel&&!resting&&!staging&&!petTrial&&!$('#shop')&&!finder&&!scopeView
+ const v=canWalk&&(route?gesture.dir:walkInput(cabinPose.yaw+walkTurn(dt)))
  j.active=!!v&&v.lengthSq()>0
  j.paused=canWalk&&!j.active
  j.hips=cabinEye.position
@@ -149920,17 +150001,69 @@ function hatchSight(camera){
   return a+1.14-left*d< -l*h||a-1.14-right*d>r*h
  }
 }
+// A room can be visible through a doorway even when its origin is
+// off-screen. Clip individual world spheres against the three planes
+// from the eye through the two jambs and the head of the opening.
+// The first 14 cm on either side belong to the frame itself.
+function doorCone(p,x,z,sign,half,top){
+ const run=(z-p.z)*sign
+ if(run<.12)return null
+ const left=(x-half-p.x)/run,right=(x+half-p.x)/run,up=(top-p.y)/run
+ const l=Math.hypot(1,left),r=Math.hypot(1,right),t=Math.hypot(1,up)
+ return (q,h)=>{
+  const d=(q.z-z)*sign
+  if(d<=h+.14)return false
+  const a=q.x-x
+  return a+half-left*d< -l*h||a-half-right*d>r*h||q.y-top-up*d>t*h
+ }
+}
+function passageSight(p){
+ if(p.y<.08||p.y>3.46)return
+ // The main cabin has a wider opening than the fitted bays. Deep
+ // inside it there is already no wing geometry in the drawing list.
+ const command=Math.abs(p.x)<3.38&&p.z<foreDoor
+ if(command&&p.z<3.22)return
+ const exit=command?doorCone(p,0,foreDoor,1,2.06,3):null
+ const entry=doorCone(p,0,foreDoor,-1,2.06,3)
+ const doors=new Map()
+ for(const id in bayModels){
+  const bay=bayModels[id]
+  if(!bay.visible)continue
+  const {x,z}=bay.position,sign=z===aftDoor?1:-1
+  const cone=doorCone(p,x,z,sign,1.12,2.51)
+  if(cone)doors.set(wingAt(x,z),cone)
+ }
+ if(!exit&&!entry&&!doors.size)return
+ return m=>{
+  if(!m.isMesh||!m.frustumCulled||m.isSkinnedMesh||m.morphTargetInfluences||m.isBatchedMesh)return false
+  const bounds=m.isInstancedMesh?m:m.geometry
+  if(!bounds.boundingSphere)bounds.computeBoundingSphere()
+  hatchSphere.copy(bounds.boundingSphere).applyMatrix4(m.matrixWorld)
+  const q=hatchSphere.center,h=hatchSphere.radius
+  if(exit?.(q,h))return true
+  if(inGallery(q))return false
+  // Never attribute a mesh straddling a column seam to either room.
+  const centre=Math.round(q.x/pitchX)*pitchX
+  if(Math.abs(q.x-centre)+h>3.35)return false
+  if(!centre)return q.z<foreDoor&&!!entry?.(q,h)
+  return !!doors.get(wingAt(q.x,q.z))?.(q,h)
+ }
+}
 function drawThroughHatch(){
- const hidden=hatchSight(cabinEye)
- if(!hidden)return renderer.render(deck,cabinEye)
- // The colour and depth passes share the same scene. Leave the
- // light's view untouched, including casters behind the player.
+ const hidden=hatchSight(cabinEye),screened=passageSight(cabinEye.position)
+ // A fully dark daylight lamp cannot contribute a shadow. Keep its
+ // shader slot and texture. Resume live depth on the first lit frame.
+ const shadow=roomCover.shadow,auto=shadow.autoUpdate
+ const asleep=roomCover.intensity===0&&shadow.map
+ if(!hidden&&!screened&&!asleep)return renderer.render(deck,cabinEye)
  const direct=renderer.renderBufferDirect
- renderer.renderBufferDirect=function(cam,scene,g,mat,m,group){
-  if(cam!==cabinEye||!hidden(m))direct.call(this,cam,scene,g,mat,m,group)
+ if(asleep)shadow.autoUpdate=false
+ if(hidden||screened)renderer.renderBufferDirect=function(cam,scene,g,mat,m,group){
+  if(cam===cabinEye&&(hidden?.(m)||screened?.(m)))return
+  direct.call(this,cam,scene,g,mat,m,group)
  }
  try{renderer.render(deck,cabinEye)}
- finally{renderer.renderBufferDirect=direct}
+ finally{renderer.renderBufferDirect=direct;shadow.autoUpdate=auto}
 }
 // Keep the wearer and companions intact, including individual paws and fingers.
 function reflectedActor(m){
@@ -168568,7 +168701,7 @@ function walkCycle(dt){
   gesture.plants=e.limbs.map(({boot,s})=>({p:boot.position.clone(),yaw:boot.rotation.y+.1*s,
    lift:e.gait?.steps[s>0?1:0]?.lift??0}))
  }
- const walkingFree=(!gesture||retreat||approachSofa&&!gesture.plants)&&!resting&&!seatPose&&!$('#shop')&&!finder&&!scopeView&&!staging&&Math.abs(p.y-1.61)<.025&&d<.42
+ const walkingFree=(!gesture||gesture.kind==='roomWalk'||retreat||approachSofa&&!gesture.plants)&&!resting&&!seatPose&&!$('#shop')&&!finder&&!scopeView&&!staging&&Math.abs(p.y-1.61)<.025&&d<.42
  if(!walkingFree)e.gait=null
  else if(dt>0)placeBoots(e,p,delta,cabinPose.yaw,dt)
  if(walking){e.phase+=d*tau/(walkingFree?.98:1.39);e.stepDir.copy(delta.normalize())}
@@ -168591,7 +168724,7 @@ function poseExplorer(){
  const fitting=typeof suitDraft!=='undefined'&&suitDraft?.gloves
  const rubbing=typeof refit!=='undefined'&&refit?.oil?.rub
  const writing=fieldRead?.sketch?.writer
- const e=explorer,job=writing||rubbing|| (operating?panelPose():grooming?brushing:lounge?null:gesture),eye=cabinEye.position
+ const e=explorer,job=writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=cabinEye.position
  e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||($('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  // The workshop hides the body while testing the supported cloth.
@@ -169316,6 +169449,7 @@ function taste(j,t,curve,pulse){
 function stopUse(immediate=false){
  const j=gesture
  if(!j)return
+ if(j.kind==='roomWalk')return finishRoomWalk()
  if(j.kind==='curtainPull'&&!j.walking)return immediate?finishCurtain(j,true):letGoCurtain(j,false)
  if(j.kind==='pluck')return undoPluck(j,immediate)
  if(j.dose)return stopDose(j,immediate)
@@ -169417,6 +169551,7 @@ function reach(j,point,amount,pitch=-.39,curl=.12,length=.155,press=false){
 function updateUse(dt){
  const j=gesture,p=cabinEye.position
  if(!j||panel||j.kind==='sillRise'||explorer?.lounge)return
+ if(j.kind==='roomWalk')return roomStep(j,p,dt)
  if(j.kind==='curtainPull'&&!j.walking)return tickCurtain(j,dt)
  if(j.kind==='firefly'&&!j.walking)return chaseTick(j,dt)
  if(j.kind==='rugRun'&&!j.walking)return agilityTick(j,dt)
