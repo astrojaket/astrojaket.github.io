@@ -2481,6 +2481,23 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
 #shop.guideLight:has(#planetMeter) .dial{grid-template-columns:69px 40px minmax(0,1fr)}
 #shop.guideLight:has(#planetMeter) .dial input{height:30px}
 @media(max-height:740px),(max-width:700px){#planetMeter{max-height:102px;object-fit:contain}#shop.guideLight:has(#planetMeter){gap:7px;padding:11px}}
+#shop.stepPanel{width:min(346px,calc(100vw - 18px));gap:9px;padding:13px}
+#stepMap{display:grid;grid-template-columns:1fr 72px 1fr;align-items:center;text-align:center;gap:5px 2px;font-size:12px;padding:4px 0 7px}
+#stepMap>span[data-at]{color:#b8ccda}
+#stepMap>span.near[data-at]{color:#ffe0a7;font-weight:700}
+#stepMap button{display:flex;align-items:center;padding:5px 9px;height:35px;gap:7px;justify-content:space-between}
+#shop #stepMap button[aria-pressed=true]{background:#20504e;border-color:#80ddd3;color:#dafffb}
+#stepMap button i{height:6px;flex:auto;border-radius:4px;background:linear-gradient(to right,var(--tone) var(--level),#0a1219 var(--level));box-shadow:0 0 6px #f8ce991a}
+#stepMap button b{font:11px ui-monospace,monospace}
+#shop.stepPanel .sensors{margin:9px 0}
+#shop.stepPanel .dial{grid-template-columns:66px 47px minmax(0,1fr)}
+#shop.stepPanel #stepMap+.dial{grid-template-columns:94px 39px minmax(0,1fr)}
+#shop.stepPanel .dial input{height:25px}
+.stepTrial{display:flex;align-items:center;gap:13px;font-size:12px;color:#ffdda5;margin:5px 0}
+.stepTrial input{flex:1;min-width:0;height:27px;accent-color:#e9bb7b}
+#shop.stepPanel #fitNote{font-size:12px;line-height:1.3}
+@media(max-width:700px){#shop.stepPanel{width:auto}}
+@media(max-height:740px),(max-width:700px){#shop.stepPanel{max-height:60dvh;gap:6px;padding:10px}#stepMap button{height:32px}}
 </style></head>
 <body>
 <div id="launch">
@@ -81445,6 +81462,187 @@ function planetLightPrize(){
  return 'Borrowed light · +1 dye'
 }
 
+// Four 1.2 m stations, ordered from the forward window to the crossway.
+// Keep the opal source and the area integral over the boards in step.
+const aisleDesk=new Float32Array(4).fill(1),aisleSeat=new Float32Array(4).fill(1)
+const aisleNames=['Window','Forward','Aft','Hatch']
+function aislePlan(v={}){
+ return {sense:['crew','pets','both'].includes(v.sense)?v.sense:'steady',
+  rest:clamp(v.rest??16,0,90),reach:clamp(v.reach??148,65,270),
+  levels:Array.from({length:8},(_,n)=>clamp(v['opal'+n]??100,0,100))}
+}
+function setAisleSource(rail,parts){
+ rail.plan=aislePlan(parts?.[cabinEvening()?'evening':'day'])
+ rail.snap=true
+}
+function stepGain(z,at,range){
+ return 1-T.MathUtils.smoothstep(Math.abs(at-z),.39,range*.01)
+}
+function traceAisle(dt){
+ const rail=rails.get('pathLight'),plan=rail?.plan
+ if(!plan)return
+ const {sense,reach,rest,levels}=plan
+ const edit=refit?.id==='pathLight',test=edit&&refit.stepMap
+ const point=test?refit.previewZ:null
+ const people=[]
+ if(sense!=='steady'){
+  if(test){if(point!=null)people.push(point)}
+  else if(!edit){
+   const p=cabinEye.position
+   if(sense!=='pets'&&Math.abs(p.x)<2.9)people.push(p.z)
+   if(sense!=='crew')for(const pet of petModels)if(pet?.root.visible){
+    const at=pet.root.getWorldPosition(V())
+    if(Math.abs(at.x)<2.9)people.push(at.z)
+   }
+  }
+ }
+ for(let i=0;i<4;i++){
+  const z=-2.44+1.2*i
+  let presence=sense==='steady'||edit&&point==null?1:0
+  for(const at of people)presence=Math.max(presence,stepGain(z,at,reach))
+  const a=rest*.01+(1-rest*.01)*presence
+  for(let k=0;k<2;k++){
+   const j=i+4*k,row=k?aisleSeat:aisleDesk
+   const goal=a*levels[j]*.01
+   const mix=rail.snap||edit||!dt||quietMotion.matches?1:1-Math.exp(-dt*(goal>row[i]?8:2.3))
+   row[i]+=(goal-row[i])*mix
+   const source=k?rail.opposite:rail.glass
+   rail.lensesByStep[j].color.copy(source.color).addScalar(-.032).multiplyScalar(row[i]).addScalar(.032)
+  }
+ }
+ rail.snap=!!edit
+}
+// Below two pixels, individual MSAA samples of the narrow recessed strip
+// leave a dotted trace. Integrate the apparent opening across a pixel on
+// a transparent face at the front of the lip. Keep the moulded lens up close.
+function mountOpal(toe,rail,desk,i,z,diffuser){
+ const lens=(desk?rail.glass:rail.opposite).clone()
+ rail.lensesByStep[desk?3-i:i+4]=lens
+ const sight=`
+  vec3 centre=(modelMatrix*vec4(0.,0.,0.,1.)).xyz;
+  vec3 view=cameraPosition-vec3(sign(centre.x)*1.493,.073,centre.z);
+  float slope=max(view.y,0.)/max(.001,abs(view.x));
+  float visible=1.-smoothstep(1.07,1.68,slope);
+  float farMix=smoothstep(1.95,3.55,length(view));
+ `
+ lens.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`
+   #include <color_vertex>
+   ${sight}
+   vColor.rgb*=visible*(1.-farMix);
+  `)
+ }
+ part(toe,diffuser,lens,0,0,z)
+ const soft=cabinShader({
+  uniforms:{opal:{value:lens.color}},transparent:true,premultipliedAlpha:true,blending:T.AdditiveBlending,depthWrite:false,
+  vertexShader:`
+   varying vec2 local;
+   varying vec3 filterData;
+   void main(){
+    ${sight}
+    local=position.xy;
+    filterData=vec3(slope,visible*farMix,clamp(.016-.008*slope,.002,.014));
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   varying vec2 local;
+   varying vec3 filterData;
+   uniform vec3 opal;
+   void main(){
+    float pitch=max(.001,length(vec2(dFdx(local.y),dFdy(local.y))));
+    float dy=local.y-min(.006,.0045*filterData.x-.002);
+    float width=filterData.z;
+    float sigma=sqrt(.085*width*width+.32*pitch*pitch);
+    float power=.175*width/sigma*exp(-.5*dy*dy/(sigma*sigma));
+    float fade=1.-smoothstep(.558,.584,abs(local.x));
+    gl_FragColor=vec4(max(vec3(0.),opal-.032)*power*fade*filterData.y,0.);
+   }`
+ })
+ part(toe,new T.PlaneGeometry(1.168,.062),soft,-.0294,0,z).rotation.y=-pi/2
+}
+function welcomeAisle(w){
+ if(life.jobs.includes('quietSteps')||refit||Math.abs(w.x)>1.45||w.z< -3.06||w.z>1.78)return
+ const v=save.interiors?.pathLight?.[cabinEvening()?'evening':'day']
+ const plan=aislePlan(v)
+ if(!['pets','both'].includes(plan.sense)||!plan.levels.some(n=>n<100))return
+ const i=clamp(Math.round((w.z+2.44)/1.2),0,3)
+ const rail=rails.get('pathLight')
+ if(!rail||!rail.lamps.some((lamp,k)=>lamp.intensity>0&&plan.levels[i+4*k]>0))return
+ life.jobs.push('quietSteps')
+ save.loom.yarn++
+ persist()
+ tell('Quiet steps · '+companion().name+' found the light · +1 yarn')
+}
+
+function aisleProgram(r=refit){
+ return aislePlan(r.parts.pathLight?.[cabinEvening()?'evening':'day'])
+}
+function markAisle(){
+ const card=$('#stepMap')
+ if(!card)return
+ const plan=aisleProgram(),here=plan.sense==='steady'?null:refit.previewZ
+ for(const el of card.querySelectorAll('[data-step]')){
+  const n=+el.dataset.step
+  const gain=here==null?1:stepGain(-2.44+1.2*(n%4),here,plan.reach)
+  const live=plan.levels[n]*(plan.rest*.01+(1-plan.rest*.01)*gain)
+  el.style.setProperty('--level',live+'%')
+  el.querySelector('b').textContent=plan.levels[n]+'%'
+ }
+ for(const el of card.querySelectorAll('[data-at]'))el.classList.toggle('near',here!=null&&Math.abs(here+2.44-1.2*el.dataset.at)<=.6)
+ $('#fitNote').textContent=plan.sense==='steady'?'Constant light. Select a section to change its brightness.':
+  plan.sense==='crew'?'Light follows you. Drag the test point from window to hatch.':
+  'Call your companion to the aisle after saving. Use the same time of day.'
+}
+function aislePanel(v,btn){
+ const r=refit,s=aisleProgram(),k=r.sectionIndex??0
+ const nav=(cmd,name,active)=>btn(cmd,name,'sub','aria-pressed="'+active+'"')
+ const lamp=n=>{
+  const side=n<4?'Desk':'Sofa',col=n<4||!v.split?v.color:(v.sofaTint??v.color)
+  return btn('stepSelect','<i></i><b></b>','sub','data-step="'+n+'" aria-label="'+side+' · '+aisleNames[n%4]+'" aria-pressed="'+(k===n)+'" style="--tone:'+col+'"')
+ }
+ const test=s.sense!=='steady'
+ card('Quiet steps','<div class="refitNav">'+btn('stepBack','‹ Colours')+nav('day','Day',!cabinEvening())+nav('evening','Evening',cabinEvening())+'</div>'+
+  '<div class="refitBody"><div class="refitNav periods">'+nav('viewPath','Aisle',r.view==='aisleLights')+nav('pathLow','Floor',r.view==='pathLow')+nav('lookRoom','Room',r.view==='front')+'</div>'+
+  '<div id="stepMap"><span>Desk</span><small>Section</small><span>Sofa</span>'+
+  aisleNames.map((name,i)=>lamp(i)+'<span data-at="'+i+'">'+name+'</span>'+lamp(i+4)).join('')+'</div>'+
+  finishDial('opal'+k,(k<4?'Desk':'Sofa')+' · '+aisleNames[k%4],0,100,1,s.levels[k],1,'%')+
+  '<div class="refitNav sensors">'+['steady','crew','pets','both'].map((mode,i)=>
+   btn('stepMode',['Steady','You','Pets','Both'][i],'sub','data-mode="'+mode+'" aria-pressed="'+(mode===s.sense)+'"')).join('')+'</div>'+
+  (test?finishDial('rest','Standby',0,90,1,s.rest,1,'%')+finishDial('reach','Range',65,270,1,s.reach,1,' cm')+
+   '<label class="stepTrial">Test walk<input type="range" aria-label="Test walk" min="-310" max="185" value="'+Math.round((r.previewZ??-2.44)*100)+'" step="1"></label>':'')+
+  '<small id="fitNote"></small><div class="refitNav">'+btn('undo','Undo','sub','id="undoFinish" '+(r.past.length?'':'disabled'))+btn('stepReset','Reset sections')+'</div></div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design'+oilCost(r.parts),'primary')+'</div>','bespoke guideLight stepPanel')
+ const trial=$('.stepTrial input')
+ if(trial){
+  r.previewZ=+trial.value*.01
+  trial.oninput=()=>{r.previewZ=+trial.value*.01;markAisle()}
+ }
+ wireFinishInputs($('#shop'))
+ markAisle()
+}
+function stepCommand(cmd,el){
+ const r=refit
+ if(cmd==='stepOpen'){
+  r.stepMap=true;r.lightView=null
+  refitView('pathLow')
+ }else if(cmd==='stepBack'){r.stepMap=false;r.previewZ=null}
+ else if(cmd==='stepSelect'){
+  r.sectionIndex=+el.dataset.step
+  r.previewZ=-2.44+1.2*(r.sectionIndex%4)
+ }
+ else if(cmd==='stepMode'){
+  r.previewZ??=-2.44+1.2*((r.sectionIndex??0)%4)
+  recordFinish();changeFinish({sense:el.dataset.mode})
+ }else if(cmd==='stepReset'){
+  recordFinish()
+  const style=r.parts.pathLight?.[cabinEvening()?'evening':'day']
+  if(style)for(const key of ['sense','reach','rest',...Array.from({length:8},(_,n)=>'opal'+n)])delete style[key]
+  lighting()
+ }else return false
+ refitPanel()
+ return true
+}
+
 // Keep Three's prefilter intact. Store its six faces and roughness levels
 // in one sheet for the whole deck. No additional surface samplers or
 // per-object material copies. Address bays in the same order as berthFor.
@@ -82801,7 +82999,7 @@ function drawCabin(dt){
  if(folio)holdGuide(folio.root,dt)
  if(refit?.oil?.rub)advanceRub(refit.oil,dt)
  walkCycle(dt);poseExplorer();relaxPile();contactHand();trackBookPads();updateScreen()
- slideStow(dt);slideBedDrapes(dt);passScreens(dt);slideLinen(dt);slideWardrobe(dt);runPathLights(dt)
+ slideStow(dt);slideBedDrapes(dt);passScreens(dt);slideLinen(dt);slideWardrobe(dt);runPathLights(dt);traceAisle(dt)
  if(markTrial)frameCoat()
  else if(petTrial&&(coatDetail==='ears'||coatDetail==='tune'&&!petTrial.index))frameCatEars()
  else if(petTrial&&coatDetail==='tune')frameEyes()
@@ -97463,6 +97661,7 @@ function walkFriend(dt,k){
       const face=g.bowl?berthFor(save.rooms.indexOf('kitchen')+1).yaw-pi/2:Math.atan2(cabinEye.position.x-w.x,cabinEye.position.z-w.z)
       if(g.recall){
        if(g.phrase)callHome(k,g.phrase)
+       if(k===save.pet)welcomeAisle(w)
        if(g.visit&&typeof welcomePet==='function'&&save.rooms[bayAt(w.z,w.x)-1]===g.visit)welcomePet(g.visit,k)
        const arc=Math.atan2(Math.sin(face-w.angle),Math.cos(face-w.angle))
        const beats=Math.max(2,Math.ceil(Math.abs(arc)/.362))
@@ -99132,6 +99331,11 @@ function homeProjects(){
    text:'Move a tool on the rug and guide your companion through the three obstacles. Weave a new cover with the flax.',
    tip:!denRoom()?'Install a pet sanctuary.':'Select a lead. Drag the hurdle, tunnel or poles and choose Save & run.',
    actions:denRoom()?[['Lead rack',()=>openAgility()],['Hand loom',speakerLoom]]:[['Rooms +',()=>backHome('rooms')]]},
+  {id:'quietSteps',name:'Quiet steps',place:'Aisle lights · Command cabin',prize:'1 yarn',
+   path:'M3 3v18m18-18v18M7 6h3m4 0h3M7 12h3m4 0h3M7 18h3m4 0h3',
+   text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
+   tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
+   actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
   {id:'planetLight',name:'Borrowed light',place:'Window · Planet light',prize:'1 dye',
    path:'M2 7h20v10H2zM7 14a5 5 0 0 1 10-4M6 15l12-6M9 14a5 5 0 0 0 7-2M5 20h14',
    text:'Survey a world in Flight. Set two different strengths for reflected planet light, one for Day and one for Evening. Save the design to earn a dye.',
@@ -134132,6 +134336,7 @@ function recordFinish(){
   step.cove=r.cove;step.head=r.head
   if(r.view==='lampGlass')step.glass=[r.glassView,r.imprint]
  }
+ if(r.id==='pathLight')r.past.at(-1).sectionIndex=r.sectionIndex
  if(r.id==='duvet')r.past.at(-1).cell=r.cell
  if(r.id===shellPart)r.past.at(-1).bedRun=r.bedRun
  if(r.id==='bedroom:readingShade')r.past.at(-1).lampRead=r.lampRead
@@ -134199,6 +134404,12 @@ function changeFinish(patch){
  }
  if(id==='deskLight'&&mode==='evening')style.evening??={...deskEvening}
  Object.assign((id==='blind'||rails.has(id)||isFilm(id))?(style[mode]??={}):style,patch)
+ if(id==='pathLight'){
+  aimLights(parts,(parts.lamplight?.level??100)*.01)
+  lastGlint=-Infinity
+  if(refit.stepMap)markAisle()
+  return
+ }
  if(id==='blind'&&(patch.planetColour!=null||patch.planetGain!=null)){
   // Moving the light controls leaves all of the fitted geometry intact.
   const v=blindState(style)
@@ -134306,6 +134517,7 @@ function keepLightView(id){
  return refit.lightView&&lightControl(id)&&lightControl(refit.id)
 }
 function fitSelection(id,focus=false){
+ if(id!=='pathLight')refit.stepMap=false
  if(!rails.get(id)?.overhead)refit.cove=null
  if(id===croftID&&refit.id!==id)refit.croftDesign=refit.croftWide=true
  if(refit.mintIndex!=null&&id!==refit.id){lightMint();delete refit.mintIndex}
@@ -134386,6 +134598,7 @@ function refitPanel(){
  if(s.kind==='wax')return waxPanel(btn)
  if(s.view==='door'&&refit.doorPart===4)return screenPanel(s.room,v,select,btn)
  if(s.view==='door'&&refit.doorPart===3)return thresholdPanel(s.room,v,select,btn)
+ if(id==='pathLight'&&refit.stepMap)return aislePanel(v,btn)
  if(id==='blind'&&refit.guide==='planet')return planetMeterPanel(v,btn)
  if(id==='blind'&&refit.guide)return guidePanel(v,btn)
  if(id==='slats'&&inBoardView())return liningControls(v,btn)
@@ -134569,7 +134782,7 @@ function refitPanel(){
 }
 function wireFinishInputs(shop){
  for(const input of shop.querySelectorAll('input')){
-  if(input.closest('.plateTools,.journalType,#padName,#keyFinder,.makerLabel,.staves,#boardLetter,#boardBrand,.bandTools,.folioTools,.clockOptions,.lightHours,.watchChoices,.paperCraft,.entryTitle,.caseText,.voyageTools'))continue
+  if(input.closest('.stepTrial,.plateTools,.journalType,#padName,#keyFinder,.makerLabel,.staves,#boardLetter,#boardBrand,.bandTools,.folioTools,.clockOptions,.lightHours,.watchChoices,.paperCraft,.entryTitle,.caseText,.voyageTools'))continue
   let began=false
   input.oninput=()=>{
    const field=input.dataset.prop
@@ -134607,6 +134820,7 @@ function refitCommand(el){
  if(id==='terminal'&&watchCommand(cmd))return
  if(id==='manuals'&&volumeCommand(cmd))return
  if(id==='fieldBoard'&&fieldCommand(cmd))return
+ if(id==='pathLight'&&cmd.startsWith('step')&&stepCommand(cmd,el))return
  if(id===pathPart&&cmd.startsWith('guide'))return pathLampCommand(cmd)
  if(cmd==='threadLight'){
   const n=r.bedRun??1
@@ -134988,6 +135202,8 @@ function refitCommand(el){
    refitView('floor')
   }
   r.evening=evening
+  if(key==='pathLight')r.sectionIndex=step.sectionIndex
+  else r.stepMap=false
   if(key===bowlID)[r.stemSlot,r.bowlTab]=step[9]
   if(key===cupID)r.awayCup=step[8]
   if(!old)delete parts[key];else parts[key]=old
@@ -146388,6 +146604,7 @@ function installLineLights(){
   if(shader.uniforms.pointLights)Object.assign(shader.uniforms,{
    planetField:{value:planetField},lampSlabs:{value:lampSlabs},sillLevels:{value:sillLevels},deskFront:{value:portGains.front},deskAft:{value:portGains.aft},
    seatFront:{value:starGains.front},seatAft:{value:starGains.aft},
+   aisleDesk:{value:aisleDesk},aisleSeat:{value:aisleSeat},
    deskDimmers:{value:deskDimmers},deskAimX:{value:deskAimX},deskAimY:{value:deskAimY},
    taskLevels:{value:taskLevels},sofaDimmers:{value:sofaDimmers},sofaAimX:{value:sofaAimX},sofaAimY:{value:sofaAimY}
   })
@@ -146614,6 +146831,7 @@ function installLineLights(){
   uniform float sillLevels[17];
   uniform vec4 deskFront,seatFront;
   uniform vec3 deskAft,seatAft;
+  uniform vec4 aisleDesk,aisleSeat;
   uniform vec4 deskDimmers,deskAimX,deskAimY;
   uniform vec4 taskLevels,sofaDimmers,sofaAimX,sofaAimY;
   ${planetShader}
@@ -146923,7 +147141,9 @@ function installLineLights(){
     vec4 endZ=ray.z+vec4(-1.8,-.6,.6,1.8);
     vec4 a=endZ-.584,b=endZ+.584;
     vec4 ia=inversesqrt(a*a+r2),ib=inversesqrt(b*b+r2);
-    v=vec3(ray.xy*dot(vec4(1.),b*ib-a*ia)/r2,dot(vec4(1.),ia-ib));
+    float x=(cameraPosition+pointLight.position*mat3(viewMatrix)).x;
+    vec4 gain=x>0.?aisleSeat:aisleDesk;
+    v=vec3(ray.xy*dot(gain,b*ib-a*ia)/r2,dot(gain,ia-ib));
     float across=abs(ray.x);
     float height=.074-ray.y*.143/max(.143,across);
     float edge=smoothstep(.053,.068,height);
@@ -147168,18 +147388,7 @@ function mountRails(){
  const path=circuit('pathLight','Aisle lights','aisleLights',['#ffdeab',34],['#ffa55d',85])
  path.opposite=path.glass.clone()
  path.opposite.vertexColors=true
- // From above, the upper return obscures all but a subpixel sliver
- // of opal. Fade that sliver as the sightline crosses the lip instead
- // of leaving bright dots between individual coverage samples.
- function lipShade(shader){
-  shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`
-   #include <color_vertex>
-   vec3 sight=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
-   float slope=max(sight.y,0.)/max(.001,abs(sight.x));
-   vColor.rgb*=1.-.98*smoothstep(1.02,1.68,slope);
-  `)
- }
- path.glass.onBeforeCompile=path.opposite.onBeforeCompile=lipShade
+ path.lensesByStep=[]
  for(const side of [-1,1]){
   overheadRail(side,pieces,casing,collar,circuit)
   const desk=side<0
@@ -147226,7 +147435,7 @@ function mountRails(){
   for(let i=0;i<4;i++){
    const z=(i-1.5)*1.2
    part(toe,kick,casing,0,0,z)
-   part(toe,diffuser,desk?path.glass:path.opposite,0,0,z)
+   mountOpal(toe,path,desk,i,z,diffuser)
   }
   for(let i=-2;i<=2;i++){
    const z=i*1.2
@@ -147270,6 +147479,7 @@ function aimLights(settings,master){
    r.lamps[0].userData.meanGain=lit/ceilingLength
   }
   if(r.opposite){
+   setAisleSource(r,settings[r.id])
    // Each side is a separate emitter. Keep the visible opal, the light
    // integrated over its length and its reflection in the same state.
    for(const l of r.lamps)l.decay=l.userData.side*Math.tan(angle)
@@ -147388,7 +147598,7 @@ function pathControls(v,btn){
    '<input aria-label="'+name+' hex colour" '+code+' maxlength="7" spellcheck="false" value="'+hex.toUpperCase()+'"></div>'+
    finishDial(sofa?'sofaPower':'level','Brightness',0,170,1,sofa?v.sofaPower:v.level,1,'%').replace('aria-label="Brightness"','aria-label="'+name+' brightness"')+'</div>'
  }
- return view+'<div class="refitNav">'+link+(split?btn('swapPath','Swap sides'):'')+'</div>'+
+ return view+'<div class="refitNav">'+btn('stepOpen','Quiet steps')+link+(split?btn('swapPath','Swap sides'):'')+'</div>'+
   '<div id="pathTints">'+tint(split?'Desk':'Both sides',v.color)+(split?tint('Sofa',v.sofaTint,true):'')+'</div>'+
   '<div class="tiny">Sample colours</div><div class="pathSamples">'+icons+'</div>'+
   '<div class="refitNav">'+btn('copy','Copy colour')+btn('paste','Paste','sub',refit.sample?'':'disabled')+'</div>'
@@ -148443,7 +148653,12 @@ function paneGlass(root,x,y,z,w,h,id){
      float scale=float(textureSize(image,0).x)/448.;
      float lod=mix(.22,1.36+log2(scale),distant);
      room=textureLod(image,p,lod).rgb*.86+textureLod(image,p-offset,lod+.72).rgb*.14;
-    }else room=texture2D(image,p,.35).rgb*.86+texture2D(image,p-offset,1.1).rgb*.14;
+    }else{
+     // Use the pane footprint even on a depth discontinuity.
+     vec2 uv=vec2(1.-st.x,st.y);
+     vec2 dx=dFdx(uv),dy=dFdy(uv);
+     room=textureGrad(image,p,dx*1.275,dy*1.275).rgb*.86+textureGrad(image,p-offset,dx*2.144,dy*2.144).rgb*.14;
+    }
     float edge=smoothstep(.43,.51,max(abs(st.x-.5),abs(st.y-.5)));
     // At grazing incidence even coated panes still catch the rim lights.
     float shine=(.075+.32*f+.056*edge)*(1.-.96*coating*(1.-.71*f));
@@ -148650,7 +148865,7 @@ function restoreGlass(){
  for(const m of glassHidden)m.layers.enable(0)
  glassHidden.length=0
 }
-// Reproject only short steps inside a wing. The real camera and the
+// Reproject short steps along the command aisle and inside a wing. The real camera and the
 // virtual one retain separate poses. The original frame is always the
 // source so neither reprojection error nor filtering can accumulate.
 function stepReflection(pane,q,c,d,side){
@@ -148723,6 +148938,15 @@ function reflectPort(){
  if(lastPane===pane&&lastGlassLens.equals(cabinEye.projectionMatrix)){
   const travel=cam.position.distanceToSquared(q),alignment=Math.abs(lastGlassGaze.dot(cabinEye.quaternion))
   if(travel<.000025&&!finder?.self&&t-lastGlint<(silver?50:150)&&alignment>.99997&&!gesture&&!brushing&&!sillRig)return
+  // On the long command aisle the reflected wall can be over ten
+  // metres from the virtual eye. Keep the off-axis depth and move
+  // its image with the player between full room captures. Limit side
+  // steps more tightly because the reflected wearer moves too.
+  if(!id&&d>2.4&&explorer.gait&&explorer.pace>.08&&!gesture&&!finder&&!refit&&!draft&&!brushing&&!sillRig&&
+     t-lastGlint<216&&travel<Math.min(.36,d*.066)**2&&Math.abs(cam.position.x-q.x)<.096&&alignment>.99994){
+   stepReflection(pane,q,c,d,side)
+   return
+  }
   // Retain a fresh view at arm's length, during interactions and
   // on entering a room. Bound rotation by the frustum guard band.
   if(i&&!across&&!close&&!silver&&!inGallery(p)&&d>2.1&&explorer.gait&&explorer.pace>.08&&!gesture&&
