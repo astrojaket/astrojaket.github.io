@@ -520,7 +520,13 @@ nav svg{width:21px;height:21px}
 .pairReadout{display:block;color:#b0cccb;margin:8px 0}
 .skyRead{display:grid;gap:5px;padding:11px;border-radius:10px;background:#0c1d27;border:1px solid #ffffff26}
 .skyRead strong{color:#ffda9f}
-#shop.chartShop .refitNav [aria-pressed=true]{background:#174043;border-color:#93dece;color:#adf2e8}
+#shop.skyBench .seatDyes label{display:grid;gap:2px;min-width:0}
+#shop.skyBench .seatDyes label input{appearance:none;background:none;border:1px solid #e2ffff4d;border-radius:6px;height:31px;padding:0;overflow:hidden}
+#shop.skyBench .seatDyes input::-webkit-color-swatch-wrapper{padding:0}
+#shop.skyBench .seatDyes input::-webkit-color-swatch{border:none}
+#shop.skyBench .refitFoot .primary{color:#042329}
+#shop.skyBench #railFeedback{color:#f4d79f}
+#shop.skyBench .refitNav [aria-pressed=true],#shop.chartShop .refitNav [aria-pressed=true]{background:#174043;border-color:#93dece;color:#adf2e8}
 #shop.chartShop .refitBody{display:flex;flex-direction:column;gap:7px}
 #shop.chartShop .refitBody>*{flex-shrink:0}
 .chartShop .finishLine input{width:100%;min-width:0;border:1px solid #6c838860;color:#e9efed;background:#0a161d;border-radius:6px;padding:7px}
@@ -90907,6 +90913,7 @@ function homeAction(a,el){
  case 'filterCare':visitFilter();break
  case 'aimLight':
   viewBefore=snapshot();openRefit(el.userData.finish,el.userData.openLamp,el.userData.plateSlot)
+  if(el.userData.basket!=null)hangingCommand('basketOpen',el.userData.basket)
   if(el.userData.cove!=null)coveCommand('pickCove',{dataset:{n:el.userData.cove}})
   break
  case 'checks':openChecks();break
@@ -92547,6 +92554,7 @@ function harvestWindow(seat,bud){
   }
  }
  save.blooms++
+ if(save.interiors?.blind?.baskets)hangGarden(save.interiors.blind)
  wakeCrossBeds()
  if(typeof syncIvy==='function')syncIvy()
  if(save.ivy?.shelfCut?.ready===save.blooms&&shelfVine)dressVine(save.interiors?.vinePot||{})
@@ -104310,6 +104318,11 @@ function homeProjects(){
   tailor();suitCommand({dataset:{tailor:'cuffs'}})
  }
  return [
+  {id:'highGarden',name:'A garden above',place:'Forward window · Hanging garden',prize:'2 yarn + dye',
+   path:'M2 3h20M5 3l3 10m11-10-3 10M5 13h14l-3 6H8zM12 13V8q0-3 4-3 0 4-4 4-4 0-4-4M10 19v3',
+   text:'Hang a basket, choose a cutting under Plant and save. Harvest twice in Window garden to see it bloom. Clip a tip and save for loom supplies.',
+   tip:'Every window harvest after clipping brings back the flowers. Match the glaze to your own garden colours.',
+   actions:[['Hanging garden',edit('blind','basketOpen')],['Window garden',()=>backHome('garden')],['Hand loom',()=>loom()]]},
   {id:'goldLeaf',name:'Gold leaf',place:'Companions · Collar workshop',prize:'2 flax',
    path:'M3 9L15 3L21 9L9 21L3 15ZM7 11L9 9M11 7L13 6M9 16L16 9',
    text:'Draw a repeating inlay for a leather collar. Make three marks with the tip and save your companion’s look.',
@@ -142051,6 +142064,385 @@ function finishWax(j){
 }
 
 
+// A second track ahead of the seat, clear of the ivy winches, lamp
+// rows and pressure window. Slots keep their identity even when stowed.
+let skyGarden
+const highTrack=3.203,highDepth=-2.81
+function hangingStyle(b,i){
+ return {x:i?103:-109,drop:i?64:58,trail:i?29:34,tilt:i?19:-17,
+  clay:i?'#46746e':'#c56c46',trim:'#d59e65',line:'#62503d',
+  power:72,light:'#ffe6c0',blade:i?'#54743e':'#688649',edge:9,...b?.baskets?.[i]}
+}
+function hangingStage(v){
+ return !v.bud?0:v.pick?1:clamp((v.paused??save.blooms)-v.born,0,2)
+}
+function hangingIssue(v,other){
+ if(!v.hung)return ''
+ if(other.hung&&Math.abs(v.x-other.x)<62)return 'Leave 62 cm between baskets. Slide one away first.'
+ if(v.drop+v.trail>102)return 'Raise this basket or shorten the trail to keep the walk clear.'
+ return ''
+}
+// Evaluate the finite diffuser on the private materials below its
+// winch. Use the same world-space cone from every view, including
+// reflections. Keep existing translucency and drawn petal margins.
+function underWinch(m,source,tissue=false){
+ const compile=m.onBeforeCompile,key=m.customProgramCacheKey()
+ m.customProgramCacheKey=()=>key+'/winch/'+tissue
+ m.onBeforeCompile=function(shader,renderer){
+  compile.call(this,shader,renderer)
+  shader.uniforms.winchLens={value:source.position}
+  shader.uniforms.winchColour={value:source.flux}
+  shader.fragmentShader='uniform vec4 winchLens;uniform vec3 winchColour;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`
+   #include <lights_fragment_end>
+   {
+    vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
+    vec3 ray=winchLens.xyz-p;
+    float r2=dot(ray,ray);
+    float spread=.12+.46*max(0.,ray.y);
+    float cone=1.-smoothstep(.21*spread,spread,length(ray.xz));
+    float crown=smoothstep(-.05,.115,p.y-winchLens.w);
+    // The lower leaves receive less direct light under the canopy.
+    vec3 E=winchColour*cone*(.26+.74*crown)/(.075+r2);
+    vec3 L=mat3(viewMatrix)*normalize(ray);
+    float cosine=dot(normal,L);
+    float lambert=max(0.,cosine);
+    vec3 pigment=diffuseColor.rgb*(.091+.318*lambert);
+    #ifdef WINCH_LEAF
+     pigment+=diffuseColor.rgb*vec3(.134,.16,.082)*max(0.,-cosine);
+    #endif
+    float shine=pow(max(0.,dot(normal,normalize(L+normalize(vViewPosition)))),29.);
+    reflectedLight.directDiffuse+=pigment*E;
+    reflectedLight.directSpecular+=E*(.041*shine*lambert);
+   }
+  `)
+ }
+ if(tissue)m.defines={...m.defines,WINCH_LEAF:1}
+}
+function highRail(){
+ botany??=gardenStock()
+ const shapes=waxStock??=sewnStock(artData.hanging),track=node(deck,0,highTrack,highDepth)
+ const mat=(color,roughness,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness,vertexColors:true})
+ const dark=mat(0x393a39,.43,.57),pad=mat(0x211c17,.61),clay=shelfClay()
+ for(const [id,m] of [['rail',dark],['liner',pad]])part(track,shapes[id],m,0,0,0).scale.x=2.11
+ for(const x of [-1.34,-.52,.52,1.34]){
+  // The two outside saddles land on the higher strips between vents.
+  const top=(Math.abs(x)>1?3.334:3.316)-highTrack
+  padded(track,dark,x,top-.008,0,.149,.021,.143,.005)
+  padded(track,dark,x,.031,0,.116,.022,.123,.004)
+  for(const s of [-1,1]){
+   tube(track,titanium,x+s*.039,(top+.022)/2,0,.013,top-.022)
+   tube(track,dark,x+s*.039,.058,0,.017,.043)
+   tube(track,titanium,x+s*.039,-.023,.048,.006,.009)
+   tube(track,titanium,x+s*.055,top-.02,.05,.005,.007)
+  }
+ }
+ function hanger(i){
+  const group=usable(node(track),'Tend hanging garden','aimLight')
+  Object.assign(group.userData,{finish:'blind',basket:i})
+  const pot=node(group),crown=node(pot,0,-.023,0)
+  const metal=mat(0xc3986a,.32,.72),line=new T.MeshStandardMaterial({color:0x68503b,roughness:.67})
+  const led=mat(0xf6d39c,.21),glaze=mat(0xffffff,.28),foot=mat(0x865335,.81)
+  for(const m of [foot,glaze]){m.map=m.bumpMap=clay;m.bumpScale=.00039}
+  for(const [id,m] of [['reel',dark],['stud',metal],['lamp',led]])part(group,shapes[id],m,0,0,0)
+  for(const [id,m] of [['glaze',glaze],['foot',foot],['gold',metal],['clay',pad],['key',led],['seal',dark]])part(pot,shapes[id],m,0,0,0)
+  const ropes=[]
+  for(const a of [pi,-pi/3,pi/3]){
+   const x=.176*Math.sin(a),z=.176*Math.cos(a)
+   ropes.push(tube(group,line,x,0,z,.0032,1))
+   for(const k of [0,1,2,3])tube(pot,metal,x,.015+.004*k,z,.0054,.0026)
+  }
+  const leaves=['heartleaf','heartCurl','heartYoung'].map((name,j)=>ivyBatch(pot,caseStock()[name],heartMaterial(j),60))
+  const stems=ivyBatch(pot,new T.CylinderGeometry(1,1,1,7),new T.MeshStandardMaterial({color:0x738340,roughness:.48}),580)
+  const top=ivyBatch(pot,new T.IcosahedronGeometry(1),new T.MeshStandardMaterial({roughness:.87}),229)
+  const rand=seed(i+836)
+  for(let n=0;n<229;n++){
+   const angle=n*2.4,r=.13*Math.sqrt(n/229),s=.003+.007*rand()
+   top.setMatrixAt(n,new T.Matrix4().makeRotationY(angle).scale(V(1.36*s,.69*s,s))
+    .setPosition(r*Math.cos(angle),-.024,r*Math.sin(angle)))
+   top.setColorAt(n,new T.Color([0x61341e,0x664837,0x463629,0x4a311d,0x977454][n%5]))
+  }
+  ivyRefresh(top)
+  const source={position:new T.Vector4(),flux:new T.Color()}
+  for(const m of [glaze,foot,metal,line,stems.material])underWinch(m,source)
+  for(const leaf of leaves)underWinch(leaf.material,source,true)
+  return {group,pot,crown,source,metal,glaze,line,led,ropes,leaves,stems,flowers:[]}
+ }
+ const beds=[hanger(0),hanger(1)]
+ shadeParts(track)
+ return {track,beds}
+}
+// Stem centres follow the planter shoulder before hanging freely.
+// Shorter trails lose nodes from the tip. Retain the leaf orientation
+// on the earlier nodes as a runner is trained and cut back.
+function trainHanging(b,v,i,stage){
+ const {stems,leaves}=b
+ stems.count=0
+ for(const batch of leaves)batch.count=0
+ const rand=seed(106+i),stub=new T.Object3D()
+ function shoot(p,a,t,size,young){
+  const side=V(Math.sin(a),0,Math.cos(a)),base=p.clone().addScaledVector(side,.032*size)
+  base.y+=.024*size
+  const elbow=p.clone().lerp(base,.55);elbow.y+=.009
+  ivyLine(stems,p,elbow,.0019);ivyLine(stems,elbow,base,.00155)
+  const y=side.clone().negate();y.y=t;y.normalize()
+  const face=side.clone();face.y=.65;face.z+=.29
+  const x=V().crossVectors(y,face).normalize()
+  stub.position.copy(base)
+  stub.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,V().crossVectors(x,y)))
+  stub.rotateY((rand()-.5)*.85)
+  stub.scale.setScalar(size);stub.updateMatrix()
+  const mesh=leaves[young?2:rand()<.53?1:0]
+  mesh.setMatrixAt(mesh.count,stub.matrix)
+  const hue=.62+rand()*.46
+  mesh.setColorAt(mesh.count++,new T.Color(hue*(young?1.38:.91),hue,hue*.87))
+ }
+ const pt=(a,r,y)=>V(r*Math.sin(a),y,r*Math.cos(a))
+ const length=.01*v.trail*(v.bud?[.37,.69,1][stage]:.53)
+ for(let j=0;j<5;j++){
+  const a=[-.57,.42,1.59,-1.7,2.52][j]+v.tilt*.004
+  const drop=length*[.86,1,.65,.77,.51][j]
+  const curve=new T.CatmullRomCurve3([pt(a,.064,-.024),pt(a,.12,.062),pt(a,.174,.023),pt(a,.192,-.052),
+   pt(a+.1,.199,-drop*.72-.014),pt(a-.056,.183,-drop)])
+  const count=5+Math.floor(drop/.043)
+  let start=curve.getPoint(0)
+  for(let k=1;k<=count*4;k++){
+   const p=curve.getPointAt(k/(count*4))
+   ivyLine(stems,start,p,.003-.0014*k/(count*4))
+   if(k%4===0){
+    const n=k/4
+    const shift=(n%2?1:-1)*(.83+rand()*.43)
+    shoot(p,a+shift,n<3?.36:1.15+rand()*.91,(k===count*4?.58:.69)+.22*rand(),n===count)
+   }
+   start=p
+  }
+ }
+ for(let j=0;j<10;j++){
+  const a=j*2.4+i
+  const p=pt(a,.044,-.024),q=pt(a,.086,.096+.081*rand())
+  ivyLine(stems,p,q,.0027)
+  shoot(q,a,-.31+.89*rand(),.76+.27*rand(),j%4===1)
+  shoot(p.clone().lerp(q,.72),a+.65,.67,.77,false)
+ }
+ ivyRefresh(stems,...leaves)
+}
+function fillHanging(b,v,stage){
+ b.crown.visible=!!v.bud
+ if(!v.bud)return
+ for(let j=0;j<5;j++){
+  const a=j*2.4,r=j?.082:0
+  const s={...v.bud,x:Math.round(1000*Math.sin(a)*r),z:Math.round(1000*Math.cos(a)*r),
+   h:[286,235,261,214,231][j]-[96,48,0][stage],tilt:[50,68,37,64,51][j],face:Math.sin(a)*54+v.tilt,
+   size:[88,79,86,92,87][j],bend:j%2?6:-7,lean:4}
+  const f=b.flowers[j]??=blossomParts(b,j),curve=stemCurve(s)
+  const {shaft,blade}=trainStalk(botany.shapes,s,curve,a,[s])
+  f.stalk.geometry.dispose();f.shoot.geometry.dispose()
+  f.stalk.geometry=shaft;f.stalk.material=botany.bark
+  f.shoot.geometry=blade;f.shoot.material=botany.greens[s.kind]
+  f.head.position.copy(curve.v2);f.turn=.21
+  dressBud(f,s,j,stage<2?flowerGrowth(s,stage?7:4):null)
+  if(!f.lit){
+   underWinch(f.petals.material,b.source,true)
+   f.lit=true
+  }
+ }
+}
+function hangGarden(style){
+ if(!style?.baskets?.some(v=>v?.hung)){
+  if(skyGarden)skyGarden.track.visible=false
+  return
+ }
+ const {track,beds}=skyGarden??=highRail()
+ track.visible=true
+ beds.forEach((b,i)=>{
+  const v=hangingStyle(style,i)
+  b.group.visible=!!v.hung
+  if(!v.hung)return
+  b.group.position.x=v.x*.01
+  b.pot.position.y=-v.drop*.01
+  for(const l of b.ropes){
+   l.scale.y=.01*v.drop-.104;l.position.y=-.104-l.scale.y/2
+  }
+  b.metal.color.set(v.trim);b.glaze.color.set(v.clay);b.line.color.set(v.line)
+  const stage=refit?.hanging?.grown&&v.bud?2:hangingStage(v)
+  b.source.position.set(v.x*.01,highTrack-.132,highDepth,highTrack-.01*v.drop)
+  b.source.flux.set(v.light).multiplyScalar(.0068*v.power)
+  b.led.emissive.copy(b.source.flux).multiplyScalar(2.86)
+  b.led.color.set(0xbfb59e)
+  b.leaves.forEach((l,k)=>heartPaint(l.material,k,v.blade,'#d5d98a',v.edge))
+  const shape=[stage,!!v.bud,v.trail,v.tilt].join()
+  if(b.shape!==shape){trainHanging(b,v,i,stage);b.shape=shape}
+  const flowers=JSON.stringify([stage,v.bud,v.tilt])
+  if(flowers!==b.flowersKey){fillHanging(b,v,stage);b.flowersKey=flowers}
+ })
+}
+
+function hangingEye(){
+ const {i,wide}=refit.hanging,v=hangingStyle(refit.parts.blind,i)
+ if(wide)standAt(0,1.61,.22,0,.122)
+ else standAt(v.x*.01,highTrack-.01*v.drop-.084,-1.73,0,.024)
+}
+function hangingLens(camera){
+ const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
+ const w=small?innerWidth:b.left,h=Math.max(116,(small?b.top:innerHeight)-90)
+ const wide=refit.hanging.wide
+ camera.fov=360/pi*Math.atan(innerHeight*Math.max((wide?4.63:1.05)/w,(wide?3.18:1.27)/h)/(wide?6.06:2.16))
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-90,innerWidth,innerHeight)
+}
+function highCuttings(v){
+ // Only copy the flower signature. Rotating a full herbarium can't
+ // change the variety, growth clock or position of either hanging pot.
+ const list=[...(save.pressings||[]),...[0,1,2].map(i=>flowerSample(starterGarden(i).stems[0]))]
+ if(v.bud)list.unshift(v.bud)
+ return list.filter((s,j)=>s.kind>=0&&s.kind<3&&list.findIndex(a=>sameFlower(a,s))===j)
+}
+function adjustHanging(patch,first=true){
+ const r=refit,i=r.hanging.i,b=r.parts.blind
+ const v={...hangingStyle(b,i),...patch},issue=hangingIssue(v,hangingStyle(b,1-i))
+ if(issue){
+  $('#railFeedback').textContent=issue
+  return false
+ }
+ if(first)recordFinish()
+ const style=r.parts.blind??={}
+ ;(style.baskets??=[null,null])[i]=v
+ hangGarden(style);hangingEye()
+ if(typeof cabinProbe!=='undefined'&&cabinProbe)cabinProbe.dirty=true
+ return true
+}
+function hangingPanel(btn){
+ const {parts,hanging:h,past}=refit,v=hangingStyle(parts.blind,h.i)
+ const turn=(key,label,on)=>btn('basket'+key,label,on?'sub active':'sub','aria-pressed="'+!!on+'"')
+ const range=(k,label,a,b,unit=' cm')=>finishDial(k,label,a,b,1,v[k],1,unit)
+ const ink=(k,label)=>'<label>'+label+'<input aria-label="'+label+'" data-cord="'+k+'" type="color" value="'+v[k]+'"></label>'
+ const samples=highCuttings(v),stage=hangingStage(v)
+ const note=v.pick?'Save to collect dye. One harvest regrows this trail.':!v.bud?'Choose a cutting to grow flowers.':stage===2?'In bloom · Clip a tip for loom dye.':
+  stage?'Budding · One window harvest until bloom.':'Rooting · Two window harvests until bloom.'
+ const cuts='<label class="finishLine">Cutting<select id="basketBud"><option value="">Foliage only</option>'+
+  samples.map((s,i)=>'<option value="'+i+'" '+(v.bud&&sameFlower(s,v.bud)?'selected':'')+'>'+esc(flowerLabel(s))+'</option>').join('')+'</select></label>'
+ const plants=cuts+'<small>'+note+'</small><div class="refitNav">'+turn('Grown',h.grown?'Actual growth':'Mature preview',h.grown)+
+  btn('basketCut',v.pick?'Keep tip':'Clip tip','sub',stage===2||v.pick?'':'disabled')+'</div>'+
+  range('tilt','Flower turn',-45,45,'°')+range('edge','Leaf margin',0,23,'%')+
+  '<small>Harvest in Window garden to grow the cutting and add new colours here. Changing the cutting restarts growth.</small>'
+ const finish=range('power','Grow light',0,100,'%')+'<div class="seatDyes">'+ink('light','Light')+'</div><div class="seatDyes">'+ink('clay','Glaze')+ink('trim','Hardware')+ink('line','Cords')+ink('blade','Leaves')+'</div>'
+ const mount=(h.wide?'<small>Drag a pot in the room or use the sliders.</small>':'')+range('x','Along rail',-125,125)+range('drop','Lower pot',49,73)+range('trail','Trail',18,49)
+ const body=v.hung?'<div class="refitNav">'+turn('Mount','Position',h.tab===0)+turn('Roots','Plant',h.tab===1)+turn('Clay','Finishes',h.tab===2)+'</div>'+
+  (h.tab===1?plants:h.tab===2?finish:mount):'<small>Hang a basket to position it, choose a cutting and finish its ceramic shell.</small>'
+ card('Hanging garden','<div class="refitNav">'+turn('A','Basket I',!h.i)+turn('B','Basket II',h.i)+turn('Wide',h.wide?'Inspect':'Room',h.wide)+'</div>'+
+  '<div class="refitBody"><div class="refitNav">'+btn('basketHang',v.hung?'Stow':'Hang')+
+  btn('undo','Undo','sub','id="undoFinish" '+(past.length?'':'disabled'))+btn(cabinEvening()?'day':'evening',cabinEvening()?'Day':'Evening')+'</div>'+
+  '<small role="status" id="railFeedback"></small>'+body+'</div>'+
+  '<div class="refitFoot">'+btn('basketExit','Blind')+btn('cancel','Cancel')+btn('save','Save'+oilCost(parts),'primary')+'</div>','bespoke tapeBench skyBench')
+ hangingEye()
+ function showHeight(){
+  $('#railFeedback').textContent=(v.hung?'Rim '+(320-v.drop)+' cm above deck':'Stowed')+(h.grown?' · Mature preview':'')
+ }
+ showHeight()
+ const pick=$('#basketBud')
+ if(pick)pick.onchange=()=>{
+  const bud=pick.value===''?null:samples[+pick.value]
+  if(adjustHanging({bud,born:save.blooms,pick:false}))refitPanel()
+ }
+ for(const input of $('#shop').querySelectorAll('[data-prop],[data-cord]')){
+  let held=false
+  const k=input.dataset.prop||input.dataset.cord
+  input.oninput=()=>{
+   const val=input.type==='range'?+input.value:input.value
+   if(!adjustHanging({[k]:val},!held)){input.value=v[k];return}
+   held=true;v[k]=val;showHeight()
+   if(input.type==='range')input.previousElementSibling.textContent=val+input.dataset.unit
+  }
+  input.onchange=input.onblur=()=>held=false
+ }
+}
+function hangingCommand(cmd,slot){
+ const r=refit
+ if(cmd==='basketOpen'){
+  r.hanging={i:slot??(r.parts.blind?.baskets?.findIndex(v=>v?.hung)===1?1:0),tab:0,wide:slot==null,grown:false}
+ }else{
+  const h=r.hanging,v=hangingStyle(r.parts.blind,h.i)
+  if(cmd==='basketA'||cmd==='basketB'){h.i=Number(cmd==='basketB');h.grown=false}
+  if(cmd==='basketMount')h.tab=0
+  if(cmd==='basketRoots')h.tab=1
+  if(cmd==='basketClay')h.tab=2
+  if(cmd==='basketGrown')h.grown=!h.grown
+  if(cmd==='basketWide')h.wide=!h.wide
+  if(cmd==='basketCut'&&(v.pick||hangingStage(v)===2)){h.grown=false;adjustHanging({pick:!v.pick})}
+  if(cmd==='basketHang'){
+   // A stowed mount can have been occupied since it was taken down.
+   const patch={hung:!v.hung,pick:false,paused:v.hung?save.blooms:null}
+   if(!v.hung&&v.bud&&v.paused!=null)patch.born=v.born+(save.blooms-v.paused)
+   const other=hangingStyle(r.parts.blind,1-h.i)
+   if(patch.hung&&other.hung&&Math.abs(v.x-other.x)<62)patch.x=other.x>=0?-108:108
+   if(!adjustHanging(patch))return
+  }
+  if(cmd==='basketExit'){r.hanging=null;refitView('port')}
+ }
+ hangGarden(r.parts.blind)
+ refitPanel()
+}
+function clipHanging(style){
+ let count=0
+ for(const v of style?.baskets||[]){
+  if(!v?.pick)continue
+  delete v.pick
+  if(!v.hung||hangingStage(v)!==2)continue
+  v.born=save.blooms-1
+  count++
+ }
+ if(!count)return ''
+ save.loom.dye+=count
+ let note='Hanging garden · +'+count+' dye'
+ if(!life.jobs.includes('highGarden')){
+  life.jobs.push('highGarden');save.loom.yarn+=2;note+=' · +2 yarn'
+ }
+ return note
+}
+
+// Grab at the pot, not the camera's near plane. The projected movement
+// stays in centimetres even with the offset viewport on a narrow screen.
+function slideHanging(e,phase){
+ const h=refit.hanging
+ if(!h.wide||!e.isPrimary)return
+ const drag=h.drag
+ if(phase==='end'){
+  if(drag?.id===e.pointerId){h.drag=null;refitPanel()}
+  return
+ }
+ if(phase==='move'&&drag?.id!==e.pointerId)return
+ aimRefit(e)
+ const p=picker.ray.intersectPlane(new T.Plane(V(0,0,1),-highDepth),V())
+ if(!p)return
+ if(phase==='start'){
+  if(e.button!==0||drag)return
+  const i=[0,1].find(j=>{
+   const v=hangingStyle(refit.parts.blind,j)
+   return v.hung&&Math.abs(p.x-v.x*.01)<.244&&Math.abs(p.y-highTrack+v.drop*.01+.065)<.215
+  })
+  if(i==null)return
+  e.target.setPointerCapture(e.pointerId)
+  h.i=i;h.tab=0
+  const v=hangingStyle(refit.parts.blind,i)
+  h.drag={id:e.pointerId,p,x:v.x,drop:v.drop,held:false}
+  return refitPanel()
+ }
+ const x=clamp(Math.round(drag.x+100*(p.x-drag.p.x)),-125,125)
+ const drop=clamp(Math.round(drag.drop+100*(drag.p.y-p.y)),49,73)
+ const v=hangingStyle(refit.parts.blind,h.i)
+ if(x===v.x&&drop===v.drop)return
+ const other=hangingStyle(refit.parts.blind,1-h.i)
+ if(other.hung&&(v.x-other.x)*(x-other.x)<=0){
+  $('#railFeedback').textContent='Stow the other basket before crossing its winch.'
+  return
+ }
+ if(!adjustHanging({x,drop},!drag.held))return
+ drag.held=true
+ for(const [id,n] of Object.entries({x,drop})){
+  const dial=$('[data-prop='+id+']')
+  dial.value=n;dial.previousElementSibling.textContent=n+' cm'
+ }
+ $('#railFeedback').textContent='Rim '+(320-drop)+' cm above deck'
+}
+
 // The pigment drawer lives on the centre line. The four outboard
 // inspection covers stay behind the aft limit of a furniture mount.
 let pigmentCase
@@ -153419,6 +153811,7 @@ function refitPanel(){
  if(s.view==='door'&&refit.doorPart===4)return screenPanel(s.room,v,select,btn)
  if(s.view==='door'&&refit.doorPart===3)return thresholdPanel(s.room,v,select,btn)
  if(id==='pathLight'&&refit.stepMap)return aislePanel(v,btn)
+ if(id==='blind'&&refit.hanging)return hangingPanel(btn)
  if(id==='blind'&&refit.rose)return rosePanel(btn)
  if(id==='blind'&&refit.guide==='shade')return shadePanel(btn)
  if(id==='blind'&&refit.guide==='planet')return planetMeterPanel(v,btn)
@@ -153909,6 +154302,7 @@ function refitCommand(el){
   if(style){delete style.planetGain;delete style.planetColour}
   lighting();return refitPanel()
  }
+ if(id==='blind'&&cmd.startsWith('basket'))return hangingCommand(cmd)
  if(id==='blind'&&cmd.startsWith('rose'))return roseCommand(cmd)
  if(id==='blind'&&(cmd==='guideOpen'||cmd==='planetOpen')){
   r.guide=cmd==='planetOpen'?'planet':true
@@ -154007,7 +154401,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),shapedBonus(),rosetteBonus(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[clipHanging(r.parts.blind),pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),shapedBonus(),rosetteBonus(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
@@ -154115,7 +154509,7 @@ function refitCommand(el){
    if(r.view==='gardenKeys'||r.view==='sundial'||r.view==='mercer'&&mercerIndex(key)<0||r.view==='washEdit'||r.view==='cast'||r.view==='seedTag'||r.view==='handrest')refitView(fittingsByName.get(key).view)
    r.cardClose=false;r.lightingCase=false
    if(r.mintIndex!=null){lightMint();delete r.mintIndex}
-   r.cutTape=null;r.pieces=null;r.rose=null
+   r.cutTape=null;r.pieces=null;r.rose=null;r.hanging=null
    if(!seatPanels.has(key))r.welt=null
    r.guide=false
    r.id=key
@@ -154425,6 +154819,7 @@ function refitLens(camera){
  if(refit?.view==='faceplate')return shoeLens(camera)
  if(refit?.view==='handrest')return restLens(camera)
  if(refit?.view==='seedTag')return tagLens(camera)
+ if(refit?.hanging)return hangingLens(camera)
  if(refit?.rose)return roseLens(camera)
  if(refit?.pieces){
   const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
@@ -169054,6 +169449,7 @@ function slatCoverage(tilt,slope){
 }
 function setBlind(style){
  setRose(style)
+ hangGarden(style)
  if(typeof cabinProbe!=='undefined'&&cabinProbe)cabinProbe.dirty=true
  const {steps,angle,color,filter,coating,tape,breadth,azimuth,descent,diffusion,planetGain,planetColour}=blindState(style)
  Object.assign(portBlind,{planetGain,planetColour})
@@ -169142,7 +169538,7 @@ function setBlind(style){
 function blindControls(v,btn,select){
  const tapes={'-1':'Bare cables'}
  for(const i of save.textiles.keys())tapes[i]='Handwoven · '+(i+1)
- return '<div class="refitNav">'+btn('roseOpen','Sun catcher')+btn('shadeOpen','Draw shade')+'</div>'+finishDial('steps','Lower blind',0,blindSteps,1,v.steps,100/blindSteps,'%')+
+ return '<div class="refitNav">'+btn('roseOpen','Sun catcher')+btn('shadeOpen','Draw shade')+btn('basketOpen','Baskets')+'</div>'+finishDial('steps','Lower blind',0,blindSteps,1,v.steps,100/blindSteps,'%')+
   finishDial('angle','Slat angle',-78,78,1,v.angle,1,'°')+
   finishDial('filter','Glass tint',0,85,1,v.filter,1,'%')+
   finishDial('coating','Glare reduction',0,100,1,v.coating,1,'%')+
@@ -195825,6 +196221,7 @@ $('#view').onpointerdown=e=>{
  if(brushEdit?.view==='lace'&&!panel)return touchGrip(e)
  if(refit?.damask&&!panel)return damaskDrag(e,'down')
  if(keySong&&!panel)return keySongPoint(e)
+ if(refit?.hanging&&!panel)return slideHanging(e,'start')
  if(refit?.rose&&!panel){
   if(sunRose?.root.visible){
    aimRefit(e)
@@ -195952,6 +196349,7 @@ $('#view').onpointerup=e=>{
  if(nestEdit?.drag?.id===e.pointerId){nestEdit.drag=null;return}
  if(courseEdit){courseEdit.drag=null;return}
  if(supperEdit){supperEdit.stroke=null;return}
+ if(refit?.hanging&&!panel)return slideHanging(e,'end')
  if(ivyEdit&&!panel){ivyEdit.touch=null;return}
  if(wayEdit&&!panel){wayEdit.drag=null;return}
  if(jovSession&&!panel){jovSession.drag=null;return}
@@ -196032,6 +196430,7 @@ $('#view').onlostpointercapture=e=>{
  if(draft?.tufts)return draft.tufts.pointer(e,'lost')
  if(graverStroke?.id===e.pointerId)graverStroke=null
  if(gesture?.cutting&&gesture.pointer===e.pointerId)gesture.pointer=null
+ if(refit?.hanging&&!panel)return slideHanging(e,'end')
  if(ivyEdit&&!panel)ivyEdit.touch=null
  if(wayEdit)wayEdit.drag=null
  if(jovSession)jovSession.drag=null
@@ -196088,6 +196487,7 @@ $('#view').onpointermove=e=>{
  if(courseEdit&&!panel)return dragGate(e,false)
  if(supperEdit&&!panel)return pointSupper(e,false)
  if(gesture?.cutting&&!panel)return chooseBud(gesture,e,false)
+ if(refit?.hanging&&!panel)return slideHanging(e,'move')
  if(ivyEdit&&!panel)return guideIvy(e,false)
  if(wayEdit&&!panel)return wayPointer(e,false)
  if(jovSession&&!panel)return windJovian(e,false)
