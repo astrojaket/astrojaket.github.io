@@ -92829,12 +92829,12 @@ function tendingPanel(){
 let cellMotion,cellContact
 function cellFov(){
  const half=innerWidth<=700?Math.max(.285,.18/eye.aspect):Math.max(.161,.166*innerHeight/(innerWidth-336))
- return 360/pi*Math.atan(half/(sillRig?.67:.72))
+ return 360/pi*Math.atan(half/(sillRig?.617:.72))
 }
 function panelPose(){
  const pose=sillRig?sillBody():{kind:'cells',bend:1.29,t:1}
  if(!cellContact){
-  const q=new T.Quaternion().setFromEuler(new T.Euler(-.835,.60,.21,'YXZ'))
+  const q=new T.Quaternion().setFromEuler(new T.Euler(-.57,.50,.21,'YXZ'))
   cellContact={q,anchor:indexContact(q,V(0,1,0).applyAxisAngle(V(1,0,0),.25))}
  }
  // Raise the hand into a ready position beside the thigh. Approach
@@ -92848,7 +92848,9 @@ function panelPose(){
  point.lerp(ready,1-u)
  point.y+=.064*Math.sin(pi*u)
  const amount=easeStep((pose.t-.03)/.97)
- pose.goal={...cellContact,point,amount,curl:.92,press:true}
+ // Fold the neighbouring pads clear of the dished keys while the
+ // extended index follows the switch through its stroke.
+ pose.goal={...cellContact,point,amount,curl:1.216,press:true}
  return pose
 }
 function queueCell(n,id=null){
@@ -93911,10 +93913,18 @@ let sillRestStock
 function restStyle(v){
  const u=v?.rest||{}
  return {leather:u.leather||'#87452e',thread:u.thread||'#edbf84',alloy:u.alloy||'#c0935f',
+  mark:String(u.mark??'').slice(0,12),foil:u.foil||'#efcd88',letter:clamp(u.letter??10,6,15),roll:clamp(u.roll??0,-32,32),
   height:clamp(u.height??824,795,844),rows:clamp(u.rows??2,0,4),pitch:clamp(u.pitch??6,3,10)}
 }
 function buildRest(carrier){
- const stock=sillRestStock??=sewnStock(artData.prop)
+ if(!sillRestStock){
+  sillRestStock=sewnStock(artData.prop)
+  // Map in millimetres. The original UVs gave the entire writing area
+  // only two of twenty columns while the turned ends took the rest.
+  const {position,uv}=sillRestStock.grip.attributes
+  for(let i=0;i<uv.count;i++)uv.setX(i,.5+position.getX(i)/.128)
+ }
+ const stock=sillRestStock
  const base=node(carrier,-.152,-.059,.387),roll=node(base)
  const metal=(color,metalness=.68,roughness=.33)=>new T.MeshStandardMaterial({color,metalness,roughness,vertexColors:true,side:T.DoubleSide})
  const shell=metal(0x364648,.45),edge=metal(0xc0935f),steel=metal(0xaba69e),wire=metal(0xeac69d,0,.63)
@@ -93944,6 +93954,25 @@ function buildRest(carrier){
  part(roll,stock.grip,wrap,0,0,0)
  return {shaft,base,roll,edge,wire,c,map}
 }
+function stampLeather(c,d){
+ if(!d.mark.trim())return
+ c.save()
+ // The top of the roll is the wrap seam. Leave the tooling on the
+ // aisle-facing arc, readable both at rest and on the extended post.
+ c.translate(320,768*(67+d.roll)/360)
+ c.scale(5,768/182)
+ c.font='bold '+d.letter+'px Georgia,serif'
+ c.textAlign='center';c.textBaseline='middle';c.lineJoin='round'
+ const text=d.mark.trim(),span=Math.min(68,c.measureText(text).width)
+ c.lineWidth=.84;c.strokeStyle='#fff1c557';c.strokeText(text,0,.44,68)
+ c.strokeStyle='#231108ca';c.strokeText(text,0,-.18,68)
+ c.fillStyle=d.foil;c.fillText(text,0,0,68)
+ for(const s of [-1,1]){
+  c.save();c.translate(s*(span/2+4),0)
+  c.rotate(pi/4);c.fillRect(-1,-1,2,2);c.restore()
+ }
+ c.restore()
+}
 function dressRest(pod,v){
  const r=pod.marker.rest,d=restStyle(v),key=JSON.stringify(d)
  if(r.key===key)return
@@ -93955,23 +93984,27 @@ function dressRest(pod,v){
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
  const pixels=c.getImageData(0,0,640,768),a=pixels.data
  for(let i=0;i<a.length;i+=4){
-  const tone=(rand()-.5)*26
+  const tone=(rand()+rand()-1)*27
   for(let j=i;j<i+3;j++)a[j]+=tone
  }
  c.putImageData(pixels,0,0)
  c.lineCap='round'
  for(let row=0;row<d.rows;row++)for(const s of [-1,1]){
-  // The centre two UV spans cover 78 mm. Keep decorative thread
-  // outside the heel of the glove. Saddle stitch in pairs of holes.
-  const x=320+s*(68-8*row),n=Math.round(182/d.pitch),step=768/n
+  // Four rows between the heel of the glove and the ferrule.
+  const x=320+s*(255-14*row),n=Math.round(182/d.pitch),step=768/n
   for(let j=0;j<n;j++){
    const y=(j+.14)*step
-   for(const [ink,width] of [['#1f130e99',3],[d.thread,1.34]]){
+   for(const a of [0,1]){
+    c.fillStyle='#180e09b0';c.beginPath()
+    c.ellipse(x+(a-.5)*2,y+step*.69*a,2.6,2.3,0,0,tau);c.fill()
+   }
+   for(const [ink,width,dx] of [['#20120ccc',4.5,.42],[d.thread,2.95,0],['#fff6d861',.83,-.68]]){
     c.strokeStyle=ink;c.lineWidth=width
-    c.beginPath();c.moveTo(x-.43,y);c.lineTo(x+.43,y+step*.69);c.stroke()
+    c.beginPath();c.moveTo(x-1+dx,y);c.lineTo(x+1+dx,y+step*.69);c.stroke()
    }
   }
  }
+ stampLeather(c,d)
  r.map.needsUpdate=true;lastGlint=-Infinity
 }
 function liftRests(){
@@ -93988,16 +94021,25 @@ function braceHand(job,wrist,orientation,pole,curl){
  const r=sillRig
  if(!r.grip)return curl
  const u=easeStep((r.bend-.075)/.835)
- const q=new T.Quaternion().setFromEuler(new T.Euler(-.19,0,0))
+ const q=new T.Quaternion().setFromEuler(new T.Euler(.022,0,0))
  const goal=r.grip.marker.rest.roll.getWorldPosition(V()).sub(V(0,-.05567,-.059).applyQuaternion(q))
  wrist.lerp(goal,u)
  // The short outer finger must pass the crown before it curls.
  wrist.y+=.145*Math.sin(pi*u)+.024*Math.sin(pi*easeStep((u-.65)/.35))
  wrist.z-=.018*Math.sin(pi*easeStep((u-.48)/.52))+.004*Math.sin(pi*easeStep((u-.913)/.087))
  wrist.x-=.041*Math.sin(pi*u)
- pole.lerp(V(-.74,-.85,.48),u)
+ pole.lerp(V(-.36,-.88,.63),u)
  orientation.slerp(q,easeStep(u/.68))
  return T.MathUtils.lerp(curl,.81,easeStep((u-.905)/.095))
+}
+function closeOnRest(l,bend,curl){
+ // Clear the roll with an open web, then oppose the thumb from the
+ // aisle side. The four sewn fingertips have unequal reach.
+ const {thumb,fingers}=l,open=easeStep((bend-.15)/.41),hold=easeStep((bend-.86)/.12)
+ thumb.rotation.x=T.MathUtils.lerp(thumb.rotation.x,-1.76+.135*hold,open)
+ thumb.rotation.y=T.MathUtils.lerp(thumb.rotation.y,.10,open)
+ const wrap=[1.071,1.116,1.082,.84]
+ for(let i=0;i<4;i++)flexFinger(fingers[i],-1,i,T.MathUtils.lerp(curl,wrap[i],hold))
 }
 function restPrize(i){
  const v=save.interiors?.['pot'+i]
@@ -94013,12 +94055,21 @@ function restPanel(){
  const at=$('#shop.seedBench .refitBody')?.scrollTop||0
  card(gardenSeats[pod.i]+' · Handrest',
   '<div class="refitNav">'+btn('restZoom',restWide?'Inspect grip':'Whole pot')+btn('undo','Undo','id="undoFinish" '+(past.length?'':'disabled'))+'</div>'+
-  '<div class="refitBody">'+finishDial('height','Grip height',795,844,1,v.height,1,' mm')+
-  '<div class="padTones">'+tone('leather','Leather')+tone('thread','Thread')+tone('alloy','Metal')+'</div>'+
+  '<div class="refitBody"><label class="finishLine">Stamp<input id="restStamp" class="makerLabel" maxlength="12" value="'+esc(v.mark)+'" placeholder="Your initials"></label>'+
+  finishDial('letter','Letter size',6,15,1,v.letter,1,' mm')+finishDial('roll','Stamp angle',-32,32,1,v.roll,1,'°')+
+  finishDial('height','Grip height',795,844,1,v.height,1,' mm')+
+  '<div class="padTones">'+tone('leather','Leather')+tone('thread','Thread')+tone('alloy','Metal')+tone('foil','Foil')+'</div>'+
   finishDial('rows','Stitch rows',0,4,1,v.rows)+finishDial('pitch','Stitch length',3,10,1,v.pitch,1,' mm')+
   '<small>'+(life.jobs.includes('steady')?'Your glove follows the grip as it rises.':'Refit, save & harvest here for 2 yarn + 1 seed.')+'</small>'+
   '<small id="fitNote"></small></div><div class="refitFoot">'+btn('restExit','Planter')+btn('cancel','Cancel')+btn('save','Save'+oilCost(parts),'','primary')+'</div>','bespoke keyDeck seedBench')
  wireFinishInputs($('#shop'))
+ const mark=$('#restStamp')
+ let typing=false
+ mark.oninput=()=>{
+  if(!typing)recordFinish()
+  typing=true;changeFinish({mark:mark.value})
+ }
+ mark.onblur=()=>{typing=false}
  $('#shop .refitBody').scrollTop=at
  restEye()
 }
@@ -96419,6 +96470,11 @@ function sillStand(r){
   r.step={start:r.x,end:r.x+clamp(target-r.x,-.344,.344),u:0}
  }
 }
+// Keep the feet under the load while the pelvis moves back. Use one
+// hinge for the clothed body, visor and first-person lens.
+function sillHinge(t){
+ return {lean:-.748*t,y:.938-.087*t,z:sillMark+.121+.151*t}
+}
 function advanceSill(dt){
  const r=sillRig
  if(!r)return
@@ -96446,12 +96502,13 @@ function advanceSill(dt){
  const lens=innerWidth<=700?84:68
  const normal=lens-12*a
  const tight=T.MathUtils.lerp(cellFov(),Math.max(14,360/pi*Math.atan(.077/(.62*eye.aspect))),z)
- const pitch=T.MathUtils.lerp(-.65+.144*a,T.MathUtils.lerp(-1.083,save.crop?-.694:-.741,z),t)
+ const hinge=sillHinge(t)
+ const pitch=T.MathUtils.lerp(-.65+.144*a,T.MathUtils.lerp(-1.195,save.crop?-.765:-.813,z),t)
  // Follow the helmet's eye line without transmitting step bob to
  // the lens. Offset inside the visor is 20 mm up, 51 mm forward.
- const sight=V(0,.671,-.043).applyAxisAngle(V(1,0,0),-.55*t)
+ const sight=V(0,.671,-.043).applyAxisAngle(V(1,0,0),hinge.lean)
  sight.add(V(0,.020,-.051).applyAxisAngle(V(1,0,0),-.375-.485*t))
- const height=.938-.168*t+sight.y-.008*(1-t)
+ const height=hinge.y+sight.y-.008*(1-t)
  r.fov=T.MathUtils.lerp(normal,tight,t)
  r.offset=easeStep(r.entry)
  if(r.leaving){
@@ -96476,7 +96533,7 @@ function advanceSill(dt){
    r.fov=360/pi*Math.atan(1.21/d)
   }
   if(r.fit)inspectKit(r)
- }else standAt(r.x,reduce&&lower?1.294:height,sillMark+.121+.135*t+sight.z-.023*(1-t),0,pitch)
+ }else standAt(r.x,reduce&&lower?1.294:height,hinge.z+sight.z-.023*(1-t),0,pitch)
 }
 function sillLens(camera){
  const r=sillRig,el=$('#shop')
@@ -96499,11 +96556,19 @@ function sillFoot(foot,s,r){
 function sillBody(){
  const t=sillRig.crouch||0
  const step=sillRig.step,u=step?.u||0
- // Unload the leading foot, cross the double stance and settle
- // over the new support before drawing the trailing foot in.
- const lean=step?-.091*Math.sign(step.end-step.start)*Math.sin(2*pi*u):0
+ // Transfer weight before lifting a boot. Ease in and out of a steady
+ // traverse so the torso doesn't lurch past the feet at mid-stride.
+ let lean=0
+ if(step){
+  const span=step.end-step.start,shift=.048*Math.sign(span)
+  const w=clamp((u-.14)/.72,0,1)
+  const ramp=.16
+  const travel=w<ramp?w*w/(2*ramp):w>1-ramp?1-ramp-(1-w)**2/(2*ramp):w-ramp/2
+  lean=step.start-sillRig.x-shift*easeStep(u/.14)+(span+2*shift)*travel/(1-ramp)-shift*easeStep((u-.86)/.14)
+ }
  const drop=.048*Math.sin(pi*u)**2+.027*Math.sin(2*pi*u)**2
- return {kind:'cells',bend:1.29*t,hips:V(sillRig.x+lean-.022*t,.938-.168*t-drop,sillMark+.121+.135*t),t}
+ const hinge=sillHinge(t)
+ return {kind:'cells',bend:1.29*t,lean:hinge.lean,hips:V(sillRig.x+lean-.022*t,hinge.y-drop,hinge.z),t}
 }
 
 // The survey kit shares the live suit, leg, trim and visor pivots. Only
@@ -96749,16 +96814,26 @@ function surveyKit(){
 function bootCuff(l,mesh,src){
  const p=mesh.geometry.attributes.position,rest=src.attributes.position
  const turn=new T.Quaternion(),prior=new T.Quaternion(0,0,0,0),v=V(),tucked=V()
+ const knee=new T.Quaternion(),lastKnee=knee.clone(),fold=knee.clone()
  return ()=>{
   // Shin +Y points down the leg. Match that direction to the boot's
   // downward axis without rolling the fabric through a half turn.
   turn.copy(l.shin.quaternion).invert().multiply(l.boot.quaternion)
   turn.setFromUnitVectors(upAxis,v.set(0,-1,0).applyQuaternion(turn))
-  if(Math.abs(turn.dot(prior))>.9999999)return
-  prior.copy(turn)
+  // The top of the calf wraps 24 mm under the thigh. Turn it toward
+  // the upper leg so a bend can't expose an open cut at the kneecap.
+  knee.copy(l.shin.quaternion).invert().multiply(l.thigh.quaternion)
+  knee.setFromUnitVectors(upAxis,v.copy(upAxis).applyQuaternion(knee))
+  if(Math.abs(turn.dot(prior))>.9999999&&Math.abs(knee.dot(lastKnee))>.9999999)return
+  prior.copy(turn);lastKnee.copy(knee)
   for(let i=0;i<p.count;i++){
    v.fromBufferAttribute(rest,i)
-   if(v.y<.235)continue
+   if(v.y<.082){
+    fold.identity().slerp(knee,1-easeStep((v.y+.024)/.106))
+    v.applyQuaternion(fold)
+    p.setXYZ(i,v.x,v.y,v.z)
+   }
+   if(rest.getY(i)<.235)continue
    const weight=easeStep((v.y-.235)/.066),radius=1-.35*easeStep((v.y-.272)/.054)
    tucked.set(v.x*radius,v.y-.436,v.z*radius).applyQuaternion(turn)
    tucked.y+=.436
@@ -103756,7 +103831,7 @@ function homeProjects(){
  return [
   {id:'steady',name:'A steady hand',place:'Window garden · Handrest',prize:'2 yarn + 1 seed',
    path:'M3 5h18v5H3zM6 5v5m12-5v5m-8 0v7h4v-7M6 20h12',
-   text:'Fit a leather handrest to a planter. Change its height or stitching and save. Harvest from that planter.',
+   text:'Fit a leather handrest to a planter. Stamp your initials or adjust the fit and save. Harvest from that planter.',
    tip:'Plant a seed and light all nine keys in Window garden. Choose Side view to watch the grip rise.',
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
   iceJob(),
@@ -190492,6 +190567,7 @@ function treadContact(work,shin,boot,s){
    }`})
  const planes=Array.from({length:3},()=>{
   const m=part(shin.parent,new T.PlaneGeometry(1,1),ink,0,0,0)
+  m.userData.treadReceiver=true
   m.rotation.x=-pi/2;m.raycast=()=>{}
   return m
  })
@@ -192195,7 +192271,7 @@ function poseExplorer(milling=null){
  const glance=sitting==='sit'&&!operating&&!reading?clamp(cabinPose.yaw-yaw,-1.56,1.56):0
  const twist=readingLamp?.36*job.look:job?.library?job.glance||0:reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
  const turn=job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.left?.92:-.92,job.turn||0):twist
- e.chest.position.copy(hips);e.chest.rotation.set(unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?-.55*job.t:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
+ e.chest.position.copy(hips);e.chest.rotation.set(unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?job.lean:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
  if(milling)e.chest.rotation.x=-.635
  if(writing)e.chest.rotation.x=writing.punch?-.628:-.834
  if(job?.bedside)e.chest.rotation.x=-.94*bend
@@ -192469,6 +192545,7 @@ function poseExplorer(milling=null){
    pole.lerp(lounge.pole,across)
   }
   if(atSill&&s<0)curl=braceHand(job,wrist,orientation,pole,curl)
+  if(atSill&&s>0)pole.lerp(V(.8,-.22,.95),job.t)
   if(stance){
    relaxedArm(stance,e,s,shoulder,wrist,orientation,pole,yaw)
    curl=T.MathUtils.lerp(curl,(.47+.052*s+.021*stance.air)*(1-(s>0?stance.raise:0)),stance.mix)
@@ -192561,11 +192638,7 @@ function poseExplorer(milling=null){
   }
   else if(reaching&&job.kind==='tea')holdStrap(l,job)
   else thumb.rotation.set(-.43-.37*pinch-(bare?.425:.47)*onPull,s*(.61-.48*curl-(fitting?.11:0))-.16*pinch,0)
-  if(atSill?.grip&&s<0){
-   const hold=easeStep((atSill.bend-.12)/.45)
-   thumb.rotation.x=T.MathUtils.lerp(thumb.rotation.x,-.11,hold)
-   thumb.rotation.y=T.MathUtils.lerp(thumb.rotation.y,-.82,hold)
-  }
+  if(atSill?.grip&&s<0)closeOnRest(l,atSill.bend,curl)
   if(reaching&&job.kind==='fieldSlip'){
    // Roll from the centre rib to the next as the card turns.
    // Match the opposing pad to the flat back of the brass channel.
