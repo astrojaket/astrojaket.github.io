@@ -104582,7 +104582,7 @@ function homeProjects(){
   iceJob(),
   ownPlaceJob(),
   softNestJob(),
-  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),plumeJob(),coatJob(),sorrelJob(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
+  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -126011,8 +126011,8 @@ function shoePanel(){
 // filling, seam tension and hems. Dimensions are metres in sofa coordinates.
 const scatters=new Map()
 const scatterCuts=[
- ['portPillow','Window cushion',-2.364,-2.68,-1.951,.96,1.012,.137,.155,'#a97952'],
- ['centrePillow','Linen cushion',-1.627,-1.935,-.932,.932,.831,.121,-.082,'#96673f'],
+ ['portPillow','Window cushion',-2.364,-2.68,-.932,.96,1.012,.137,.155,'#a97952'],
+ ['centrePillow','Linen cushion',-1.627,-2.68,-.932,.932,.831,.121,-.082,'#96673f'],
  ['aftPillow','Aft cushion',1.07,.804,1.374,.783,.936,.162,-.136,'#bb9068']
 ]
 let cushionStock
@@ -126034,11 +126034,47 @@ function scatterCovers(sofa){
   shapeScatter(pad,{})
  }
 }
-function scatterSpan(pad,spin){
+// Work in whole millimetres, including the seam allowance. The window
+// pair can trade ends. Never borrow space from the pet or aft seat.
+function scatterHalf(pad,spin){
  const a=pad.turn+spin
- // Leave the welt inside its bay at either end of the travel.
- const half=Math.abs(Math.cos(a))*.303*pad.width+.029*Math.abs(Math.sin(a))+.009
- return [Math.ceil((pad.left+half)*1000)/1000,Math.floor((pad.right-half)*1000)/1000]
+ return Math.ceil((Math.abs(Math.cos(a))*.303*pad.width+.029*Math.abs(Math.sin(a))+.009)*1000)
+}
+function otherScatter(id){
+ return id==='portPillow'?'centrePillow':id==='centrePillow'?'portPillow':null
+}
+function scatterPlan(pad,parts,spin=parts[pad.id]?.spin||0){
+ const at=p=>Math.round(1000*(parts[p.id]?.pos??scatterCuts[p.j][2]))
+ const mate=scatters.get(otherScatter(pad.id))
+ const half=scatterHalf(pad,spin),z=at(pad)
+ const lo=Math.round(pad.left*1000),hi=Math.round(pad.right*1000)
+ if(!mate||parts[mate.id]?.away||parts[pad.id]?.away)return {limits:[(lo+half)/1000,(hi-half)/1000],z}
+ const other=at(mate),radius=scatterHalf(mate,parts[mate.id]?.spin||0)
+ const sign=z<other||z===other&&pad.j===0?1:-1
+ // Give each soft cheek up to 37 mm of yield. The two welts stop
+ // either side of a shared plane, even at different angles and lofts.
+ const yieldMM=74
+ const limits=[(lo+half+(sign<0?2*radius-yieldMM:0))/1000,(hi-half-(sign>0?2*radius-yieldMM:0))/1000]
+ const room=hi-lo-2*(half+radius)+yieldMM
+ return {limits,z,other,sign,mate,room,gap:sign*(other-z)-half-radius+yieldMM,yieldMM,
+  push:mm=>sign>0?Math.max(other,mm+half+radius-yieldMM):Math.min(other,mm-half-radius+yieldMM),
+  place(gap,swap){
+   // Keep the outside edges centred while adjusting the empty space.
+   const left=sign>0?z-half:other-radius,right=sign>0?other+radius:z+half
+   const space=gap-yieldMM
+   const start=clamp(Math.round((left+right-space)/2)-half-radius,lo,lo+room-gap)
+   return (swap?-sign:sign)>0?[start+half,start+2*half+space+radius]:[start+2*radius+space+half,start+radius]
+  }}
+}
+function scatterSpan(pad,spin){return scatterPlan(pad,refitDefaults(),spin).limits}
+function placeScatter(parts,pad,plan,requested){
+ const z=clamp(requested,...plan.limits)
+ if(Math.round(z*1000)!==plan.z||z!==requested)(parts[pad.id]??={}).pos=z
+ if(!plan.mate)return
+ const other=plan.push(Math.round(z*1000))
+ if(other===plan.other)return
+ ;(parts[plan.mate.id]??={}).pos=other/1000
+ return true
 }
 // A short crease runs from the grip towards the release. Store its
 // endpoints on the cut so the same tuck travels with the filled cover.
@@ -126135,7 +126171,9 @@ function shapeScatter(pad,style,support=""){
  pad.shape=key
  const yaw=pad.turn+spin,c=Math.cos(yaw),s=Math.sin(yaw)
  frame.rotation.y=yaw
- const span=scatterSpan(pad,spin)
+ const edgeStop=(scatterHalf(pad,spin)-6)/1000
+ const pair=support&&scatterPlan(pad,refitDefaults(),spin)
+ const squeeze=pair?.mate?Math.max(0,pair.yieldMM-pair.gap)/2000:0
  const floor=.539-frame.position.y,wall=2.445-frame.position.x
  // Soft filling slips down from the crown. Keep both shells on
  // the same seam and let the inner corner tuck extend into each face.
@@ -126234,8 +126272,8 @@ function shapeScatter(pad,style,support=""){
    // that bulge to keep the stitched face behind the rising shoulder.
    if(j===2)wx=-stop(-wx,frame.position.x-2.102,.026)
    // Soft stops at each arm and the seat reserved for the companion.
-   const half=span[0]-pad.left-.006
-   const wz=clamp(z*c-x*s,-half,half)
+   let wz=clamp(z*c-x*s,-edgeStop,edgeStop)
+   if(squeeze)wz=pair.sign*stop(pair.sign*wz,edgeStop-squeeze,Math.min(.018,squeeze))
    p.setXYZ(k,wx*c-wz*s,wy,wx*s+wz*c)
    const shade=base.color.getX(cut)*Math.exp(-4.4*pinch-1.6*dip)*(1-3.7*tuck)*(1-4.3*returnFold*groove*dartFold)*(1-.24*dart*softness)*(1-.26*welt-.075*pinchRoll*Math.max(0,-bunch))*(.57+.43*T.MathUtils.smoothstep(wy,floor,floor+.104))
    t.setXYZ(k,shade,shade,shade)
@@ -126249,6 +126287,7 @@ function shapeScatter(pad,style,support=""){
   // piping curls over a fold or touches the seat back.
   const front=faces[0].geometry.attributes.position,rear=faces[1].geometry.attributes.position
   for(let i=0;i<=n;i++)for(const k of [i,n*(n+1)+i,i*(n+1),i*(n+1)+n])front.copyAt(k,rear,k)
+  shadeNeighbour(pad)
   shapeFolds(pad,folds)
  }
  for(const m of faces){
@@ -126264,6 +126303,34 @@ function shapeScatter(pad,style,support=""){
  }
  piping.geometry.dispose()
  piping.geometry=new T.TubeGeometry(new T.CatmullRomCurve3(rim,true),n*4,.0043,7,true)
+}
+// Approximate occlusion by the facing cloth, including the difference
+// in height and the open wedge between turned pillows. Sample in sofa
+// space after settling against the throw and back. Hand folds reuse it.
+function shadeNeighbour(pad){
+ const mate=scatters.get(otherScatter(pad.id))
+ if(!mate?.frame.visible)return
+ const a=pad.frame.position,b=mate.frame.position
+ const half=scatterHalf(mate,mate.style?.spin||0)/1000
+ if(Math.abs(a.z-b.z)>half+.49)return
+ const sign=Math.sign(b.z-a.z),angle=pad.frame.rotation.y,c=Math.cos(angle),s=Math.sin(angle)
+ const toe=pillowFoot(mate),height=.604*mate.height
+ const k=Math.sin(mate.frame.rotation.y),depth=mate.style?.loft??mate.loft
+ const top=.54+height-.48*toe-.026
+ for(const mesh of pad.faces){
+  const {position:p,color:t}=mesh.geometry.attributes
+  for(let i=0;i<p.count;i++){
+   const z=a.z+p.getZ(i)*c-p.getX(i)*s
+   const gap=sign*(b.z-z)-half
+   if(gap>.17)continue
+   const y=a.y+p.getY(i)
+   const centre=b.x-sign*half*k+.21*(y-b.y)-toe*clamp((top-y)/height,0,1)
+   const dx=Math.abs(a.x+p.getX(i)*c+p.getZ(i)*s-centre)
+   const d=Math.hypot(Math.max(0,gap+.015),Math.max(0,y-top),Math.max(0,dx-.3*depth))
+   const v=t.getX(i)*(1-.48*(1-T.MathUtils.smoothstep(d,.005,.17)))
+   t.setXYZ(i,v,v,v)
+  }
+ }
 }
 function syncScatter(pad,v){
  const span=scatterSpan(pad,v.spin||0)
@@ -127543,18 +127610,35 @@ function cornerJob(edit){
   tip:'Give one corner a deep tuck of at least 60 mm and the other a shallow tuck of 30–50 mm. Stitch both and save. Try the reward at the loom.',
   actions:[id?['Tuck corners',edit(id,'cornerOpen')]:['Restore cushion',edit('centrePillow')],['Hand loom',()=>loom()]]}
 }
+function nookProgress(parts){
+ const plan=scatterPlan(scatters.get('portPillow'),parts)
+ return plan.mate&&plan.sign<0&&plan.gap>=0&&plan.gap<=30
+}
+function nookBonus(){
+ if(life.jobs.includes('nook')||!nookProgress(save.interiors))return ''
+ life.jobs.push('nook');save.loom.yarn++;save.loom.dye++
+ return 'Side by side · +1 yarn and 1 dye'
+}
+function nookJob(edit){
+ const missing=['portPillow','centrePillow'].find(id=>save.interiors?.[id]?.away)
+ return {id:'nook',name:'Side by side',place:'Window sofa',prize:'1 yarn · 1 dye',
+  path:'M2 5Q6 7 11 5L11 18Q6 17 2 18Q4 12 2 5ZM13 6Q17 7 22 5Q20 12 22 18Q17 17 13 18Z',
+  text:'Make a reading nook by the window. Set the shorter linen cushion against the arm and bring the taller one close beside it.',
+  tip:'Put Linen on the left. Set the space between the cushions to 30 mm or less and save. Use the yarn and dye at the loom.',
+  actions:[missing?['Restore cushion',edit(missing)]:['Arrange cushions',edit('centrePillow','nookOpen')],['Hand loom',()=>loom()]]}
+}
 function plumpCard(pad,v,e){
  const {parts,past}=refit,{id}=pad,view=e.plump
  const btn=(key,name,extra='')=>button('refit',name,'sub','data-cmd="'+key+'" '+extra)
  const toggle=(key,name,on,other='')=>btn(key,name,'aria-pressed="'+on+'" '+other)
  const q=pillowSet(pad,v),footMax=pad.j===2?76:187
- const range=scatterSpan(pad,v.spin||0)
+ const pair=scatterPlan(pad,parts),range=pair.limits
  const dial=(k,label,min,max,at,unit=' mm',step=1,factor=1)=>finishDial(k,label,min,max,step,at,factor,unit)
  const scroll=e.fresh?0:$('#shop.plumping .refitBody')?.scrollTop||0
  e.fresh=false
  const filling=e.fill&&view!=='sofa',boxing=e.box&&view!=='sofa'
  const seam=view==='leftBox'||view==='rightBox'
- const hint=view==='sofa'?'Drag a cushion along the sofa. Each one stays inside its bay.':
+ const hint=view==='sofa'?(pair.mate?'Drag either cushion to nudge its neighbour. Swap sides keeps the fabrics and their folds.':pad.j===2?'Drag to adjust the back support. Leave room for your shoulder.':'The full window seat is free. Restore the other cushion in Fabric & position to pair them.'):
   seam?'Pull up to deepen this tuck. Drag down to release it.':
   boxing?'Drag up on either half to tuck that corner. Drag down to release.':
   filling?'Drag the fabric or map to move the filling.':
@@ -127564,6 +127648,8 @@ function plumpCard(pad,v,e){
   '<div class="refitBody"><div class="refitNav">'+['front','side','sofa'].map((key,i)=>toggle('plumpView',['Front','Side','Sofa'][i],view===key,'data-view="'+key+'"')).join('')+'</div>'+
   (view==='sofa'?'':'<div class="refitNav">'+toggle('plumpPinch','Pinch top',!filling&&!boxing)+toggle('plumpFill','Move filling',filling)+toggle('plumpBox','Corners',boxing)+'</div>')+
   '<small id="plumpHint" role="status">'+hint+'</small>'+
+  (view==='sofa'?'<div class="refitNav">'+(pair.mate?btn('swapPair','Swap sides'):'')+toggle('day','Day',!cabinEvening())+toggle('evening','Evening',cabinEvening())+'</div>'+
+   (pair.mate?dial('cushionGap','Space between',0,pair.room,pair.gap):''):'')+
   (boxing?'<div class="refitNav">'+toggle('plumpView','Left detail',view==='leftBox','data-view="leftBox"')+toggle('plumpView','Right detail',view==='rightBox','data-view="rightBox"')+'</div>'+
    dial('leftBox','Left corner',0,78,q.leftBox)+dial('rightBox','Right corner',0,78,q.rightBox)+
    dial('shoulderRoll','Upper filling',0,100,q.shoulderRoll,'%')+
@@ -127587,6 +127673,12 @@ function plumpCard(pad,v,e){
  const map=$('#fillMap')
  const progress=()=>{
   if(map)fillMap(map,pillowSet(pad,parts[id]))
+  if(view==='sofa'&&pair.mate){
+   const order=scatterPlan(pad,parts).sign>0?pad:pair.mate
+   $('#fitNote').textContent=life.jobs.includes('nook')?'Side by side complete.':nookProgress(parts)?'Save for 1 yarn and 1 dye.':
+    (order.j===1?'Linen left ✓':'Swap Linen to the left')+' · Space ≤30 mm'
+   return
+  }
   if(e.box){
    const s=parts[id]||{},{deep,shallow}=cornerProgress(pad,s)
    $('#fitNote').textContent=life.jobs.includes('cornerTucks')?'Corner tucks complete.':boxedCushion(parts)?'Save for 1 flax and 1 dye.':
@@ -127605,21 +127697,32 @@ function plumpCard(pad,v,e){
  }
  function apply(patch,group){
   const now=parts[id]||{}
-  const limits=scatterSpan(pad,patch.spin??now.spin??0)
+  const plan=scatterPlan(pad,parts,patch.spin??now.spin??0),{limits}=plan
+  const spacing=patch.cushionGap!=null
+  if(spacing&&plan.mate){
+   const [a,b]=plan.place(patch.cushionGap,false)
+   patch={pos:a/1000}
+   if(a===plan.z&&b===plan.other)return
+   if(!group.changed){recordFinish();group.changed=true}
+   ;(parts[plan.mate.id]??={}).pos=b/1000
+  }
   const requested=patch.pos??pad.frame.position.z
   const at=clamp(requested,...limits)
   if(patch.pos!=null||at!==requested)patch.pos=at
   const limit=at!==requested
-  $('#plumpHint').textContent=limit?'End of this bay. Turn the cushion or slide it the other way.':hint
-  if(!Object.keys(patch).some(key=>now[key]!==patch[key]))return
+  $('#plumpHint').textContent=limit?'Seat limit reached. Slide back or turn the cushion.':hint
+  if(!spacing&&!Object.keys(patch).some(key=>now[key]!==patch[key]))return
   if(!group.changed){recordFinish();group.changed=true}
+  if(!spacing&&placeScatter(parts,pad,plan,at)&&!limit)$('#plumpHint').textContent='Both cushions moved. Drag back to open a gap.'
   const style=Object.assign(parts[id]??={},patch)
+  if(plan.mate)syncScatter(plan.mate,parts[plan.mate.id]||{})
   syncScatter(pad,style)
   e.redress=true
   $('#undoFinish').disabled=false
   for(const input of dials){
    const key=input.dataset.prop
    if(key==='pos'){input.min=limits[0];input.max=limits[1]}
+   if(key==='cushionGap'){input.max=plan.room;input.value=scatterPlan(pad,parts).gap}
    if(patch[key]!=null)input.value=patch[key]
    input.previousElementSibling.value=Math.round(input.value*input.dataset.k)+input.dataset.unit
   }
@@ -128043,6 +128146,20 @@ function needleCommand(cmd,el){
   if(e.box&&cmd!=='plumpBox'&&['leftBox','rightBox'].includes(e.plump))e.plump='front'
   e.fill=cmd==='plumpFill';e.box=cmd==='plumpBox';e.fresh=true
   needleCard()
+  return true
+ }
+ if(cmd==='nookOpen'&&!v.away){
+  startNeedle(pad,null,false,false,'sofa')
+  return true
+ }
+ if(cmd==='swapPair'&&e?.plump==='sofa'){
+  const plan=scatterPlan(pad,parts)
+  if(!plan.mate)return true
+  recordFinish()
+  const [z,other]=plan.place(plan.gap,true)
+  ;(parts[id]??={}).pos=z/1000
+  ;(parts[plan.mate.id]??={}).pos=other/1000
+  finishCabin();needleCard()
   return true
  }
  if(cmd==='plumpOpen'&&!v.away){
@@ -153895,6 +154012,8 @@ function recordFinish(){
  // and return to the drawer on which this stroke or cover change was made.
  const pull=r.burnish&&r.id==='drawerMetal'?[r.pullIndex,structuredClone(r.parts.grip)]:null
  r.past.push([r.id,structuredClone(r.parts[r.id]),r.evening,r.floorTool&&[r.floorTool,selectedPlank().key],r.caseKey,pull,r.id==='shelfTrim'?r.plateIndex??0:null,r.id==='slats'&&inBoardView()?r.panel:null,r.id===cupID&&r.awayCup,r.id===bowlID?[r.stemSlot??2,r.bowlTab]:null])
+ const mate=otherScatter(r.id)
+ if(mate)r.past.at(-1).neighbour={mate,style:structuredClone(r.parts[mate])}
  if(r.stow?.tabs)r.past.at(-1).drawer=r.stow.i
  if(r.stow?.wind)r.past.at(-1).wind={...r.stow.wind,turn:0}
  if(liningTray())r.past.at(-1).pad={mode:r.trayMode,socket:r.socket,cloth:structuredClone(r.parts.trayLiner)}
@@ -154085,9 +154204,10 @@ function changeFinish(patch){
   lastGlint=-Infinity
   return
  }
- if(scatters.has(id)&&patch.spin!=null){
-  const s=fittingsByName.get(id),limits=railLimits(s)
-  const z=style.pos??s.origin.z,pos=clamp(z,...limits)
+ if(scatters.has(id)&&(patch.spin!=null||patch.pos!=null||patch.away===false)){
+  const pad=scatters.get(id),plan=scatterPlan(pad,parts),{limits}=plan
+  const z=style.pos??scatterCuts[pad.j][2],pos=clamp(z,...limits)
+  if(placeScatter(parts,pad,plan,z))$('#fitNote').textContent='Moved both cushions to make room.'
   const input=$('[data-prop="pos"]')
   if(input){
    input.min=limits[0];input.max=limits[1];input.value=pos
@@ -154830,7 +154950,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[clipHanging(r.parts.blind),pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),shapedBonus(),rosetteBonus(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[clipHanging(r.parts.blind),pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),shapedBonus(),rosetteBonus(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
@@ -154929,6 +155049,11 @@ function refitCommand(el){
   else r.stepMap=false
   if(key===bowlID)[r.stemSlot,r.bowlTab]=step[9]
   if(key===cupID)r.awayCup=step[8]
+  if(step.neighbour){
+   const {mate,style}=step.neighbour
+   if(style)parts[mate]=style
+   else delete parts[mate]
+  }
   if(!old)delete parts[key];else parts[key]=old
   const locked=keepLightView(key)
   if(!locked)r.lightView=null
@@ -154981,7 +155106,10 @@ function refitCommand(el){
     if(!Object.keys(parts[id]||{}).length)delete parts[id]
    }else delete parts[id]
    if(id==='lamplight')r.evening=undefined
-   if(s.axis){
+   if(scatters.has(id)){
+    const pad=scatters.get(id)
+    placeScatter(parts,pad,scatterPlan(pad,parts),s.origin.z)
+   }else if(s.axis){
     const pos=clamp(s.origin[s.axis],...railLimits(s))
     if(pos!==s.origin[s.axis])parts[id]={pos}
    }
