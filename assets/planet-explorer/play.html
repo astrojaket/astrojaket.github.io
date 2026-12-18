@@ -91325,6 +91325,7 @@ function homeAction(a,el){
  case 'wayOpen':openWayCase();break
  case 'jovSofa':readJovian(sofaWatch());break
  case 'editPiece':editPiece(el);break
+ case 'favouriteGuide':if(seatPose?.a==='ottoman')readGuide(seatCopy()?.favourite);break
  case 'readingList':guidePicker();break
  case 'openGuide':{
   const id=+el.dataset.id
@@ -104277,6 +104278,7 @@ function restAt(a){
  if(!gesture&&!resting)takeSeat(a)
 }
 function seatMenu(a){
+ if(a==='ottoman')return readingBar()
  if(a==='windowSet')return nookSeatMenu()
  if(a==='window'){
   home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
@@ -104285,6 +104287,7 @@ function seatMenu(a){
  home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+button('bookLight','Lamp')+button('bindBooks','Bookbinding'):a==='privateBed'?button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
 }
 function standUp(){
+ unloadRest()
  seatPose=null
  snuggle=null
  returnTo(resting);resting=null;cabinMenu()
@@ -105209,6 +105212,11 @@ function homeProjects(){
    text:'Dye two leather straps each way on the lower shelf. Leave the stitching in and set out a cup of coffee on the tabletop. Confirm the table to earn weaving supplies.',
    tip:'A new table costs 50 CR. Pick your own colours or collect swatches by grooming a companion and growing flowers. Use Alternate for stripes.',
    actions:[['Weave shelf',openTeaShelf],['Window garden',()=>backHome('garden')],['Hand loom',weave]]},
+  {id:'seatBook',name:'A seat of your own',place:'Furniture · Reading seat',prize:'1 dye + daily yarn',
+   path:'M2 5q5-2 10 1 5-3 10-1v10q-5-2-10 1-5-3-10-1zM12 6v10M4 19h16m-14 0v3m12-3v3M17 4v6l2-1 1 1V4',
+   text:'Place a reading seat. Sit down, choose Field guides and answer the question. Choose Bookmark here to keep a favourite on that seat.',
+   tip:'Use Move to turn any upholstered stool into a reading seat. Bookmark a finished guide each day for yarn.',
+   actions:[['Make seat',()=>readingProject()],['Sit & read',()=>readingProject(true)],['Furniture',arrange]]},
   {id:'deepButtons',name:'Deep buttons',place:'Furniture · Footstool',prize:'1 yarn + 1 dye',
    path:'M3 6q9-5 18 0v10q-9 4-18 0zM4 17v4h3v-3m10 0v3h3v-4M3 12q9 4 18 0M8 8h1m6 0h1m-5 3h2',
    text:'Weave a cover or try a saved cloth on a new footstool. Open Tufting and change the button layout. Confirm a fit with at least three buttons.',
@@ -105755,6 +105763,10 @@ function obstruction(o){
  const f=shapeOf(o)
  const perch=typeof reservedPouf==='function'&&reservedPouf()
  if(perch&&blocksJump(o,perch))return 'Keep the jump clear. Call your companion down first.'
+ if(o.reader){
+  const problem=seatIssue(o)
+  if(problem)return problem
+ }
  const areas=pads(o.room).map(p=>padBounds(f,p,o)).filter(([a,b,c,d])=>a<=b&&c<=d)
  if(!areas.length)return 'This size and angle need more space. Rotate the piece or choose another room.'
  if(!areas.some(([a,b,c,d])=>o.x>=a&&o.x<=b&&o.z>=c&&o.z<=d))
@@ -105762,6 +105774,8 @@ function obstruction(o){
  for(const q of life.furniture){
   if(q.room!==o.room||q.id===o.id)continue
   const g=shapeOf(q),x=q.x-o.x,z=q.z-o.z
+  if(o.reader&&cutsRoute(o,q,g))return 'Move closer to the aisle. '+pieceName(q)+' blocks your reading seat.'
+  if(q.reader&&cutsRoute(q,o,f))return 'Keep the path to reading seat '+q.id+' clear.'
   if(x+g.left>f.right+pieceGap||x+g.right<f.left-pieceGap||z+g.front>f.back+pieceGap||z+g.back<f.front-pieceGap)continue
   if(!separated(f.points,g.points,x,z)&&!separated(g.points,f.points,-x,-z))
    return 'Too close to '+designs[q.kind][0]+'. Move away or rotate the piece.'
@@ -109588,6 +109602,8 @@ function turnGrip(){
 // Keep the origin of a drag in room space, including in the rotated forward bays.
 function editPiece(root){
  const piece=life.furniture.find(o=>o.id===root.userData.piece)
+ if(piece?.reader&&piece.room>=0)return page(esc(pieceName(piece))+' · '+piece.id,
+  row(tap('Sit &amp; read',()=>takeReadingSeat(piece),'primary'),tap('Edit seat',()=>planner({...piece},true))))
  if(piece&&piece.room>=0)planner({...piece},true)
 }
 function padIndex(o){
@@ -109602,6 +109618,9 @@ function mountGuide(knit,measure){
  panel.rotation.x=-pi/2
  const border=new T.LineLoop(new T.BufferGeometry().setFromPoints([V(-.5,0,-.5),V(.5,0,-.5),V(.5,0,.5),V(-.5,0,.5)]),new T.LineBasicMaterial({color:mint}))
  root.add(border)
+ const path=border.clone()
+ path.geometry=border.geometry.clone();path.material=border.material.clone()
+ root.add(path)
  const wire=new T.LineLoop(new T.BufferGeometry(),new T.LineBasicMaterial({color:linen}))
  const shape=new T.Shape()
  shape.moveTo(-.061,0);shape.lineTo(.061,0);shape.lineTo(0,.066);shape.closePath()
@@ -109617,6 +109636,12 @@ function mountGuide(knit,measure){
    border.position.copy(panel.position);border.position.y+=.002;border.scale.set(b-a,1,d-c)
    const f=shapeOf(o),points=f.points
    if(measure){deckMetre(root,o,f);lines(o,f,blocked)}
+   path.visible=!!o.reader
+   if(o.reader){
+    const strip=readingStrip(o)
+    path.position.set(strip.x,.071,o.z);path.scale.set(strip.width,1,strip.depth)
+    path.material.color.set(blocked?0xff5030:linen)
+   }
    turn.show(o,f,measure)
    if(trace)trace(o,blocked||napClearance(o))
    if(wire.geometry.attributes.position?.count!==points.length){
@@ -109708,7 +109733,7 @@ function furnishInspector(o,price,commit,back){
  const badge=pouf?badgeBench(g,o,remember,refresh,paint):null
  const sampler=pouf?samplerEditor(g,o,remember,refresh,camera):null
  let measuring=false,wideShade=false,overhead=false,standing=!!pouf
- let page=display?'display':planter?'stems':pouf?'stitches':tea?'service':light&&(light.lens||life.furniture.some(q=>q.id===o.id))?'light':'finish'
+ let page=o.reader?'move':display?'display':planter?'stems':pouf?'stitches':tea?'service':light&&(light.lens||life.furniture.some(q=>q.id===o.id))?'light':'finish'
  const cmd=(k,label)=>'<button class="sub" data-piece="'+k+'">'+label+'</button>'
  const swatch=(id,label,c)=>'<label class="finishLine">'+label+' <input type="color" id="'+id+'" value="#'+c.getHexString()+'"></label>'
  const dial=(k,name,low,high,v,unit,step=1)=>finishDial(k,name,low,high,step,v,1,unit)
@@ -109848,6 +109873,7 @@ function furnishInspector(o,price,commit,back){
   draft.guide?.show(o,reason)
   if(measuring&&page==='move')readRule(o,reason)
   $('#pieceSave').disabled=!!reason||price>save.credits
+  if($('[data-piece=readNow]'))$('[data-piece=readNow]').disabled=$('#pieceSave').disabled
   const bed=pouf&&(page==='move'||page==='nap')
   const nap=bed&&!reason?napIssue(o):''
   if(bed)$('[data-piece=invite]').disabled=!!nap||$('#pieceSave').disabled
@@ -109874,6 +109900,7 @@ function furnishInspector(o,price,commit,back){
     page==='stitches'?'Tap a stitch to swap yarns.':
     page==='shelf'?shelf.hint():
     page==='service'?service.hint():
+    page==='move'&&o.reader?'Gold outline · Room for your boots and an open book.':
     page==='move'&&arcade?echoStation(o)?'Keys within reach · Drag or use arrow keys.':'Keys out of reach. Choose Set up for play for Dusk duet.':
     page==='move'?'Drag furniture to move, gold tab to turn. Arrow keys move 1 cm.':
     page==='dial'?moon.hint():
@@ -109964,6 +109991,7 @@ function furnishInspector(o,price,commit,back){
    (o.room?(a<0?'Left':'Right')+' · '+(c>3?'Window':'Entrance'):c>0?'By the sofa':'By the window')+'</option>')
   return (measuring?measurePanel(cmd):'<div class="refitNav">'+cmd('measure','Measure')+'</div>')+'<label class="finishLine">Room <select id="pieceRoom">'+['',...save.rooms].map((_,i)=>'<option value="'+i+'" '+(o.room===i?'selected':'')+'>'+roomName(i)+'</option>').join('')+'</select></label>'+
    '<label class="finishLine">Mount <select id="piecePad">'+names.join('')+'</select></label>'+
+   (rest?'<div class="refitNav">'+cmd('reader',o.reader?'Footstool only':'Make reading seat')+(o.reader?cmd('readNow',price?'Confirm &amp; sit · '+price+' CR':'Confirm &amp; sit'):'')+'</div>':'')+
    (pouf?'<div class="refitNav jumpButtons">'+cmd('landing','Find nap spot')+cmd('invite','Confirm &amp; invite')+'</div>':'')+
    (display||moon?'<div class="refitNav">'+cmd('faceAisle','Face aisle')+(arcade?cmd('setupDuet','Set up for play'):'')+'</div>':'')+dial('angle','Rotation',0,355,Math.round(o.angle*90),'°',5)+
    (o.kind==='saturn'?'':dial('size',pouf&&o.width!=null&&o.length!=null?'Height':'Size',70,115,Math.round((o.size??1)*100),'%'))+
@@ -110060,6 +110088,15 @@ function furnishInspector(o,price,commit,back){
      else o.sideHide=k==='sideHide'
      locate(g,o);paint();return
     }
+   }
+   if(k==='reader'){
+    remember();o.reader=!o.reader;return paint()
+   }
+   if(k==='readNow'){
+    if(!o.reader||$('#pieceSave').disabled)return
+    commit()
+    if(!draft)takeReadingSeat(o)
+    return
    }
    if(k==='invite'){
     if(napIssue(o)||$('#pieceSave').disabled)return refresh()
@@ -111984,7 +112021,10 @@ function locate(g,o){
  if(g.userData.echo)dressEcho(g,o)
  if(g.userData.relic)dressRelic(g,o)
  if(g.userData.bower)dressBower(g,o)
- if(g.userData.footrest)finishFootrest(g,o,color)
+ if(g.userData.footrest){
+  finishFootrest(g,o,color)
+  if(g.userData.use)g.userData.use.label=(o.reader?'Read or edit · ':'Edit ')+pieceName(o)
+ }
  if(g.userData.pouf)dressPouf(g,o)
  if(g.userData.tea)updateTea(g,o)
  if(g.userData.light)setPortable(g,o)
@@ -141388,6 +141428,196 @@ function settleBedding(j){
  }
  j.impressed=j.t
  layKnots(quilt.userData.work)
+}
+
+// The cloth can be turned freely. The sitter always faces the aisle.
+// Reserve a shoulder-width path for the book and the return to standing.
+function readingStrip(o){
+ const side=Math.sign(o.x)
+ return {x:side*(.92+Math.abs(o.x)+.17)/2,width:Math.abs(o.x)+.17-.92,z:o.z,depth:.64}
+}
+function seatAisle(o){
+ return deckPoint(o.room,Math.sign(o.x)*.96,1.61,o.z)
+}
+function seatIssue(o){
+ if((o.size??1)<.9)return 'Increase Size to at least 90% for a reading seat.'
+ const p=seatAisle(o)
+ if(!walkable(p.x,p.z)||!o.room&&o.z<2.22||o.room&&o.z<.55)
+  return 'Keep shoulder room at the aisle. Try Find space or the sofa mount in Command.'
+ return ''
+}
+function cutsRoute(o,q,shape){
+ if(Math.sign(o.x)!==Math.sign(q.x))return false
+ const {x,z,width,depth}=readingStrip(o),a=width/2,b=depth/2
+ const rect=[[-a,-b],[a,-b],[a,b],[-a,b]]
+ return !separated(rect,shape.points,q.x-x,q.z-z)&&!separated(shape.points,rect,x-q.x,z-q.z)
+}
+function readingProject(sit=false){
+ if(mode!=='cabin'){if(travel)finishTravel(true);enterCabin()}
+ closePanel();if(resting)standUp()
+ const seats=life.furniture.filter(o=>o.reader&&o.room>=0)
+ if(sit&&seats.length){
+  if(seats.length===1)return takeReadingSeat(seats[0])
+  return page('Reading seats',row(...seats.map(o=>tap(esc(pieceName(o))+' '+o.id+' · '+roomName(o.room),()=>takeReadingSeat(o)))))
+ }
+ const o={id:life.next,kind:'stool',angle:1,tint:0,room:0,reader:true,color:'#456962'}
+ for(let i=0;i<=save.rooms.length;i++){
+  o.room=i
+  if(findPlace(o))return planner(o,true)
+ }
+ o.room=0;findPlace(o)
+ planner(o,true)
+}
+function takeReadingSeat(o){
+ if(gesture||!o.reader||o.room<0)return
+ const reason=obstruction(o)
+ if(reason)return tell(reason)
+ closePanel()
+ const side=Math.sign(o.x),yaw=side*pi/2+(o.room?berthFor(o.room).yaw:0)
+ const aisle=seatAisle(o),height=.039+.502*placementScale(o)+.083+.672
+ const p=deckPoint(o.room,o.x-side*.121,height,o.z)
+ const front=deckPoint(o.room,o.x-side*.521,aisle.y,o.z)
+ const j=approach({a:'ottoman',root:deck,label:'Settle in to read'},aisle,yaw,-.29,'seat')
+ j.pose={a:'ottoman',aisle,yaw,pitch:-.44,p,front,id:o.id}
+}
+function seatCopy(){
+ return life.furniture.find(o=>o.id===seatPose?.id&&o.reader&&o.room>=0)
+}
+function readingBar(){
+ const book=byId.get(seatCopy()?.favourite)
+ home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+
+  (book?button('favouriteGuide','Read '+esc(book.name)):'')+button('readingList','Field guides')+
+  button('lights','Lighting')+button('app','Music','sub','data-app="radio"')+'</div>'
+}
+function markSeatBook(o){
+ const seat=seatCopy()
+ if(!seat||!life.read.includes(o.id))return
+ if(seat.favourite===o.id&&life.seatDay===puzzleDay())return tell('Already bookmarked · Today’s yarn collected')
+ seat.favourite=o.id
+ let note=o.name+' · Saved to this seat'
+ if(!life.jobs.includes('seatBook')){
+  life.jobs.push('seatBook');save.loom.dye++;note+=' · +1 dye'
+ }
+ if(life.seatDay!==puzzleDay()){
+  life.seatDay=puzzleDay();save.loom.yarn++;note+=' · +1 yarn'
+ }
+ persist();readerBar();tell(note)
+}
+
+// Walk backwards from the aisle with alternating plants, then fold
+// at the knees. The ankle targets stay fixed through the final drop.
+function readingTransfer(j,p,f){
+ const {aisle,front,p:end,yaw}=j.pose
+ const walk=easeStep(f/.57)
+ j.sit=easeStep((f-.57)/.43)
+ p.lerpVectors(aisle,front,walk).lerp(end,j.sit)
+ const w=4*j.sit*(1-j.sit)
+ p.y+=.04*w
+ j.bend=.31*w
+ const steps=2*Math.ceil(aisle.distanceTo(front)/.72)
+ j.shoes=[-1,1].map((s,index)=>{
+  const t=walk*(steps+1),beat=Math.floor((t-index)/2)*2+index
+  const u=clamp(t-beat,0,1)
+  const a=clamp(beat-1,0,steps),b=clamp(beat+1,0,steps)
+  const target=V().lerpVectors(aisle,front,T.MathUtils.lerp(a,b,easeStep(u))/steps)
+  const lift=4*u*(1-u)
+  target.x+=Math.sin(yaw)*.060+s*.13*Math.cos(yaw)
+  target.z+=Math.cos(yaw)*.060-s*.13*Math.sin(yaw)
+  return {p:target,lift,yaw,swing:.12}
+ })
+}
+
+// Keep the hand-tufted crown as the unloaded reference. Only this
+// instance deforms. Buttons ride the cloth under each leg.
+let occupiedRest=null
+function unloadRest(){
+ if(!occupiedRest)return
+ const {rest,buttons,pull}=occupiedRest
+ pullRestButtons(rest,buttons,pull)
+ occupiedRest=null
+}
+// Rasterise only the trousers. Projecting the shins or boots would
+// also press the front edge across the gap below the knees.
+// Depth samples are in metres,
+// anchored at the seat centre, on a 5 mm grid.
+function trouserDepth(cushion,origin){
+ const n=161,field=cushion.depth??=new Float32Array(n*n)
+ field.fill(1)
+ const point=V()
+ explorer.root.updateMatrixWorld(true)
+ for(const {thigh} of explorer.limbs)for(const m of thigh.children){
+  if(m.material!==explorer.work.mats.trouserFront||!m.visible)continue
+  const {index,attributes:{position:p}}=m.geometry
+  const xyz=cushion.projected??=new Float32Array(3*p.count)
+  for(let i=0;i<p.count;i++){
+   point.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld)
+   xyz[i*3]=80+200*(point.x-origin.x)
+   xyz[i*3+1]=point.y
+   xyz[i*3+2]=80+200*(point.z-origin.z)
+  }
+  for(let i=0;i<(index?.count??p.count);i+=3){
+   const a=3*(index?index.getX(i):i),b=3*(index?index.getX(i+1):i+1),c=3*(index?index.getX(i+2):i+2)
+   const x=xyz[a],z=xyz[a+2],u=xyz[b]-x,v=xyz[b+2]-z,s=xyz[c]-x,t=xyz[c+2]-z
+   const det=u*t-s*v
+   if(Math.abs(det)<1e-7)continue
+   const left=Math.max(0,Math.ceil(Math.min(x,xyz[b],xyz[c])))
+   const right=Math.min(n-1,Math.max(x,xyz[b],xyz[c]))
+   const low=Math.max(0,Math.ceil(Math.min(z,xyz[b+2],xyz[c+2])))
+   const high=Math.min(n-1,Math.max(z,xyz[b+2],xyz[c+2]))
+   for(let j=low;j<=high;j++)for(let k=left;k<=right;k++){
+    const r=((k-x)*t-(j-z)*s)/det,w=((j-z)*u-(k-x)*v)/det
+    if(r<0||w<0||r+w>1)continue
+    const y=(1-r-w)*xyz[a+1]+r*xyz[b+1]+w*xyz[c+1]
+    field[j*n+k]=Math.min(field[j*n+k],y)
+   }
+  }
+ }
+ // A soft shoulder surrounds the compressed part of the cushion.
+ for(const step of [1,n]){
+  for(let i=step;i<field.length;i++)field[i]=Math.min(field[i],field[i-step]+.0042)
+  for(let i=field.length-step-1;i>=0;i--)field[i]=Math.min(field[i],field[i+step]+.0042)
+ }
+ return (x,z)=>{
+  const u=x*200+80,v=z*200+80,a=Math.floor(u),b=Math.floor(v),k=b*n+a
+  return (1-v+b)*((1-u+a)*field[k]+(u-a)*field[k+1])+(v-b)*((1-u+a)*field[k+n]+(u-a)*field[k+n+1])
+ }
+}
+function pressSeat(pose,amount){
+ if(!amount)return unloadRest()
+ if(occupiedRest?.amount===amount&&occupiedRest.pose===pose)return
+ if(occupiedRest?.pose!==pose){
+  unloadRest()
+  const o=life.furniture.find(q=>q.id===pose.id)
+  if(!o)return
+  const g=fitting(o),rest=g.userData.footrest
+  const {position,color}=rest.crown.geometry.attributes
+  occupiedRest={pose,g,rest,buttons:stoolMarks(o),pull:o.pull??31,
+   pos:position.clone(),tones:color.clone(),tacks:rest.fasteners[0].instanceMatrix.array.slice()}
+ }
+ const cushion=occupiedRest,{g,rest,pos,tones,tacks}=cushion
+ cushion.amount=amount
+ g.updateWorldMatrix(true,false)
+ const base=g.position,ceiling=trouserDepth(cushion,base)
+ const geo=rest.crown.geometry,{position:p,color:c}=geo.attributes,v=V()
+ function dent(x,y,z){
+  v.set(x,y,z).applyMatrix4(g.matrixWorld)
+  const depth=(v.y-ceiling(v.x-base.x,v.z-base.z)+.001)/g.scale.y
+  return clamp(depth,0,.084)*amount*(1-T.MathUtils.smoothstep(Math.hypot(Math.max(0,Math.abs(x)-.187),Math.max(0,Math.abs(z)-.182)),.106,.156))
+ }
+ for(let i=0;i<p.count;i++){
+  const y=pos.getY(i),d=dent(pos.getX(i),y,pos.getZ(i))
+  p.setY(i,y-d)
+  const tone=tones.getX(i)*(1-5*d)
+  c.setXYZ(i,tone,tone,tone)
+ }
+ p.needsUpdate=c.needsUpdate=true;geo.computeVertexNormals()
+ for(const m of rest.fasteners){
+  for(let i=0;i<m.count;i++){
+   const j=i*16+12
+   m.instanceMatrix.array[j+1]=tacks[j+1]-dent(tacks[j],tacks[j+1]+.005,tacks[j+2])
+  }
+  m.instanceMatrix.needsUpdate=true
+ }
 }
 
 // Coordinates in the aft berth, metres. Draw the knees up clear of the
@@ -187268,7 +187498,7 @@ function readingFov(aspect,pocket=folio?.night){
  return 360/pi*Math.atan(tangent*(pocket?nightZoom:1))
 }
 function readGuide(id,startPitch=seatPose?.pitch,prepared=null,night=null,shelf=null){
- if(!['privateBed','readSeat','sit','window','windowSet'].includes(seatPose?.a))return
+ if(!['privateBed','readSeat','sit','window','windowSet','ottoman'].includes(seatPose?.a))return
  const o=byId.get(id)
  if(!o||!guideIds().includes(id))return
  const mesh=prepared??prepareGuide(o)
@@ -187299,6 +187529,7 @@ function readerBar(){
  if(folio.comparing)return comparisonBar(folio,cmd)
  home.innerHTML='<div id="shop" class="fieldBook"><div id="bookAnswer" role="status">'+
  (done?'Finished · '+esc(o.name)+' · Binding available':esc(o.question))+'</div><div class="row">'+
+ (done&&seatPose.a==='ottoman'?cmd('saveSeat',seatCopy()?.favourite===o.id?life.seatDay===puzzleDay()?'Bookmarked':'Bookmark again':'Bookmark here','chosen'):'')+
  (done?cmd('bind','Bind this guide','primary'):choices.map((q,i)=>cmd(i,esc(q),'chosen')).join(''))+
  (o.r>0?cmd('compare','Compare sizes'):'')+cmd('page',folio.showPlate?'Notes':'Plate','sub flipLeaf')+cmd('text','Text')+cmd('pick','All guides')+
  (seatPose.a==='privateBed'&&save.pet===0&&!hiddenFriend?cmd('visit','With '+esc(companion().name)):'')+(folio.shelf?cmd('reshelve','Reshelve'):'')+cmd('close','Close')+'</div></div>'
@@ -187360,6 +187591,7 @@ function guideCommand(key){
   return sendBookBack(job)
  }
  if(key==='close')return closeGuide()
+ if(key==='saveSeat'&&seatPose?.a==='ottoman')return markSeatBook(o)
  if(key==='pick')return guidePicker()
  if(key==='text')return page(esc(o.name),'<p class="largeType">'+esc(o.lesson)+'</p><p>'+esc(o.question)+'</p>'+row(...folio.choices.map((answer,i)=>tap(esc(answer),()=>{closePanel();guideCommand(String(i))}))),null,'Field guide  /  '+esc(o.kind))
  if(key==='bind'){
@@ -196640,6 +196872,7 @@ function poseExplorer(milling=null){
  if(e.kit&&!atSill&&!(['filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  // The workshop hides the body while testing the supported cloth.
  if(typeof checkDraft!=='undefined'&&checkDraft)applySofaWeight(checkDraft.pressure)
+ if(occupiedRest&&seat?.a!=='ottoman'&&job?.pose?.a!=='ottoman')unloadRest()
  if(!e.root.visible)return
  if(milling||writing||operating||fitting||job?.kind==='budRelease'&&!job.walking)e.pace=0
  const quartering=job?.kind==='orchardPress'&&job.hips
@@ -196711,7 +196944,7 @@ function poseExplorer(milling=null){
   // A carrier pickup has a standing approach and its own six footfalls.
   const planted=sitting==='sit'&&!turning&&(job?.kind!=='collect'||job.t>=5.12)
   const aligning=(turning&&job.plants)||(planted&&job?.kind==='rise')
-  const shoe=trying?fittingShoe(s):job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
+  const shoe=sitting==='ottoman'&&job?.shoes?job.shoes[s>0?1:0]:trying?fittingShoe(s):job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
    ((!job&&!seat&&!operating&&!grooming&&!reading)||turning||job?.kind==='curtainPull'&&job.phase==='back'||['teaSwitch','lampPull'].includes(job?.kind)&&!job.hips)&&e.gait?.steps[s>0?1:0]
   const stride=e.pace*s*Math.sin(e.phase),lift=shoe?shoe.lift:e.pace*Math.max(0,s*Math.cos(e.phase))
   const hip=local(hips,s*.093,0,0),foot=local(base,s*.13,0,.054+.407*seated+.104*hipBend)
@@ -196729,13 +196962,13 @@ function poseExplorer(milling=null){
    // Keep both boots planted as the chest moves out over the knee.
    foot.addScaledVector(forward,-job.advance+.026*hipBend)
   }
-  const stepping=typeof bootFloor==='function'&&(atSill||(!sitting&&(!job||job.walking||windowWalk(job)||job.bedside||job.nap||job.kind==='fieldSlip'||job.kind==='washstand')&&!atSill)||sitting==='sit'||sitting==='windowSet')
+  const stepping=typeof bootFloor==='function'&&(atSill||(!sitting&&(!job||job.walking||windowWalk(job)||job.bedside||job.nap||job.kind==='fieldSlip'||job.kind==='washstand')&&!atSill)||sitting==='sit'||sitting==='windowSet'||sitting==='ottoman')
   if(shoe)foot.copy(shoe.p)
   else if(planted||seat?.windowSet)foot.copy(sofaBoot(seat||job.pose,s))
   const tread=stepping?bootFloor(foot.x,foot.z,(pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s,s):bayAt(eye.z,eye.x)?.084:typeof rugHeight==='function'?rugHeight(foot.x,foot.z):.046
   foot.y=tread+(atSill?.0855:.086)+sideLift+(pivot?.064*pivot.lift:(shoe&&shoe.swing!=null?.067:.089)*lift)
   if(job?.kind==='goodnight'&&(!job.perch||job.perch.room))foot.y-=.038
-  if(sitting==='lampSeat'||sitting==='starsSeat')foot.y=T.MathUtils.lerp(foot.y,bootFloor(foot.x,foot.z,yaw-.1*s,s)+.0855,seated)
+  if(sitting==='lampSeat'||sitting==='starsSeat'||sitting==='ottoman')foot.y=T.MathUtils.lerp(foot.y,bootFloor(foot.x,foot.z,yaw-.1*s,s)+.0855,seated)
   if(sitting==='dine'||job?.kind==='studio'||privateBed||sitting==='reefSeat'||sitting==='window'||sitting==='readSeat')foot.y-=.045*seated
   // The aft berth faces the 40 mm crossway deck. Blend the boot sole
   // onto that surface independently of the approach tread or rug.
@@ -196799,6 +197032,8 @@ function poseExplorer(milling=null){
    orientation.slerp(new T.Quaternion().setFromEuler(new T.Euler(s>0?-.16:-.144,yaw+s*.202,-s*.14,'YXZ')),lap)
   }
   let curl=.38-.08*lap
+  if(sitting==='ottoman'&&!reading)
+   curl=restOnKnee(l,wrist,orientation,curl,easeStep((seated-.23)/.76),yaw,right,forward)
   if(job?.nap)curl=restOnKnee(l,wrist,orientation,curl,bend,yaw,right,forward)
   if(fitting){
    wrist=local(eye,s*.118,-.219+.009*s,.363-.012*s)
@@ -197098,6 +197333,7 @@ function poseExplorer(milling=null){
   if(l.pad.visible)fitThumb(l)
  }
  e.waist(seated)
+ if(sitting==='ottoman')pressSeat(seat||job.pose,easeStep((seated-.79)/.21))
  if(bedRest)settleBedding(bedRest)
  if(lounge)settleShoulder(lounge,true)
  if(atSill)showSurveyKit(atSill.side)
@@ -197460,6 +197696,7 @@ function taste(j,t,curve,pulse){
 function stopUse(immediate=false){
  const j=gesture
  if(!j)return
+ if(j.pose?.a==='ottoman')unloadRest()
  if(j.kind==='turnIn')return leaveRest(j,immediate)
  if(!immediate&&j.slowCup?.phase==='hold')return cupChoice(false)
  if(j.kind==='vernier')leaveVernier()
@@ -197675,7 +197912,7 @@ function updateUse(dt){
   taste(j,t,curve,pulse)
   if(t>=3.98){resetSpoon(j);gesture=null;keys.clear();eat(true)}
  }else if(j.kind==='seat'||j.kind==='rise'){
-  const up=j.kind==='rise',s=j.pose,f=s.windowSet?clamp((j.t-.05)/2.5,0,1):curve(.08,1.27)
+  const up=j.kind==='rise',s=j.pose,f=s.a==='ottoman'?clamp((j.t-.05)/2.61,0,1):s.windowSet?clamp((j.t-.05)/2.5,0,1):curve(.08,1.27)
   j.sit=up?1-f:f
   const w=4*j.sit*(1-j.sit)
   if(s.a==='dine'){
@@ -197691,8 +197928,10 @@ function updateUse(dt){
   cabinPose.pitch=T.MathUtils.lerp(up?j.from.pitch:j.pitch,up?-.18:s.pitch,f)-.236*w
   cabinPose.yaw=blendAngle(up?j.from.yaw:j.yaw,s.yaw,f)
   j.bend=.28*w
+  if(s.a==='ottoman')readingTransfer(j,p,j.sit)
   if(s.windowSet)nookTransfer(j,p)
-  if(t>=(s.windowSet?2.58:1.31)){
+  if(t>=(s.a==='ottoman'?2.69:s.windowSet?2.58:1.31)){
+   if(up&&s.a==='ottoman')unloadRest()
    if(up){resting=null;seatPose=null;snuggle=null;finish(j.afterRise)}
    else{seatPose=s;snuggle=s.a;resting={p:s.aisle.clone(),yaw:s.yaw,pitch:-.19};finish(()=>{
     if(j.turnIn)return turnIn()
