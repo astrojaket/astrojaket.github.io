@@ -104769,6 +104769,11 @@ function notes(){
   keepObservation({object:target.id,title:designation(target),date:when(save.t),body});notes()
  },'primary'),tap('Bind manuals',()=>bindAtDesk(1)))+life.notes.map((n,i)=>'<article><small>'+esc(n.date)+'</small><h3>'+esc(n.title)+'</h3><p class="written">'+esc(n.body)+'</p>'+tap('Remove',()=>{
   life.notes.splice(i,1)
+  for(const id of fieldIDs){
+   const v=save.interiors?.[id]
+   if(v?.noteId===n.id){delete v.noteId;delete v.notePage;delete v.modelOnly}
+  }
+  if(fieldFrames.size)syncFieldPrints(save.interiors||{})
   if(life.journalMark?.id===n.id){delete life.journalMark;showJournalMark()}
   for(const key of pocketIds)if(life.pocketMarks?.[key]?.id===n.id)delete life.pocketMarks[key]
   syncPockets()
@@ -105130,6 +105135,11 @@ function homeProjects(){
    text:'Survey a world. Use Sketch on page in the field journal. Draw your subject in two or more strokes. Keep the sketch, write an observation, log it and pin it to the board.',
    tip:'The faint illustration is a tracing guide. Only your ink appears on the finished page. Each further surveyed subject you draw and pin earns a seed.',
    actions:[['Field journal',()=>{closePanel();useObject(deskJournal.root.userData.use)}],['Survey lamp',edit(draftLightID)],['Field board',edit('fieldBoard')]]},
+  {id:'pagePrint',name:'A page from orbit',place:'Field journal · Aft bunk',prize:'1 dye + 1 seed',
+   path:'M3 3h18v18H3zM6 15h12M6 18h8M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 12l13-6',
+   text:'Survey a world, log an observation in the field journal and choose Frame this page. Save the print over your bunk.',
+   tip:'Try a sketch alongside your words. For a longer entry, turn to your favourite page before you frame it.',
+   actions:[['Field journal',()=>{closePanel();useObject(deskJournal.root.userData.use)}],['Field prints',()=>bunkPrints()],['Astro journal',notes]]},
   {id:'cupPrint',name:'A world in hand',place:'Desk · Tea break',prize:'1 dye + 1 seed',
    path:'M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 9h2a3 3 0 0 1 0 6h-2M10 2v4M8 4h4M3 22h15',
    text:'Survey a world in flight. Print it on your mug, add an inscription and save. Choose Hold mug, then Sip when you’re ready.',
@@ -131284,9 +131294,76 @@ function fieldMetric(o){
  if(o.label)return 'FROM SOL    '+num(distanceToSol(o),3)+' pc'
  return (o.minor?'EST. RADIUS':'MEAN RADIUS')+'    '+num(o.r,o.r<1?3:o.r<5000?1:0)+' km'
 }
+function framedEntry(o,v){
+ return v.noteId!=null&&found(o)&&life.notes.find(n=>n.id===v.noteId&&n.object===o.id)
+}
+function excerptLines(c,n,v){
+ c.save();c.font='italic 40px Georgia,serif'
+ const {lines}=journalLines(c,n.body,601)
+ c.restore()
+ const total=Math.ceil(lines.length/13),page=clamp(v.notePage||0,0,total-1)
+ return {page,total,lines:lines.slice(page*13,page*13+13)}
+}
+function printExcerpt(c,o,v,n,type,ink){
+ const {page,total,lines}=excerptLines(c,n,v)
+ const sketch=n.sketch?.length&&!v.modelOnly
+ c.save()
+ c.translate(224,283)
+ c.fillStyle='#090f14'
+ c.fillRect(-131,-131,262,262)
+ c.beginPath();c.rect(-130,-130,260,260);c.clip()
+ if(sketch){
+  c.scale(260/548,260/548);c.translate(-274,-274);fieldPaper(c,n.sketch,false)
+ }else{
+  c.beginPath();c.arc(0,0,126,0,tau);c.clip()
+  const half=1.26*(v.enlarge??100)
+  c.rotate((v.rollAngle||0)*pi/180)
+  c.drawImage(fieldImage(o),-half,-half,half*2,half*2)
+ }
+ c.restore()
+ type(sketch?'FIELD SKETCH':'MODEL  /  '+o.kind.toUpperCase(),392,184,360,'bold 19px monospace')
+ type(o.name,390,266,360,'65px Georgia,serif')
+ type(n.date+' TDB',392,316,356,'20px monospace')
+ type('PAGE   '+(page+1)+'  /  '+total,392,389,355,'bold 21px monospace')
+ c.fillStyle=ink
+ for(let i=0;i<13;i++){
+  const y=458+i*29
+  c.globalAlpha=.24;c.fillRect(91,y+5,662,1.3);c.globalAlpha=1
+  type(lines[i]||'',98,y,650,'italic 28px Georgia,serif')
+ }
+}
+function excerptControls(o,v,select,c){
+ if(!found(o))return ''
+ const options={none:'Image only'}
+ for(const n of life.notes)if(n.object===o.id)options['n'+n.id]=esc(n.body.slice(0,40))
+ if(Object.keys(options).length===1)return '<small>Log a field observation for this subject to include a page.</small>'
+ const note=framedEntry(o,v)
+ let html='<label class="finishLine">Journal '+select('printNote',options,'n'+v.noteId,'Journal entry')+'</label>'
+ if(note){
+  const {page,total}=excerptLines(c,note,v)
+  if(total>1){
+   const pages={}
+   for(let i=0;i<total;i++)pages['p'+i]='Page '+(i+1)+' of '+total
+   html+='<label class="finishLine">Page '+select('printPage',pages,'p'+page,'Journal page')+'</label>'
+  }
+  if(note.sketch?.length)html+='<label class="finishLine">Artwork '+select('printArt',{ink:'My sketch',model:'Illustration'},v.modelOnly?'model':'ink','Journal artwork')+'</label>'
+ }
+ return html
+}
+function pagePrintPrize(){
+ if(life.jobs.includes('pagePrint'))return ''
+ for(const [id,{i}] of fieldFrames){
+  const v=save.interiors[id]
+  if(!v||life.frames[i]&&!v.hidePhoto||!framedEntry(fieldSubject(id,v),v))continue
+  life.jobs.push('pagePrint');save.loom.dye++;save.seeds++
+  return 'A page from orbit · 1 dye + 1 seed'
+ }
+ return ''
+}
 function drawFieldPrint(frame,o,v){
  const {i,c,plate}=frame,cloth=save.textiles[v.matRoll],paper=v.sheet||'#efdfbf',ink=v.typeInk||'#202b30'
- const key=JSON.stringify([o.id,cloth,paper,ink,v.caption,v.rollAngle,v.enlarge,v.matWidth,found(o),!!voyage.papers[o.id]])
+ const note=framedEntry(o,v)
+ const key=JSON.stringify([o.id,note?.id,v.notePage,v.modelOnly,cloth,paper,ink,v.caption,v.rollAngle,v.enlarge,v.matWidth,found(o),!!voyage.papers[o.id]])
  if(frame.key===key)return
  frame.key=key
  c.fillStyle=paper;c.fillRect(0,0,844,974)
@@ -131306,6 +131383,8 @@ function drawFieldPrint(frame,o,v){
  type('A S T E R    /    F I E L D    N O T E S',91,113,453,'bold 18px monospace')
  type('PLATE   0'+(i+1),753,113,170,'18px monospace','right')
  rule(130)
+ if(note)printExcerpt(c,o,v,note,type,ink)
+ else{
  c.save()
  c.translate(422,440)
  c.fillStyle='#050a0f';c.fillRect(-331,-286,662,572)
@@ -131326,6 +131405,7 @@ function drawFieldPrint(frame,o,v){
  type('MODEL',108,187,116,'17px monospace','left',foil)
  type(voyage.papers[o.id]?'STUDIED':found(o)?'SURVEY':'ARCHIVE',736,707,139,'17px monospace','right',foil)
  type(o.name,91,806,650,'70px Georgia,serif')
+ }
  type(v.caption?.trim()||'Aster observatory collection',94,852,650,'italic 30px Georgia,serif')
  rule(870)
  type(o.kind.toUpperCase(),93,902,262,'bold 18px monospace')
@@ -131364,7 +131444,7 @@ function fieldPrintControls(id,v,select,btn){
  const rolls={none:'Bookcloth'}
  save.textiles.forEach((t,n)=>rolls['r'+n]='Handwoven · '+(n+1))
  const tint=(k,name,c)=>'<label>'+name+' <input type="color" aria-label="'+name+'" data-seam="'+k+'" value="'+esc(v[k]||c)+'"></label>'
- const wide=refit.view==='printRail'
+ const wide=refit.view==='printRail',o=fieldSubject(id,v),note=framedEntry(o,v)
  return '<div class="shamTools"><div class="refitNav">'+btn('printView',wide?'Close view':'All three frames')+
   (photo?btn('printSwap',show?'Show field print':'Show photo','sub',getPhoto(photo)?'':'disabled'):'')+'</div>'+
   (photo&&!getPhoto(photo)?'<small>Photo unavailable on this browser. Hang a new one from the album.</small>':'')+
@@ -131372,12 +131452,13 @@ function fieldPrintControls(id,v,select,btn){
   (show?'<small>Album photo on display. Your field print is kept behind it.</small>':
    '<label class="finishLine">Subject '+select('fieldSubject',options,'o'+v.subject,'Print subject')+'</label>'+
    (!save.finds.length?'<small>Scan a target in flight to add it to this list.</small>':'')+
+   excerptControls(o,v,select,fieldFrames.get(id).c)+
    '<label class="finishLine caseText">Caption <input id="printLine" maxlength="40" placeholder="Write a caption" autocomplete="off" value="'+esc(v.caption||'')+'"></label>'+
    '<label class="finishLine">Mat '+select('fieldMat',rolls,'r'+v.matRoll,'Print mat')+'</label>'+
    '<div class="finishLine">'+tint('sheet','Paper','#efdfbf')+tint('typeInk','Ink','#202b30')+'</div>'+
    finishDial('matWidth','Mat width',0,64,1,v.matWidth??32,1,' mm')+
-   finishDial('enlarge','Enlarge',75,190,1,v.enlarge??100,1,'%')+
-   finishDial('rollAngle','Rotate image',-180,180,1,v.rollAngle||0,1,'°'))+
+   (note?.sketch?.length&&!v.modelOnly?'':finishDial('enlarge','Enlarge',75,190,1,v.enlarge??100,1,'%')+
+   finishDial('rollAngle','Rotate image',-180,180,1,v.rollAngle||0,1,'°')))+
   '<div class="tiny">Picture rail</div>'+finishDial('raise','Hanging height',-.02,.095,.001,v.raise||0,1000,' mm')+
   '<div class="finishLine">'+tint('ribbonTint','Inlay','#d9ad72')+btn('printKey',v.hideKeys?'Fit corner keys':'Remove keys')+'</div>'+
   finishDial('ribbonWidth','Inlay width',0,6,.5,v.ribbonWidth??3,1,' mm')+
@@ -131395,13 +131476,20 @@ function wireFieldPrint(){
   changeFinish({caption:line.value.slice(0,40)})
  }
  line.onblur=()=>{writing=false}
- for(const [key,prop] of [['fieldSubject','subject'],['fieldMat','matRoll']]){
-  $('#'+key).onchange=e=>{
+ const menu=(id,patch)=>{
+  const el=$('#'+id)
+  if(el)el.onchange=()=>{
    recordFinish()
-   const value=e.target.value
-   changeFinish({[prop]:['none','stock'].includes(value)?undefined:+value.slice(1)})
+   const v=el.value
+   changeFinish(patch(v,+v.slice(1)))
+   if(id!=='fieldMat')refitPanel()
   }
  }
+ menu('fieldMat',(v,i)=>({matRoll:v==='none'?undefined:i}))
+ menu('fieldSubject',(v,i)=>({subject:v==='stock'?undefined:i,noteId:undefined,notePage:undefined,modelOnly:undefined}))
+ menu('printNote',(v,i)=>({noteId:v==='none'?undefined:i,notePage:0,modelOnly:false}))
+ menu('printPage',(v,i)=>({notePage:i}))
+ menu('printArt',v=>({modelOnly:v==='model'}))
 }
 function fieldEditionBonus(){
  if(life.jobs.includes('fieldEdition'))return ''
@@ -131413,7 +131501,7 @@ function fieldEditionBonus(){
  }
  return ''
 }
-function frameDiscovery(o){
+function frameDiscovery(o,note=null,page=0){
  if(travel)finishTravel(true)
  if(mode!=='cabin')enterCabin()
  else {closePanel();if(resting)standUp()}
@@ -131421,8 +131509,11 @@ function frameDiscovery(o){
  const id=fieldIDs.find(k=>d[k]?.subject===o.id)||
   fieldIDs.find((k,i)=>!life.frames[i]&&d[k]?.subject==null&&fieldFrames.get(k).stock===o.id)||
   fieldIDs.find((k,i)=>!life.frames[i]&&d[k]?.subject==null)||fieldIDs[1]
- viewBefore=snapshot();openRefit(id)
- recordFinish();changeFinish({subject:o.id,hidePhoto:true});refitPanel()
+ if(!note)viewBefore=snapshot()
+ openRefit(id)
+ recordFinish()
+ changeFinish({subject:o.id,hidePhoto:true,noteId:note?.id,notePage:note?page:undefined,modelOnly:undefined})
+ refitPanel()
 }
 function bunkPrints(selected){
  const d=save.interiors||{}
@@ -148598,9 +148689,10 @@ function journalPages(){
  if(book.pages)return book.pages
  const sheets=['verso','recto'].map(k=>{
   const mesh=book.root.getObjectByName(k)
+  mesh.geometry=mesh.geometry.clone()
   const c=canvas(768,1024),map=texture(c)
   map.anisotropy=8
-  mesh.material=new T.MeshPhysicalMaterial({vertexColors:true,map,roughness:.88,specularIntensity:.21,bumpMap:laidStock(),bumpScale:.00012})
+  mesh.material=new T.MeshPhysicalMaterial({color:0xdcdad4,vertexColors:true,map,roughness:.93,specularIntensity:.095,bumpMap:laidStock(),bumpScale:.00012})
   return {mesh,c,map}
  })
  return book.pages=sheets
@@ -148679,8 +148771,8 @@ function illustrateJournal(){
  c.font='bold 21px monospace';journalInk(c,d.book.id?journalTitle(d.book).toUpperCase():'ASTER   /   FIELD JOURNAL',384,976,616)
  map.needsUpdate=true
 }
-function writeJournal(atEnd=false){
- const d=fieldRead,{c,map}=journalPages()[1],v=d.entry
+function inkLeaf(d,c,page){
+ const v=d.entry
  const design=refitDefaults()[d.book.id||'journalCover']||{}
  diaryPaper(c,false)
  if(design.bloom)printPressing(c,{...design,foil:design.foil||'#af7f36'},647,65,.28)
@@ -148689,18 +148781,25 @@ function writeJournal(atEnd=false){
  c.font='italic 40px Georgia,serif'
  const {lines,offsets}=journalLines(c,v.body,601)
  const count=13
- d.length=Math.ceil(lines.length/count)
- d.page=atEnd?d.length-1:clamp(d.page,0,d.length-1)
+ const length=Math.ceil(lines.length/count)
+ page=clamp(page,0,length-1)
  for(let j=0;j<count;j++){
   const y=245+49*j
   c.fillStyle='#42627550';c.fillRect(76,y+9,616,1.6)
-  c.fillStyle=v.ink||'#20384b';journalInk(c,lines[d.page*count+j]||'',81,y,604,2.15)
+  c.fillStyle=v.ink||'#20384b';journalInk(c,lines[page*count+j]||'',81,y,604,2.8)
  }
  c.fillStyle='#734029';c.font='italic 25px Georgia,serif'
  journalInk(c,design.owner||'Aster',108,971,363)
  c.textAlign='right';c.font='bold 22px monospace'
- journalInk(c,(d.page+1)+'  /  '+d.length,685,972)
+ journalInk(c,(page+1)+'  /  '+length,685,972)
+ return {page,length,count,offsets}
+}
+function writeJournal(atEnd=false){
+ const d=fieldRead,{c,map}=journalPages()[1],v=d.entry
+ const {page,length,count,offsets}=inkLeaf(d,c,atEnd?Infinity:d.page)
+ d.page=page;d.length=length
  map.needsUpdate=true
+ $('#turnHint').hidden=length<2
  const transcript=$('#diaryTranscript')
  if(transcript){
   transcript.textContent=v.body.slice(offsets[d.page*count],offsets[(d.page+1)*count]).trim()||'Blank page'
@@ -148736,6 +148835,7 @@ function turnJournal(dt){
  if(pocket)setLeaf(d.book,easeStep(d.t/.42))
  const open=pocket?easeStep((d.t-.42)/.58):easeStep(d.t/.83)
  hinge.rotation.x=pi*open;shade.visible=open>.976
+ if(d.flip)bendDiary(d,dt)
  if(d.sketch?.rig)return tickPunch(d,dt)
  if(d.sketch)return sketchCamera(d)
  const narrow=innerWidth<=700
@@ -148748,6 +148848,7 @@ function turnJournal(dt){
  standAt(...eye.toArray(),Math.atan2(eye.x-focus.x,eye.z-focus.z),-1.3724)
 }
 function putJournalAway(){
+ settleLeaf(fieldRead)
  if(fieldRead.sketch?.rig)stopPunch(fieldRead)
  dockNib(fieldRead.book)
  const {book}=fieldRead,{root,hinge,shade}=book
@@ -148758,12 +148859,15 @@ function putJournalAway(){
  fieldRead=null;showJournalMark(false,book)
 }
 function journalCard(){
+ settleLeaf(fieldRead)
  const d=fieldRead,v=d.entry,fresh=v===d.draft,pocket=d.book.id
  const titles=life.notes.map(n=>'<option value="'+n.id+'" '+(n===v?'selected':'')+'>'+esc(n.title+' · '+n.body.slice(0,29))+'</option>').join('')
  const subjects=[...new Set([d.draft.object,target.id,...save.finds])].map(id=>byId.get(id)).filter(Boolean)
  const ink='<label class="finishLine">Ink<input type="color" id="fieldInk" value="'+v.ink+'"></label>'
  const subject='<label class="finishLine">Subject<select id="journalObject">'+subjects.map(o=>'<option value="'+o.id+'" '+(o.id===v.object?'selected':'')+'>'+esc(designation(o))+'</option>').join('')+'</select></label>'
  const pinned=save.interiors?.fieldBoard?.note===v.id
+ const subjectObject=byId.get(v.object)
+ const canFrame=!fresh&&subjectObject&&found(subjectObject)&&!resting
  const earned=!fresh&&life.journalSeals?.includes(v.object)
  const hint=pocket?(life.jobs.includes('twoVolumes')?'Use Decorate to personalise the cover and ribbon.':'Two volumes · '+twoVolumesTip()):fresh?'Surveys add subjects. Log an object and finish its quiz to unlock an engraving.':earned?'Foil engraving unlocked · Choose it under Decorate → Field journal.':v.object?'Complete the survey quiz for this object to unlock its cover engraving.':'The original note stays in your journal.'
  const bind=pocket&&!resting?'<button id="bindVolume" class="sub">Decorate this journal</button>':''
@@ -148772,14 +148876,22 @@ function journalCard(){
  const tool=fresh?'<button class="primary" id="logField">Log entry</button>':'<button class="primary" id="pinField" '+(pinned?'disabled':'')+'>'+(pinned?'Pinned':'Pin to board')+'</button>'
  card(esc(journalTitle(d.book)),'<div class="refitBody"><label class="finishLine">Entry<select id="journalIndex"><option value="">New observation</option>'+titles+'</select></label>'+note+
   '<div class="refitNav"><button id="leafBack" class="sub">Previous</button><small id="diaryPage"></small><button id="leafNext" class="sub">Next</button></div>'+
+  '<small id="turnHint" hidden>Drag a page to turn it · PgUp / PgDn</small>'+
   (pocket?'':'<button id="sewPatch" class="sub">Sew patch</button>')+
-  (fresh?'':'<button id="markField" class="sub"></button>')+
+  (fresh?'':'<div class="refitNav"><button id="markField" class="sub"></button>'+(canFrame?'<button id="frameField" class="sub">Frame this page</button>':'')+'</div>')+
   '<div class="refitNav"><button id="diaryLight" class="sub">'+(save.dim?'Day lights':'Evening lights')+'</button><button id="diaryLamp" class="sub">'+((pocket?life.readingLamp!==false:deskLamp.strength)?'Lamp off':'Lamp on')+'</button></div>'+
   (!pocket&&fresh&&!life.jobs.includes('nightWatch')?'<small id="watchHint">'+watchHint()+'</small>':'')+
   '<small id="journalHint" aria-live="polite">'+hint+'</small>'+bind+'</div>'+
   '<div class="refitFoot">'+button('cancel',fresh?'Cancel':'Close')+tool+'</div>','bespoke journalReader')
- if($('#sewPatch'))$('#sewPatch').onclick=()=>beginPunch(d)
- if($('#drawField'))$('#drawField').onclick=startFieldSketch
+ if(canFrame){
+  if(d.draft.body||d.draft.sketch?.length){
+   $('#frameField').disabled=true
+   $('#journalHint').textContent='Log your new observation before leaving to frame a page.'
+  }
+  $('#frameField').onclick=()=>{putJournalAway();frameDiscovery(subjectObject,v,d.page)}
+ }
+ if($('#sewPatch'))$('#sewPatch').onclick=()=>{settleLeaf(d);beginPunch(d)}
+ if($('#drawField'))$('#drawField').onclick=()=>{settleLeaf(d);startFieldSketch()}
  if(bind){
   $('#bindVolume').disabled=!!d.draft.body
   $('#bindVolume').onclick=()=>{putJournalAway();openRefit(pocket)}
@@ -148791,16 +148903,18 @@ function journalCard(){
   persist();journalCard()
  }
  $('#journalIndex').onchange=e=>{
-  d.entry=life.notes.find(n=>n.id===+e.target.value)||d.draft;d.page=0
-  journalCard()
+  const entry=life.notes.find(n=>n.id===+e.target.value)||d.draft
+  const side=life.notes.indexOf(entry)>life.notes.indexOf(d.entry)?1:-1
+  leafThrough(d,side,entry)
  }
  if(fresh){
   $('#journalObject').onchange=e=>{
+   settleLeaf(d)
    const o=byId.get(+e.target.value)
    v.object=o.id;v.title=designation(o);illustrateJournal()
   }
-  $('#paperNote').oninput=e=>{v.body=e.target.value;if(bind)$('#bindVolume').disabled=!!v.body;writeJournal(true)}
-  $('#fieldInk').oninput=e=>{v.ink=e.target.value;writeJournal()}
+  $('#paperNote').oninput=e=>{settleLeaf(d);v.body=e.target.value;if(bind)$('#bindVolume').disabled=!!v.body;writeJournal(true)}
+  $('#fieldInk').oninput=e=>{settleLeaf(d);v.ink=e.target.value;writeJournal()}
   $('#logField').onclick=()=>{
    if(!v.body.trim()||d!==fieldRead||d.entry!==v)return
    const reward=pocket?'':watchBonus()
@@ -148816,6 +148930,7 @@ function journalCard(){
   tell(storage?bonus||'Observation pinned above the desk':'Storage unavailable · Board changes last for this session only')
  }
  if(!fresh)$('#markField').onclick=()=>{
+  settleLeaf(d)
   const marks=pocket?(life.pocketMarks??={}):life,key=pocket||'journalMark'
   if(markAtPage())delete marks[key]
   else marks[key]={id:v.id,page:d.page}
@@ -148825,8 +148940,8 @@ function journalCard(){
   else writeJournal()
   if(bonus)tell(bonus)
  }
- $('#leafBack').onclick=()=>{d.page--;writeJournal()}
- $('#leafNext').onclick=()=>{d.page++;writeJournal()}
+ $('#leafBack').onclick=()=>leafThrough(d,-1)
+ $('#leafNext').onclick=()=>leafThrough(d,1)
  illustrateJournal();writeJournal()
 }
 
@@ -149075,6 +149190,198 @@ function twoVolumesBonus(){
  if(life.jobs.includes('twoVolumes')||!save.rooms.includes('bedroom')||twoVolumesTip())return ''
  life.jobs.push('twoVolumes');save.loom.flax++;save.loom.dye++
  return 'Two volumes · +1 flax · +1 dye'
+}
+
+// Reuse the Blender page grid, including the curved sewn margin. Each
+// cross-section keeps its cut length while the lower corner leads the turn.
+function looseLeaf(book){
+ const sheets=book.pages,root=node(book.root)
+ root.visible=false
+ const [left,right]=sheets.map(p=>p.mesh.geometry.attributes)
+ const front=sheets[1].mesh.geometry.clone(),back=front.clone()
+ for(const key of ['normal','color'])back.setAttribute(key,front.attributes[key])
+ const uv=back.attributes.uv
+ for(let i=0;i<uv.count;i++)uv.setX(i,1-uv.getX(i))
+ const faces=[front,back].map((geometry,i)=>{
+  const m=sheets[1].mesh.material.clone()
+  m.side=i?T.BackSide:T.FrontSide
+  const face=part(root,geometry,m,0,0,0)
+  face.frustumCulled=false
+  return m
+ })
+ // A narrow cut edge closes the two printed faces. Leave the bound side
+ // open within the spine. Follow the perimeter from head to foot.
+ const rim=[]
+ for(let i=0;i<53;i++)rim.push(i)
+ for(let j=1;j<=22;j++)rim.push(j*53+52)
+ for(let i=51;i>=0;i--)rim.push(22*53+i)
+ const edge=new T.BufferGeometry(),indices=[]
+ edge.setAttribute('position',new T.BufferAttribute(new Float32Array(rim.length*6),3))
+ for(let i=2;i<rim.length*2;i+=2)indices.push(i-2,i-1,i,i,i-1,i+1)
+ edge.setIndex(indices)
+ const cut=part(root,edge,new T.MeshStandardMaterial({color:0xccac7d,roughness:1,side:T.DoubleSide}),0,0,0)
+ cut.frustumCulled=false
+ const old=sheets.map(p=>{
+  const c=canvas(768,1024),map=texture(c)
+  map.anisotropy=p.map.anisotropy
+  return {c,map}
+ })
+ return {root,faces,old,front,back,edge,rim,left,right,base:[left,right].map(a=>a.color.array.slice())}
+}
+function settleLeaf(d){
+ const book=d.book
+ d.pull=null
+ if(!d.flip)return
+ d.flip=null
+ const leaf=book.loose
+ leaf.root.visible=false
+ book.pages.forEach(({mesh,map},i)=>{
+  mesh.material.map=map
+  const colour=mesh.geometry.attributes.color
+  colour.array.set(leaf.base[i]);colour.needsUpdate=true
+ })
+ showJournalMark(false,book)
+}
+function leafThrough(d,side,entry=null,pull=null){
+ settleLeaf(d)
+ const dest=d.page+side
+ if(!entry&&(dest<0||dest>=d.length))return
+ const book=d.book,sheets=book.pages
+ const animate=d.t>=1&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+ const from=side>0?1:0,to=1-from
+ // Snapshot the departing page before the live canvases are written.
+ const leaf=animate?(book.loose??=looseLeaf(book)):null
+ if(leaf&&!pull)leaf.old.forEach(({c,map},i)=>{
+  c.drawImage(sheets[i].c.canvas,0,0);map.needsUpdate=true
+ })
+ if(entry){
+  d.entry=entry;d.page=0;journalCard()
+ }else if(!pull){
+  d.page=dest;writeJournal()
+ }
+ if(!leaf)return
+ const {root,faces,old}=leaf
+ if(pull){
+  // Draft the destination on a spare surface. The transcript, ribbon
+  // and page number only change after a successful release.
+  inkLeaf(d,old[1].c,dest);old[1].map.needsUpdate=true
+  faces[0].map=side>0?sheets[1].map:old[1].map
+  faces[1].map=sheets[0].map
+  if(side>0)sheets[1].mesh.material.map=old[1].map
+ }else{
+  // Face 0 is the front (recto), while sheet 0 is the left (verso).
+  faces[to].map=old[from].map
+  faces[from].map=sheets[to].map
+  sheets[to].mesh.material.map=old[to].map
+ }
+ root.visible=true
+ book.ribbon.visible=false
+ d.flip={side,progress:0,hold:!!pull}
+ d.pull=pull
+ rustlePage(side>0)
+ bendDiary(d,0)
+}
+function pullJournal(d,e,phase){
+ if(phase==='down'){
+  if(panel||d.pull||e.button!==0||d.t<1||d.length<2)return
+  aimRefit(e)
+  const [l,r]=d.book.pages.map(p=>p.mesh)
+  const hit=picker.intersectObjects([l,r],false)[0]
+  if(!hit)return
+  const side=hit.object===r?1:-1
+  if(d.page+side<0||d.page+side>=d.length)return
+  settleLeaf(d)
+  const x=z=>d.book.root.localToWorld(V(0,0,z)).project(cabinEye).x
+  const width=Math.abs(x(-.112)-x(.348))*innerWidth/2
+  d.pull={id:e.pointerId,x:e.clientX,side,width:Math.max(90,.74*width)}
+  e.target.setPointerCapture(e.pointerId)
+  return
+ }
+ const p=d.pull
+ if(!p||p.id!==e.pointerId)return
+ const amount=clamp((p.x-e.clientX)*p.side/p.width,0,1)
+ if(phase==='move'){
+  if(!d.flip&&amount>.025&&!matchMedia('(prefers-reduced-motion: reduce)').matches)leafThrough(d,p.side,null,p)
+  if(d.flip)d.flip.progress=amount
+  return
+ }
+ d.pull=null
+ const commit=phase==='up'&&amount>=.42
+ if(d.flip){
+  d.flip.hold=false;d.flip.revert=!commit
+  if(commit){
+   // Keep the unturned recto intact until the sheet lands.
+   const {old,faces}=d.book.loose
+   old[0].c.drawImage(d.book.pages[1].c.canvas,0,0);old[0].map.needsUpdate=true
+   if(p.side>0)faces[0].map=old[0].map
+   else d.book.pages[1].mesh.material.map=old[0].map
+  }
+ }
+ if(commit){d.page+=p.side;writeJournal();if(d.flip)d.book.ribbon.visible=false}
+}
+function bendDiary(d,dt){
+ const {book,flip}=d,{side}=flip
+ if(d.sketch||matchMedia('(prefers-reduced-motion: reduce)').matches)return settleLeaf(d)
+ if(!flip.hold){
+  flip.progress+=(flip.revert?-1:1)*dt/.91
+  if(flip.progress>=1||flip.progress<0)return settleLeaf(d)
+ }
+ const t=flip.progress,rise=easeStep((t-.2)/.78),f=side>0?rise:1-rise
+ const {front,back,base,left,right,edge,rim}=book.loose
+ const a=right.position,b=left.position,p=front.attributes.position
+ const bow=Math.sin(pi*f),lerp=T.MathUtils.lerp
+ const reach=easeStep(t/.21),away=easeStep((t-.317)/.263)
+ const touch=book.id?0:reach*(1-away)
+ const colour=front.attributes.color
+ for(let row=0;row<=22;row++){
+  const start=row*53,end=start+52,v=row/22
+  let y=.00038+.00008*Math.cos(pi*f)+lerp(a.getY(start),-b.getY(end),f)
+  let z=lerp(a.getZ(start),.236-b.getZ(end),f)
+  for(let j=0;j<=52;j++){
+   const i=start+j,k=end-j,u=j/52
+   if(j){
+    const dy=a.getY(i)-a.getY(i-1),dz=a.getZ(i-1)-a.getZ(i)
+    const by=b.getY(k+1)-b.getY(k),bz=b.getZ(k+1)-b.getZ(k)
+    const length=lerp(Math.hypot(dy,dz),Math.hypot(by,bz),f)
+    const bend=side*(.82*(u-.36)+.48*(v-.5)*u+.22*Math.sin(pi*(u-rise)))
+    const angle=pi*f+lerp(Math.atan2(dy,dz),-Math.atan2(by,bz),f)+bow*bend
+    y+=length*Math.sin(angle);z-=length*Math.cos(angle)
+   }
+   p.setXYZ(i,a.getX(i),y,z)
+   const finger=Math.exp(-(((u-.947)/.099)**2+((v-.873)/.065)**2))
+   const tone=base[1][i*3]*(1-.54*touch*finger)*(1-.16*bow*(1-u))
+   colour.setXYZ(i,tone,tone,tone)
+  }
+  // Penumbra broadens as the edge lifts and falls back into contact.
+  for(let j=0;j<=52;j++){
+   const i=start+j,k=end-j,w=j*.23/52,h=Math.max(.002,y*j/52)
+   const density=.58*Math.min(1,bow*6)*(.43+.57*Math.exp(-h/.1))
+   const shade=s=>1-density*(1-easeStep((w-(.118-z)*s)/(.014+h)+.35))
+   const r=base[1][i*3]*shade(1),l=base[0][k*3]*shade(-1)
+   right.color.setXYZ(i,r,r,r);left.color.setXYZ(k,l,l,l)
+  }
+ }
+ colour.needsUpdate=p.needsUpdate=true;front.computeVertexNormals()
+ const qpos=back.attributes.position,cut=edge.attributes.position
+ for(let i=0;i<p.array.length;i++)qpos.array[i]=p.array[i]-.00016*front.attributes.normal.array[i]
+ for(let i=0;i<rim.length;i++){
+  const k=rim[i]
+  cut.setXYZ(i*2,p.getX(k),p.getY(k),p.getZ(k))
+  cut.setXYZ(i*2+1,qpos.getX(k),qpos.getY(k),qpos.getZ(k))
+ }
+ cut.needsUpdate=qpos.needsUpdate=true
+ left.color.needsUpdate=right.color.needsUpdate=true
+ flip.writer=null
+ if(book.id||t>.58)return
+ const corner=V().fromBufferAttribute(side>0?p:qpos,19*53+48)
+ corner.x+=.29*(1-reach+away)
+ corner.y+=.071*(1-reach)+.048*away
+ corner.z-=side*(.066*(1-reach)+.123*away)
+ const centre=book.root.localToWorld(V(0,0,.118)),tip=book.root.localToWorld(corner)
+ const q=flip.q??=new T.Quaternion().setFromEuler(new T.Euler(-.91,pi/2+side*.35,-side*.16,'YXZ'))
+ const anchor=flip.anchor??=indexContact(q,upAxis,side)
+ const wrist=tip.clone().sub(anchor.clone().applyQuaternion(q))
+ flip.writer={kind:'writing',side,wrist,q,centre,tip,leaf:true}
 }
 
 // Sketch coordinates are integer units in a 548-square drawing, independent
@@ -149402,7 +149709,8 @@ function replaceLines(s,lines){
 }
 function fieldStylus(e,phase){
  const d=fieldRead,s=d.sketch
- if(s?.rig)return drawPunch(d,e,phase)
+ if(!s)return pullJournal(d,e,phase)
+ if(s.rig)return drawPunch(d,e,phase)
  if(!s||panel||s.drag&&s.drag.id!==e.pointerId)return
  const book=d.book
  if(phase==='lost'&&!s.drag)return
@@ -156254,7 +156562,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[clipHanging(r.parts.blind),pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[clipHanging(r.parts.blind),pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
@@ -195300,7 +195608,7 @@ function poseExplorer(milling=null){
  const atSill=typeof sillRig!=='undefined'&&sillRig,operating=atSill||typeof tendingPanel==='function'&&tendingPanel()
  const fitting=typeof suitDraft!=='undefined'&&suitDraft?.gloves
  const rubbing=typeof refit!=='undefined'&&refit?.oil?.rub
- const writing=fieldRead?.sketch?.writer
+ const writing=fieldRead?.sketch?.writer||fieldRead?.flip?.writer
  const trying=bootEdit?.tab==='fit'
  const e=explorer,job=milling||writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=trying?fittingEye():cabinEye.position
  e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!milling&&!trying&&job?.kind!=='lucent'&&$('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
@@ -195748,7 +196056,8 @@ function poseExplorer(milling=null){
   const free=(!job||approachKey)&&!seat&&!reading&&!carrying&&!trying&&!milling&&!writing&&!stance&&!atSill&&!lounge&&!finder&&!fitting
   const fittingFree=fitting&&!suitDraft.treading&&!suitDraft.embroidery
   if(!free&&!pointing&&!fittingFree)clearDigitFolds(l)
-  if(writing&&writing.side===s)writeDigits(l)
+  if(writing?.leaf&&writing.side===s){restWritingGlove(l);easeDigits(l,.48,1,false)}
+  else if(writing&&writing.side===s)writeDigits(l)
   else if(l.penLeather)restWritingGlove(l)
   if(milling&&s>0)millDigits(l,milling.press)
   if(free||pointing||fittingFree)easeDigits(l,pointing?.38:curl,pointing?goal.amount:0,!!fitting)
@@ -198145,6 +198454,10 @@ window.addEventListener('keydown',e=>{
   else if(travel)finishTravel(true)
   return
  }
+ if(fieldRead&&!fieldRead.sketch&&!panel&&['pageup','pagedown'].includes(k)&&!['TEXTAREA','INPUT','SELECT'].includes(e.target.tagName)){
+  e.preventDefault();if(!e.repeat)leafThrough(fieldRead,k==='pagedown'?1:-1)
+  return
+ }
  if(readerView()&&!panel&&k.startsWith('arrow')&&e.target.tagName!=='INPUT'){e.preventDefault();if(!e.repeat)readerKey(k);return}
  if(kiln&&kiln.page!=='hearth'&&!panel&&!['INPUT','SELECT'].includes(e.target.tagName)&&(k.startsWith('arrow')||k==='enter'&&e.target.tagName!=='BUTTON')){
   e.preventDefault()
@@ -198336,7 +198649,7 @@ $('#view').onpointerup=e=>{
  if(refit?.view==='dew')return traceDew(e,'up')
  if(refit?.view==='silverInlay')return touchInlay(e,'up')
  if(refit?.panPlate)return plateTouch(e,'end')
- if(fieldRead?.sketch)return fieldStylus(e,'up')
+ if(fieldRead)return fieldStylus(e,'up')
  if(gesture?.kind==='curtainPull'){gesture.pointer=null;return}
  if(folio?.pull)return pullLeaf(folio,e,true)
  if(gesture?.kind==='lucent'&&gesture.drag)return lampTouch(gesture,e,'end')
@@ -198416,7 +198729,7 @@ $('#view').onlostpointercapture=e=>{
  if(refit?.view==='dew')return traceDew(e,'lost')
  if(refit?.view==='silverInlay')return touchInlay(e,'lost')
  if(refit?.panPlate)return plateTouch(e,'lost')
- if(fieldRead?.sketch)return fieldStylus(e,'lost')
+ if(fieldRead)return fieldStylus(e,'lost')
  if(gesture?.kind==='curtainPull')gesture.pointer=null
  if(folio?.pull)return pullLeaf(folio,e,true,true)
  if(gesture?.kind==='lucent'&&gesture.drag)return lampTouch(gesture,e,'end')
@@ -198473,7 +198786,7 @@ $('#view').onpointermove=e=>{
  if(refit?.view==='dew')return traceDew(e,'move')
  if(refit?.view==='silverInlay')return touchInlay(e,'move')
  if(refit?.panPlate)return plateTouch(e,'move')
- if(fieldRead?.sketch)return fieldStylus(e,'move')
+ if(fieldRead)return fieldStylus(e,'move')
  if(gesture?.kind==='curtainPull')return pullPointer(gesture,e,false)
  if(folio?.pull)return pullLeaf(folio,e)
  if(gesture?.kind==='lucent'&&gesture.drag)return lampTouch(gesture,e,'move')
