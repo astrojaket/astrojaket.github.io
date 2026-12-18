@@ -103711,10 +103711,13 @@ function walkFriend(dt,k){
   ear.rotation.x+=(k===2?-.48:-.18)*comfort-.115*knead
   ear.rotation.x+=(k===2?-1.31+.065*i:k===1?.086:-.267)*tucked
   ear.rotation.z=(i?1:-1)*(k===1?.043*tucked:k===2?.17+.113*tucked:.24+.078*tucked)
-  if(greeting){
-   // Give the fingers room to travel between the ears.
-   ear.rotation.x-=.39*comfort
-   ear.rotation.z+=(i?1:-1)*(i?.19:.33)*comfort
+  if(meeting&&!k){
+   // The pinnae relax a little further as the pads travel towards
+   // their roots. Keep free twitches clear of the returning hand.
+   const back=.5-.5*Math.cos(6.24*(gesture.t-1.03))
+   ear.rotation.x=blend(ear.rotation.x,-.57-.13*back,comfort)
+   const near=gesture.left?i:!i
+   ear.rotation.z+=(i?1:-1)*(near?.33:.19)*comfort
   }
   if(k===1){
    // The leather hangs from the ear root. Let the tips lag behind
@@ -120086,7 +120089,7 @@ function seatedStroke(j,t,curve,pulse){
  const side=j.left?-1:1,rabbit=j.pet===2
  const crown=head.children[0].children[0]
  crown.updateWorldMatrix(true,false)
- const z=rabbit?.056+.018*sweep:j.pet===1?.021+.055*sweep:j.left?.029+.041*sweep:.0075+.0575*sweep
+ const z=rabbit?.056+.018*sweep:j.pet===1?.021+.055*sweep:j.left?.037+.033*sweep:.027+.038*sweep
  const origin=head.localToWorld(V(side*(-.013+.012*sweep),.14,z))
  const ray=new T.Raycaster(origin.clone().add(V(0,.14,0)),V(0,-1,0))
  const target=ray.intersectObject(crown,false)[0]?.point||origin
