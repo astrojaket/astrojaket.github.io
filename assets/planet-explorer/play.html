@@ -2265,6 +2265,15 @@ body:has(.groupLens #crewControls:not([hidden])) #view{inset:auto;left:16px;top:
 #shop.brushCard .skyPins [aria-pressed=true]{background:var(--gold)}
 #doing.coatCare{z-index:3;pointer-events:auto}
 #doing.coatCare #brushStep{margin:0}
+#slowBrush{min-width:99px;min-height:34px;padding:4px 9px;font-size:12px;color:#f5ddaf}
+#slowBrush[aria-pressed=true]{background:#265653;color:#effff9;border-color:#77d8c7}
+#shop.grooming:has(#slowBrush) #brushStep{display:inline-block;margin-right:12px}
+#shop.grooming #slowBrush{display:inline-flex;margin:4px 0;padding:4px 10px;font-size:13px;min-height:35px}
+#shop.grooming:has(#slowBrush) small{display:block;margin-top:2px}
+@media(max-width:700px),(max-height:540px){
+ #doing.coatCare:has(#slowBrush)>span:nth-of-type(2),#shop.grooming:has(#slowBrush) small{display:none}
+ #doing.coatCare:has(#slowBrush){gap:6px;font-size:12px}
+}
 
 
 #shop.bespoke.courseCard{display:flex;flex-direction:column;gap:8px}
@@ -83526,6 +83535,7 @@ function drawCabin(dt){
   const o=galleyRig.oven,reveal=refit?.id==='kitchen:ovenTray'||refit?.id==='kitchen:ovenLip'
   if(o.open!==Number(reveal))ovenPose(o,Number(reveal))
  }
+ calmTick(brushing||(gesture?.kind==='coatCare'&&gesture.phase==='coat'?gesture:null),dt)
  stepPet(dt);updateUse(dt);animateHome(dt);gardenClock();updateDayClock()
  if(scopeView)return drawLens()
  if(!gesture)walkInside(dt)
@@ -85498,6 +85508,7 @@ function coatMaterial(fur,mark,k){
       float ripple=texture2D(fibreGrain,(rootUV+vec2(.0018*wave,0.))*vec2(5.8,.76)).r-.5;
       float textureWeight=.24+loft.y*.94;
       streak+=textureWeight*(.39*wave+.36*tuftEnd+.29*ripple+.22*tuft+.24*down+.096*strand);
+      plume=0.;
       streak+=.11*tuft+.086*down;
       #ifdef STANDARD
        float glancing=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));
@@ -85653,7 +85664,19 @@ function coatMaterial(fur,mark,k){
     float tooth=.35;
     #ifdef TABBY
      if(region==5.||region==7.)tooth+=.34;
-     if(region==1.||region==2.||region==6.)tooth+=.24+.43*loft.y;
+     if(region==1.||region==2.||region==6.){
+      // At grazing light the derivative of high-frequency pigment
+      // leaves a 2x2 lighting grid. Tilt the coat across its grain
+      // using filtered locks in the bind pose, even on a curled hip.
+      vec2 across=vec2(dFdx(shaft.x),dFdy(shaft.x));
+      across*=inversesqrt(max(1.e-9,dot(across,across)));
+      float run=dot(groom,vec3(.38,.89,-.26));
+      vec2 uv=vec2(shaft.x+.00046*streak,run);
+      float split=texture2D(fibreGrain,uv*vec2(5.71,1.09)).r-.5;
+      float roll=texture2D(fibreGrain,(uv+vec2(.00053*split,0.))*vec2(2.09,.425)).r-.5;
+      relief.xy=.105*relief.xy+across*(.28*split+.21*roll)-clamp(fall*3.5,vec2(-.16),vec2(.16));
+      tooth+=.19+.34*loft.y;
+     }
     #endif
     normal=normalize(normal-soft*tooth*(relief-normal*dot(normal,relief)));
    #endif
@@ -87285,11 +87308,55 @@ function tabbyTail(group,curves){
   }
   return {position,normal,row,local,slope,hair}
  })
+ // Smooth directions, keeping the length of every link fixed through the turn.
+ function spread(values){
+  return values.map((a,i)=>{
+   let sum=0,w=0
+   for(let j=-18;j<=18;j++){
+    const k=1+Math.cos(pi*j/19)
+    sum+=k*values[clamp(i+j,0,rows-1)];w+=k
+   }
+   return sum/w-a
+  })
+ }
+ const roundYaw=spread(guides[1].yaw),roundPitch=spread(guides[1].pitch)
+ const gaps=new Float32Array(rows+1),height=new Float32Array(rows+1)
+ function couch(weight){
+  // Measure the bearing side over the loaded cushion. Keep the
+  // domed tip clear and filter over the width of the contact patch.
+  group.updateWorldMatrix(true,false)
+  const seat=sofaSeats[2],world=group.matrixWorld,skin=layers[0].local
+  for(let i=25;i<=rows;i++){
+   const m=frame(posed,i)
+   let gap=1
+   for(let j=3;j<=7;j++){
+    point.fromArray(skin,3*(i*21+j)).applyMatrix4(m).applyMatrix4(world)
+    const y=seatSurface(seat,point.x,point.z)
+    if(y!=null)gap=Math.min(gap,point.y-y)
+   }
+   gaps[i]=gap<1?clamp(.001-gap,-.019,.026):0
+  }
+  for(let i=25;i<=rows;i++){
+   let y=0
+   for(let j=-4;j<=4;j++)y+=(5-Math.abs(j))*gaps[clamp(i+j,25,121)]
+   height[i]=posed[i].y+weight*T.MathUtils.smootherstep(i,27,56)*y/25
+  }
+  // Redirect each horizontal tangent after fitting its elevation.
+  // The tip can slide a few mm without stretching the rings.
+  let dx=0,dz=0
+  for(let i=26;i<=rows;i++){
+   const p=posed[i],prev=posed[i-1],x=p.x-prev.x+dx,z=p.z-prev.z+dz
+   const dy=clamp(height[i]-prev.y,-.91*link,.91*link)
+   const scale=Math.sqrt((link*link-dy*dy)/(x*x+z*z))-1
+   dx+=scale*x;dz+=scale*z
+   p.set(p.x+dx,prev.y+dy,p.z+dz)
+  }
+ }
  const weights=[0,0,0,0,0],dir=V()
- let lastSit,lastFold,lastFlick,lastSweep,lastSeat
- return (sit,fold,sweep,flick,seat,turning)=>{
-  if(sit===lastSit&&fold===lastFold&&sweep===lastSweep&&flick===lastFlick&&lastSeat===seat&&!turning)return
-  lastSeat=seat
+ let lastSit,lastFold,lastFlick,lastSweep,lastSeat,lastCouch
+ return (sit,fold,sweep,flick,seat,turning,sofa=0,tip=0)=>{
+  if(!sofa&&!lastCouch&&sit===lastSit&&fold===lastFold&&sweep===lastSweep&&flick===lastFlick&&lastSeat===seat&&!turning)return
+  lastSeat=seat;lastCouch=sofa
   lastSit=sit;lastFold=fold;lastSweep=sweep;lastFlick=flick
   const loose=(1-fold)*(1-sweep)
   weights[0]=loose*(1-sit)*(1-flick)
@@ -87306,11 +87373,17 @@ function tabbyTail(group,curves){
     a+=weights[k]*guides[k].yaw[i]
     b+=weights[k]*guides[k].pitch[i]
    }
+   if(sofa){
+    const u=i/rows
+    a+=sofa*(roundYaw[i]+T.MathUtils.smootherstep(u,.56,1)*(-.095+tip*.155))
+    b+=sofa*roundPitch[i]
+   }
    const h=Math.cos(b)
    dir.set(-h*Math.sin(a),Math.sin(b),-h*Math.cos(a))
    if(guide)guide(posed[i],dir)
    posed[i+1].copy(posed[i]).addScaledVector(dir,link)
   }
+  if(sofa)couch(sofa)
   const ease=T.MathUtils.smoothstep
   for(let i=0;i<=rows;i++){
    const mat=frame(posed,i)
@@ -89851,7 +89924,7 @@ function ringCard(p,d,actions){
   '<div class="ringRuler">'+slots+'</div>'+
   '<div class="row"><label>Ring '+(n+1)+' <input id="ringTone" aria-label="Ring colour" type="color" value="'+selected.colour+'"></label>'+
   '<button class="sub" id="ringInherit">Match coat</button></div>'+
-  range('ringWidth','Ring width',selected.width)+range('ringRest','Curl up',studio.curl??0)+
+  range('ringWidth','Ring width',selected.width)+range('tipSway','Tip sway',p.tipSway??65)+range('ringRest','Curl up',studio.curl??0)+
   '<div id="ringThreads" role="img" aria-label="32 thread loom preview"></div>'+
   '<small>'+(d.tipLength>55?'Shorten the tip under Tail markings to make room for more visible rings.':!d.definition?'Raise coat contrast to see your markings.':'Loom preview · Save and brush to collect the 32 threads above.')+'</small>'+
   '<div class="row">'+button('tailDetail','Tail markings','sub')+'<button id="plainRings" class="sub">Reset rings</button></div></div>'+actions,'pets')
@@ -89872,11 +89945,12 @@ function ringCard(p,d,actions){
  for(const b of document.querySelectorAll('#petOptions [data-ring]'))b.onclick=()=>{
   studio.number=+b.dataset.ring;petCard()
  }
- for(const el of [$('#ringTone'),$('#ringWidth')]){
+ for(const el of [$('#ringTone'),$('#ringWidth'),$('#tipSway')]){
   let begun=false
   el.oninput=()=>{
    if(!begun){rememberLook();begun=true}
-   if(el.type==='color')update({colour:el.value})
+   if(el.id==='tipSway'){p.tipSway=+el.value;el.nextElementSibling.textContent=el.value+'%'}
+   else if(el.type==='color')update({colour:el.value})
    else{update({width:+el.value});el.nextElementSibling.textContent=el.value+'%'}
   }
   el.onchange=el.onblur=()=>begun=false
@@ -100025,7 +100099,12 @@ function walkFriend(dt,k){
  // transfer, with all four feet planted between turns.
  const reply=!k&&w.quilt&&seated&&!petTrial&&typeof folio!=='undefined'&&!folio?.visit?.back&&folio?.visit?.rhythm
  const goal=restingHere&&!calling&&!reply?1:0
- const loadSeat=!sun&&(!petTrial||w.previewRest!=null)
+ const combing=!k&&petTrial&&brushing?.k===0
+ const pass=!k&&(combing?brushing:gesture?.kind==='coatCare'?gesture:null)
+ const sincePass=time-(pass?.calmAt??-10)
+ const pleased=smooth(sincePass,0,.65)*(1-smooth(sincePass,1.52,2.55))
+ const loadSeat=!sun&&(!petTrial||w.previewRest!=null||combing)
+ const onSofa=!k&&loadSeat&&!w.quilt&&!w.pouf&&!w.bunk&&w.bed==null&&sofaSeats.length
  if(sun)m.settle=clamp((sun-.49)/.51,0,1)
  else if(petTrial||w.sampleSeat&&w.previewRest!=null)m.settle=w.previewRest??0
  else{
@@ -100190,6 +100269,14 @@ function walkFriend(dt,k){
      foot.rotation.y+=.21*reachOut
     }
    }
+  }
+  // Fan the rear toes away from the forefeet. Draw them back under
+  // the folded thigh during the curl and gather them before takeoff.
+  if(onSofa&&!fore){
+   const sitPad=(seated?1:air?1-smooth(t,.025,.23):0)*(1-curl)
+   foot.position.x+=s*.025*sitPad
+   foot.position.z+=(s<0?.039:.026)*sitPad
+   foot.rotation.y+=s*.163*sitPad
   }
   const nestHip=!k&&!fore&&!w.quilt&&!w.bunk&&!w.pouf&&w.bed==null&&loadSeat&&sofaSeats.length
    ?s*(s>0?.013:.024)*tucked:0
@@ -100474,11 +100561,22 @@ function walkFriend(dt,k){
    drive.setComponent(i,weight*(reach+.37*lift))
   }
  }
+ const overSeat=!w.quilt&&!w.pouf&&!w.bunk&&w.bed==null&&loadSeat&&(petTrial||!hiddenFriend)
+ if(sofaSeats.length&&k===(petTrial?.index??save.pet)){
+  // Foam unloads before the animal leaves the light. The depth map
+  // resolves the actual pad height, so only fade it beyond lift-off.
+  const weight=overSeat?(seated?1:air?1-smooth(t,.235,.357):0):0
+  const shade=overSeat?(seated?1:air?1-smooth(t,.357,.568):0):0
+  loadPetCushion(k,weight,tucked,air?t:0,overSeat&&air?w.state:null)
+  sofaSeats[2].userData.visitor=shade?{k,shade}:null
+ }
+ const sofaWrap=onSofa?(seated?1:air?1-smooth(t,0,.125):0)*(1-smooth(tucked,.02,.62)):0
  const wag=Math.sin(time*(pet||k===1?6:2.11))
  tail.rotation.y=(seated?.165:k===1?.41:.19)*wag*(1-.965*tucked)
  tail.rotation.x=seated?0:k===2?.23:.08*(1-sit)*Math.sin(time*2)
  if(!k){
   const sway=m.fur.stride.z-m.fur.stride.w
+  tail.rotation.y*=1-sofaWrap
   tail.rotation.y+=.053*sway
   tail.position.x=.005*sway
   tail.position.z=-.27
@@ -100552,7 +100650,9 @@ function walkFriend(dt,k){
   if(!k){
    const support=seated&&w.pouf&&!petTrial&&tucked>.85?w.pouf:null
    if(support)loadPouf(support,k,1,tucked)
-   tail.userData.bend(parked,tucked,sweep,tail.userData.hook,support,w.pouf?.room&&(turning||air)?w.pouf:null)
+   const sway=clamp((petTrial?.index===0?petTrial:save.pets[0]).tipSway??65,0,100)*.01
+   const tip=sway*((1-.62*pleased)*Math.sin(1.66*time-.77)+.35*pleased*Math.sin(6.38*sincePass))
+   tail.userData.bend(parked,tucked,sweep,tail.userData.hook,support,w.pouf?.room&&(turning||air)?w.pouf:null,sofaWrap,tip)
    if(support)head.position.y-=((support.jawDrop||0)+.001*T.MathUtils.smootherstep(tucked,.85,1))*(1-greet)
   }
   else for(const layer of tail.children[0].children){
@@ -100566,15 +100666,6 @@ function walkFriend(dt,k){
  if(w.quilt&&!petTrial)pressNightQuilt(seated?1:air?1-smooth(t,.19,.375):0,m,tucked,air?t:0)
  if(!petTrial&&w.bed!=null)pressDen(w.bed,seated?1:air?1-smooth(t,.134,.293):0,tucked)
  if(w.pouf&&!petTrial)loadPouf(w.pouf,k,seated?1:air?1-smooth(t,.183,.365):0,tucked)
- const overSeat=!w.quilt&&!w.pouf&&!w.bunk&&w.bed==null&&loadSeat&&(petTrial||!hiddenFriend)
- if(sofaSeats.length&&k===(petTrial?.index??save.pet)){
-  // Foam unloads before the animal leaves the light. The depth map
-  // resolves the actual pad height, so only fade it beyond lift-off.
-  const weight=overSeat?(seated?1:air?1-smooth(t,.235,.357):0):0
-  const shade=overSeat?(seated?1:air?1-smooth(t,.357,.568):0):0
-  loadPetCushion(k,weight,tucked,air?t:0,overSeat&&air?w.state:null)
-  sofaSeats[2].userData.visitor=shade?{k,shade}:null
- }
  for(const {leg,upper,lower,layers,foot,side:s,fore} of legs){
   const {stretch,turnLift,release,caught,arch,lead,far,perched,pitch}=foot.userData.solve
   const pawX=leg.position.x+foot.position.x
@@ -100945,6 +101036,13 @@ function walkFriend(dt,k){
   const slow=smooth(t,1.23,1.81)*(1-smooth(t,2.19,2.89))
   blink=blend(blink,.146+.854*slow,gaze)
  }
+ if(pleased){
+  const ease=smooth(sincePass,.24,.81)*(1-smooth(sincePass,1.11,1.89))
+  blink=Math.max(blink,ease*.975)
+  head.rotation.x-=.148*pleased
+  head.rotation.z-=.107*ease
+  head.position.y+=.005*pleased
+ }
  // Fold forward over the near rim. Use the nose on each species' mesh
  // to keep the muzzle at food height even as the head tips to nibble.
  if(w.muzzleDip)lowerMuzzle(m,w,torso,collar)
@@ -101053,7 +101151,8 @@ function walkFriend(dt,k){
    const perk=engaged*smooth(sign*turn,.02,.75)
    ear.rotation.y+=sign*(.214+.29*tucked+.12*comfort+.27*perk)
    ear.rotation.x+=.142*(1-tucked)-.12*perk
-   ear.rotation.z+=sign*(.082-.145*tucked)
+   ear.rotation.z+=sign*(.082-.145*tucked+.122*pleased)
+   ear.rotation.y+=sign*.132*pleased*Math.sin(4*sincePass+i)
    // The near ear eases outward when the head comes to rest. A short
    // independent swivel fades before the cat looks up or is stroked.
    const doze=quiet*(1-comfort)*(1-gaze)
@@ -101925,7 +102024,7 @@ function homeProjects(){
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
   ownPlaceJob(),
   softNestJob(),
-  saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
+  quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -115749,9 +115848,26 @@ function groom(){
 function startTrail(b){
  home.insertAdjacentHTML('beforeend','<div id="trail">'+Array.from({length:6},(_,i)=>'<button aria-label="Brush point '+(i+1)+'"></button>').join('')+'</div>')
  const trail=$('#trail')
+ if(!b.k){
+  $('#brushStep').insertAdjacentHTML('afterend','<button type="button" class="sub" id="slowBrush" aria-pressed="false">Slow stroke</button>')
+  $('#slowBrush').onclick=()=>{
+   if(b.pass===3)return
+   b.slow=!b.slow;b.beat=.16
+   slowBrush(b)
+  }
+ }
  b.dots=[...trail.children]
  for(const [i,dot] of b.dots.entries())dot.onclick=ev=>{
   if(ev.detail===0&&b.step===i)strokeCoat(b)
+ }
+ // If the guide advances as the player tabs to a dot, always take
+ // over at the current point. Keep focus on the next live button.
+ trail.onkeydown=e=>{
+  if(e.key!=='Enter'&&e.key!==' ')return
+  e.preventDefault()
+  if(e.repeat||b.pass===3)return
+  b.dots[b.step].focus()
+  strokeCoat(b)
  }
  const touch=e=>{
   if(!b||b.pass===3)return
@@ -115767,13 +115883,49 @@ function nextPass(b){
  $('#brushStep').textContent=['Shoulders','Sides','Haunches'][b.pass]+' · '+(b.pass+1)+' / 3'
  b.dots.forEach((dot,i)=>{dot.className=i===b.step?'next':i<b.step?'done':'';dot.tabIndex=i===b.step?0:-1})
 }
-function strokeCoat(b){
+// A manual tap always takes over immediately. Keep the guided pass
+// in simulation time and wait until the hand has caught up.
+function slowBrush(b){
+ const el=$('#slowBrush')
+ if(!el)return
+ el.textContent=b.slow?'Pause':'Slow stroke'
+ el.setAttribute('aria-pressed',String(!!b.slow))
+}
+function calmTick(b,dt){
+ if(!b?.slow||b.pass===3)return
+ b.beat-=dt
+ if(b.beat>0||b.queue?.length)return
+ b.beat=.385
+ strokeCoat(b,true)
+}
+function quietGroomJob(){
+ const cat=save.pets[0]
+ return {id:'purring',name:'Quiet company',place:'Cat · Grooming',prize:'1 dye',
+  path:'M4 12L4 3L9 7Q12 6 15 7L20 3V14C20 23 4 23 4 14ZM7 12Q9 14 10 12M14 12Q15 14 17 12M11 16H13',
+  text:'Brush '+esc(cat.name)+' with a slow stroke. Let the brush finish one whole row at this pace, then complete the other two however you like.',
+  tip:save.pet?'Choose your cat and save before starting.':'You can pause between dots. Save your favourite tip sway under Tail rings. The tail settles as your cat falls asleep.',
+  actions:[save.pet?['Choose cat',()=>{backHome('pets');pets(0)}]:['Brush coat',groom],['Tail rings',()=>{backHome('pets');if(save.pet)pets(0);editRings()}],['Hand loom',()=>loom()]]}
+}
+function strokeCoat(b,slow=false){
  if(!b||b.pass===3)return
+ if(!b.k){
+  if(!b.step)b.quietPass=true
+  if(!slow){b.quietPass=false;b.slow=false;slowBrush(b)}
+  if(slow&&(!b.step||time-(b.calmAt??-10)>2.8)){
+   b.calmAt=time
+   if(time-(b.voiced??-10)>2.65){b.voiced=time;companionSound(0)}
+  }
+ }
  if(b.queue)b.queue.push([b.pass,b.step])
  else b.where=b.paths[b.pass][b.step]
  const focused=document.activeElement===b.dots[b.step]
  if(++b.step===6){
-  b.pass++;b.step=0;petTime=time;ping(520+90*b.pass,.34)
+  if(!b.k){
+   if(b.quietPass)b.soothed=true
+   b.slow=false;slowBrush(b)
+  }
+  b.pass++;b.step=0;petTime=time
+  if(!slow)ping(520+90*b.pass,.34)
  }
  if(b.pass!==3){
   nextPass(b)
@@ -115783,9 +115935,11 @@ function strokeCoat(b){
  }
  $('#trail').remove()
  if(b.queue){fetchPrompt('One last stroke…');return}
- finishGroom(false)
+ finishGroom(false,b.soothed)
 }
-function finishGroom(inRoom){
+function finishGroom(inRoom,soothed=false){
+ const quietDye=soothed&&!save.pet&&!life.jobs.includes('purring')
+ if(quietDye){life.jobs.push('purring');save.loom.dye++}
  const stitched=saddleAward()
  const bonus=inRoom&&!life.jobs.includes('starBrush')&&life.grooming.stars.length>=3
  if(bonus){life.jobs.push('starBrush');save.loom.dye++}
@@ -115797,7 +115951,7 @@ function finishGroom(inRoom){
  else persist()
  const cushion=sofaCushion()
  const next=cushion?'Stitch a trail of paw prints on the '+scatters.get(cushion).label.toLowerCase()+'.':'Restore a sofa cushion in Decorate to stitch paw prints.'
- card('All brushed','<p>'+esc(p.name)+(first?' · +1 heart, one seed and one soft yarn for the loom.':' is relaxed. Come back tomorrow for more yarn.')+'</p>'+(silver?'<p>Silver tips · +1 loom dye. Your tip colour is in the brushed yarn.</p>':'')+(bonus?'<p>Written in the stars · +1 loom dye</p>':'')+stitched+'<p>'+next+' Or choose '+esc(p.name)+' · brushed yarn at the loom to weave '+(save.pet===0?'the right flank. Choose '+esc(p.name)+' · left flank for the other side.':'a pattern from this coat.')+'</p>'+
+ card('All brushed','<p>'+esc(p.name)+(first?' · +1 heart, one seed and one soft yarn for the loom.':' is relaxed. Come back tomorrow for more yarn.')+'</p>'+(silver?'<p>Silver tips · +1 loom dye. Your tip colour is in the brushed yarn.</p>':'')+(bonus?'<p>Written in the stars · +1 loom dye</p>':'')+stitched+(quietDye?'<p>Quiet company · +1 dye for the loom</p>':'')+'<p>'+next+' Or choose '+esc(p.name)+' · brushed yarn at the loom to weave '+(save.pet===0?'the right flank. Choose '+esc(p.name)+' · left flank for the other side.':'a pattern from this coat.')+'</p>'+
   row(tap('Wind yarn',()=>{leaveActivity();openWinder()}),tap('Line brush case',()=>{leaveActivity();ui(()=>caseLoom())}))+
   (save.pet===2?row(tap('Hopscotch cloth',()=>{leaveActivity();ui(()=>loom({hopscotch:true}))},'primary')):'')+
   (life.homePin==='homeThread'&&save.rooms.includes('bedroom')&&!life.jobs.includes('homeThread')?
@@ -136880,7 +137034,7 @@ function endGrooming(j,complete=false){
   cabinEye.position.copy(j.dest);cabinPose.yaw=j.baseYaw;cabinPose.pitch=-.59
  }
  gesture=null;keys.clear();cabinMenu()
- if(complete){viewBefore=snapshot();finishGroom(true)}
+ if(complete){viewBefore=snapshot();finishGroom(true,j.soothed)}
 }
 // Queue short motions to keep fast taps from teleporting the hand.
 // Start each new row with a lift and settle back onto the moving coat.
