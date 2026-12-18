@@ -84989,7 +84989,7 @@ function coatMaterial(fur,mark,k){
       #endif
       #if defined(USE_SKINNING) && !defined(USE_MORPHTARGETS)
        root.y-=.186;
-       mat4 bones=boneMatX*skinWeight.x+boneMatY*skinWeight.y+boneMatZ*skinWeight.z;
+       mat4 bones=boneMatX*skinWeight.x+boneMatY*skinWeight.y+boneMatZ*skinWeight.z+boneMatW*skinWeight.w;
        root=(bindMatrixInverse*bones*bindMatrix*vec4(root,1.)).xyz;
       #endif
      #endif
@@ -88022,7 +88022,7 @@ function tabbyTail(group,curves){
  function supportCurl(weight){
   group.updateWorldMatrix(true,false)
   const seat=sofaSeats[2],world=group.matrixWorld,skin=layers[0].local
-  for(let i=45;i<=124;i++){
+  for(let i=45;i<=127;i++){
    const m=frames[i]
    let low=1
    for(let j=3;j<=7;j++){
@@ -88034,8 +88034,8 @@ function tabbyTail(group,curves){
    }
    gaps[i]=clamp(-low-.00045,0,.22*height[i])
   }
-  for(let i=46;i<124;i++){
-   const lift=weight*T.MathUtils.smootherstep(i,46,57)*(1-T.MathUtils.smootherstep(i,120,124))*
+  for(let i=46;i<127;i++){
+   const lift=weight*T.MathUtils.smootherstep(i,46,57)*(1-T.MathUtils.smootherstep(i,124,127))*
     (gaps[i-1]+2*gaps[i]+gaps[i+1])*.25
    if(!lift)continue
    const m=frames[i].elements,ratio=1-.5*lift/height[i]
@@ -88088,7 +88088,7 @@ function tabbyTail(group,curves){
    const roll=ease(t,.30,.5)*(1-ease(t,.54,.71)),end=ease(t,.84,.99)
    const taper=1+fold*((1-.432*t**1.52)/(1-.432*u**1.52)-1)
    mat.scale(side.set(taper*(1+fold*(.126*roll+.16*end)),taper,1))
-   mat.elements[13]-=fold*(.0032*roll+.0025*end+.0038*ease(t,.952,1))
+   mat.elements[13]-=fold*(.0032*roll+.0025*end+.0007*ease(t,.952,1))
   }
   if(loaded)supportCurl(T.MathUtils.smootherstep(fold,.55,.9))
   if(seat)restOnKnit(seat,group,layers[0],frames,fold)
@@ -88419,7 +88419,7 @@ function animal(root,fur,mark,k){
     const t=j/128,centre=path.getPointAt(t),tangent=path.getTangentAt(t)
     side.crossVectors(tangent,V(0,1,0)).normalize()
     up.crossVectors(tangent,side)
-    const cap=clamp(1-(1-t)/(dog?.054:.084),0,1),rim=Math.sqrt(1-cap*cap)
+    const cap=clamp(1-(1-t)/(dog?.054:.048),0,1),rim=Math.sqrt(1-cap*cap)
     const taper=dog?.046*(1-.78*t**1.75):.038*(1-.432*t**1.52)
     for(let i=0;i<=20;i++){
      const a=i*pi/10,l=j*21+i
@@ -88874,10 +88874,25 @@ function setGreeting(h,t){
  h.transfer=(h.follow??72)*.01*Math.sin(pi*follow)
  h.unfurl=ease(t,.46,1.18)*(1-ease(t,h.end-1.01,h.end-.48))
 }
+function napSeconds(p){
+ return Number.isFinite(p.sofaNap)?clamp(5*Math.round(p.sofaNap/5),0,120):0
+}
+function boardingNap(p,w){
+ if(save.pet||w.state!=='seat'||w.quilt||w.bed!=null||
+    w.pouf||w.bunk||w.route||w.goal||w.wait<=.85||w.kneadAt!=null)return 0
+ return napSeconds(p)
+}
 function cabinWelcome(){
  const k=save.pet,p=companion(),notes=boardingSong(p)
+ const w=walker,nap=boardingNap(p,w)
+ if(nap){
+  // Leave the ordinary seat timer in charge so a visit, whistle,
+  // meal or slow blink can interrupt the nap just like any other.
+  w.wait=Math.max(w.wait,nap+.85)
+  homeSignal=null
+  return
+ }
  if(notes)playCall(p,k,false,notes)
- const w=walker
  if(w.state!=='seat'||w.quilt||w.bed!=null||w.pouf||w.bunk||w.route||w.goal||w.wait<=.85||w.kneadAt!=null)return
  homeSignal={walker:w,k,t:0,...greetingPose(p,notes,k)}
  setGreeting(homeSignal,0)
@@ -88961,6 +88976,7 @@ function listenAtHome(dt){
  }
 }
 function scoreOnBoard(p){
+ if(boardingNap(p,walker))return ''
  const notes=boardingSong(p)
  if(!notes)return ''
  const dots=notes.map((n,i)=>[19+29*i,49-7*n])
@@ -89020,7 +89036,7 @@ function helloJob(){
  const cat=save.pets[0]
  return {id:'slowHello',name:'A slow hello',place:'Companions · Sofa',prize:'1 heart · 1 yarn',
   path:'M3 11V3L9 7Q12 6 15 7L21 3V12Q21 21 12 21T3 11M6 13Q8 15 10 13M14 13Q16 15 18 13M11 17H13',
-  text:'Watch '+esc(cat.name)+' stretch. Blink back as the eyes close, then save. Your cat will greet you this way when you come aboard during a sofa nap.',
+  text:'Watch '+esc(cat.name)+' stretch. Blink back as the eyes close, then save. Use Let sleep for a quiet arrival or keep the automatic greeting.',
   tip:cat.helloDay>=puzzleDay()?'Today’s yarn is at the loom. Come back tomorrow for another slow blink.':'Try Slow blink in the cabin during a sofa nap, or drag through the greeting here.'+(save.pet?' Saving makes '+esc(cat.name)+' your travelling companion.':''),
   actions:[['Cat greeting',()=>{backHome('pets');if(petTrial.index)pets(0);editHello()}],['Hand loom',()=>loom()]]}
 }
@@ -89031,7 +89047,14 @@ function editHello(){
  pose('pet');petCard();$('#petOptions').scrollTop=0
 }
 function frameHello(){
- if(wardrobe[0].hello?.side)standAt(.98,.927,-.478,-1.884,-.185)
+ const h=wardrobe[0].hello
+ if(h?.paws){
+  const mobile=innerWidth<=700,aspect=Math.max(240,mobile?innerWidth:innerWidth-361)/innerHeight
+  const d=Math.max(.79,.37/aspect),pitch=-.29
+  const yaw=mobile?.368:-.125
+  standAt(1.9+Math.sin(yaw)*Math.cos(pitch)*d,.69-Math.sin(pitch)*d,
+   .074+Math.cos(yaw)*Math.cos(pitch)*d,yaw,pitch)
+ }else if(h?.side)standAt(.98,.927,-.478,-1.884,-.185)
  else standAt(1.24,1.018,.674,-.722,-.23)
 }
 function helloPreview(dt,p){
@@ -89064,14 +89087,17 @@ function helloPreview(dt,p){
  return h
 }
 function helloCard(p,actions){
- const h=wardrobe[0].hello??={t:0,playing:true}
+ const nap=napSeconds(p)
+ const h=wardrobe[0].hello??={t:0,playing:!nap}
  Object.assign(h,greetingPose(p,boardingSong(p),0))
  h.t=Math.min(h.end,h.t);h.beat=-1
  const style=helloStyle(p)
  const slider=(key,label,val,min,max,unit)=>'<label class="marking"><span>'+label+'</span><input type="range" aria-label="'+label+'" data-hello="'+key+'" min="'+min+'" max="'+max+'" value="'+val+'"><output>'+val+unit+'</output></label>'
  card('A slow hello','<div id="petOptions" class="furStudio helloStudio">'+
-  '<div class="row">'+button('slowHello','Back to coat','sub')+'<button class="sub" id="helloSide">'+(h.side?'Face view':'Side view')+'</button></div>'+
+  '<div class="row">'+button('slowHello','Back to coat','sub')+'<button class="sub" id="helloSide">'+(h.side?'Face view':'Side view')+'</button><button class="sub" id="helloPaws" aria-pressed="'+!!h.paws+'">Paw view</button></div>'+
   '<div class="tiny">'+esc(p.name)+' · On boarding</div>'+
+  '<label class="marking"><span>Let sleep</span><input type="range" aria-label="Let sleep on boarding" id="napLength" min="0" max="120" step="5" value="'+nap+'"><output>'+(nap?nap+'s':'Off')+'</output></label>'+
+  '<small id="napNote">'+napNote(nap)+'</small>'+
   slider('helloReach','Paw stretch',style.reach,0,100,'%')+
   slider('helloFollow','Second paw',style.follow,0,100,'%')+
   slider('helloLean','Head tilt',style.angle,-15,15,'°')+
@@ -89083,7 +89109,28 @@ function helloCard(p,actions){
  const refresh=()=>helloPreview(0,p)
  const bar=$('#helloTime')
  bar.oninput=()=>{h.playing=false;h.t=+bar.value/100;h.missed=false;refresh()}
- $('#helloSide').onclick=e=>{h.side=!h.side;e.target.textContent=h.side?'Face view':'Side view'}
+ function napNote(n){
+  return n?'Quiet arrival during sofa naps. Use Slow blink to say hello.':'Greet me on arrival. Slide to extend sofa naps and mute the chime while asleep.'
+ }
+ const duration=$('#napLength')
+ let editing=false
+ duration.oninput=()=>{
+  if(!editing)rememberLook()
+  editing=true
+  const n=+duration.value
+  if(n)p.sofaNap=n
+  else delete p.sofaNap
+  duration.nextElementSibling.textContent=n?n+'s':'Off'
+  $('#napNote').textContent=napNote(n)
+  h.t=0;h.playing=!n;h.missed=false;refresh()
+ }
+ duration.onchange=()=>{editing=false}
+ const paws=$('#helloPaws')
+ paws.onclick=()=>{h.paws=!h.paws;paws.setAttribute('aria-pressed',h.paws)}
+ $('#helloSide').onclick=e=>{
+  h.paws=false;paws.setAttribute('aria-pressed',false)
+  h.side=!h.side;e.target.textContent=h.side?'Face view':'Side view'
+ }
  $('#helloPlay').onclick=()=>{if(h.t>=h.end)h.t=0;h.playing=!h.playing;h.missed=false;refresh()}
  $('#helloReset').onclick=()=>{h.playing=true;h.t=0;h.missed=false;refresh()}
  $('#blinkBack').onclick=()=>{
@@ -101134,7 +101181,16 @@ function jointedLimb(leg,fur,geometry,k,foot,paw){
  // the long fur above the palm without lifting the underlying pads.
  const wrist=fore?(foot.userData.wrist=new T.Bone()):foot
  if(fore)wrist.matrixAutoUpdate=false
- const skeleton=new T.Skeleton([upper,lower,wrist],[inverse,inverse.clone(),new T.Matrix4().makeTranslation(0,.186,0)])
+ const bones=[upper,lower,wrist],bind=[inverse,inverse.clone(),new T.Matrix4().makeTranslation(0,.186,0)]
+ if(fore){
+  // The folded carpus rolls beneath the chest while the pad stays
+  // flat. Share its motion with the planted bone above the digits.
+  const cuff=foot.userData.cuff=new T.Bone()
+  cuff.matrixAutoUpdate=false
+  wrist.add(cuff)
+  bones.push(cuff);bind.push(bind[2].clone())
+ }
+ const skeleton=new T.Skeleton(bones,bind)
  const coat=fitCoat(leg,geometry.clone(),fur,k,paw%2?'arm':'hock',paw)
  // Each strand inherits its skin weights at its follicle. Bending
  // the leg then preserves the comb direction right through the elbow.
@@ -101148,7 +101204,11 @@ function jointedLimb(leg,fur,geometry,k,foot,paw){
     // Ease into the planted frame before the wrist. Otherwise the
     // lower bone sweeps the edge of its cuff out of the paw on flexion.
     const bend=T.MathUtils.smoothstep(chart.getY(i),fore?-.014:hare?.006:-.006,fore?.141:hind?.091:hare?.086:.054)
-    ids.setXYZW(i,0,1,2,0);weights.setXYZW(i,t,(1-t)*bend,(1-t)*(1-bend),0)
+    const paw=(1-t)*(1-bend)
+    const h=chart.getY(i)
+    const cuff=fore?Math.min(paw,1.08*paw*T.MathUtils.smoothstep(h,-.032,.047))*
+     (1-T.MathUtils.smoothstep(h,.055,.101)):0
+    ids.setXYZW(i,0,1,2,fore?3:0);weights.setXYZW(i,t,(1-t)*bend,paw-cuff,cuff)
    }
    geo.setAttribute('skinIndex',ids);geo.setAttribute('skinWeight',weights)
   }
@@ -102642,6 +102702,12 @@ function walkFriend(dt,k){
    const d=.39*brace,shear=.29*brace,wrist=foot.userData.wrist
    wrist.matrix.set(1,0,0,0, 0,1-d,0,-.061*d, 0,-shear,1,-.061*shear, 0,0,0,1)
    wrist.matrixWorldNeedsUpdate=true
+   const cuff=foot.userData.cuff
+   cuff.matrix.set(1+.06*tucked,0,0,0,
+    0,1,1.05*tucked,-.029*tucked,
+    0,-.48*tucked,1-.18*tucked,0,
+    0,0,0,1)
+   cuff.matrixWorldNeedsUpdate=true
   }
   // Rotate about the elbow. On the wider sleeping dog, bring the
   // humerus under the shoulder blade without rotating the planted paw.
