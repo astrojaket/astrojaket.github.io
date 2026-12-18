@@ -526,6 +526,14 @@ nav svg{width:21px;height:21px}
 #shop.skyBench .seatDyes input::-webkit-color-swatch{border:none}
 #shop.skyBench .refitFoot .primary{color:#042329}
 #shop.skyBench #railFeedback{color:#f4d79f}
+@media(max-width:700px){
+ #shop.bespoke.skyBench:has([data-cmd=basketSplit]){height:min(445px,57dvh);max-height:57dvh}
+ #shop.skyBench.bespoke:has([data-cmd=basketSplit]) .refitNav{margin:3px 0}
+ #shop.skyBench.bespoke:has([data-cmd=basketSplit]) .dial{display:grid;grid-template-columns:96px minmax(0,1fr) 42px;gap:4px;align-items:center;font-size:12px;padding:0}
+ #shop.skyBench.bespoke:has([data-cmd=basketSplit]) .dial input{grid-column:2;grid-row:1;height:28px;margin:1px 0}
+ #shop.skyBench .dial output{text-align:right}
+ #shop.skyBench.bespoke:has([data-cmd=basketSplit]) .seatDyes label{grid-template-columns:98px minmax(0,1fr);font-size:12px}
+}
 #shop.skyBench .refitNav [aria-pressed=true],#shop.chartShop .refitNav [aria-pressed=true]{background:#174043;border-color:#93dece;color:#adf2e8}
 #shop.chartShop .refitBody{display:flex;flex-direction:column;gap:7px}
 #shop.chartShop .refitBody>*{flex-shrink:0}
@@ -3171,7 +3179,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">44.9 MB</small>
+ <small id="launchSize">45.0 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -3207,7 +3215,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 44.9 MB'
+   size.textContent=pc+'% of 45.0 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -82460,7 +82468,7 @@ function captureShell(scene,wing=false){
  const colour=rows.map(()=>new T.Color()),aim=rows.map(()=>V())
  const fill={value:new T.Color()},height={value:0},ambient={value:new T.Color()}
  const material=new T.ShaderMaterial({
-  uniforms:{localShade:{value:lamps},shadeFlux:{value:flux},shadeFilter:{value:filters},lampCount,sectionFlux,railTint,taskTint,beam,rowColour:{value:colour},fixture:{value:aim},daylight:fill,skyHeight:height,ambient},
+  uniforms:{...gardenInputs,localShade:{value:lamps},shadeFlux:{value:flux},shadeFilter:{value:filters},lampCount,sectionFlux,railTint,taskTint,beam,rowColour:{value:colour},fixture:{value:aim},daylight:fill,skyHeight:height,ambient},
   vertexShader:`
    varying vec3 at,face,pigment;
    void main(){
@@ -82477,6 +82485,7 @@ function captureShell(scene,wing=false){
    uniform vec3 shadeFlux[3],shadeFilter[3];
    uniform int lampCount;
    ${hoodFlux}
+   ${wing?'':gardenGLSL}
    uniform vec3 daylight;
    uniform float skyHeight;uniform vec4 sectionFlux;uniform vec2 beam;uniform vec3 railTint,taskTint;
    void main(){
@@ -82488,6 +82497,8 @@ function captureShell(scene,wing=false){
     // colour and swivel angles. Keep it separate from their bright lenses.
     vec3 light=ambient*(.73+.27*face.y);
     ${wing?wingLighting():`
+    vec3 glint;
+    if(gardenBeam[1].w+gardenBeam[3].w>0.)light+=canopyLight(at,normalize(face),vec3(0.,1.,0.),1.,glint);
     vec3 sky=vec3(0.,skyHeight,-4.468)-at;
     light+=daylight*(.24+.76*max(dot(face,normalize(sky)),0.))
           /(1.+.092*dot(sky,sky));
@@ -82578,11 +82589,39 @@ function captureShell(scene,wing=false){
   batch.setMatrixAt(batch.count,world)
   batch.setColorAt(batch.count++,tint)
  }
+ // The little group at the front window is silhouetted against
+ // a bright sky. A box over the leaves would hide most of the glass.
+ function gardenSurface(m){
+  let mesh=reveals.get(m)
+  if(!mesh){
+   mesh=new T.InstancedMesh(m.geometry,material,m.instanceMatrix?.count??1)
+   mesh.frustumCulled=false
+   reveals.set(m,mesh);scene.add(mesh)
+  }
+  mesh.visible=true
+  mesh.count=m.isInstancedMesh?m.count:1
+  for(let i=0;i<mesh.count;i++){
+   if(m.isInstancedMesh){
+    m.getMatrixAt(i,instance);instance.premultiply(m.matrixWorld)
+    m.getColorAt(i,tint);tint.multiply(leafTint.set(m.userData.green))
+   }else{
+    instance.copy(m.matrixWorld)
+    tint.copy(m.material.color)
+    if(m.userData.gardenSurface==='lamp'&&m.material.emissive.getHex())
+     tint.copy(m.material.emissive).multiplyScalar(-1.32).addScalar(-.0001)
+   }
+   mesh.setMatrixAt(i,instance);mesh.setColorAt(i,tint)
+  }
+  mesh.instanceMatrix.needsUpdate=true
+  if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+ }
+ const leafTint=new T.Color()
  function visit(m){
   if((!m.visible&&!(wing&&m.name==='equipment'))||m===explorer.root||m.userData.bay||m.userData.fibres||m.userData.pet!=null)return
   if(m.isMesh){
    const mat=m.material
    if(!mat?.visible||mat.transparent||!mat.color||!mat.depthWrite)return
+   if(!wing&&m.userData.gardenSurface)return gardenSurface(m)
    const emitter=lights.has(mat)
    if(m.isInstancedMesh){
     if(m===portBlind.blades||wing&&m.geometry===cube&&m.count<90)for(let i=0;i<m.count;i++){
@@ -82760,6 +82799,10 @@ function reflectedCabin(){
   const {blades,transmission,halfHeight}=portBlind
   const values=[night,transmission,portBlind.planetGain,portBlind.planetColour,portBlind.scatter,portBlind.beam,halfHeight,blades.count,blades.material.color.getHex(),strip.color.getHex()]
   if(blades.count)values.push(blades.instanceMatrix.array[6])
+  if(skyGarden?.track.visible){
+   values.push('garden',...gardenBeam)
+   for(const b of skyGarden.beds)if(b.group.visible)values.push(b.shadow,b.plan.clay,b.plan.blade)
+  }
   for(const r of rails.values()){
    const l=r.lamps[0]
    values.push(l.intensity,l.decay,l.color.getHex())
@@ -103796,6 +103839,7 @@ function lampTint(lamp,night=cabinEvening()){
  return lamp?.color??'#'+new T.Color(cabinLightColour(night)).getHexString()
 }
 function lighting(){
+ syncGrowLamps()
  const night=cabinEvening()
  for(const arm of sofaArms.values())lightRosette(arm,night)
  if(skyPanel)drawSkyPlate(refitDefaults().skyPlate)
@@ -142158,6 +142202,157 @@ function finishWax(j){
 }
 
 
+// The angular footprint of each planter stays fixed as its carriage
+// slides. Cache it in the carriage frame. A packed 32 x 32 field per
+// lens leaves texture units available for upholstery and reflected glass.
+const gardenRays=new Uint32Array(256),gardenBeam=new Float32Array(16)
+const gardenInputs={gardenRays:{value:gardenRays},gardenBeam:{value:gardenBeam}}
+function projectGrowLamp(b,i){
+ const mask=new Uint8Array(128*128)
+ const lens=highTrack-.132
+ const local=new T.Matrix4(),matrix=new T.Matrix4(),inst=new T.Matrix4(),q=V()
+ b.group.updateWorldMatrix(true,true)
+ local.copy(b.group.matrixWorld).invert()
+ // Project triangles onto a square at unit distance. The lens looks
+ // down the Y axis. Ignore winding as leaf blades are two sided.
+ function cast(g,frame,opacity){
+  const p=g.attributes.position,index=g.index?.array
+  const uv=new Float32Array(2*p.count)
+  for(let j=0;j<p.count;j++){
+   q.fromBufferAttribute(p,j).applyMatrix4(frame)
+   const k=60/Math.max(.025,lens-highTrack-q.y)
+   uv[j*2]=63.5+q.x*k;uv[j*2+1]=63.5+q.z*k
+  }
+  const count=index?index.length:p.count
+  for(let j=0;j<count;j+=3){
+   const a=(index?index[j]:j)*2,c=(index?index[j+1]:j+1)*2,d=(index?index[j+2]:j+2)*2
+   const x=uv[a],y=uv[a+1],u=uv[c],v=uv[c+1],s=uv[d],t=uv[d+1]
+   const x0=Math.max(0,Math.ceil(Math.min(x,u,s))),x1=Math.min(127,Math.floor(Math.max(x,u,s)))
+   const y0=Math.max(0,Math.ceil(Math.min(y,v,t))),y1=Math.min(127,Math.floor(Math.max(y,v,t)))
+   if(x1<x0||y1<y0)continue
+   const det=(u-x)*(t-y)-(v-y)*(s-x)
+   if(Math.abs(det)<1e-6)continue
+   for(let r=y0;r<=y1;r++)for(let h=x0;h<=x1;h++){
+    const f=((h-x)*(t-y)-(r-y)*(s-x))/det
+    const l=((u-x)*(r-y)-(v-y)*(h-x))/det
+    if(f>=0&&l>=0&&f+l<=1)mask[128*r+h]=Math.max(opacity,mask[128*r+h])
+   }
+  }
+ }
+ b.pot.traverseVisible(m=>{
+  if(!m.isMesh)return
+  const leaf=b.leaves.includes(m),petal=b.flowers.some(f=>f.petals===m)
+  if(!leaf&&!petal&&m.material!==b.glaze&&m.material!==b.foot)return
+  matrix.multiplyMatrices(local,m.matrixWorld)
+  if(!m.isInstancedMesh)cast(m.geometry,matrix,255)
+  else for(let k=0;k<m.count;k++){
+   m.getMatrixAt(k,inst)
+   cast(m.geometry,inst.premultiply(matrix),leaf?222:167)
+  }
+ })
+ // Convolve with the finite diffuser, then decimate. An aperture
+ // subtends a larger angle at a pot drawn up close to the light.
+ const radius=clamp(60*.043/(lens-b.source.position.w),4,9)
+ const kernel=[]
+ let sum=0
+ for(let j=-9;j<=10;j++)for(let k=-9;k<=10;k++){
+  const w=1-((k-.5)**2+(j-.5)**2)/(radius*radius)
+  if(w>0){kernel.push([k,j,w]);sum+=w}
+ }
+ gardenRays.fill(0,128*i,128*(i+1))
+ for(let j=0;j<1024;j++){
+  const x=(j%32)*4+1,y=(j>>5)*4+1
+  let area=0
+  for(const [dx,dy,w] of kernel){
+   const col=x+dx,row=y+dy
+   if(col>=0&&col<128&&row>=0&&row<128)area+=mask[row*128+col]*w
+  }
+  gardenRays[i*128+(j>>3)]|=Math.round(15*area/(255*sum))<<(4*(j%8))
+ }
+}
+function syncGrowLamps(){
+ gardenBeam.fill(0)
+ if(!skyGarden?.track.visible)return
+ const night=cabinEvening()
+ skyGarden.beds.forEach((b,i)=>{
+  if(!b.group.visible)return
+  const v=b.plan,alternate=v.split&&night
+  const power=alternate?v.duskPower:v.power,light=alternate?v.duskLight:v.light
+  const slope=Math.tan(v.spread*pi/180)
+  b.source.angle.value=slope
+  b.source.flux.set(light).multiplyScalar(.0068*power)
+  b.led.emissive.copy(b.source.flux).multiplyScalar(2.86)
+  const j=i*8
+  b.source.position.toArray(gardenBeam,j)
+  b.source.flux.toArray(gardenBeam,j+4)
+  gardenBeam[j+7]=power?slope:0
+ })
+}
+const gardenGLSL=`
+ uniform vec4 gardenBeam[4];
+ uniform highp uvec4 gardenRays[64];
+ float leafCell(int id,ivec2 cell){
+  int j=cell.x+32*cell.y;
+  uint bits=gardenRays[id*32+(j>>5)][(j>>3)&3];
+  return float((bits>>uint((j&7)*4))&15u)/15.;
+ }
+ float gardenShade(int id,vec2 ray){
+  vec2 uv=clamp(ray*15.+15.5,0.,30.999);
+  ivec2 j=ivec2(uv);
+  vec2 f=fract(uv);
+  return mix(mix(leafCell(id,j),leafCell(id,j+ivec2(1,0)),f.x),
+             mix(leafCell(id,j+ivec2(0,1)),leafCell(id,j+1),f.x),f.y);
+ }
+ vec3 canopyLight(vec3 p,vec3 n,vec3 eye,float rough,out vec3 glint){
+  vec3 diffuse=vec3(0.);
+  glint=vec3(0.);
+  if(p.z>.42||p.z< -4.53||abs(p.x)>3.32||p.y>3.36)return diffuse;
+  for(int i=0;i<2;i++){
+   vec4 beam=gardenBeam[i*2+1];
+   if(beam.w<=0.)continue;
+   vec4 lens=gardenBeam[i*2];
+   vec3 r=lens.xyz-p;
+   float d2=dot(r,r);
+   if(d2>17.)continue;
+   // Diffuse return from the foliage reaches the rail and roof.
+   vec3 bounce=r-vec3(0.,lens.y-lens.w-.07,0.);
+   float b2=dot(bounce,bounce)+.074;
+   float bn=max(0.,dot(n,bounce)*inversesqrt(b2));
+   diffuse+=beam.rgb*vec3(.058,.071,.042)*bn*(1.-smoothstep(.55,2.8,b2))/b2;
+   if(r.y<.01)continue;
+   float drop=lens.w-p.y;
+   float farSide=smoothstep(-.03,.23,drop);
+   float spread=.052+r.y*beam.w;
+   float radial=length(r.xz)/spread;
+   if(radial>=1.||farSide==0.)continue;
+   vec3 L=r*inversesqrt(d2);
+   float cosine=max(0.,dot(n,L));
+   if(cosine==0.)continue;
+   float penumbra=gardenShade(i,r.xz/-r.y);
+   float pool=(1.-smoothstep(.56,1.,radial))*(1.-smoothstep(11.,17.,d2));
+   vec3 E=beam.rgb*(pool*cosine*farSide*(1.-.964*penumbra)*2.38/(.18+d2));
+   diffuse+=E;
+   float exponent=clamp(2./(.003+rough*rough*rough*rough)-2.,4.,240.);
+   glint+=E*((exponent+2.)*.005*pow(max(0.,dot(n,normalize(L+eye))),exponent));
+  }
+  return diffuse;
+ }
+`
+function installGardenLamps(chunks){
+ chunks.lights_pars_begin+='\n#if defined(STANDARD) && NUM_POINT_LIGHTS > 0\n'+gardenGLSL+'\n#endif\n'
+ chunks.lights_fragment_end+=`
+ #if defined(STANDARD) && NUM_POINT_LIGHTS > 0
+  if(gardenBeam[1].w+gardenBeam[3].w>0.){
+   vec3 glint;
+   vec3 light=canopyLight(cameraPosition+geometryPosition*mat3(viewMatrix),
+    geometryNormal*mat3(viewMatrix),geometryViewDir*mat3(viewMatrix),material.roughness,glint);
+   reflectedLight.directDiffuse+=material.diffuseColor*light;
+   reflectedLight.directSpecular+=glint;
+  }
+ #endif
+ `
+}
+
 // A second track ahead of the seat, clear of the ivy winches, lamp
 // rows and pressure window. Slots keep their identity even when stowed.
 let skyGarden
@@ -142165,7 +142360,7 @@ const highTrack=3.203,highDepth=-2.81
 function hangingStyle(b,i){
  return {x:i?103:-109,drop:i?64:58,trail:i?29:34,tilt:i?19:-17,
   clay:i?'#46746e':'#c56c46',trim:'#d59e65',line:'#62503d',
-  power:72,light:'#ffe6c0',blade:i?'#54743e':'#688649',edge:9,...b?.baskets?.[i]}
+  spread:36,split:false,duskPower:42,duskLight:'#ffba79',power:72,light:'#ffe6c0',blade:i?'#54743e':'#688649',edge:9,...b?.baskets?.[i]}
 }
 function hangingStage(v){
  return !v.bud?0:v.pick?1:clamp((v.paused??save.blooms)-v.born,0,2)
@@ -142185,24 +142380,27 @@ function underWinch(m,source,tissue=false){
  m.onBeforeCompile=function(shader,renderer){
   compile.call(this,shader,renderer)
   shader.uniforms.winchLens={value:source.position}
+  shader.uniforms.winchAngle=source.angle
   shader.uniforms.winchColour={value:source.flux}
-  shader.fragmentShader='uniform vec4 winchLens;uniform vec3 winchColour;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`
+  shader.fragmentShader='uniform float winchAngle;uniform vec4 winchLens;uniform vec3 winchColour;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`
    #include <lights_fragment_end>
    {
     vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
     vec3 ray=winchLens.xyz-p;
     float r2=dot(ray,ray);
-    float spread=.12+.46*max(0.,ray.y);
+    float spread=.069+winchAngle*max(0.,ray.y);
     float cone=1.-smoothstep(.21*spread,spread,length(ray.xz));
     float crown=smoothstep(-.05,.115,p.y-winchLens.w);
     // The lower leaves receive less direct light under the canopy.
-    vec3 E=winchColour*cone*(.26+.74*crown)/(.075+r2);
+    vec3 E=winchColour*cone*(.41+.59*crown)/(.075+r2);
     vec3 L=mat3(viewMatrix)*normalize(ray);
     float cosine=dot(normal,L);
     float lambert=max(0.,cosine);
     vec3 pigment=diffuseColor.rgb*(.091+.318*lambert);
     #ifdef WINCH_LEAF
-     pigment+=diffuseColor.rgb*vec3(.134,.16,.082)*max(0.,-cosine);
+     // Thin blades redirect part of the light through the lower
+     // epidermis. Keep the waxy face highlight on the lit side.
+     pigment+=diffuseColor.rgb*(vec3(.25,.34,.15)*max(0.,-cosine)+vec3(.061,.083,.032));
     #endif
     float shine=pow(max(0.,dot(normal,normalize(L+normalize(vViewPosition)))),29.);
     reflectedLight.directDiffuse+=pigment*E;
@@ -142256,10 +142454,16 @@ function highRail(){
    top.setColorAt(n,new T.Color([0x61341e,0x664837,0x463629,0x4a311d,0x977454][n%5]))
   }
   ivyRefresh(top)
-  const source={position:new T.Vector4(),flux:new T.Color()}
+  const source={angle:{value:0},position:new T.Vector4(),flux:new T.Color()}
+  // Include recognisable silhouettes in the filtered room reflection.
+  for(const m of [...group.children,...pot.children])if(m.isMesh){
+   if(m.material===glaze||m.material===foot||m.geometry===shapes.reel)m.userData.gardenSurface='pot'
+   if(m.geometry===shapes.lamp)m.userData.gardenSurface='lamp'
+  }
+  for(const leaf of leaves)leaf.userData.gardenSurface='leaf'
   for(const m of [glaze,foot,metal,line,stems.material])underWinch(m,source)
   for(const leaf of leaves)underWinch(leaf.material,source,true)
-  return {group,pot,crown,source,metal,glaze,line,led,ropes,leaves,stems,flowers:[]}
+  return {group,pot,crown,source,foot,metal,glaze,line,led,ropes,leaves,stems,flowers:[]}
  }
  const beds=[hanger(0),hanger(1)]
  shadeParts(track)
@@ -142343,6 +142547,7 @@ function fillHanging(b,v,stage){
 function hangGarden(style){
  if(!style?.baskets?.some(v=>v?.hung)){
   if(skyGarden)skyGarden.track.visible=false
+  syncGrowLamps()
   return
  }
  const {track,beds}=skyGarden??=highRail()
@@ -142359,18 +142564,35 @@ function hangGarden(style){
   b.metal.color.set(v.trim);b.glaze.color.set(v.clay);b.line.color.set(v.line)
   const stage=refit?.hanging?.grown&&v.bud?2:hangingStage(v)
   b.source.position.set(v.x*.01,highTrack-.132,highDepth,highTrack-.01*v.drop)
-  b.source.flux.set(v.light).multiplyScalar(.0068*v.power)
-  b.led.emissive.copy(b.source.flux).multiplyScalar(2.86)
+  b.plan=v
   b.led.color.set(0xbfb59e)
-  b.leaves.forEach((l,k)=>heartPaint(l.material,k,v.blade,'#d5d98a',v.edge))
+  b.leaves.forEach((l,k)=>{
+   heartPaint(l.material,k,v.blade,'#d5d98a',v.edge)
+   l.userData.green=v.blade
+  })
   const shape=[stage,!!v.bud,v.trail,v.tilt].join()
   if(b.shape!==shape){trainHanging(b,v,i,stage);b.shape=shape}
   const flowers=JSON.stringify([stage,v.bud,v.tilt])
   if(flowers!==b.flowersKey){fillHanging(b,v,stage);b.flowersKey=flowers}
+  const shadow=[shape,flowers,v.drop].join()
+  if(shadow!==b.shadow){projectGrowLamp(b,i);b.shadow=shadow}
  })
+ syncGrowLamps()
 }
 
+function gardenVantage(){
+ const {tab,look,wide}=refit.hanging
+ if(tab!==3||!wide)return null
+ if(look===1){
+  const {p}=seatDestination('sit')
+  return [p.x,p.y,p.z,.42,.057]
+ }
+ if(look===2)return [-1.11,1.61,-.52,-.34,innerWidth<=700?.137:.032]
+ if(look===3)return [0,1.61,.38,0,-.678]
+}
 function hangingEye(){
+ const pose=gardenVantage()
+ if(pose)return standAt(...pose)
  const {i,wide}=refit.hanging,v=hangingStyle(refit.parts.blind,i)
  if(wide)standAt(0,1.61,.22,0,.122)
  else standAt(v.x*.01,highTrack-.01*v.drop-.084,-1.73,0,.024)
@@ -142380,6 +142602,7 @@ function hangingLens(camera){
  const w=small?innerWidth:b.left,h=Math.max(116,(small?b.top:innerHeight)-90)
  const wide=refit.hanging.wide
  camera.fov=360/pi*Math.atan(innerHeight*Math.max((wide?4.63:1.05)/w,(wide?3.18:1.27)/h)/(wide?6.06:2.16))
+ if(gardenVantage())camera.fov=360/pi*Math.atan(innerHeight*Math.max(.724/w,(small?.632:.534)/h))
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-90,innerWidth,innerHeight)
 }
 function highCuttings(v){
@@ -142417,10 +142640,16 @@ function hangingPanel(btn){
   btn('basketCut',v.pick?'Keep tip':'Clip tip','sub',stage===2||v.pick?'':'disabled')+'</div>'+
   range('tilt','Flower turn',-45,45,'°')+range('edge','Leaf margin',0,23,'%')+
   '<small>Harvest in Window garden to grow the cutting and add new colours here. Changing the cutting restarts growth.</small>'
- const finish=range('power','Grow light',0,100,'%')+'<div class="seatDyes">'+ink('light','Light')+'</div><div class="seatDyes">'+ink('clay','Glaze')+ink('trim','Hardware')+ink('line','Cords')+ink('blade','Leaves')+'</div>'
+ const dusk=v.split&&cabinEvening()
+ const light='<div class="refitNav">'+['Room','Sofa','Desk','Deck'].map((label,i)=>turn('Eye'+i,label,h.wide&&(h.look||0)===i)).join('')+'</div>'+
+  range('spread','Beam angle',18,46,'°')+
+  range(dusk?'duskPower':'power',v.split?(dusk?'Evening power':'Day power'):'Grow light',0,100,'%')+
+  '<div class="seatDyes">'+ink(dusk?'duskLight':'light',v.split?(dusk?'Evening colour':'Day colour'):'Light colour')+'</div>'+
+  '<div class="refitNav">'+turn('Split',v.split?'Match day and evening':'Set evening separately',v.split)+'</div>'
+ const finish='<div class="seatDyes">'+ink('clay','Glaze')+ink('trim','Hardware')+ink('line','Cords')+ink('blade','Leaves')+'</div>'
  const mount=(h.wide?'<small>Drag a pot in the room or use the sliders.</small>':'')+range('x','Along rail',-125,125)+range('drop','Lower pot',49,73)+range('trail','Trail',18,49)
- const body=v.hung?'<div class="refitNav">'+turn('Mount','Position',h.tab===0)+turn('Roots','Plant',h.tab===1)+turn('Clay','Finishes',h.tab===2)+'</div>'+
-  (h.tab===1?plants:h.tab===2?finish:mount):'<small>Hang a basket to position it, choose a cutting and finish its ceramic shell.</small>'
+ const body=v.hung?'<div class="refitNav">'+turn('Mount','Position',h.tab===0)+turn('Roots','Plant',h.tab===1)+turn('Clay','Finishes',h.tab===2)+turn('Beam','Light',h.tab===3)+'</div>'+
+  (h.tab===1?plants:h.tab===2?finish:h.tab===3?light:mount):'<small>Hang a basket to position it, choose a cutting and finish its ceramic shell.</small>'
  card('Hanging garden','<div class="refitNav">'+turn('A','Basket I',!h.i)+turn('B','Basket II',h.i)+turn('Wide',h.wide?'Inspect':'Room',h.wide)+'</div>'+
   '<div class="refitBody"><div class="refitNav">'+btn('basketHang',v.hung?'Stow':'Hang')+
   btn('undo','Undo','sub','id="undoFinish" '+(past.length?'':'disabled'))+btn(cabinEvening()?'day':'evening',cabinEvening()?'Day':'Evening')+'</div>'+
@@ -142458,6 +142687,12 @@ function hangingCommand(cmd,slot){
   if(cmd==='basketMount')h.tab=0
   if(cmd==='basketRoots')h.tab=1
   if(cmd==='basketClay')h.tab=2
+  if(cmd==='basketBeam'){h.tab=3;h.wide=true}
+  if(cmd.startsWith('basketEye')){h.look=Number(cmd.slice(-1));h.wide=true}
+  if(cmd==='basketSplit'){
+   if(!adjustHanging({split:!v.split}))return
+   if(!v.split){r.evening=true;lighting()}
+  }
   if(cmd==='basketGrown')h.grown=!h.grown
   if(cmd==='basketWide')h.wide=!h.wide
   if(cmd==='basketCut'&&(v.pick||hangingStage(v)===2)){h.grown=false;adjustHanging({pick:!v.pick})}
@@ -142496,7 +142731,7 @@ function clipHanging(style){
 // stays in centimetres even with the offset viewport on a narrow screen.
 function slideHanging(e,phase){
  const h=refit.hanging
- if(!h.wide||!e.isPrimary)return
+ if(!h.wide||!e.isPrimary||gardenVantage())return
  const drag=h.drag
  if(phase==='end'){
   if(drag?.id===e.pointerId){h.drag=null;refitPanel()}
@@ -167764,7 +167999,7 @@ function installLineLights(){
  installSillLight()
  for(const shader of Object.values(T.ShaderLib)){
   if(shader.uniforms.pointLights)Object.assign(shader.uniforms,{
-   chartBeam:{value:lightAxis},fluteSlots:{value:fluteSlots},deckFlux:{value:stepBeam},deckCut:{value:stepCuts},deckSoles:{value:stepFeet},
+   ...gardenInputs,chartBeam:{value:lightAxis},fluteSlots:{value:fluteSlots},deckFlux:{value:stepBeam},deckCut:{value:stepCuts},deckSoles:{value:stepFeet},
    horizonFilm:{value:horizonFilm},roseBeam:{value:roseBeam},planetField:{value:planetField},lampSlabs:{value:lampSlabs},sillLevels:{value:sillLevels},deskFront:{value:portGains.front},deskAft:{value:portGains.aft},
    seatFront:{value:starGains.front},seatAft:{value:starGains.aft},
    aisleDesk:{value:aisleDesk},aisleSeat:{value:aisleSeat},
@@ -167774,6 +168009,7 @@ function installLineLights(){
  }
  const railEnds=sign=>'vec4('+railCuts.map(([z,span])=>(z+.84+sign*span/2).toFixed(4)).join(',')+')'
  installDeckBeam(T.ShaderChunk)
+ installGardenLamps(T.ShaderChunk)
  const chunks=T.ShaderChunk,marker='vec3 lVector = pointLight.position - geometryPosition;'
  // Three normally duplicates the whole light function per slot. With
  // fifteen or more sources the initial shader compile can take a minute
@@ -195698,7 +195934,7 @@ function resize(){
 }
 resize()
 anchor=byId.get(save.frame)||target;surveyEpoch(save.t);tracking=!!(target.hidden&&!save.finds.includes(target.id));tracked=tracking&&!!save.fixed
-window.addEventListener('resize',()=>{resize();if(quiltDraft)patchView();if(bindDraft?.bed)frameBedBooks();draft?.resize?.();pastryEdit?.resize?.();pourTrial?.frame();if(reefView&&!reefView.follow)reefEye();if(polishing)setLoupe();if(refit&&['bouquet','lockerDetail','lockerRoom','lockerGrip','lockerTag','pinDetail','boardDetail','samples','gems','port','bin','knead','pullDetail','armTry','deskBand','notebook','pocketCover','bookPlacement','linenDetail','cupView','bolster','clockWall','airReturn','passage','starFolio','portFolio'].includes(refit.view))refitView(refit.view);if(refit?.burnish)metalBenchView();if(refit?.view==='plates')framePlate();if(refit?.view==='door'&&refit.id.endsWith(':entrance'))doorView(fittingsByName.get(refit.id).room,refit.doorPart);if(panel==='chart')paintChart()})
+window.addEventListener('resize',()=>{resize();if(quiltDraft)patchView();if(bindDraft?.bed)frameBedBooks();draft?.resize?.();pastryEdit?.resize?.();pourTrial?.frame();if(reefView&&!reefView.follow)reefEye();if(polishing)setLoupe();if(refit?.hanging)hangingEye();else if(refit&&['bouquet','lockerDetail','lockerRoom','lockerGrip','lockerTag','pinDetail','boardDetail','samples','gems','port','bin','knead','pullDetail','armTry','deskBand','notebook','pocketCover','bookPlacement','linenDetail','cupView','bolster','clockWall','airReturn','passage','starFolio','portFolio'].includes(refit.view))refitView(refit.view);if(refit?.burnish)metalBenchView();if(refit?.view==='plates')framePlate();if(refit?.view==='door'&&refit.id.endsWith(':entrance'))doorView(fittingsByName.get(refit.id).room,refit.doorPart);if(panel==='chart')paintChart()})
 if(target.id===699)rot.copy(saturnApproach(target))
 pos.copy(target.p).add(offset(target).applyQuaternion(rot))
 if(save.pos?.length===3&&save.rot?.length===4){pos.fromArray(save.pos);rot.fromArray(save.rot)}
