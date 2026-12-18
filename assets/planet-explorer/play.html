@@ -341,6 +341,12 @@ body:has(#overlay:not([hidden])) #clock,body:has(#home:not([hidden])) #clock{dis
 #guideHead input{margin:0;flex:1;width:70px;accent-color:#e5b47e;touch-action:none}
 #guideHead .wheelLine+.wheelLine{margin-top:5px}
 @media(max-width:490px){#guideHead{padding:7px}#guideHead .wheelLine{gap:3px}#guideHead button{padding:6px 5px;font-size:12px}}
+#doing.warmPause{pointer-events:auto;bottom:2.5%;padding:6px 8px 6px 16px;width:max-content;max-width:97vw;gap:9px;font-size:13px}
+#doing.warmPause button{padding:9px 14px;min-height:42px}
+#shop #cupTransfer #cupInk{flex:0 0 65px;width:65px;height:38px;margin-left:auto}
+#shop #cupTransfer .finishLine{display:flex;align-items:center;justify-content:space-between}
+#cupTransfer #cupCaption{width:100%;padding:9px 11px;margin:5px 0 9px;background:#182731;color:#ffeac8;border:1px solid #b3c7c94d;border-radius:7px;font-size:16px}
+@media(max-width:360px){#doing.warmPause span{display:none}}
 #doing.ballBar{width:max-content;max-width:96%;flex-wrap:wrap;justify-content:center;gap:5px;padding:8px;border-radius:17px;bottom:2%}
 #doing.ballBar button{min-width:42px;padding:9px 12px}
 #doing.ballBar small{display:block;flex-basis:100%;text-align:center}
@@ -83924,7 +83930,7 @@ function drawCabin(dt){
  else if(petTrial&&coatDetail==='scarf')frameScarf()
  else if(petTrial&&coatDetail==='bands')frameRings()
  else if(petTrial&&coatDetail==='tail')frameTail()
- const glazeLens=refit?.wheel&&lustreLens()
+ const glazeLens=refit?.decal?decalCamera():refit?.wheel&&lustreLens()
  const coverLens=rollDraft?.detail&&sampleLens(rollDraft)
  const watching=typeof bloomLens==='function'&&bloomLens()
  const instrumentFov=watching||(flowerEdit?.macro?inspectBloom():ivyEdit?ivyCamera():orbitDesk?solarCamera():globeEdit&&globeCamera())
@@ -104341,6 +104347,7 @@ function activity(a,el){
   break
  case 'tea':tea();break
  case 'stowTray':life.trayOut=false;restoreSalver();persist();closePanel();break
+ case 'holdMug':return holdMug()
  case 'sunTea':case 'warmSip':case 'warmFill':return teaAction(a)
  case 'teaSetting':return teaWorkshop()
  case 'printHerbs':return printHerbs()
@@ -105123,6 +105130,11 @@ function homeProjects(){
    text:'Survey a world. Use Sketch on page in the field journal. Draw your subject in two or more strokes. Keep the sketch, write an observation, log it and pin it to the board.',
    tip:'The faint illustration is a tracing guide. Only your ink appears on the finished page. Each further surveyed subject you draw and pin earns a seed.',
    actions:[['Field journal',()=>{closePanel();useObject(deskJournal.root.userData.use)}],['Survey lamp',edit(draftLightID)],['Field board',edit('fieldBoard')]]},
+  {id:'cupPrint',name:'A world in hand',place:'Desk · Tea break',prize:'1 dye + 1 seed',
+   path:'M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 9h2a3 3 0 0 1 0 6h-2M10 2v4M8 4h4M3 22h15',
+   text:'Survey a world in flight. Print it on your mug, add an inscription and save. Choose Hold mug, then Sip when you’re ready.',
+   tip:usedHeat()===4?'Top up your cup in Tea break before holding it.':'Set down keeps the drink for later. Hold mug is also in Tea break.',
+   actions:[['Survey porcelain',edit('deskMug','decalOpen')],['Hold mug',holdMug],['Tea break',tea]]},
   {id:'teaSetting',name:'A quiet compass',place:'Desk · Tea break',prize:'1 mint + 1 dye',
    path:'M2 6h15v6a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6zM17 7h2a3 3 0 0 1 0 6h-2M2 21h18M6 3V1m6 2V1',
    text:'Move the mug on your desk and inlay a compass around its foot. Save the setting, then take a sip at the desk and set the cup back down.',
@@ -119235,6 +119247,8 @@ function deskDrink(kind=life.deskBrew,marks=life.cocoaArt||[]){
  const m=deskCup.userData.drink.surface.material
  const mint=kind==='mint'
  const drink=deskCup.userData.drink
+ drink.foam.visible=!mint&&kind!=='citrus'
+ drink.foam.material.color.set(kind==='cocoa'?0xb57858:0xd99d64)
  if(mint&&life.infusion){
   teaSprigs(drink.surface,life.infusion.leaves,1.96)
   floatSprigs(drink)
@@ -119639,12 +119653,13 @@ function teaNote(v){
  if(life.jobs.includes('teaSetting'))return 'Use a mint portion to make a printing block at Botanical coaster.'
  return compassReady(v)?'Take a sip at the desk after saving to earn 1 mint and 1 dye.':'Shift the setting and add compass points for the cabin job.'
 }
-function finishDeskTea(){
+function finishDeskTea(slow){
  takeWarmSip();resetMug()
+ const print=slow?cupEarnings():''
  if(!life.jobs.includes('teaSetting')&&compassReady(life.teaSetting)){
   life.jobs.push('teaSetting');save.mint++;save.loom.dye++
-  persist();tell('A quiet compass · +1 mint · +1 dye')
- }
+  persist();tell('A quiet compass · +1 mint · +1 dye'+(print?' · '+print:''))
+ }else if(print){persist();tell(print)}
  tea()
 }
 function teaWorkshop(){
@@ -119745,6 +119760,183 @@ function teaWorkshop(){
  }
  pourTrial={frame,stamp,setting:true,restore(){deskCup.visible=true;restoreSalver();printCoaster()}}
  show()
+}
+
+// A partial necklace of foam on opaque drinks. Sample the moving
+// triangulation directly so every cap shares the roll of the meniscus.
+function frothRim(d){
+ const rng=seed(38104),caps=[]
+ for(let i=0;i<31;i++){
+  const start=(i+rng()*.45)/31,spots=2+Math.floor(8*rng())
+  for(let j=0;j<spots;j++){
+   const angle=start+.0028*j+.002*rng()
+   const radius=.00042+.00148*rng()**3
+   const f=.963-.102*rng()**2-6.6*radius
+   if(caps.some(b=>Math.hypot((b.angle-angle)*.62,(b.f-f)*.1)<radius+b.radius))continue
+   caps.push({angle,f,radius})
+  }
+ }
+ const m=new T.MeshStandardMaterial({color:0xd99d64,roughness:.16,metalness:.13})
+ const foam=new T.InstancedMesh(new T.SphereGeometry(1,10,7),m,caps.length)
+ foam.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ foam.name='Microfoam'
+ foam.frustumCulled=false
+ d.surface.add(foam)
+ d.foam=foam;d.caps=caps
+}
+function floatFroth(d){
+ const p=d.surface.geometry.attributes.position,n=d.rings.length
+ const a=V(),b=V(),c=V(),m=new T.Matrix4(),normal=V().fromBufferAttribute(d.surface.geometry.attributes.normal,0)
+ const q=new T.Quaternion().setFromUnitVectors(upAxis,normal)
+ for(const [i,{angle,f,radius}] of d.caps.entries()){
+  const x=angle*d.directions.length,k=Math.floor(x),s=x-k
+  const j=d.rings.findIndex(z=>z>=f),v=(f-d.rings[j-1])/(d.rings[j]-d.rings[j-1])
+  const l=k*n+j-1,r=((k+1)%d.directions.length)*n+j-1
+  // Both triangles share the diagonal from (k,j-1) to (k+1,j).
+  a.fromBufferAttribute(p,l).multiplyScalar(1-Math.max(s,v))
+  b.fromBufferAttribute(p,r+1).multiplyScalar(Math.min(s,v))
+  c.fromBufferAttribute(p,s>v?r:l+1).multiplyScalar(Math.abs(v-s))
+  a.add(b).add(c).addScaledVector(normal,-.13*radius)
+  d.foam.setMatrixAt(i,m.compose(a,q,b.set(radius,.67*radius,radius)))
+ }
+ d.foam.instanceMatrix.needsUpdate=true
+}
+
+// Tea break at the writing desk. The hand and liquid use the same
+// timeline as a quick sip. Stop at the upright pose before tipping.
+function holdMug(){
+ if(usedHeat()>=4){closePanel();return tea()}
+ closePanel()
+ if(resting)standUp()
+ useObject(deskCup.userData.use)
+ if(gesture?.kind==='tea')gesture.slowCup={phase:'lifting',held:0,swallow:false}
+}
+function cupChoice(sip){
+ const j=gesture,u=j?.slowCup
+ if(u?.phase!=='hold')return
+ u.swallow=sip
+ u.phase='leaving'
+ if(!sip)j.t=2.39
+ home.innerHTML='<div id="doing"><span>'+(sip?'Taking a sip':'Setting down')+'</span>'+button('stopUse','Cancel','sub')+'</div>'
+}
+function slowCupTime(j,dt){
+ const u=j.slowCup
+ j.t+=dt
+ if(u.phase==='leaving')return
+ if(j.t<1.39)return
+ j.t=1.39
+ if(u.phase==='hold'){u.held+=dt;return}
+ u.phase='hold'
+ home.innerHTML='<div id="doing" class="warmPause"><span>'+ (4-usedHeat())+' warm '+(usedHeat()===3?'sip':'sips')+'</span>'+
+  button('cupTaste','Sip · E','primary')+button('cupLower','Set down','sub')+'</div>'
+}
+function cupBreath(j){
+ const u=j.slowCup
+ if(!u)return
+ const a=u.held,b=easeStep(a/.63)*(1-easeStep((j.t-(u.swallow?1.39:2.39))/.34))
+ j.item.root.position.y+=.0038*b*Math.sin(a*1.59)
+ j.item.root.position.z+=.0016*b*Math.sin(a*1.29)
+}
+function cupEarnings(){
+ const v=save.interiors?.deskMug?.decal
+ if(!watchSource(v)||!v.caption?.trim()||life.jobs.includes('cupPrint'))return ''
+ life.jobs.push('cupPrint');save.loom.dye++;save.seeds++
+ return 'A world in hand · +1 dye and +1 seed'
+}
+
+// An underglaze transfer on the outward face, independent of the
+// throwing marks, slip, handle, inner wall and lustre bands.
+const decalDefaults={caption:'',pigment:'#432619',width:84,raise:94,longitude:0,roll:-21}
+function mugTransfer(){
+ const ink=texture(canvas(768,768))
+ ink.anisotropy=8
+ return {transferArt:{value:ink},transferSize:{value:new T.Vector3()}}
+}
+function printWorld(v){
+ const u=mugFinish.lustre,key=JSON.stringify(v??null)
+ if(key===mugFinish.transfer)return
+ mugFinish.transfer=key
+ const o=watchSource(v)
+ if(!o){u.transferSize.value.set(0,0,0);return}
+ const {caption,pigment,width,raise,longitude,roll}={...decalDefaults,...v}
+ const map=u.transferArt.value,c=map.image.getContext('2d')
+ c.clearRect(0,0,768,768)
+ c.save()
+ const monogram=caption.trim()
+ c.translate(384,monogram?318:384)
+ // Isolated canvas as the illustration clears the readout behind it.
+ const scale=o.id===699?1.07:1.22
+ c.scale(scale,scale);c.translate(-375,-412)
+ watchIllustration(c,o,{roll,size:100,scale:pigment,accent:pigment,isolated:true},true)
+ c.restore()
+ c.save()
+ c.strokeStyle=c.fillStyle=pigment
+ const arc=(r,a,b,w)=>{c.lineWidth=w;c.beginPath();c.arc(384,monogram?318:384,r,a,b);c.stroke()}
+ arc(289,-2.59,-.55,7);arc(278,-2.46,-.68,3)
+ arc(289,.55,2.59,7);arc(278,.68,2.46,3)
+ for(const side of [-1,1]){
+  c.save();c.translate(384+side*256,(monogram?318:384)-side*140)
+  c.beginPath();c.moveTo(0,-28)
+  for(let i=0;i<4;i++){c.quadraticCurveTo(3,-3,28,0);c.rotate(pi/2)}
+  c.fill();c.restore()
+ }
+ if(monogram){
+  c.textAlign='center';c.textBaseline='middle'
+  c.font='bold 76px Georgia, serif'
+  c.fillText(monogram,384,682,680)
+ }
+ c.restore()
+ u.transferSize.value.set(longitude/360,raise,width)
+ map.needsUpdate=true
+}
+function decalCamera(){
+ const a=pi/2+(refit.parts.deskMug?.decal?.longitude??0)*pi/180
+ const y=mugRest.y+.085
+ standAt(mugRest.x+.342*Math.sin(a),y+.061,mugRest.z+.342*Math.cos(a),a,-.175)
+ const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
+ const w=mobile?innerWidth-24:box.left-32,h=mobile?Math.max(120,box.top-110):innerHeight-138
+ return 360/pi*Math.atan(Math.max(.141*innerHeight/w,.111*innerHeight/h)/.306)
+}
+function mugDecalPanel(){
+ const saved=refit.parts.deskMug?.decal,d={...decalDefaults,...saved}
+ const bodies=save.finds.map(id=>byId.get(id)).filter(o=>o&&found(o))
+ const selected=watchSource(d)
+ if(!saved){
+  const glaze=mugRecipe(refit.parts.deskMug)
+  const tone=new T.Color(glaze.line>40?glaze.upper:glaze.base)
+  if(tone.r*.2126+tone.g*.7152+tone.b*.0722<.22)d.pigment='#ffe5b3'
+ }
+ const btn=(k,text,a='',cls='sub')=>button('refit',text,cls,'data-cmd="'+k+'" '+a)
+ const dial=(k,t,lo,hi,unit='°')=>finishDial(k,t,lo,hi,1,d[k],1,unit)
+ const choices=bodies.map(o=>'<option value="'+o.id+'" '+(o===selected?'selected':'')+'>'+esc(designation(o))+'</option>').join('')
+ card('Survey porcelain','<div class="refitNav">'+btn('decalBack','Glaze')+btn('undo','Undo','id="undoFinish" '+(!refit.past.length?'disabled':''))+'</div>'+
+  '<div class="refitBody" id="cupTransfer"><label class="finishLine">Survey <select id="cupSubject"><option value="">Bare glaze</option>'+choices+'</select></label>'+
+  (selected?'<label>Inscription <input id="cupCaption" type="text" maxlength="20" placeholder="Your own words" value="'+esc(d.caption)+'"></label>'+
+   '<label class="finishLine">Lettering &amp; arcs <input type="color" id="cupInk" value="'+d.pigment+'"></label>'+
+   dial('width','Width',48,98,' mm')+dial('raise','Centre height',58,106,' mm')+
+   dial('longitude','Around the mug',-35,35)+dial('roll','Turn world',-90,90)+
+   '<small>Illustration from your Atlas. The print sits beneath your metallic bands. Choose Bare glaze to remove it.</small>':
+   '<small>'+(choices?'Choose a survey to print on the mug.':'Scan a world in flight to bring its illustration home.')+'</small>')+'</div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design'+oilCost(refit.parts),'','primary')+'</div>','bespoke rackEdit')
+ const part=()=>refit.parts.deskMug??={}
+ $('#cupSubject').onchange=e=>{
+  recordFinish()
+  const v=part(),o=byId.get(+e.target.value)
+  if(e.target.value&&o&&found(o))v.decal={...d,...v.decal,object:o.id}
+  else delete v.decal
+  printWorld(v.decal);mugDecalPanel()
+ }
+ for(const el of home.querySelectorAll('#cupTransfer input')){
+  let started=false
+  el.oninput=()=>{
+   if(!started){recordFinish();started=true}
+   const key=el.dataset.prop||(el.id==='cupCaption'?'caption':'pigment')
+   part().decal[key]=el.type==='range'?+el.value:el.value
+   if(el.type==='range')el.previousElementSibling.value=el.value+el.dataset.unit
+   printWorld(part().decal)
+  }
+  el.onchange=el.onblur=()=>{started=false}
+ }
 }
 
 let snuggle=null,ballToy,hiddenFriend,lesson=null,nextGift=65
@@ -155448,6 +155640,7 @@ function refitPanel(){
   refit.cutTape=null
   if(seatPanels.has(refit.id))focusSeat()
  }
+ if(refit.decal)return mugDecalPanel()
  if(refit.wheel)return lustrePanel()
  if(refit.trim)return fringePanel()
  if(refit.sew)return tailorPanel()
@@ -155750,6 +155943,8 @@ function refitCommand(el){
  if(r.sew?.stroke)releaseFold(r.sew)
  if(r.burnish){r.burnish.stroke=null;liftBuffPad()}
  if(cmd==='cancel')return leaveActivity()
+ if(id==='deskMug'&&cmd==='decalOpen'){r.decal=true;return mugDecalPanel()}
+ if(id==='deskMug'&&cmd==='decalBack'){r.decal=false;return fitSelection(id,true)}
  if(id==='deskMug'&&cmd.startsWith('trail'))return lustreCommand(cmd,el)
  if(s.kind==='wax'&&cmd.startsWith('wax'))return waxCommand(cmd)
  if(id==='kitchen:upper'){
@@ -156119,6 +156314,7 @@ function refitCommand(el){
    return showLinenDrawer()
   }
   const [key,old,evening,board,caseKey,pull,plate,panel]=step
+  if(key!=='deskMug')r.decal=false
   if(r.watch&&key!=='terminal')r.watch=false
   if(step.pad){
    r.socket=step.pad.socket;r.trayMode=step.pad.mode
@@ -156249,7 +156445,7 @@ function aimRefit(e){
 }
 function selectFitting(e){
  if(refit.id===pendantID)return gripPendant(e)
- if(refit.damask)return
+ if(refit.damask||refit.decal)return
  if(refit.id===stepID)return
  if(refit.id===rackID)return pickPocket(e)
  if(refit.view==='washEdit'||refit.view==='cast')return
@@ -156384,6 +156580,7 @@ function moveFitting(e){
  return true
 }
 function chooseFitting(e){
+ if(refit.decal)return
  if(refit.id===pendantID)return releasePendant(e)
  if(refit.id===stepID)return
  if(refit.id===rackID)return
@@ -156596,7 +156793,7 @@ function refitLens(camera){
   return
  }
  if(ivyEdit||orbitDesk||globeEdit)return globeOffset(camera)
- if(refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
+ if(refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.decal||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
   const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
   camera.setViewOffset(innerWidth,innerHeight,mobile?0:(innerWidth-box.left)/2,mobile?(innerHeight-box.top-92)/2:-32,innerWidth,innerHeight)
   return
@@ -178723,7 +178920,7 @@ function newLustre(){
  // carry. Repeat filtering closes the last segment at the back seam.
  const tex=new T.DataTexture(new Uint8Array(wheelCapacity*wheelSamples*4),wheelSamples,wheelCapacity)
  tex.wrapS=T.RepeatWrapping;tex.magFilter=tex.minFilter=T.LinearFilter
- return {lustreMap:{value:tex},lustreShape:{value:Array.from({length:wheelCapacity},()=>new T.Vector4())},
+ return {...mugTransfer(),wetCentre:{value:V()},lustreMap:{value:tex},lustreShape:{value:Array.from({length:wheelCapacity},()=>new T.Vector4())},
   lustreInk:{value:Array.from({length:wheelCapacity},()=>new T.Color())}}
 }
 function fireBands(v){
@@ -178750,7 +178947,8 @@ function firedLustre(shader){
   slipCoord=vec3(uv.x-.5,position.y*680.,dot(position.xz,normal.xz));
  `)
  shader.fragmentShader=link+`
- uniform sampler2D lustreMap;
+ uniform sampler2D lustreMap,transferArt;
+ uniform vec3 transferSize,wetCentre;
  uniform vec4 lustreShape[${wheelCapacity}];
  uniform vec3 lustreInk[${wheelCapacity}];
  `+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -178767,6 +178965,21 @@ function firedLustre(shader){
   // Keep the fired line on the exterior only. Fractional coverage
   // preserves hairlines and tapered ends at normal playing distances.
   float outside=smoothstep(.025,.072,slipCoord.z);
+  // Glaze just above the liquid holds a broken wet line. The brewer
+  // shares the material, so evaluate only near this serving.
+  vec3 tide=cameraPosition-vViewPosition*mat3(viewMatrix)-wetCentre;
+  float wash=tide.y+.0018*(grain-.9)+.00053*sin(clay.x*.46+clay.z*.32);
+  float wet=(1.-smoothstep(-.08,-.03,slipCoord.z))*(1.-smoothstep(.082,.11,length(tide)));
+  wet*=1.-smoothstep(.0016,.0067,wash);
+  diffuseColor.rgb*=1.-.25*wet;
+  relief+=.00014*wet;
+  if(transferSize.z>0.){
+   vec2 printUV=.5+vec2((slipCoord.x-transferSize.x)*452.,slipCoord.y-transferSize.y)/transferSize.z;
+   vec4 stamp=texture2D(transferArt,printUV);
+   float coverage=outside*stamp.a;
+   diffuseColor.rgb=mix(diffuseColor.rgb,stamp.rgb*(.84+.16*grain+.025*rib),coverage);
+   relief+=coverage*.000044;
+  }
   for(int j=0;j<${wheelCapacity};j++){
    vec4 line=lustreShape[j];
    if(line.x==0.) continue;
@@ -178786,6 +178999,7 @@ function firedLustre(shader){
   metalnessFactor=max(metalnessFactor,gild);
  `).replace('#include <roughnessmap_fragment>',`
   #include <roughnessmap_fragment>
+  roughnessFactor=mix(roughnessFactor,.085,wet);
   roughnessFactor=mix(clamp(roughnessFactor+.08*(.91-grain)+.012*rib+.19*join,.075,.99),.38-.16*gild,foil);
  `).replace('#include <normal_fragment_maps>',`
   #include <normal_fragment_maps>
@@ -179472,6 +179686,7 @@ function applyMug(v,recipe){
   mugFinish.key=key
  }
  fireBands(v)
+ printWorld(v?.decal)
  ink.offset.x=(v?.turn??0)/360
 }
 function transferGlaze(o){
@@ -179486,7 +179701,7 @@ function mugOptions(v,select,btn){
  const dye=(k,label,col)=>'<label>'+label+'<input type="color" aria-label="'+label+'" data-seam="'+k+'" value="'+esc(col)+'"></label>'
  return (Object.keys(options).length>1?'<label class="finishLine">Copy glaze '+select('glazeSource',options,'','Fired pottery')+'</label>':'<small>Fire a design at the potter’s wheel to copy its painted marks here.</small>')+
   '<div class="glazeColours">'+dye('upper','Glaze',r.upper)+dye('rim','Lip',r.rim)+dye('handle','Handle',r.handle)+(v.lustre?'':dye('band','Bands',v.band??'#f6b86c'))+'</div>'+
-  '<div class="refitNav">'+btn('trailOpen','Draw lustre bands')+'</div>'+milkOptions(v,dye)+finishDial('line','Glaze height',8,94,1,r.line,1,'%')+
+  '<div class="refitNav">'+btn('trailOpen','Draw lustre bands')+btn('decalOpen','Survey porcelain')+'</div>'+milkOptions(v,dye)+finishDial('line','Glaze height',8,94,1,r.line,1,'%')+
   (r.marks.length?finishDial('turn','Turn artwork',-180,180,1,v.turn??0,1,'°'):'')+
   finishDial('sheen','Roughness',9,92,1,r.sheen,1,'%')+'<div class="tiny">Clay colour</div>'
 }
@@ -194350,7 +194565,7 @@ function teaBreakInfo(){
  const n=4-usedHeat()
  return '<p><b>'+name+'</b> · '+(n?n+' warm sip'+(n===1?'':'s')+' left':'Cooled · Top up to warm it again')+
   (fruitCup()?' · 2 energy per warm sip'+(life.zestDay===puzzleDay()?' · Today’s reward collected':''):'')+'</p><div class="row tools">'+
-  (n?button('warmSip','Take a sip','primary'):button('warmFill','Top up · 0.2 L','primary'))+button('sunTea','Blend fruit tea')+'</div>'
+  (n?button('warmSip','Take a sip','primary')+button('holdMug','Hold mug'):button('warmFill','Top up · 0.2 L','primary'))+button('sunTea','Blend fruit tea')+'</div>'
 }
 function teaAction(id){
  if(id==='sunTea')return blendFruitTea()
@@ -194483,6 +194698,7 @@ function floatCitrus(d){
  g.quaternion.setFromUnitVectors(upAxis,V().fromBufferAttribute(n,0).normalize())
 }
 function layCitrus(d,v){
+ if(d.foam)d.foam.visible=false
  const m=d.surface.material
  if(!m.userData.brew){teaOptics(m);m.needsUpdate=true}
  const params=m.userData.brew
@@ -195901,6 +196117,7 @@ function taste(j,t,curve,pulse){
 function stopUse(immediate=false){
  const j=gesture
  if(!j)return
+ if(!immediate&&j.slowCup?.phase==='hold')return cupChoice(false)
  if(j.kind==='vernier')leaveVernier()
  if(j.kind==='teaSwitch')return releaseCrown(j,immediate)
  if(j.kind==='growSwitch')return releaseGrowSwitch(j,immediate)
@@ -196085,6 +196302,7 @@ function updateUse(dt){
   j.t+=dt*(j.cancelled?1.23:1)/Math.max(1,Math.abs(travel)/1.74)
  }else if(j.kind==='collect'&&j.returning)j.t=Math.max(0,j.t-dt*1.35)
  else if(j.night)j.t=Math.min(j.t+dt,j.library?windowBookEnd:nightEnd)
+ else if(j.slowCup)slowCupTime(j,dt)
  else if(j.kind==='company')visitTime(j,dt)
  else j.t+=dt
  if(j.dose){advanceDose(j,dt);if(!gesture)return}
@@ -196251,6 +196469,7 @@ function updateUse(dt){
   cabinPose.pitch+=.209*lift
   const cup=g
   sipCentre(cup.position,lift,tip,t)
+  cupBreath(j)
   // Turn the handle towards the wrist before tipping the rim towards
   // the lips. Rotate about the cup axis so the lip stays on centre.
   const turn=(.39+.37*tip)*lift
@@ -196263,7 +196482,10 @@ function updateUse(dt){
   const offset=V(.15175+.047*(1-j.squeeze),.06731,.08431)
   j.goal={amount,anchor:V(),point:offset.applyQuaternion(cup.quaternion).add(cup.position),
    q:cup.quaternion.clone().multiply(strapFrame),curl:.35}
-  if(t>3.71)finish(finishDeskTea)
+  if(t>3.71){
+   if(j.slowCup&&!j.slowCup.swallow){resetMug();finish()}
+   else finish(()=>finishDeskTea(j.slowCup))
+  }
  }else if(j.kind==='goodnight'){
   const bend=pulse(0,.8,2.68,3.5)
   if(j.perch){
@@ -196328,6 +196550,7 @@ function drinkTilt(n){
 }
 function sipCount(t){
  // Drink while the rim rests at the mouth. Commit after release only.
+ if(gesture?.slowCup&&!gesture.slowCup.swallow)return usedHeat()
  return Math.min(4,usedHeat()+easeStep((t-1.83)/.19))
 }
 function sipCentre(p,lift,tip,t=0){
@@ -196364,6 +196587,7 @@ function makeDrink(g){
  const surface=part(g,geo,new T.MeshStandardMaterial({map:milkTexture(),roughness:.26}),0,0,0)
  surface.name='Crema'
  g.userData.drink={surface,directions,rings}
+ frothRim(g.userData.drink)
  return surface
 }
 function levelDrink(cup,lift,turn=0,t=0){
@@ -196374,7 +196598,10 @@ function levelDrink(cup,lift,turn=0,t=0){
  const travel=t>=2.39?-1:1
  const settle=delay=>delay>0&&delay<.43?
   Math.exp(-6.2*delay)*Math.sin(16*delay)*(1-easeStep((delay-.25)/.18)):0
- const after=settle(t-1.4)-settle(t-3.06)
+ // A player can hold the mug indefinitely. Let the lift settle while
+ // the reach clock waits at the upright pose.
+ const linger=gesture?.slowCup?.held||0
+ const after=settle(t-1.39+linger)-settle(t-3.06)
  const wave=.031*Math.sin(lift*tau)+.018*after
  const fill=heatedLevel(pourTrial?.hot?0:sipCount(t))
  if(d.fill===fill&&d.wave===wave&&d.turn===turn&&d.q?.equals(cup.quaternion))return
@@ -196413,6 +196640,7 @@ function levelDrink(cup,lift,turn=0,t=0){
  const n=geo.attributes.normal
  for(let j=0;j<n.count;j+=d.rings.length)n.setXYZ(j,-dx,1,-dz)
  geo.normalizeNormals()
+ floatFroth(d)
  if(d.surface.userData.garnish)floatSprigs(d)
  if(d.citrus)floatCitrus(d)
 }
@@ -196457,15 +196685,23 @@ function curlSteam(){
   vapour=part(deck,new T.PlaneGeometry(.191,.232,1,18).translate(0,.116,0),m,0,0,0)
   vapour.frustumCulled=false
  }
- deskCup.localToWorld(vapour.position.set(0,deskCup.userData.drink.fill,0))
+ const drink=deskCup.userData.drink
+ deskCup.localToWorld(vapour.position.set(0,drink.surface.geometry.attributes.position.getY(0),0))
+ if(mugFinish)mugFinish.lustre.wetCentre.value.copy(vapour.position)
  const uniforms=vapour.material.uniforms
  uniforms.clock.value=time
  // The plume aloft trails the source. Sample the same trajectory as
  // the hand, independent of display frame rate or interrupted gestures.
  const wake=uniforms.wake.value.set(0,0,0)
  if(gesture?.kind==='tea'&&!gesture.walking){
-  const {lift,tip}=sipPhase(gesture.t-.29)
-  sipCentre(wake,lift,tip,gesture.t-.29).sub(deskCup.position)
+  const u=gesture.slowCup
+  let past=gesture.t-.29
+  if(u){
+   const resumed=u.phase==='leaving'&&!u.swallow?2.39:1.39
+   if(past<resumed)past=Math.min(1.39,past-resumed+1.39+u.held)
+  }
+  const {lift,tip}=sipPhase(past)
+  sipCentre(wake,lift,tip,past).sub(deskCup.position)
   wake.y*=.42
  }
  uniforms.amount.value=.138*(pourTrial?.hot?1:1-usedHeat()/4)*T.MathUtils.smoothstep(cabinEye.position.distanceTo(vapour.position),.17,.43)
@@ -197671,6 +197907,7 @@ function dispatch(a,el){
  if(a==='lampTug')return tugLamp()
  if(a?.startsWith('ball'))return ballAction(a)
  if(['wheelStart','wheelSet','wheelZoom','wheelExpose'].includes(a))return dialCommand(a,el)
+ if(a==='cupTaste'||a==='cupLower')return cupChoice(a==='cupTaste')
  if(a==='stopUse')return stopUse()
  if(gesture&&!['flight','cabin','audio','full'].includes(a))stopUse(true)
  const o=byId.get(+el?.dataset?.id)
@@ -197757,6 +197994,9 @@ window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase()
  if(keySong&&!panel&&playDeskKey(e,k))return
  if(gesture){
+  if(gesture.slowCup?.phase==='hold'&&!panel&&(k==='e'||k===' ')){
+   e.preventDefault();if(!e.repeat)cupChoice(true);return
+  }
   if(gesture.kind==='vernier'&&!panel&&dialKey(gesture,e,k))return
   if(gesture.kind==='trackball'&&(k==='arrowleft'||k==='arrowright')){e.preventDefault();if(!e.repeat)ballAction(k==='arrowleft'?'ballPrev':'ballNext');return}
   if(gesture.kind==='lampPull'&&k==='e'){if(!e.repeat)tugLamp();return}
