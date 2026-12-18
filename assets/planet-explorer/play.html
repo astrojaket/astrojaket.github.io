@@ -126531,7 +126531,7 @@ function pillowSet(pad,v={}){
 function pillowFoot(pad){
  return pillowSet(pad,pad.style).footOut*.001
 }
-function shapeScatter(pad,style,support=""){
+function shapeScatter(pad,style,support="",paired=false){
  const {j,frame,faces,stock,width,height,piping,n}=pad
  const loft=style.loft??pad.loft,tuft=style.tuft??pad.tension
  const settle=(style.settling??[66,80,50][j])*.01
@@ -126660,9 +126660,13 @@ function shapeScatter(pad,style,support=""){
   // piping curls over a fold or touches the seat back.
   const front=faces[0].geometry.attributes.position,rear=faces[1].geometry.attributes.position
   for(let i=0;i<=n;i++)for(const k of [i,n*(n+1)+i,i*(n+1),i*(n+1)+n])front.copyAt(k,rear,k)
-  shadeNeighbour(pad)
-  shapeFolds(pad,folds)
+  if(paired)return true
  }
+ finishScatter(pad,support&&folds)
+}
+function finishScatter(pad,folds){
+ const {faces,n,piping}=pad
+ if(folds)shapeFolds(pad,folds)
  for(const m of faces){
   const g=m.geometry
   g.attributes.position.needsUpdate=g.attributes.color.needsUpdate=true
@@ -126677,33 +126681,106 @@ function shapeScatter(pad,style,support=""){
  piping.geometry.dispose()
  piping.geometry=new T.TubeGeometry(new T.CatmullRomCurve3(rim,true),n*4,.0043,7,true)
 }
-// Approximate occlusion by the facing cloth, including the difference
-// in height and the open wedge between turned pillows. Sample in sofa
-// space after settling against the throw and back. Hand folds reuse it.
-function shadeNeighbour(pad){
- const mate=scatters.get(otherScatter(pad.id))
- if(!mate?.frame.visible)return
- const a=pad.frame.position,b=mate.frame.position
- const half=scatterHalf(mate,mate.style?.spin||0)/1000
- if(Math.abs(a.z-b.z)>half+.49)return
- const sign=Math.sign(b.z-a.z),angle=pad.frame.rotation.y,c=Math.cos(angle),s=Math.sin(angle)
- const toe=pillowFoot(mate),height=.604*mate.height
- const k=Math.sin(mate.frame.rotation.y),depth=mate.style?.loft??mate.loft
- const top=.54+height-.48*toe-.026
- for(const mesh of pad.faces){
-  const {position:p,color:t}=mesh.geometry.attributes
+// Take a softened trace of each inside seam before moving either one.
+// Looking up the other seam by height keeps a short pillow from pulling
+// the whole top of a taller one over. Distances are in sofa coordinates.
+function seamProfile(pad,sign){
+ const {frame,n}=pad,p=pad.faces[0].geometry.attributes.position
+ frame.updateMatrix()
+ const rim=[]
+ for(let i=0;i<=n;i++)rim.push(V().fromBufferAttribute(p,i*(n+1)+(sign>0?n:0)).applyMatrix4(frame.matrix))
+ const top=Math.max(...rim.map(v=>v.y)),trace=[]
+ for(let row=0;row<=70;row++){
+  const y=Math.min(top,.5+.01*row)
+  let sum=0,depth=0
+  for(const pt of rim){
+   const w=Math.exp(-(((pt.y-y)/.038)**2))
+   sum+=w;depth+=w*pt.x
+  }
+  trace.push(depth/sum)
+ }
+ return {top,x(y){
+  const u=clamp((y-.5)*100,0,69.999),i=Math.floor(u)
+  return T.MathUtils.lerp(trace[i],trace[i+1],u-i)
+ }}
+}
+function gatherSeam(pad,sign,own,mate,strength,limit){
+ const {frame,n}=pad,origin=frame.position,c=Math.cos(frame.rotation.y),s=Math.sin(frame.rotation.y)
+ const amount=strength*clamp(pad.style?.leanIn??65,0,100)*.01
+ if(!amount)return
+ for(const [side,mesh] of pad.faces.entries()){
+  const p=mesh.geometry.attributes.position
   for(let i=0;i<p.count;i++){
-   const z=a.z+p.getZ(i)*c-p.getX(i)*s
-   const gap=sign*(b.z-z)-half
-   if(gap>.17)continue
-   const y=a.y+p.getY(i)
-   const centre=b.x-sign*half*k+.21*(y-b.y)-toe*clamp((top-y)/height,0,1)
-   const dx=Math.abs(a.x+p.getX(i)*c+p.getZ(i)*s-centre)
-   const d=Math.hypot(Math.max(0,gap+.015),Math.max(0,y-top),Math.max(0,dx-.3*depth))
-   const v=t.getX(i)*(1-.48*(1-T.MathUtils.smoothstep(d,.005,.17)))
-   t.setXYZ(i,v,v,v)
+   const y=origin.y+p.getY(i),a=i%(n+1)/n
+   const across=(sign>0?1-a:a)*.574*pad.width
+   // Plant the foot. Let the cushion curl forward around the insert
+   // where the piping is behind its neighbour, with less give aft.
+   const weight=amount*T.MathUtils.smoothstep(y,.586,.795)*(1-T.MathUtils.smoothstep(y,mate.top-.014,mate.top+.155))
+   if(!weight||across>=.36)continue
+   const x=p.getX(i),z=p.getZ(i),depth=c*x+s*z,span=sign*(c*z-s*x)
+   const diff=mate.x(y)-own.x(y)
+   const turn=(diff<0?.122:.074)*Math.tanh(diff/.196)
+   const curl=weight*(1-T.MathUtils.smoothstep(across,0,.36))
+   const press=weight*(1-T.MathUtils.smoothstep(across,0,.247))
+   // Ease into a common soft stop, allowing for both piping radii.
+   // A shallow compression ridge takes up the excess near the seam.
+   const reach=.057*press
+   // The soft stop is anchored at zero free travel even for a
+   // vertex already compressed against the limit before leaning.
+   const dz=sign*(reach-.009*Math.log1p(Math.expm1(reach/.009)*Math.exp((span-limit)/.009)))
+   const fold=across-.062-.018*Math.sin(y*21+pad.j)
+   const ridge=.011*Math.exp(-((fold/.032)**2))-.006*Math.exp(-(((fold-.049)/.018)**2))
+   let dx=turn*curl+(side?1:-1)*press*ridge*T.MathUtils.smoothstep(across,0,.041)*T.MathUtils.smoothstep(1-Math.floor(i/(n+1))/n,0,.09)
+   const room=backDepth(y,origin.z+sign*span+dz)-origin.x-depth-.005
+   dx=Math.min(dx,Math.max(0,room))
+   p.setXYZ(i,x+c*dx-s*dz,p.getY(i),z+s*dx+c*dz)
   }
  }
+}
+// Project both fabric shells onto the depth / height plane at 5 mm
+// spacing. Spread the silhouette for a penumbra round the free edges.
+function shadeNeighbour(pad,mate,sign){
+ const width=160,field=new Float32Array(width*160).fill(4),pt=V()
+ for(const mesh of mate.faces){
+  const g=mesh.geometry,p=g.attributes.position
+  const cols=new Float32Array(p.count),rows=new Float32Array(p.count),depths=new Float32Array(p.count)
+  for(let i=0;i<p.count;i++){
+   pt.fromBufferAttribute(p,i).applyMatrix4(mate.frame.matrix)
+   cols[i]=(pt.x-1.76)*200;rows[i]=(pt.y-.46)*200;depths[i]=sign*pt.z
+  }
+  stampDepth(field,width,cols,rows,depths,g.index.array)
+ }
+ spreadSupport(field,width,.0037)
+ for(const m of pad.faces){
+  const {position:p,color:t}=m.geometry.attributes
+  for(let i=0;i<p.count;i++){
+   pt.fromBufferAttribute(p,i).applyMatrix4(pad.frame.matrix)
+   const u=clamp((pt.x-1.76)*200,0,width-1.001),v=clamp((pt.y-.46)*200,0,158.999)
+   const j=Math.floor(u),k=Math.floor(v),q=j+k*width
+   const line=a=>T.MathUtils.lerp(field[a],field[a+1],u-j)
+   const gap=T.MathUtils.lerp(line(q),line(q+width),v-k)-sign*pt.z
+   if(gap>.205)continue
+   const shade=t.getX(i)*(1-.39*Math.exp(-gap/.044)-.26*(1-T.MathUtils.smoothstep(gap,0,.205)))
+   t.setXYZ(i,shade,shade,shade)
+  }
+ }
+}
+function joinScatter(pair){
+ const [left,right]=pair.sort((a,b)=>a.frame.position.z-b.frame.position.z)
+ const plan=scatterPlan(left,refitDefaults())
+ if(plan.gap<220){
+  const a=seamProfile(left,1),b=seamProfile(right,-1)
+  const strength=1-T.MathUtils.smoothstep(plan.gap,0,110)
+  const give=Math.max(0,plan.yieldMM-plan.gap)/2
+  const reach=p=>(scatterHalf(p,p.style?.spin||0)-6-give)*.001
+  if(sofaBacks.size===4){
+   gatherSeam(left,1,a,b,strength,reach(left))
+   gatherSeam(right,-1,b,a,strength,reach(right))
+  }
+  shadeNeighbour(left,right,1)
+  shadeNeighbour(right,left,-1)
+ }
+ for(const pad of pair)finishScatter(pad,coverFolds(pad,pad.style||{}))
 }
 function syncScatter(pad,v){
  const span=scatterSpan(pad,v.spin||0)
@@ -126870,10 +126947,27 @@ function settleBlankets(){
   windowThrow.userData.load=key
   pressBlankets(windowThrow,loaded)
  }
+ // Solve both from fresh cuts if either changes. Repeated fitting and
+ // cancelled hand folds must never accumulate a second lean or shadow.
+ const pair=loaded.filter(p=>p.j!==2)
+ const panels=pad=>[...sofaBacks.values()].filter(panel=>Math.abs(panel.root.position.z-pad.frame.position.z)<.965).map(panel=>panel.key+panel.tooling)
+ if(pair.length===2){
+  const shared=[key,...pair.flatMap(p=>{
+   const v=p.style||{}
+   return [...panels(p),JSON.stringify([pillowSet(p,v),v.leanIn,v.settling,v.tuft,v.handFolds])]
+  })].join('|')
+  const changed=pair.map(p=>shapeScatter(p,p.style||{},shared,true))
+  if(changed.some(Boolean)){
+   for(const [i,p] of pair.entries())if(!changed[i]){
+    p.shape=null
+    shapeScatter(p,p.style||{},shared,true)
+   }
+   joinScatter(pair)
+  }
+ }
  for(const pad of loaded){
   const v=pad.style||{}
-  const shape=[...sofaBacks.values()].filter(panel=>Math.abs(panel.root.position.z-pad.frame.position.z)<.965).map(panel=>panel.key+panel.tooling)
-  shapeScatter(pad,v,[pad.j===2?support:key,...shape].join('|'))
+  if(pad.j===2||pair.length<2)shapeScatter(pad,v,[pad.j===2?support:key,...panels(pad)].join('|'))
   syncNeedle(pad,v)
  }
  for(const panel of sofaBacks.values())backContact(panel,loaded)
@@ -127938,8 +128032,14 @@ function syncNeedle(pad,v){
 // Shape the whole cushion independently of the small decorative folds.
 // Pull the crown on the close view. The sofa view slides actual covers
 // on their rails using a fixed depth plane so the grip cannot drift.
+// Keep the camera fixed across the full window rail during a drag.
+function framingPair(){
+ const e=refit.needle
+ return e.plump==='sofa'&&e.pairLens&&refit.id!=='aftPillow'&&scatters.get(otherScatter(refit.id))?.frame.visible
+}
 function plumpFrame(pad){
  const view=refit.needle.plump
+ if(framingPair())return standAt(.685,1.261,-1.806,-pi/2,-.282)
  if(view==='sofa')return standAt(-.56,1.55,-.65,-pi/2,-.251)
  if(view==='leftBox'||view==='rightBox'){
   const left=view==='leftBox'
@@ -127955,7 +128055,7 @@ function plumpLens(camera){
  const w=phone?innerWidth:box.left,h=Math.max(100,(phone?box.top:innerHeight)-92)
  const whole=refit.needle.plump==='sofa'
  const seam=['leftBox','rightBox'].includes(refit.needle.plump)
- camera.fov=360/pi*Math.atan(innerHeight*(whole?Math.max(6.2/w,2/h)/5.6:seam?Math.max(.369/w,.318/h)/1.04:Math.max(1.12/w,.948/h)/2.42))
+ camera.fov=360/pi*Math.atan(innerHeight*(framingPair()?Math.max(2.15/w,1.053/h)/3.2:whole?Math.max(6.2/w,2/h)/5.6:seam?Math.max(.369/w,.318/h)/1.04:Math.max(1.12/w,.948/h)/2.42))
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-92,innerWidth,innerHeight)
 }
 function shapedCount(parts){
@@ -128063,18 +128163,19 @@ function plumpCard(pad,v,e){
  e.fresh=false
  const filling=e.fill&&view!=='sofa',boxing=e.box&&view!=='sofa'
  const seam=view==='leftBox'||view==='rightBox'
- const hint=view==='sofa'?(pair.mate?'Drag either cushion to nudge its neighbour. Swap sides keeps the fabrics and their folds.':pad.j===2?'Drag to adjust the back support. Leave room for your shoulder.':'The full window seat is free. Restore the other cushion in Fabric & position to pair them.'):
+ const hint=view==='sofa'?(pair.mate?'Drag to slide. Below 110 mm, Lean in curls this cushion towards its neighbour.':pad.j===2?'Drag to adjust the back support. Leave room for your shoulder.':'The full window seat is free. Restore the other cushion in Fabric & position to pair them.'):
   seam?'Pull up to deepen this tuck. Drag down to release it.':
   boxing?'Drag up on either half to tuck that corner. Drag down to release.':
   filling?'Drag the fabric or map to move the filling.':
   'Drag down on the cushion to pinch the top. Pull up to fluff it. Move sideways to shift the crease.'
  const chairs=[...scatters.values()].map((p,i)=>toggle('plumpPick',['Window','Linen','Aft'][i],id===p.id,'data-cushion="'+p.id+'" '+(parts[p.id]?.away?'disabled':''))).join('')
  card('Shape · '+pad.label,'<div class="refitNav">'+chairs+'</div>'+
-  '<div class="refitBody"><div class="refitNav">'+['front','side','sofa'].map((key,i)=>toggle('plumpView',['Front','Side','Sofa'][i],view===key,'data-view="'+key+'"')).join('')+'</div>'+
+  '<div class="refitBody"><div class="refitNav">'+['front','side','sofa'].map((key,i)=>toggle('plumpView',['Front','Side','Sofa'][i],view===key&&!framingPair(),'data-view="'+key+'"')).join('')+
+   (pair.mate?toggle('plumpView','Pair',!!framingPair(),'data-view="pair"'):'')+'</div>'+
   (view==='sofa'?'':'<div class="refitNav">'+toggle('plumpPinch','Pinch top',!filling&&!boxing)+toggle('plumpFill','Move filling',filling)+toggle('plumpBox','Corners',boxing)+'</div>')+
   '<small id="plumpHint" role="status">'+hint+'</small>'+
   (view==='sofa'?'<div class="refitNav">'+(pair.mate?btn('swapPair','Swap sides'):'')+toggle('day','Day',!cabinEvening())+toggle('evening','Evening',cabinEvening())+'</div>'+
-   (pair.mate?dial('cushionGap','Space between',0,pair.room,pair.gap):''):'')+
+   (pair.mate?dial('cushionGap','Space between',0,pair.room,pair.gap)+dial('leanIn','Lean in',0,100,v.leanIn??65,'%'):''):'')+
   (boxing?'<div class="refitNav">'+toggle('plumpView','Left detail',view==='leftBox','data-view="leftBox"')+toggle('plumpView','Right detail',view==='rightBox','data-view="rightBox"')+'</div>'+
    dial('leftBox','Left corner',0,78,q.leftBox)+dial('rightBox','Right corner',0,78,q.rightBox)+
    dial('shoulderRoll','Upper filling',0,100,q.shoulderRoll,'%')+
@@ -128095,6 +128196,7 @@ function plumpCard(pad,v,e){
   '<div class="refitFoot">'+btn('undo','Undo','id="undoFinish" '+(past.length?'':'disabled'))+
   btn('cancel','Cancel')+button('refit','Save'+oilCost(parts),'primary','data-cmd="save"')+'</div>','bespoke tailor needle plumping')
  const dials=Array.from($('#shop').querySelectorAll('[data-prop]'))
+ if(pair.gap>=110&&view==='sofa')$('#shop [data-prop=leanIn]').disabled=true
  const map=$('#fillMap')
  const progress=()=>{
   if(map)fillMap(map,pillowSet(pad,parts[id]))
@@ -128147,6 +128249,7 @@ function plumpCard(pad,v,e){
   for(const input of dials){
    const key=input.dataset.prop
    if(key==='pos'){input.min=limits[0];input.max=limits[1]}
+   if(key==='leanIn')input.disabled=scatterPlan(pad,parts).gap>=110
    if(key==='cushionGap'){input.max=plan.room;input.value=scatterPlan(pad,parts).gap}
    if(patch[key]!=null)input.value=patch[key]
    input.previousElementSibling.value=Math.round(input.value*input.dataset.k)+input.dataset.unit
@@ -128595,7 +128698,11 @@ function needleCommand(cmd,el){
   if(cmd==='plumpPick'){
    const next=el.dataset.cushion
    if(scatters.has(next)&&!parts[next]?.away)refit.id=next
-  }else e.plump=el.dataset.view
+   if(next==='aftPillow')e.pairLens=false
+  }else{
+   e.pairLens=el.dataset.view==='pair'
+   e.plump=e.pairLens?'sofa':el.dataset.view
+  }
   needleCard()
   return true
  }
