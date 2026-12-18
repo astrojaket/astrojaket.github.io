@@ -2914,6 +2914,13 @@ body:has(#doing.passage) header{display:none}
 /* The maker's stamp and three measures share a single workshop draft. */
 #shop.roastShop .dailyRoast{display:grid;gap:3px;font-size:12px;color:#d6e0df;background:#ffffff08;padding:9px 10px;border-radius:8px;margin:5px 0 8px}
 .dailyRoast b{color:#efc989}
+#shop.millBench [aria-pressed=true]{border-color:#d5a967;color:#ffe0ad;background:#51381f69}
+#shop.millBench .mixLine{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:7px;margin:5px 0}
+#shop.millBench .mixLine>*{min-width:0;padding:6px;font-size:12px;min-height:34px}
+#shop.millBench .mixLine>:first-child{flex:1;text-align:left;overflow-wrap:anywhere}
+#shop.millBench .mixLine>:last-child{min-width:0}
+#shop.millBench .mixLine [data-cmd=jarErase]{color:#f6c6ad;font-size:16px}
+#shop.millBench #mixNote{display:block;font-size:12px;margin-bottom:8px;color:#ffdaa1}
 #shop.roastShop .roastRow,.roastStains,.roastFill{display:flex;gap:5px;align-items:center}
 #shop.roastShop .roastRow button{flex:1;min-width:0;font-size:12px;padding:6px 0;min-height:39px}
 .roastRow i{display:inline-block;border:1px solid #f5cd9688;width:10px;height:14px;border-radius:50%;transform:rotate(32deg);margin:0 6px -2px 0}
@@ -83533,7 +83540,7 @@ function drawCabin(dt){
  if(folio)holdGuide(folio.root,dt)
  if(refit?.oil?.rub)advanceRub(refit.oil,dt)
  if(bootEdit?.tab==='fit')stridePreview(dt)
- walkCycle(dt);poseExplorer();swingPull(dt);relaxPile();contactHand();trackBookPads();updateScreen()
+ walkCycle(dt);poseExplorer(refit?.stow?.manual&&refit.stow.spices?millPose(refit.stow,dt):null);swingPull(dt);relaxPile();contactHand();trackBookPads();updateScreen()
  settleInsignia()
  slideStow(dt);slideBedDrapes(dt);passScreens(dt);slideLinen(dt);slideWardrobe(dt);runPathLights(dt);traceAisle(dt)
  if(markTrial)frameCoat()
@@ -101907,7 +101914,7 @@ function homeProjects(){
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
   ownPlaceJob(),
   softNestJob(),
-  balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
+  jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -130591,9 +130598,22 @@ function spicePlan(parts=refitDefaults().drawers){
 function spicePrint(plan){
  if(!spiceRack)return
  const {name,paper,wood,metal,dose}=plan
+ const mark=jarMatch(dose)?.name||name.trim()||'Aster'
+ if(mark!==spiceRack.mark){
+  const c=spiceRack.plate
+  c.fillStyle='#242523';c.fillRect(0,0,1536,128)
+  c.fillStyle='#f7dba9';c.textAlign='center';c.font='bold 86px Georgia,serif'
+  c.fillText(mark,768,94,1260)
+  for(const x of [58,1478]){
+   c.beginPath();c.arc(x,64,19,0,tau);c.fill()
+   c.fillStyle='#715638';c.fillRect(x-17,61,34,6);c.fillStyle='#f7dba9'
+  }
+  spiceRack.badge.map.needsUpdate=true;spiceRack.mark=mark
+ }
  const key=[paper,name,life.bakery.spiceMedals||0].join('/')
  spiceRack.brass.color.set(metal);spiceRack.wood.color.set(wood)
  for(const [i,j] of spiceRack.items.entries()){
+  for(const m of j.shade)m.visible=false
   j.wheel.rotation.y=-dose[i]*tau/6
   if(key===spiceRack.key)continue
   const ink=spiceInks[i],rng=seed(547+i),map=j.label.map,c=map.image.getContext('2d')
@@ -130656,8 +130676,12 @@ function spicePrint(plan){
 function makeSpices(root,geo){
  const brass=new T.MeshStandardMaterial({metalness:.8,roughness:.3,vertexColors:true,bumpMap:fineGrain,bumpScale:.00004})
  const wood=new T.MeshStandardMaterial({map:oakMap,bumpMap:oakMap,bumpScale:.00009,roughness:.4})
+ const plate=canvas(1536,128),badge=new T.MeshStandardMaterial({map:texture(plate),metalness:.36,roughness:.38})
+ badge.map.anisotropy=8
+ mill(root,brass,0,.017,.032,.144,.014,.002,.001)
+ part(root,new T.PlaneGeometry(.14,.0116),badge,0,.017,.0331)
  const items=[]
- spiceRack={items,wood,brass}
+ spiceRack={items,wood,brass,badge,plate}
  mill(root,wood,0,.008,-.017,.242,.014,.096,.006)
  mill(root,wood,0,.017,.027,.24,.016,.009,.003)
  mill(root,wood,0,.017,-.061,.24,.016,.009,.003)
@@ -130728,19 +130752,191 @@ function makeSpices(root,geo){
    else st.setY(n,q.getY(n)/.18)
   }
   part(g,geo['spFill'+i],new T.MeshStandardMaterial({vertexColors:true,map:fill,bumpMap:fill,bumpScale:.00018,roughness:.95}),0,0,0)
-  items.push({g,wheel,label})
+  const shade=[0,1].map(()=>{
+   const m=shadow(g,0,.11224,0,.026,.026,1)
+   m.visible=false
+   return m
+  })
+  items.push({g,wheel,label,shade})
  }
  spicePrint(spicePlan())
+}
+// The dial is held by friction under two leather pads. Measure their
+// supporting plane once from the active glove cut, including its grips.
+function millContact(){
+ if(spiceRack.contact)return spiceRack.contact
+ const limb=explorer.limbs[1],pitch=-.493
+ const samples=limb.fingers.slice(0,2).map(({finger,tip},i)=>{
+  const a=finger.clone(false),b=tip.clone(false)
+  flexFinger({finger:a,tip:b},1,i,.702)
+  a.updateMatrix();b.updateMatrix()
+  const points=[]
+  for(const m of tip.children){
+   m.updateMatrix()
+   const matrix=a.matrix.clone().multiply(b.matrix).multiply(m.matrix)
+   const p=m.geometry.attributes.position
+   for(let j=0;j<p.count;j++)points.push(V().fromBufferAttribute(p,j).applyMatrix4(matrix))
+  }
+  return points
+ })
+ const q=new T.Quaternion()
+ let centre,pads,lo=-.43,hi=.43
+ for(let n=0;n<16;n++){
+  const roll=(lo+hi)*.5
+  q.setFromEuler(new T.Euler(pitch,0,roll,'YXZ'))
+  const axis=upAxis.clone().applyQuaternion(q.clone().invert())
+  const [a,b]=samples.map(group=>group.reduce((p,v)=>p.dot(axis)<v.dot(axis)?p:v))
+  if(a.dot(axis)>b.dot(axis))lo=roll
+  else hi=roll
+  pads=[a,b]
+  centre=a.clone().lerp(b,.5)
+ }
+ return spiceRack.contact={q,centre,pads}
+}
+function millDigits(l,t){
+ for(const [i,f] of l.fingers.entries()){
+  const held=[.702,.702,.282,.226][i]
+  flexFinger(f,1,i,T.MathUtils.lerp(.25,held,t))
+ }
+ l.thumb.rotation.set(-.32,.37,0)
+}
+function millPose(s,dt){
+ const turn=s.motion
+ if(!turn)return
+ const {item,from,sign}=turn,j=spiceRack.items[item]
+ if(deskBins[s.i].root.position.x<.4459)return
+ turn.clock+=dt
+ const t=turn.clock
+ const press=easeStep((t-.07)/.33)*(1-easeStep((t-.91)/.32))
+ const phase=easeStep((t-.415)/.48)
+ const angle=-sign*phase*pi/3
+ j.wheel.rotation.y=-from*pi/3+angle
+ if(t>=1.25){
+  s.motion=null;spicePrint(spicePlan())
+  millStatus(s)
+  return
+ }
+ if(phase>=.99&&!turn.clicked){turn.clicked=true;ping(310+item*72,.09)}
+ const {q,centre,pads}=millContact()
+ const point=j.g.localToWorld(V(0,.1121,0))
+ const base=spiceRack.items[1].g.getWorldPosition(V())
+ const rotation=new T.Quaternion().setFromAxisAngle(upAxis,2.17+sign*pi/6+angle).multiply(q)
+ const wrist=point.clone().sub(centre.clone().applyQuaternion(rotation))
+ for(const [k,m] of j.shade.entries()){
+  m.visible=press>.9
+  if(m.visible){
+   const local=j.g.worldToLocal(pads[k].clone().applyQuaternion(rotation).add(wrist))
+   m.position.set(local.x,.11224,local.z);m.material.opacity=.78*easeStep((press-.9)*10)
+  }
+ }
+ const home=V(-1.173,1.019,base.z-.278)
+ wrist.lerp(home,1-press);wrist.y+=.067*Math.sin(press*pi)
+ rotation.slerp(new T.Quaternion().setFromEuler(new T.Euler(-.59,1.74,-.28,'YXZ')),1-press)
+ const job={kind:'season',hips:V(-.826,.893,base.z+.109),wrist,rotation,press}
+ return job
+}
+function jarBlends(parts=refitDefaults().drawers){
+ return Array.from({length:3},(_,i)=>{
+  const b=parts?.blends?.[i]
+  return b?.name&&Array.isArray(b.dose)?{name:String(b.name).slice(0,18),dose:spicePlan({spices:b}).dose}:null
+ })
+}
+function jarMatch(dose){
+ return jarBlends().find(b=>b&&b.dose.join()===dose?.join())
+}
+function blendTitle(dose){
+ const mix=jarMatch(dose)
+ return (mix?mix.name+' · ':'')+spiceSummary(dose)
+}
+function blendAward(dose){
+ const mix=jarMatch(dose)
+ if(!mix||life.jobs.includes('jarBlend')||dose.filter(Boolean).length<2)return ''
+ life.jobs.push('jarBlend');save.loom.yarn++
+ return '<p>'+esc(mix.name)+' · First signature bake · +1 yarn for the loom</p>'
+}
+function jarJob(){
+ return {id:'jarBlend',name:'A pinch of home',place:'Supplies · Galley',prize:'1 yarn',
+  path:'M5 5H19V9H5ZM8 9L5 14V20H19V14L16 9M9 5V2M12 5V2M15 5V2M9 15H15',
+  text:'Set at least two spices above zero. Name your blend, choose Keep, then save and bake a fruit tart with it. Your first room is free if you need a galley.',
+  tip:'Try two notches of cinnamon and one of cacao. Tap a saved blend to set all three jars.',
+  actions:[['Turn by hand',()=>{openSpices();refitCommand({dataset:{cmd:'jarStart'}})}],save.rooms.includes('kitchen')?['Bake a tart',()=>bakery(undefined,false,true)]:['Rooms +',()=>backHome('rooms')],['Grow fruit',growFruit]]}
+}
+function blendBook(s,btn,v){
+ const mixes=jarBlends(),match=jarMatch(v.dose)
+ return '<div class="roastFill"><b>My blends · '+mixes.filter(Boolean).length+'/3</b><span>Tap to recall · × removes</span></div>'+
+  mixes.map((b,i)=>b?'<div class="mixLine">'+btn('jarRecall',esc(b.name)+' · '+b.dose.join(' / '),'data-mill data-mix="'+i+'" aria-pressed="'+(b.name===match?.name)+'"')+btn('jarErase','×','data-mill data-mix="'+i+'" aria-label="Remove '+esc(b.name)+'"')+'</div>':'').join('')+
+  '<div class="mixLine"><input maxlength="18" id="blendName" aria-label="Blend name" placeholder="Name your blend" value="'+esc(s.blendName||'')+'">'+btn('jarKeep',match?'Rename':'Keep','data-mill')+'</div>'+
+  '<span id="mixNote" role="status"></span>'
+}
+function editBlends(s,cmd,i){
+ const list=jarBlends(),v=spicePlan()
+ if(cmd==='jarRecall')v.dose=list[i].dose.slice()
+ if(cmd==='jarErase')list[i]=null
+ if(cmd==='jarKeep'){
+  const name=$('#blendName').value.trim(),info=t=>$('#mixNote').textContent=t
+  if(v.dose.filter(Boolean).length<2)return info('Set two or more jars above zero.')
+  if(!name)return info('Give the blend a name first.')
+  const at=list.findIndex(b=>b&&b.dose.join()===v.dose.join())
+  if(list.some(b=>b?.name.toLowerCase()===name.toLowerCase()))return info('This name is in use. Try another.')
+  if(at<0&&!list.includes(null))return info('Remove a blend with × to free a slot. Undo restores it.')
+  list[at<0?list.indexOf(null):at]={name,dose:v.dose.slice()}
+ }
+ recordFinish()
+ Object.assign(refit.parts.drawers??={},{spices:v,blends:list})
+ s.blendName=''
+ spicePrint(v);refitPanel()
+}
+function millStatus(s){
+ const active=s.motion,i=s.jar
+ const live=$('#millLive')
+ if(!live)return
+ live.textContent=spiceNames[i]+' · '+spicePlan().dose[i]+(active?' · Turning':' · Ready')
+ for(const b of $('#shop').querySelectorAll('[data-mill]'))b.disabled=!!active
+}
+function turnMill(s,i,sign){
+ if(s.motion)return
+ const v=spicePlan(),from=v.dose[i]
+ recordFinish()
+ v.dose[i]=(from+sign+6)%6
+ ;(refit.parts.drawers??={}).spices=v
+ s.jar=i
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+  spicePrint(v);ping(310+i*72,.09)
+ }else s.motion={item:i,clock:0,sign,from}
+ refitPanel()
+}
+function millPanel(s,btn){
+ const v=spicePlan(),i=s.jar
+ const choose=spiceNames.map((name,k)=>btn('jarPick',name+' '+v.dose[k],'data-mill data-jar="'+k+'" aria-pressed="'+(k===i)+'"')).join('')
+ card('Turn by hand','<div class="refitNav">'+choose+'</div>'+
+  '<div class="refitBody"><div class="dailyRoast"><b id="millLive" role="status"></b><span>Tap a lid or turn the selected jar below.</span></div>'+
+  '<div class="roastRow">'+btn('jarDown','−1 notch','data-mill')+btn('jarUp','+1 notch','data-mill')+'</div>'+
+  '<div class="dailyRoast"><b>'+esc(blendTitle(v.dose))+'</b><span>'+spiceAdvice(v.dose)+'</span></div>'+
+  blendBook(s,btn,v)+'<div class="refitNav">'+btn('jarInspect',s.side?'Dial view':'Side view')+btn('jarExit','Labels & finish')+'</div></div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+btn('undo','Undo','id="undoFinish" '+(refit.past.length?'':'disabled'))+
+  btn('save','Save')+btn('saveSpice',save.rooms.includes('kitchen')?'Save & mix':'Save & rooms','','primary')+'</div>','bespoke windShop roastShop millBench')
+ $('#blendName').oninput=e=>s.blendName=e.target.value
+ millStatus(s)
+}
+function millCommand(s,cmd,el){
+ if(cmd==='jarUp'||cmd==='jarDown')return turnMill(s,s.jar,cmd==='jarUp'?1:-1)
+ if(['jarKeep','jarRecall','jarErase'].includes(cmd))return editBlends(s,cmd,+el.dataset.mix)
+ if(cmd==='jarPick')s.jar=+el.dataset.jar
+ if(cmd==='jarStart'){s.manual=true;s.jar=0;s.side=true}
+ if(cmd==='jarInspect')s.side=!s.side
+ if(cmd==='jarExit'){s.manual=false;s.above=false}
+ refitView('bin');refitPanel()
 }
 function spiceView(s){
  const at=stowStyle(refit.parts.drawers).order.indexOf('bakery')
  s.i=Math.floor(at/3)
- const pitch=s.above?1.425:.689,dist=s.above?.221:.206
+ const pitch=s.manual?(s.side?.51:.981):s.above?1.425:.689,dist=s.manual?.397:s.above?.221:.206
  const z=s.i-2.64-(at%3-1)*.29
- standAt(-1.475+dist*Math.cos(pitch),(s.above?.8:.766)+dist*Math.sin(pitch),z,pi/2,-pitch)
+ const yaw=s.manual?(s.side?.819:1.297):pi/2
+ standAt(-1.475+dist*Math.cos(pitch)*Math.sin(yaw),(s.manual?.815:s.above?.8:.766)+dist*Math.sin(pitch),z+dist*Math.cos(pitch)*Math.cos(yaw),yaw,-pitch)
  const rect=$('#shop')?.getBoundingClientRect(),small=innerWidth<=700
  const w=small?innerWidth:rect?.left??innerWidth,h=Math.max(92,(small?rect?.top??innerHeight:innerHeight)-112)
- return 360/pi*Math.atan(.5*innerHeight*Math.max((s.above?.282:.327)/w,(s.above?.158:.218)/h)/dist)
+ return 360/pi*Math.atan(.5*innerHeight*Math.max((s.manual?.447:s.above?.282:.327)/w,(s.manual?.349:s.above?.158:.218)/h)/dist)
 }
 function openSpices(back){
  closePanel();viewBefore=snapshot();openRefit('drawers')
@@ -130754,6 +130950,7 @@ function spiceTap(e){
  for(let o=hit?.object;o;o=o.parent){
   const i=spiceRack.items.findIndex(j=>j.g===o)
   if(i<0)continue
+  if(refit.stow.manual)return turnMill(refit.stow,i,1)
   const el=$('[data-prop=dose'+i+']')
   el.value=(+el.value+1)%6
   el.oninput();el.onchange()
@@ -130775,10 +130972,11 @@ function spiceAdvice(dose){
  return (life.bakery.spiceMedals&(1<<i)?'✓ Paired':'For a gold seal')+' · Fill the inner ring with '+orchardFruit[i][0]+'.'
 }
 function spicePanel(s,btn){
+ if(s.manual)return millPanel(s,btn)
  const v=spicePlan(),galley=save.rooms.includes('kitchen')
  const medals=life.bakery.spiceMedals||0
  card('Baking spices','<div class="refitNav">'+btn('spiceTop',s.above?'Labels':'Dials')+
-  btn('spiceBack','Tray')+'<button id="spiceClear">Zero all</button></div>'+
+  btn('jarStart','By hand')+btn('spiceBack','Tray')+'<button id="spiceClear">Zero all</button></div>'+
   '<div class="refitBody"><div class="dailyRoast"><b>Tap a jar to turn it · 0 to 5</b><span id="pairAdvice"></span></div>'+
   spiceNames.map((name,i)=>finishDial('dose'+i,(medals&(1<<i)?'✓ ':'')+name,0,5,1,v.dose[i])).join('')+
   '<small role="status" id="fitNote"></small>'+
@@ -131606,6 +131804,7 @@ function frameBin(){
 }
 function stowCommand(cmd,el){
  const r=refit
+ if(r.stow?.spices&&cmd.startsWith('jar')){millCommand(r.stow,cmd,el);return true}
  if(windTools(cmd,el))return true
  if(cmd==='spices')r.stow={spices:true,closed:false}
  else if(cmd==='spiceTop')r.stow.above=!r.stow.above
@@ -145020,6 +145219,9 @@ function refitCommand(el){
  if(refit?.damask)return el.dataset.cmd==='cancel'?leaveActivity():undefined
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
+ if(r.stow?.spices&&r.stow.motion&&(!cmd.startsWith('jar')||cmd==='jarExit')){
+  r.stow.motion=null;spicePrint(spicePlan())
+ }
  if(id===stepID&&cmd.startsWith('punch'))return deckPattern(cmd,el.dataset.n)
  if(id===rackID&&cmd.startsWith('rack'))return rackCommand(cmd,+el.dataset.n)
  const s=fittingsByName.get(id)
@@ -157345,7 +157547,7 @@ function bakery(recipe,atOven=false,fromRack=false){
   $('#cutTart').textContent=stowed?'Hang the wheel on the utensil rail':style.strips?.length?'Recut lattice · '+style.strips.length+' strips':'Cut lattice'
   $('#plainTart').hidden=!style.strips?.length
   $('#ovenTart').disabled=$('#bakeTart').disabled=!ready||life.fruit<1||needsMint()
-  $('#dust').textContent=spiceSummary(style.dose)+(style.dose?.[2]?' · Costs 1 mint':'')
+  $('#dust').textContent=blendTitle(style.dose)+(style.dose?.[2]?' · Costs 1 mint':'')
   $('#dustHint').textContent=needsMint()?'Harvest mint at the window, adjust the jars or remove the mix.':style.dose?.some(Boolean)?spiceAdvice(style.dose):''
   $('#plainMix').hidden=!style.dose?.some(Boolean)
   $('#undoTart').disabled=!past.length
@@ -157382,7 +157584,7 @@ function bakery(recipe,atOven=false,fromRack=false){
   book.lastBaked=book.served
   book.finishes??={}
   book.finishes[book.served]={...style}
-  const paired=spiceAward(pattern,style.dose)
+  const paired=spiceAward(pattern,style.dose)+blendAward(style.dose)
   useFruit(1);voyage.cooked++;voyage.meals++;life.snacks+=aboard().length
   reward(35+(bonus?50:0),bonus?'Daily tart delivered':'Fresh fruit tart')
   showTart()
@@ -182670,7 +182872,7 @@ function applySofaWeight(weight){
  }
  if(typeof pressChecks==='function')pressChecks(weight)
 }
-function poseExplorer(){
+function poseExplorer(milling=null){
  const carrying=gesture?.kind==='collect'&&gesture.grasp>0?gesture:null
  const lounge=explorer.lounge,rest=lounge?easeStep(lounge.t):0
  const seat=lounge?.seat??seatPose
@@ -182683,13 +182885,13 @@ function poseExplorer(){
  const rubbing=typeof refit!=='undefined'&&refit?.oil?.rub
  const writing=fieldRead?.sketch?.writer
  const trying=bootEdit?.tab==='fit'
- const e=explorer,job=writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=trying?fittingEye():cabinEye.position
- e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!trying&&$('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
+ const e=explorer,job=milling||writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=trying?fittingEye():cabinEye.position
+ e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!milling&&!trying&&$('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  // The workshop hides the body while testing the supported cloth.
  if(typeof checkDraft!=='undefined'&&checkDraft)applySofaWeight(checkDraft.pressure)
  if(!e.root.visible)return
- if(writing||operating||fitting||job?.kind==='budRelease'&&!job.walking)e.pace=0
+ if(milling||writing||operating||fitting||job?.kind==='budRelease'&&!job.walking)e.pace=0
  const quartering=job?.kind==='orchardPress'&&job.hips
  const plantingNow=job?.kind==='transplant'&&job.hips
  const handling=plantingNow||job?.kind==='vial'&&job.hips
@@ -182704,7 +182906,7 @@ function poseExplorer(){
  const unpacking=(job?.kind==='sewingTray'||job?.kind==='keepsake'||job?.kind==='blanketDrawer'||job?.kind==='inkDrawer')&&job.hips
  const pouring=job?.kind==='portion',pulling=unpacking||job?.kind==='pantry'||job?.kind==='surveyTray',stirring=whisking||job?.kind==='simmer'
  if(unpacking||filtering||brewing||picking||pouring||stirring&&job.hips)e.pace=0
- const yaw=trying?pi/2:job?.library&&!job.walking&&job.t<3.38?job.yaw:job?.nookStep!=null?job.pose.yaw:writing?pi/2:pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
+ const yaw=milling||trying?pi/2:job?.library&&!job.walking&&job.t<3.38?job.yaw:job?.nookStep!=null?job.pose.yaw:writing?pi/2:pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
  const seated=job?.sit??(seat?1:0),bend=job?.bend||0
  const sitting=(seat||job?.pose)?.a,privateBed=sitting==='privateBed'
  if(typeof setWeight==='function')setWeight(seat||job?.pose,sitting==='windowSet'?easeStep((seated-.71)/.29):0)
@@ -182731,6 +182933,7 @@ function poseExplorer(){
   hips.y-=.672+.101*bend
  }
  if(filtering||atSill||picking||pouring||brewing||stirring&&job.hips)hips.copy(job.hips)
+ if(milling)hips.copy(milling.hips)
  if(writing)hips.set(-1.259,.901,writing.centre.z+.094*writing.side)
  if(unpacking)hips.copy(job.hips)
  else if(pulling&&job.feet)hips.addScaledVector(forward,-job.lean)
@@ -182742,6 +182945,7 @@ function poseExplorer(){
  const twist=job?.library?job.glance||0:reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
  const turn=job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.left?.92:-.92,job.turn||0):twist
  e.chest.position.copy(hips);e.chest.rotation.set(unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?-.55*job.t:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
+ if(milling)e.chest.rotation.x=-.635
  if(writing)e.chest.rotation.x=-.834
  if(job?.bedside)e.chest.rotation.x=-.94*bend
  const base=hips.clone()
@@ -182807,7 +183011,7 @@ function poseExplorer(){
   if(e.pace>.2&&lift<.015&&tread>=.064&&Math.abs(foot.y-tread-.086)<.003&&typeof pressRunner==='function')
    pressRunner(boot,foot.x,foot.z,boot.rotation.y)
   const shoulder=local(hips,.2*s,.474,.201*bend+.024)
-  if(writing||unpacking||filtering||operating||sharing||eating||twist||rest||picking||pouring||brewing||stirring||job?.bedside){
+  if(milling||writing||unpacking||filtering||operating||sharing||eating||twist||rest||picking||pouring||brewing||stirring||job?.bedside){
    const span=atSill?.2-.009*job.t:rest&&!twist?.2-.009*rest:.191
    shoulder.set(span*s,.474,-.024).applyQuaternion(e.chest.quaternion).add(hips)
   }
@@ -183011,6 +183215,9 @@ function poseExplorer(){
    relaxedArm(stance,e,s,shoulder,wrist,orientation,pole,yaw)
    curl=T.MathUtils.lerp(curl,(.47+.052*s+.021*stance.air)*(1-(s>0?stance.raise:0)),stance.mix)
   }
+  if(milling&&s>0){
+   wrist.copy(milling.wrist);orientation.copy(milling.rotation);pole.set(1,-.52,-.33).lerp(V(0,0,1).applyQuaternion(orientation),.47*milling.press)
+  }
   if(writing)penArm(writing,l,wrist,orientation,pole)
   if(job?.nap&&reaching)floatGlove(l,goal,wrist,orientation,curl)
   twoBone(shoulder,wrist,.319,.287,pole,l.upper,l.arm)
@@ -183114,6 +183321,7 @@ function poseExplorer(){
   if(reading?.turn)readingThumb(l,reading.turn.progress)
   if(writing&&writing.side===s)writeDigits(l)
   else if(l.penLeather)restWritingGlove(l)
+  if(milling&&s>0)millDigits(l,milling.press)
   if(l.pad.visible)fitThumb(l)
  }
  e.waist(seated)
