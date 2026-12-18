@@ -2850,6 +2850,14 @@ body:has(#doing.passage) header{display:none}
 #shop.actionBench .refitNav button{flex:1;padding-inline:3px;white-space:nowrap}
 #shop.actionBench .refitBody{padding:0 4px}
 #shop.actionBench .tiny{margin:0}
+.sequenceTools{display:flex;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+#sequenceMode{font-size:13px;min-height:34px;padding:5px 9px}
+#sequenceMode[aria-pressed=true]{color:#91ede0;border-color:currentColor}
+#seriesInks:not([hidden]){display:flex;align-items:center;gap:8px;max-width:100%}
+#seriesInks>input:first-child{min-width:0;width:150px;height:34px;font-size:14px}
+#seriesInks label{display:flex;align-items:center;gap:4px;font-size:12px}
+#seriesInks label input{width:34px;min-width:32px;min-height:32px;padding:1px}
+#shop.actionBench #burstPhases{text-align:center;color:#ffd697;letter-spacing:.07em;font-size:11px;line-height:14px}
 .exposures{display:flex;gap:7px;margin:12px auto;max-width:440px}
 .exposures button.sub{flex:1;min-width:0;position:relative;display:block;padding:4px 4px 6px;border:1px solid #8eabbd5c;font:12px monospace;white-space:nowrap}
 .exposures button[aria-pressed=true]{border-color:#91ede0;background:#205351;color:white;box-shadow:0 0 0 1px #91ede0}
@@ -85301,6 +85309,17 @@ function coatMaterial(fur,mark,k){
      float bend=region==2.?.43+.32*sin(13.*groom.z+6.*groom.y):-.12;
      float strand=groom.z-bend*groom.y+.0017*sin(68.*groom.y+35.*groom.x);
      shaft=vec2(.89*strand+.48*comb.x,comb.x-.19*strand);
+     if(region==3.){
+      // The short sleeve turns into the paw, fanning around the
+      // carpus. Follow the follicle chart through wrist rotation.
+      float heel=1.-smoothstep(-.013,.064,groom.y);
+      float fan=smoothstep(.013,.071,groom.z)*heel;
+      float curve=.18*groom.y+.004*sin(31.*groom.y+19.*groom.z);
+      float fall=groom.z+curve+.002*cos(57.*groom.x-26.*groom.y);
+      float part=groom.x+.0018*sin(84.*fall+26.*groom.x);
+      shaft=vec2(.78*fall+.51*part,part-.22*fall);
+      shaft=mix(shaft,vec2(part,part*.69+.27*groom.y),fan);
+     }
     }
     if(region==5.){
      float x=abs(groom.x),y=groom.y,z=groom.z;
@@ -85416,6 +85435,7 @@ function coatMaterial(fur,mark,k){
      float track=dot(comb,vec3(.55,.96,-.31));
      if(region==3.){
       float tip=1.-smoothstep(-.028,.018,groom.y);
+      track=groom.y+.16*groom.z+.14*groom.x;
       float split=sin(345.*groom.x)*.0017*tip;
       shaft.x=mix(shaft.x,comb.x+split-.07*comb.z,.83*tip);
       track=mix(track,groom.z-.55*groom.y,tip);
@@ -85537,6 +85557,13 @@ function coatMaterial(fur,mark,k){
        streak=mix(streak,(.46*bunch+.49*guard+.41*down+.39*curl)*(.77+.86*loft.y),amount);
       }
      #endif
+     if(region==3.){
+      // Suppress the regular cross-hatch where the sock catches
+      // hard sunlight. Keep the underlying colour and toe clefts.
+      float nap=texture2D(fibreGrain,vec2(shaft.y+.001*strand,track)*vec2(3.92,.81)).r-.5;
+      streak=.35*strand+.26*nap+.23*locks+.16*split;
+      plume=0.;
+     }
      plume*=.18;
     }
    #endif
@@ -86143,6 +86170,7 @@ function growCoat(geo,zone,count,len,k){
    u.set(x*2.6-(.33*ridge+.14*(tuft-.5))*fan*toes,-1+.49*toes,-.12+1.13*toes)
    const wrist=ease(y,-.21,-.166)*(1-ease(y,-.142,-.096))
    u.x+=wrist*(.17*(tuft-.5)+4*x)
+   u.z+=wrist*(.41+.24*tuft)-.23*ease(y,-.114,-.024)+.11*Math.sin(52*x+24*y+36*z)
    l*=1+wrist*(.9+.95*tuft)
    l*=1+.23*toes+(.19+.63*tuft)*fan*ease(-y,.201,.231)
   }
@@ -99284,7 +99312,7 @@ function rigPet(root,fur,k){
  }
  return legs
 }
-function bendLeg(upper,lower,foot,fore,fold,air,perched,drop=0,breath=0){
+function bendLeg(upper,lower,foot,fore,fold,air,perched,drop=0,breath=0,extension=0){
  const {x,y,z}=foot.position
  const feline=foot.userData.catFore||foot.userData.catHind
  const curl=foot.userData.catFore?fold:0
@@ -99294,12 +99322,12 @@ function bendLeg(upper,lower,foot,fore,fold,air,perched,drop=0,breath=0){
  // With the toes flexed the hock tucks back towards the haunch.
  // Keep the shin in front of that joint through the recovery stroke.
  const recovery=foot.userData.catHind?foot.userData.recovery:0
- const kneeY=y*(fore?.495:.555)+.016-drop+.005*curl+.035*rear+.018*recovery
+ const kneeY=y*(fore?.495:.555)+.016-drop+.005*curl+.035*rear+.018*recovery+extension*(fore?-.014:.019)
  // The seated cat bears slightly more weight on one side. Let the
  // shoulder glide over the bent elbow without moving either wrist.
  const planted=foot.userData.catFore?perched*(1-fold):0
  const side=Math.sign(foot.parent.position.x)
- const kneeZ=z*.48+(fore?-.04+.029*perched*(1-fold)+.009*curl:-.052)*(1+fold*.62+.44*air)+.034*rear-(.026+.005*side)*planted-.037*recovery
+ const kneeZ=z*.48+(fore?-.04+.029*perched*(1-fold)+.009*curl:-.052)*(1+fold*.62+.44*air)+.034*rear-(.026+.005*side)*planted-.037*recovery+extension*(fore?.05:.042)
  upper.position.set(.38*x,kneeY,kneeZ);lower.position.copy(upper.position)
  // XYZ rotates the rest axis about Z before X. Use the full length
  // of its projection in the YZ plane when a paw crosses the midline.
@@ -99308,11 +99336,14 @@ function bendLeg(upper,lower,foot,fore,fold,air,perched,drop=0,breath=0){
  lower.rotation.z=Math.atan2(.62*x,articulated?reach:Math.max(.05,kneeY-y))
  // The top of the hock belongs inside the folded thigh. Aim it
  // toward the midline so its outside edge stays under the haunch.
- const pivotZ=fore?-.055*perched*(1-fold)+(.039+.004*side+.003*breath)*planted:.014+.024*rear
- const pivotY=fore?.094:.022+.091*rear
+ const pivotZ=fore?.022*extension-.055*perched*(1-fold)+(.039+.004*side+.003*breath)*planted:.014+.024*rear
+ const pivotY=fore?.094:.022+.091*rear+.017*extension
  upper.rotation.x=-Math.atan2(kneeZ-pivotZ,pivotY-kneeY)
  if(!fore)upper.rotation.z=(.53-.11*rear)*Math.sign(foot.parent.position.x)+.38*x/.171
  lower.rotation.x=-Math.atan2(z-kneeZ,kneeY-y)
+ // Unroll the toes with the forearm, then offer a level palm just
+ // before landing. The hind digits trail the extended ankle.
+ if(extension)foot.rotation.x=T.MathUtils.lerp(foot.rotation.x,lower.rotation.x+(fore?.428-.061*side:.776),extension)
  upper.scale.y=Math.hypot(pivotY-kneeY,kneeZ-pivotZ)/.171
  lower.scale.y=(articulated?Math.hypot(.62*x,reach):reach)/.109
 }
@@ -99920,6 +99951,8 @@ function walkFriend(dt,k){
  const transit=air?leapPose(w,t,perch,deckY):null
  const sofaJump=air&&!k&&!w.bunk&&!w.quilt&&!w.pouf&&w.bed==null
  const sofaDescent=sofaJump&&w.state==='down'
+ const blend=T.MathUtils.lerp,smooth=T.MathUtils.smootherstep
+ const extension=sofaDescent?smooth(t,.341,.522)*(1-smooth(t,.619,.816)):0
  const bound=boundLook(w,k,air,t,transit?.pitch??0)
  const spring=rabbitSpring(t,bound,air)
  const leap=transit?.reach??0
@@ -99977,7 +100010,6 @@ function walkFriend(dt,k){
   m.settle+=clamp(goal-m.settle,-dt*2.2,dt*1.37)
  }
  const fold=T.MathUtils.smootherstep(m.settle,0,1)
- const blend=T.MathUtils.lerp,smooth=T.MathUtils.smootherstep
  const nestPress=w.quilt&&seated&&!petTrial&&!k
  if(nestPress)w.replyWeight=clamp((w.replyWeight??0)+(reply?1:-1)*dt*3.4,0,1)
  else w.replyWeight=0
@@ -100163,6 +100195,11 @@ function walkFriend(dt,k){
    hip.position.z=blend(-.164+(k===0?.37:.49)*foot.position.z+(k===1?-.011:.057)*pelvis,k===0?-.104:k===1?-.194:-.136,tucked)
    hip.rotation.x=blend((-.11+.25*upright)-(k===0?.71:.35)*step*velocity,.42,tucked)
    hip.rotation.y=-.25*s*tucked
+   if(extension){
+    hip.rotation.x+=.31*extension
+    hip.position.z-=.022*extension
+    hip.position.y+=.019*extension
+   }
    // Draw the top of the thigh into the pelvis while extending the
    // stifle. Keep the seated and curled muscle volumes unchanged.
    const stride=(1-upright)*(1-tucked)
@@ -100254,7 +100291,12 @@ function walkFriend(dt,k){
    const airborne=smooth(t,.359,.49)*(1-smooth(t,extendHock?.565:.669,.818))
    const trail=smooth(t,.463,.674)
    const leadSide=s*(w.state==='up'?-1:1)
-   foot.position.z+=airborne*(fore?.065+.022*leadSide:.069-.158*trail-.019*leadSide)
+   if(sofaDescent&&!fore){
+    // Follow the push off the cushion with a long trailing hock.
+    // Draw one foot under the pelvis just before the other.
+    const push=smooth(t,.333,.522)*(1-smooth(t,.564+.025*s,.803+.011*s))
+    foot.position.z-=(.087+.02*s)*push
+   }else foot.position.z+=airborne*(fore?.065+.022*leadSide:.069-.158*trail-.019*leadSide)
   }
   if(bound&&air){
    // Extend through the hocks, then gather under the hips. The dog
@@ -100574,6 +100616,7 @@ function walkFriend(dt,k){
    const a=(fore?-.22:.61)*flex
    foot.rotation.x+=a
    foot.position.y+=.023*flex
+   if(sofaDescent)foot.position.y+=extension*(fore?.009*s:-.083+.01*s)
   }
   if(bound&&air){
    const fold=smooth(t,.349,.539)*(1-smooth(t,.564,.781))
@@ -100673,7 +100716,7 @@ function walkFriend(dt,k){
    hip.position.x+=.36*foot.position.x*flex
    for(const layer of hip.children)layer.morphTargetInfluences[2]=flex
   }
-  bendLeg(upper,lower,foot,fore,fold,leap,perched,elbowDrop,breath)
+  bendLeg(upper,lower,foot,fore,fold,leap,perched,elbowDrop,breath,extension)
   // Rotate about the elbow. On the wider sleeping dog, bring the
   // humerus under the shoulder blade without rotating the planted paw.
   if(fore){
@@ -101859,7 +101902,7 @@ function homeProjects(){
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
   ownPlaceJob(),
   softNestJob(),
-  helloJob(),spiceJob(),roastJob(),
+  sequenceJob(),helloJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -109225,7 +109268,14 @@ function keepPrint(d,el,frame=false){
  }
  life.photos.unshift(print)
  const commission=(d.awake?alertJob:napJob)(d.portrait)
- if(d.flight?.ready&&!life.jobs.includes('midair')){
+ if(d.series){
+  if(d.series.complete&&!life.jobs.includes('threeBeats')){
+   life.jobs.push('threeBeats');save.loom.yarn++;save.loom.flax++
+   tell('Three beats · +1 yarn and 1 flax')
+  }
+  persist()
+ }
+ else if(d.flight?.ready&&!life.jobs.includes('midair')){
   life.jobs.push('midair');save.loom.dye++;save.loom.flax++
   persist();tell('Midair portrait · +1 dye and 1 flax')
  }
@@ -118856,7 +118906,7 @@ function actionCamera(previous){
  viewBefore=snapshot()
  openRefit('seatCover2')
  refit.view='landing'
- refit.landing={at:shotStart,angle:-23,zoom:106,height:84,across:0,rise:0,...previous,photo:true,play:false}
+ refit.landing={at:shotStart,angle:-23,zoom:106,height:84,across:0,rise:0,interval:120,...previous,photo:true,play:false}
  refit.evening=previous?.evening??save.dim
  lighting();refitPanel()
 }
@@ -118888,6 +118938,11 @@ function actionPose(dt,k,r){
  const bar=$('#actionTime')
  if(bar){
   bar.value=Math.round(r.at)
+  const marks=$('#burstPhases')
+  if(marks){
+   const labels=burstPhases(r).map(n=>n<airStart?'Launch':n<=airEnd?'Flight':'Landing').join(' · ')
+   if(labels!==marks.textContent)marks.textContent=labels
+  }
   const label=shotInFlight(r.at)?'In flight':r.at<airStart?'Push off':t<1?'Touch down':'First steps'
   if(bar.getAttribute('aria-valuetext')!==label){
    bar.setAttribute('aria-valuetext',label);$('#actionStage').textContent=label
@@ -118913,30 +118968,128 @@ function actionShutter(burst=false){
  const r=refit.landing
  r.play=false
  const at=r.at
- // 120 ms of cabin time between frames. Shift the strip at either
- // end so that the exact instant selected is always included once.
- const gap=.12*sofaTicks
- const pick=!burst||at<shotStart+gap?0:at>shotEnd-gap?2:1
- const frames=Array.from({length:burst?3:1},(_,i)=>{
-  r.at=at+(i-pick)*gap
+ const instants=burst?burstPhases(r):[at],pick=instants.indexOf(at)
+ const frames=instants.map(instant=>{
+  r.at=instant
   return exposeJump(r)
  })
  r.at=at
  leaveActivity()
  developing={...frames[pick]}
- if(burst)developing.burst={frames,pick}
+ if(burst)developing.burst={frames,pick,sequence:!!r.sequence,design:r.design}
  ping(990,.12);develop()
+}
+// Three separate exposures on a single sheet. The click-selected
+// frame stays prominent regardless of where it falls in the jump.
+function sequenceJob(){
+ return {id:'threeBeats',name:'Three beats',place:'Action camera · Darkroom',prize:'1 yarn · 1 flax',
+  path:'M2 5H22V19H2ZM15 5V19M15 12H22M5 14L8 10L12 14',
+  text:'Tell a story in three photographs. Catch launch, flight and landing in a single burst. Keep the face and paws in all three frames.',
+  tip:'Adjust the burst interval and timing until the three phases appear. Choose Burst ×3. Tap a photo to make it the lead, sign your sheet and keep the print.',
+  actions:[['Make a series',()=>actionCamera({sequence:true,interval:260,at:761,angle:-30,height:116,zoom:112})],['Photo studio',()=>studio()]]}
+}
+function burstPhases(r){
+ // Keep the chosen instant at one end when a centred burst would
+ // run out of replay. Even the widest spacing fits three exposures.
+ const gap=r.interval*sofaTicks/1000
+ const pick=r.at<shotStart+gap?0:r.at>shotEnd-gap?2:1
+ return [0,1,2].map(i=>r.at+(i-pick)*gap)
+}
+function sequenceControls(d,strip,caption,process){
+ const b=d.burst,{frames,pick}=b
+ const wrap=document.createElement('div')
+ wrap.className='sequenceTools'
+ wrap.innerHTML='<button id="sequenceMode" class="sub">Three on one print</button>'+
+  '<div id="seriesInks"><input aria-label="Print title" maxlength="26" placeholder="Print title">'+
+  '<label>Paper<input type="color" aria-label="Paper colour"></label>'+
+  '<label>Ink<input type="color" aria-label="Ink colour"></label></div>'
+ strip.after(wrap)
+ const toggle=$('#sequenceMode'),settings=$('#seriesInks')
+ const [name,paper,ink]=settings.querySelectorAll('input')
+ name.value=b.design?.name??companion().name+' in motion'
+ paper.value=b.design?.paper??'#f4ecda'
+ ink.value=b.design?.ink??'#1b3940'
+ const complete=frames[0].flight.at<airStart&&frames[1].flight.ready&&frames[2].flight.at>airEnd
+ const advice=!frames.every(f=>f.flight.fits)?'Zoom out to include every face and paw':
+  !complete?'Retake for launch, flight and landing':life.jobs.includes('threeBeats')?'Three beats':'Keep for 1 yarn and 1 flax'
+ let selected=pick
+ function choose(i){
+  selected=i
+  const design={name:name.value,paper:paper.value,ink:ink.value}
+  const shot=frames[i]
+  Object.assign(d,shot)
+  d.flight={...shot.flight,sequence:b.sequence,design}
+  toggle.setAttribute('aria-pressed',String(b.sequence))
+  settings.hidden=!b.sequence
+  delete d.series
+  if(b.sequence){
+   const plate=sequencePlate(frames,i,design)
+   d.image=plate.image;d.stencil=plate.stencil
+   d.title=design.name.trim()||'Three beats'
+   d.series={complete:complete&&frames.every(f=>f.flight.fits)}
+   d.meta='Three frames · '+advice
+  }
+  caption.textContent=d.title+' · '+d.meta
+  process()
+ }
+ toggle.onclick=()=>{b.sequence=!b.sequence;choose(selected)}
+ for(const el of [name,paper,ink])el.oninput=()=>choose(selected)
+ choose(pick)
+ return choose
+}
+function sequencePlate(frames,lead,design){
+ const width=frames[lead].image.width,c=canvas(width,width*2/3)
+ const bits=new Uint8Array(192*128/8)
+ c.scale(width/1152,width/1152)
+ c.imageSmoothingQuality='high'
+ c.fillStyle=design.paper;c.fillRect(0,0,1152,768)
+ c.fillStyle=c.strokeStyle=design.ink
+ c.lineWidth=2
+ c.beginPath();c.ellipse(68,71,28,28,0,0,tau)
+ c.moveTo(23,94);c.lineTo(113,48);c.stroke()
+ c.beginPath();c.arc(103,53,6,0,tau);c.fill()
+ c.font='italic 51px Georgia,serif'
+ c.fillText(design.name.trim()||'Three beats',136,89,658)
+ c.font='bold 20px monospace';c.textAlign='right'
+ c.fillText('ASTER   /   03 FRAMES',1116,63)
+ c.font='20px monospace';c.fillText(frames[lead].flight.interval+' ms   ·   INTERVAL',1116,93)
+ c.fillRect(36,123,1080,2)
+ const others=[0,1,2].filter(i=>i!==lead)
+ function mount(i,x,y,w){
+  const f=frames[i],h=w*2/3,mask=atob(f.stencil)
+  c.drawImage(f.image,x,y,w,h)
+  // Match the three bit masks to the exact positions of the photos
+  // so a player can carry just the silhouettes through to the loom.
+  for(let row=0;row<h/6;row++)for(let col=0;col<w/6;col++){
+   const src=Math.floor((row+.5)*768/h)*192+Math.floor((col+.5)*1152/w)
+   const dst=(row+y/6)*192+col+x/6
+   if(mask.charCodeAt(src>>3)&1<<(src&7))bits[dst>>3]|=1<<(dst&7)
+  }
+  const stage=f.flight.at<airStart?'LAUNCH':shotInFlight(f.flight.at)?'FLIGHT':'LANDING'
+  c.font='bold 19px monospace';c.textAlign='left'
+  c.fillText('0'+(i+1)+'   /   '+stage,x,y+h+31)
+  c.font='19px monospace';c.textAlign='right'
+  c.fillText('+'+(i*f.flight.interval)+' ms',x+w,y+h+31)
+ }
+ mount(lead,36,150,684)
+ mount(others[0],744,150,372)
+ mount(others[1],744,450,372)
+ c.fillRect(36,664,684,1)
+ c.font='22px monospace';c.textAlign='left'
+ c.fillText('WINDOW SEAT    /    '+frames[lead].date,36,713,682)
+ return {image:c.canvas,stencil:btoa(String.fromCharCode(...bits))}
 }
 function mountBurst(d,process){
  const {frames,pick}=d.burst
  const strip=document.createElement('div')
  strip.className='exposures'
  strip.setAttribute('role','group')
- strip.setAttribute('aria-label','Choose one frame to keep')
+ strip.setAttribute('aria-label','Select a photograph')
  const caption=$('.developGrid p')
  caption.setAttribute('aria-live','polite')
  const paper=$('#proof').parentElement
  paper.after(strip)
+ const choose=sequenceControls(d,strip,caption,process)
  frames.forEach((shot,i)=>{
   const button=document.createElement('button'),thumb=canvas(246,164)
   const ms=Math.round((shot.flight.at-frames[pick].flight.at)/sofaTicks*1000)
@@ -118956,9 +119109,7 @@ function mountBurst(d,process){
    for(const b of strip.children)b.setAttribute('aria-pressed',String(b===button))
    // Keep developing controls and sample positions. Refresh the
    // actual image, palette and job eligibility as a single choice.
-   Object.assign(d,shot)
-   caption.textContent=d.title+' · '+d.meta
-   process()
+   choose(i)
   }
   strip.append(button)
  })
@@ -119007,7 +119158,7 @@ function exposeJump(r){
  const fits=m.root.visible&&m.eyes.every(o=>inFrame(o.getWorldPosition(pt)))&&
   m.legs.every(({foot,reach})=>inFrame(foot.localToWorld(pt.set(0,-.061,reach*.65))))
  const name=companion().name
- const flight={at:r.at,angle:r.angle,zoom:r.zoom,height:r.height,across:r.across,rise:r.rise,evening:cabinEvening(),ready:air&&fits}
+ const flight={fits,interval:r.interval,at:r.at,angle:r.angle,zoom:r.zoom,height:r.height,across:r.across,rise:r.rise,evening:cabinEvening(),ready:air&&fits}
  const advice=!air?'Catch the jump between push-off and touchdown':!fits?'Zoom out to include the face and paws':
   life.jobs.includes('midair')?'In full flight':'Keep for 1 dye + 1 flax'
  return {image:c.canvas,stencil:petStencil(m.root,x,y,width,height),title:name+(air?' in flight':r.at>=1000?' on the runner':' at the sofa'),date:when(save.t),
@@ -119019,13 +119170,14 @@ function actionPanel(){
  const light=(key,label,on)=>btn(key,label,'sub','aria-pressed="'+on+'"')
  const dial=(key,label,lo,hi,suffix)=>'<label class="dial">'+label+'<output>'+r[key]+suffix+'</output><input type="range" aria-label="'+label+'" min="'+lo+'" max="'+hi+'" value="'+r[key]+'" data-shot="'+key+'" data-unit="'+suffix+'"></label>'
  const prior=$('#shop.actionBench .refitBody')?.scrollTop||0
- card('Midair portraits',
-  '<div class="refitNav">'+btn('filmStart','Restart')+btn('filmPlay',r.play?'Pause':'Play slowly')+btn('filmBurst','Burst ×3')+btn('filmShoot','Capture','primary')+'</div>'+
+ card(r.sequence?'Three beats':'Midair portraits',
+  '<div class="refitNav">'+btn('filmStart','Restart')+btn('filmPlay',r.play?'Pause':'Play slowly')+btn('filmBurst','Burst ×3',r.sequence?'primary':'sub')+btn('filmShoot','Capture',r.sequence?'sub':'primary')+'</div>'+
   '<label for="actionTime" class="tiny">Replay · <span id="actionStage"></span></label>'+
   '<input id="actionTime" aria-label="Jump timing" type="range" min="'+shotStart+'" max="'+shotEnd+'" value="'+Math.round(r.at)+'">'+
   '<div class="refitBody"><div class="refitNav">'+light('day','Daylight',!cabinEvening())+light('evening','Lamplight',!!cabinEvening())+btn('filmCentre','Centre')+'</div>'+
   dial('angle','Camera angle',-56,21,'°')+dial('height','Camera height',30,158,' cm')+dial('zoom','Zoom',80,190,'%')+
-  '</div><small role="status">'+(life.jobs.includes('midair')?'Drag to compose. Keep a print to sample colours or frame it by the sofa.':
+  dial('interval','Burst interval',60,330,' ms')+
+  '</div><div class="tiny" id="burstPhases"></div><small role="status">'+(r.sequence?'Slide Replay to the gold band. Aim for launch, flight and landing, then choose Burst ×3.':life.jobs.includes('midair')?'Drag to compose. Keep a print to sample colours or frame it by the sofa.':
   'Drag to compose. Catch the face and paws in the gold interval for dye and flax.')+'</small>','bespoke needle landingBench actionBench')
  const border=document.createElement('div')
  border.id='shotBorder';border.tabIndex=0
