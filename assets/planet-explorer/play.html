@@ -2093,7 +2093,9 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.dropBench .dial{margin:13px 0}
 #shop.dropBench #fitNote{min-height:3em}
 @media(max-width:700px){
- #shop.dropBench .dial{margin:7px 0}
+ #shop.dropBench .dial{margin:5px 0}
+ #shop.dropBench.hemLift .wrapOnly,#shop.dropBench.seatTension .hemOnly{display:none}
+ #shop.dropBench .refitBody{padding:0 2px}
  #shop.dropBench #fitNote{font-size:12px}
 }
 
@@ -104694,11 +104696,14 @@ function homeProjects(){
    tip:!inks?'A mint harvest gives you your first colours.':!sofaCushion()?'Restore a loose cushion in Decorate.':'Drag across the cushion to make a new fold. Tap a crease to select it.',
    actions:[...(inks?[sofaCushion()?['Hand folds',edit(sofaCushion(),'handFoldJob')]:['Restore cushion',edit('centrePillow')]]:[]),['Window garden',()=>backHome('garden')]]},
   napProject(),
-  {id:'quietCompany',name:'Quiet company',place:'Sofa · Together',prize:'Tassel cuffs',
+  {id:'quietCompany',name:'A familiar thread',place:'Sofa · Together',prize:'Tassel cuffs',
    path:'M3 4h18v10c-5 0-12-4-18 0zM6 14v6m4-7v5m4-5v6m4-5v7M6 6l3 2-3 2M14 8h4',
-   text:'Brush your companion. Use a brushed colour for the binding thread or a tassel. Turn a corner or lift the hem. Save the throw, sit on the sofa and choose Together.',
+   text:'Brush your companion. Use a brushed colour for the binding thread or a tassel. Smooth both sides in Seat view, turn a corner or lift the hem. Save the throw, sit on the sofa and stroke your companion.',
    tip:esc(quietTip()),
-   actions:[['Bind edges',edit('throw','tieBind')],['Fringe',edit('throw','tieStart')],['Shape',edit('throw','tieShape')],['Brush coat',groom]]},
+   actions:save.interiors?.throw?.away?[['Restore blanket',edit('throw')]]:[
+    ...(life.jobs.includes('quietCompany')?[['Fit cuffs',()=>{edit('throw','tieStart')();fringeCommand('tieCuffs')}]]:
+      quietStage()==='ready'?[['Sit together',()=>backHome('sit')]]:[]),
+    ['Bind edges',edit('throw','tieBind')],['Fringe',edit('throw','tieStart')],['Shape',edit('throw','tieShape')],['Brush coat',groom]]},
   {id:'tuftYarn',name:'Keepsake buttons',place:'Sofa · Tailoring',prize:'1 seed + 1 flax',
    path:'M12 2A10 10 0 1 1 11.99 2M9 9h.5M14 9h.5M9 14h.5M14 14h.5M9 9l5 5M14 9l-5 5',
    text:'Brush a companion. Choose one of their colours for a single button and give it at least 15 mm more or less pull than another on the same back.',
@@ -120019,7 +120024,7 @@ function endCompany(j,finished){
  const cuffs=!j.left&&typeof earnCuffs==='function'&&earnCuffs()
  const knit=!j.left&&!life.jobs.includes('closeKnit')&&sharedCloth(p).ready
  if(knit){life.jobs.push('closeKnit');save.loom.dye++;save.loom.flax++}
- const message=reaction+(knit?' · Close knit · +1 dye and 1 flax':'')+(cuffs?' · Quiet company · Tassel cuffs unlocked':'')+(throwGift?' · Throw +1 yarn':'')+(quilt?' · +1 yarn':'')+(study?' · Sun stripes at the loom':'')+(pair?' · Stitch paws':'')
+ const message=reaction+(knit?' · Close knit · +1 dye and 1 flax':'')+(cuffs?' · A familiar thread · Tassel cuffs unlocked':'')+(throwGift?' · Throw +1 yarn':'')+(quilt?' · +1 yarn':'')+(study?' · Sun stripes at the loom':'')+(pair?' · Stitch paws':'')
  if(p.companyDay===day){
   if(quilt||study||pair||throwGift||cuffs||knit)persist()
   return tell(message)
@@ -120523,6 +120528,29 @@ function capTwill(){
  const t=texture(c);t.anisotropy=4
  return coveredButtonMap=t
 }
+// A folded dust flap tucks under the boxing of the next backrest.
+// The centre pleat can open slightly at the ends. Keep the insert
+// behind the load-bearing face and ahead of the wall.
+function backFlap(root,index,cloth){
+ const g=new T.PlaneGeometry(.145,.85,24,54)
+ const {position:p,uv}=g.attributes,tones=[]
+ for(let i=0;i<p.count;i++){
+  const y=p.getY(i),z=p.getX(i),edge=Math.abs(z)
+  const slack=.5+.5*Math.sin(9*y+index)
+  const fold=z+.0018*Math.sin(y*13+index)
+  const cord=Math.exp(-(((Math.abs(fold)-.009)/.004)**2))
+  const dip=Math.exp(-((fold/.007)**2))
+  const roll=.004*Math.cos(27*y+index*2)*slack
+  const x=.062+roll+.007*dip-.005*cord+.017*T.MathUtils.smoothstep(edge,.018,.06)
+  p.setXYZ(i,x,y+.032,.6125+z)
+  const shade=(.48+.12*slack+.08*cord-.14*dip)*(1-.34*T.MathUtils.smoothstep(edge,0,.037))
+  tones.push(shade,shade,shade)
+ }
+ g.setAttribute('color',new T.Float32BufferAttribute(tones,3))
+ g.setAttribute('uv1',uv.clone())
+ g.computeVertexNormals()
+ return part(root,g,cloth,0,0,0)
+}
 function furnishBack(root,index,stock){
  const id='bolster'+index
  const mat=textile(cloth)
@@ -120550,6 +120578,7 @@ function furnishBack(root,index,stock){
  cord.userData.finish=id
  root.userData.finish=id
  const panel={id,index,face,band,shell,cord,buttons,rims,thread,root,base:stock.bolsterFace.attributes,bandBase:stock.boxBand.attributes.position}
+ if(index<3)panel.flap=backFlap(root,index,mat)
  sofaBacks.set(id,panel)
  pullCover(panel,factorySeams())
 }
@@ -120770,7 +120799,9 @@ function padForm(panel,layout){
   const arm=(2.416-root.position.x+sin*(y+dy))/cos
   const stop=index===3||index===0?.004*Math.log1p(Math.exp((arm-x)/.004)):0
   p.setXYZ(k,x+stop,y+dy,z+dz)
-  return (1-.31*curtain)*Math.exp(-free*(9*draw+2*gathering))
+  // Soft return from the seat. Preserve the lower pleats where
+  // the grazing shadow and the dyed fabric used to multiply to black.
+  return (1-.14*curtain)*Math.exp(-free*(9*draw+2*gathering))
  }
 }
 // Carry the face edge into the boxing, tapering to zero at the hidden
@@ -120803,11 +120834,12 @@ const tuftFields=new WeakMap()
 function stitchedBack(shader){
  const panel=tuftFields.get(this)
  shader.uniforms.seamField={value:panel.field}
+ shader.uniforms.seatBounce={value:sofaSeats[panel.index].material.color}
  shader.vertexShader='attribute vec2 cutPoint;varying vec2 cutAt;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
   #include <uv_vertex>
   cutAt=cutPoint;
  `)
- shader.fragmentShader='varying vec2 cutAt;uniform sampler2D seamField;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',`
+ shader.fragmentShader='varying vec2 cutAt;uniform vec3 seatBounce;uniform sampler2D seamField;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',`
   vec4 pressed=texture2D(seamField,cutAt);
   vec2 grad=(pressed.rg*255.-128.)/132.;
   vec2 dx=dFdx(cutAt)*vec2(1.186,.846),dy=dFdy(cutAt)*vec2(1.186,.846);
@@ -120818,6 +120850,15 @@ function stitchedBack(shader){
   normal=normalize(normal+tilt*sign(det)/max(abs(det),1.e-11));
   diffuseColor.rgb*=pressed.b*(.78+pressed.a*.22);
   #include <lights_physical_fragment>
+ `)
+ // Broad, low-frequency colour return from the seat below this
+ // cover. Scale by the incident fill so it follows the cabin lights.
+ shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+  #include <aomap_fragment>
+  float hemReturn=exp2(-5.9*(1.-cutAt.y));
+  vec3 bounced=vec3(.07)+.36*sqrt(max(seatBounce,vec3(0.)));
+  reflectedLight.indirectDiffuse+=hemReturn*bounced*
+   (reflectedLight.indirectDiffuse+.17*reflectedLight.directDiffuse);
  `)
  if(this.normalMap)mappedShader(shader)
  shadeNap(shader,this)
@@ -121702,13 +121743,13 @@ function dressSeat(m,style){
  const surface=m.onBeforeCompile
  m.onBeforeCompile=tape.compile=shader=>{
   Object.assign(shader.uniforms,tape,lapLight)
-  shader.vertexShader='varying vec3 panPoint; attribute float weltGap; varying float weltDistance; attribute float hemClearance; varying float edgeGap; varying vec3 seatCut;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+  shader.vertexShader='varying vec3 panPoint; attribute float weltGap; varying float weltDistance; attribute vec2 hemClearance; varying vec2 edgeGap; varying vec3 seatCut;\n'+shader.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\nseatCut=position;edgeGap=hemClearance;weltDistance=weltGap;')
   shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
    '#include <project_vertex>\npanPoint=(modelMatrix*vec4(transformed,1.)).xyz;')
   shader.fragmentShader=lapShader+`
    varying vec3 seatCut;
-   varying float edgeGap;
+   varying vec2 edgeGap;
    uniform vec4 bindingSize,quilting,weltCut;
    uniform sampler2D pieceDyes;
    uniform vec3 badgeContact;
@@ -121783,11 +121824,11 @@ function dressSeat(m,style){
     diffuseColor.rgb*=1.+mask*(.14*ridge-.62*groove);
     diffuseColor.rgb=mix(diffuseColor.rgb,bindingYarn,mask*stitch);
     // Folded wool meets the pan tightly, then falls away at the front.
-    float drop=1.-smoothstep(.026,.132,seatCut.y);
-    float gap=max(0.,edgeGap);
-    float contact=.56*exp2(-gap/(.008+.036*drop));
-    float penumbra=.27*exp2(-gap/(.036+.052*drop));
-    diffuseColor.rgb*=1.-(contact+penumbra)*(1.-.39*drop)*smoothstep(-.114,-.086,seatCut.y);
+    float lift=min(.28,max(0.,edgeGap.y-.004));
+    float gap=max(0.,edgeGap.x);
+    float contact=.53*exp2(-gap/(.006+.32*lift)-lift*35.);
+    float penumbra=.33*exp2(-gap/(.032+.63*lift)-lift*6.);
+    diffuseColor.rgb*=1.-(contact+penumbra)*smoothstep(-.114,-.086,seatCut.y);
     float relief=crown+mask*(.00047*ridge-.0014*groove+.00049*stitch);
     ${weltStitches}
     if(quilting.x>0.){
@@ -123789,7 +123830,7 @@ function dropPlan(style){
  return style?.drape??{lift:[0,0,0,0,0],sweep:0,folds:100}
 }
 function fitDrop(root,style){
- const {lift,sweep,folds}=dropPlan(style)
+ const {lift,sweep,folds,wrapLeft=72,wrapRight=72}=dropPlan(style)
  const drape=root.userData.drape,{sheet,cut,base}=drape
  drape.selvedge=throwCut(style)
  drape.quilt=throwQuilting(style)
@@ -123798,7 +123839,8 @@ function fitDrop(root,style){
  // Gather the weft progressively towards the end of the rail so
  // even a swept hem leaves the companion's sleeping cushion clear.
  const gather=T.MathUtils.smoothstep(root.position.z,.21,.38)
- const key=[gather,sweep,folds,...lift,drape.selvedge.windowCurl,drape.selvedge.aisleCurl,drape.selvedge.weight].join(':')
+ drape.wrap=[wrapLeft,wrapRight]
+ const key=[gather,sweep,folds,wrapLeft,wrapRight,...lift,drape.selvedge.windowCurl,drape.selvedge.aisleCurl,drape.selvedge.weight].join(':')
  if(drape.form!==key){
   drape.form=key
   const cols=sheet.geometry.parameters.widthSegments
@@ -124081,9 +124123,9 @@ function dropGuide(){
  }
 }
 function syncDrop(note){
- const {trim,parts,past}=refit,{lift,sweep,folds}=dropPlan(parts.throw)
+ const {trim,parts,past}=refit,{lift,sweep,folds,wrapLeft=72,wrapRight=72}=dropPlan(parts.throw)
  const n=trim.pin
- for(const [prop,v,unit] of [['lift',lift[n],' mm'],['sweep',sweep,' mm'],['folds',folds,'%']]){
+ for(const [prop,v,unit] of [['lift',lift[n],' mm'],['sweep',sweep,' mm'],['folds',folds,'%'],['wrapLeft',wrapLeft,'%'],['wrapRight',wrapRight,'%']]){
   const slider=$('[data-prop="'+prop+'"]')
   slider.value=v;slider.previousElementSibling.value=v+unit
  }
@@ -124095,7 +124137,12 @@ function syncDrop(note){
   b.setAttribute('aria-label','Point '+(i+1)+', lift '+lift[i]+' mm')
   trim.markers[i].el.dataset.on=selected
  }
- $('#fitNote').textContent=note||((parts.throw?.pos||0)>.21?'The cloth gathers here to leave room for your pet. Move it along the rail under Fabric.':trim.above?'Check the folds against the seat. Choose Hem view to drag again.':'Drag a numbered point up or down. Drag sideways to sweep the hem.')
+ const snug=Math.min(wrapLeft,wrapRight)>=85
+ const hint=trim.above?'Stroke each side up to tighten or down to loosen.':
+  (parts.throw?.pos||0)>.21?'Cloth gathers to leave your pet room.':innerWidth<=700?'Drag the points. Tighten in Seat view.':'Drag a number up to lift the hem or sideways to sweep it.'
+ const progress=life.jobs.includes('quietCompany')?'':quietStage(parts.throw)==='ready'?'Save and sit together for cuffs.':
+  quietStage(parts.throw)==='lift'?'Try 85% on both sides for cuffs.':snug?'Use a brushed colour for a knot or binding thread.':''
+ $('#fitNote').textContent=[note||hint,progress].filter(Boolean).join(' ')
 }
 function updateDrop(plan,remember,note){
  const {parts}=refit
@@ -124114,14 +124161,16 @@ function dropPanel(){
  const ids=[1,2,3,4,5]
  card('Shape the throw',
   '<div class="refitNav">'+btn('tieAngle',trim.above?'Hem view':'Seat view')+btn('tieStart','Fringe')+btn('tieExit','Fabric')+'</div>'+
-  '<div class="refitBody"><div class="refitNav">'+ids.map(i=>btn('tiePin',i,'data-i="'+(i-1)+'"')).join('')+'</div>'+
+  '<div class="refitBody"><div class="hemOnly"><div class="refitNav">'+ids.map(i=>btn('tiePin',i,'data-i="'+(i-1)+'"')).join('')+'</div>'+
   finishDial('lift','Lift point',-10,113,1,0,1,' mm')+
-  finishDial('sweep','Sweep hem',-64,64,1,0,1,' mm')+
+  finishDial('sweep','Sweep hem',-64,64,1,0,1,' mm')+'</div>'+ 
   finishDial('folds','Fold depth',25,145,1,100,1,'%')+
+  '<div class="wrapOnly">'+finishDial('wrapLeft','Left tension',0,100,1,72,1,'%')+
+  finishDial('wrapRight','Right tension',0,100,1,72,1,'%')+'</div>'+ 
   '<small role="status" id="fitNote"></small></div>'+
   '<div class="refitNav">'+btn('tieRelax','Release folds')+btn('undo','Undo','id="undoFinish"')+'</div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save'+oilCost(parts),'primary','data-cmd="save"')+'</div>',
-  'bespoke tieBench dropBench')
+  'bespoke tieBench dropBench '+(trim.above?'seatTension':'hemLift'))
  const marks=document.createElement('div')
  marks.id='hemMarks';marks.setAttribute('aria-hidden','true')
  marks.hidden=trim.above
@@ -124145,7 +124194,32 @@ function dropPanel(){
 }
 function tugDrop(e,action){
  const trim=refit.trim
- if(trim.above)return
+ if(trim.above){
+  if(action==='down'){
+   if(trim.pull||!e.isPrimary||e.button!==0)return
+   aimRefit(e)
+   const {sheet}=fittingsByName.get('throw').root.userData.drape
+   const hit=picker.intersectObject(sheet,false)[0]
+   if(!hit)return syncDrop('Start on the woven face of the throw.')
+   const prop=hit.uv.x<.5?'wrapLeft':'wrapRight'
+   const start=dropPlan(refit.parts.throw)
+   trim.pull={pointer:e.pointerId,y:e.clientY,prop,start}
+   e.target.setPointerCapture(e.pointerId)
+   return
+  }
+  const grip=trim.pull
+  if(!grip||grip.pointer!==e.pointerId)return
+  if(action==='end'){trim.pull=null;syncDrop();return}
+  const dy=grip.y-e.clientY
+  if(!grip.moved&&Math.abs(dy)<3)return
+  const {start,prop}=grip
+  const span=Math.min(200,innerHeight*(innerWidth<=700?.19:.27))
+  const value=clamp(Math.round((start[prop]??72)+100*dy/span),0,100)
+  if((dropPlan(refit.parts.throw)[prop]??72)===value)return
+  updateDrop({...start,[prop]:value},!grip.moved,(prop==='wrapLeft'?'Left':'Right')+' tension · '+value+'%')
+  grip.moved=true
+  return
+ }
  if(action==='down'){
   if(trim.pull)return
   let nearest=Infinity,pin=-1
@@ -124202,13 +124276,14 @@ function dressCuffs(root,style){
  mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=mesh.visible=true
  mesh.computeBoundingSphere()
 }
-function quietStage(){
- const style=save.interiors?.throw,pet=companion()
+function quietStage(style=save.interiors?.throw){
+ const pet=companion()
  if(style?.away)return 'stored'
  if(!pet.skein?.length)return 'brush'
  const f=style?.fringe,edge=style?.selvedge
  if(!pet.skein.includes(edge?.sewing)&&!f?.ties.some(v=>pet.skein.includes(f.yarn[v])))return 'thread'
- if(!edge?.aisleCurl&&!edge?.windowCurl&&!style.drape?.lift.some(mm=>mm>0))return 'lift'
+ const d=style.drape
+ if(!edge?.aisleCurl&&!edge?.windowCurl&&!d?.lift.some(mm=>mm>0)&&Math.min(d?.wrapLeft??72,d?.wrapRight??72)<85)return 'lift'
  return 'ready'
 }
 function quietTip(){
@@ -124218,8 +124293,8 @@ function quietTip(){
   stored:'Restore the blanket in Decorate first.',
   brush:'Brush '+name+' to collect yarn.',
   thread:'Use a colour from '+name+' for the thread in Bind edges or a knot in Fringe.',
-  lift:'Turn a corner in Bind edges or lift a point in Shape, then save.',
-  ready:'The throw is ready. Sit down with '+name+'.'
+  lift:'In Shape choose Seat view and stroke both sides up to 85% tension or more. You can also lift a point or turn a corner.',
+  ready:'Choose Sit together and wait for Stroke '+name+'.'
  }[quietStage()]
 }
 function earnCuffs(){
@@ -124464,7 +124539,7 @@ function blanket(root,centre,gingham=false){
 function fitSeatPan(sofa,j){
  const seat=cushionSurface(sofa,cloth,2.236,.41,j*1.225-.05,1.39,.231,1.205,.08,'seat')
  const g=seat.geometry
- g.setAttribute('hemClearance',new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1),1))
+ g.setAttribute('hemClearance',new T.BufferAttribute(new Float32Array(g.attributes.position.count*2).fill(1),2))
  seat.userData.joins=rimGroups(g)
  panNormals(g,seat.userData.joins)
  if(j>=0)seatLoad(seat)
@@ -126604,7 +126679,7 @@ function backContact(panel,loaded){
   pt.fromBufferAttribute(p,i).applyQuaternion(root.quaternion)
   const col=Math.round(pt.z*backPitch)+124,row=Math.round((pt.y+root.position.y-.51)*backPitch)
   const gap=Math.max(0,pt.x+root.position.x+(field[row*backStride+col]??0))
-  const tone=panel.clearTone.getX(i)*(1-.78*Math.exp(-gap/.091))
+  const tone=panel.clearTone.getX(i)*(1-.45*Math.exp(-gap/.041)-.27*Math.exp(-gap/.15))
   t.setXYZ(i,tone,tone,tone)
  }
  t.needsUpdate=true
@@ -126785,6 +126860,32 @@ function looseFoot(pad){
   leftBox:q.leftBox,rightBox:q.rightBox,depth:.09+.49*loft,
   mass:.003+.032*loft+.000024*(79-q.fillUp)}
 }
+// Unroll the actual front and top of each upholstered pan about the
+// bend in the Blender cloth. The throw spans the slot between pans, so
+// continue the last supported section across the rolled side edges.
+function panBend(seat){
+ const key=seat.userData.wadding?.key
+ const prev=seat.userData.bend
+ if(prev&&prev.key===key)return prev
+ const g=seat.geometry,p=g.attributes.position
+ const width=97,height=213,field=new Float32Array(width*height).fill(0)
+ const a=new Float32Array(p.count),z=new Float32Array(p.count),depth=new Float32Array(p.count)
+ for(let i=0;i<p.count;i++){
+  const x=1.633-seat.position.x-p.getX(i),y=seat.position.y+p.getY(i)-.397
+  a[i]=Math.atan2(x,y)*192/pi
+  z[i]=p.getZ(i)*200+106
+  depth[i]=-Math.hypot(x,y)
+ }
+ for(const group of [g.groups[1],g.groups[2]]){
+  stampDepth(field,width,a,z,depth,g.index.array.subarray(group.start,group.start+group.count))
+ }
+ return seat.userData.bend={key,at(angle,along){
+  const u=angle*192/pi,v=clamp(106+200*(along-seat.position.z),3,209)
+  const i=Math.min(95,Math.floor(u)),j=Math.floor(v),k=j*width+i
+  const s=u-i,t=v-j
+  return -((1-s)*field[k]+s*field[k+1])*(1-t)-((1-s)*field[k+width]+s*field[k+width+1])*t
+ }}
+}
 function pressBlankets(windowThrow,loaded){
  const feet=loaded.map(looseFoot)
  loadLooseCovers(feet)
@@ -126797,10 +126898,10 @@ function pressBlankets(windowThrow,loaded){
   }
   return w
  }
- const hems=[]
+ const hems=[],profiles=sofaSeats.map(panBend)
  for(const root of [windowThrow,throwRug]){
   if(!root.visible)continue
-  const {sheet,base}=root.userData.drape
+  const {sheet,base,wrap=[63,63]}=root.userData.drape
   const g=sheet.geometry,{position:p,color:t}=g.attributes
   for(let k=0;k<p.count;k++){
    const x=base.getX(k),y=base.getY(k),z=base.getZ(k)+root.position.z
@@ -126822,7 +126923,23 @@ function pressBlankets(windowThrow,loaded){
    const valley=clamp((top+.023-raised)/.021,0,1)*lay
    const tint=(1-.26*Math.sqrt(press))*(1-.24*hem+.16*roll)*(1-.18*valley)
    t.setXYZ(k,tint,tint,tint)
-   p.setXYZ(k,x,y+lay*(height-y),base.getZ(k))
+   // Keep the crown, lifted fringe and turned corners attached. A
+   // looser side stands away from the apron and retains deeper folds.
+   const pull=T.MathUtils.lerp(wrap[0],wrap[1],T.MathUtils.smoothstep(u,.08,.92))*.01
+   const bend=T.MathUtils.smoothstep(y,.28,.423)*(1-T.MathUtils.smoothstep(x,1.607,1.691))
+   let px=x,py=y+lay*(height-y)
+   if(bend>0){
+    const dx=Math.max(0,1.633-x),dy=Math.max(0,y-.397)
+    const a=Math.atan2(dx,dy)
+    const support=profiles[clamp(Math.round((z+.05)/1.225)+2,0,3)].at(a,z)
+    const free=Math.max(0,Math.hypot(dx,dy)-.17)
+    const clearance=thickness+.004+.002*roll+(.05-.047*pull)*(.4+.6*Math.sin(a))
+    const r=support+clearance+free*(1-.66*pull)
+    const amount=bend*(.36+.64*pull)
+    px+=(1.633-Math.sin(a)*r-x)*amount
+    py+=(.397+Math.cos(a)*r+Math.min(0,y-.397)-py)*amount
+   }
+   p.setXYZ(k,px,py,base.getZ(k))
   }
   foldLight(g)
   p.needsUpdate=t.needsUpdate=true
@@ -126858,7 +126975,7 @@ function bedHem(root){
   const knots=[]
   for(const v of points){
    const u=v.x+v.y
-   if(!knots.length||u<knots.at(-1).u)knots.push({u,z:v.z+root.position.z})
+   if(!knots.length||u<knots.at(-1).u)knots.push({u,v:v.y-v.x,z:v.z+root.position.z})
   }
   sides.push(knots)
  }
@@ -126871,7 +126988,8 @@ function hemSample(nodes,u){
   if(nodes[j].u>u)a=j;else b=j
  }
  const l=nodes[a],r=nodes[b]
- return l.z+(r.z-l.z)*clamp((l.u-u)/(l.u-r.u),0,1)
+ const t=clamp((l.u-u)/(l.u-r.u),0,1)
+ return {z:l.z+(r.z-l.z)*t,v:l.v+(r.v-l.v)*t}
 }
 // Interpolate the *distance* from the draped edge, so the line of
 // contact can stay finer than the seat's geometry without an extra pass.
@@ -126882,9 +127000,18 @@ function shadeThrowEdges(hems){
   for(let j=0;j<p.count;j++){
    const z=p.getZ(j)+seat.position.z
    const u=p.getX(j)+seat.position.x+p.getY(j)+seat.position.y
-   let distance=1
-   for(const [a,b] of hems)distance=Math.min(distance,Math.max(hemSample(a,u)-z,z-hemSample(b,u)))
-   attr.setX(j,distance)
+   // The distance to a suspended binding is measured in the same
+   // diagonal section as the hem, from the actual seat underneath it.
+   const v=p.getY(j)+seat.position.y-p.getX(j)-seat.position.x
+   let distance=1,lift=0
+   for(const [a,b] of hems){
+    const left=hemSample(a,u),right=hemSample(b,u)
+    const d=Math.max(left.z-z,z-right.z)
+    if(d>=distance)continue
+    distance=d
+    lift=Math.max(0,((left.z-z>z-right.z?left:right).v-v)*Math.SQRT1_2)
+   }
+   attr.setXY(j,distance,lift)
   }
   attr.needsUpdate=true
  }
@@ -126936,7 +127063,7 @@ function shadeCushions(shader){
   vec2 skirt=(coverPoint.xz-vec2(1.68,-3.16))/vec2(1.12,5.12);
   float zone=smoothstep(.43,.52,coverPoint.y)*(1.-smoothstep(.645,.7,coverPoint.y));
   float distanceBelow=max(0.,.51+.425*texture2D(underPads,skirt).r-coverPoint.y);
-  float occluded=.56*exp2(-distanceBelow*48.)+.43*exp2(-distanceBelow*12.);
+  float occluded=.51*exp2(-distanceBelow*61.)+.36*exp2(-distanceBelow*11.);
   // A suspended arm obscures a smaller solid angle as it rises.
   // Integrate each axis of the rectangular base with a cosine falloff.
   vec4 armBox=coverPoint.z<-.65?foreArmBox:aftArmBox;
@@ -153424,7 +153551,7 @@ function bindCabin(){
  zone('seatFoot','Sofa · vent frames','seatFoot','hard',byName('sofaKick'))
  zone('sofaBolts','Sofa · fasteners','seatFoot','hard',byName('sofaBolts'))
  zone('seatCord','Seat & arm piping','lounge','soft',byName('sofaBinding'))
- for(const [id,p] of sofaBacks)zone(id,'Sofa back · '+(p.index+1),'bolster','soft',[p.face,p.band,p.shell])
+ for(const [id,p] of sofaBacks)zone(id,'Sofa back · '+(p.index+1),'bolster','soft',[p.face,p.band,p.shell,...(p.flap?[p.flap]:[])])
  zone('duvet','Bunk quilt','aft','soft',byName('duvet'))
  zone('pillows','Pillow · Aisle','bunkEnd','soft',byName('pillows'))
  zone('wallPillow','Pillow · Wall','bunkEnd','soft',byName('wallPillow'))
