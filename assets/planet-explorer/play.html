@@ -2931,7 +2931,7 @@ body.shoot:has(#finder.tripod)::after{
 
 /* Keep the actual view and lighting visible through the display test. */
 .viewLink{display:flex;align-items:center;gap:13px;flex-wrap:wrap;margin:4px 0 15px}
-#overlay:has(.viewTune){background:none;backdrop-filter:none;align-items:end;justify-items:end;padding:16px}
+#overlay:has(.viewTune){background:none;backdrop-filter:none;align-items:end;justify-items:start;padding:16px}
 .dialog.viewTune{width:min(342px,100%);padding:19px;background:linear-gradient(136deg,#162937f5,#0c1721f5);max-height:calc(100dvh - 124px)}
 .viewTune .heading{margin-bottom:12px}
 .viewTune h2{font-size:23px}
@@ -2946,7 +2946,7 @@ body.shoot:has(#finder.tripod)::after{
 #viewHint{font-size:12px;line-height:1.45;min-height:2.9em;margin:14px 0;color:#c8dae4}
 @media(max-width:700px){
  #overlay:has(.viewTune){padding:9px;justify-items:center}
- .dialog.viewTune{width:100%;max-height:min(60dvh,calc(100dvh - 110px));padding:13px 16px}
+ .dialog.viewTune{width:100%;max-height:min(68dvh,calc(100dvh - 110px));padding:13px 16px}
  .viewTune .heading{margin-bottom:7px}
  .paneQuality{margin-top:8px}
  .paneQuality legend{margin-bottom:4px}
@@ -84310,7 +84310,7 @@ function tabbyStudio(p,actions){
 // Cat ear furnishings. Comb in the resting frame of the folded shell.
 // Pick triangles by projected area so a denser patch of topology can't
 // introduce a dark band. Each little fan starts within one triangle.
-function catFurnishings(pinna){
+function catFurnishings(pinna,budget){
  const {attributes:{position:p,normal:n},index}=pinna.children[0].geometry
  const rand=seed(83751),noise=()=>rand()*2-1,ease=T.MathUtils.smoothstep
  const rows=[],a=V(),b=V(),c=V(),centre=V()
@@ -84358,7 +84358,7 @@ function catFurnishings(pinna){
     tone:(.85+.23*noise())*(long?1:.65),bias:.18*noise()})
   }
  }
- return muzzleStrands(pinna,locks,true,true)
+ return muzzleStrands(pinna,locks,true,budget)
 }
 
 // Maintain fixed follicles and recompute the ribbon tangent along with
@@ -84728,6 +84728,7 @@ function coatMaterial(fur,mark,k){
  const wool=new T.MeshStandardMaterial({vertexColors:true,roughness:.9,metalness:0})
  fur.vest=new T.Color(0xffefdb)
  fur.definition={value:1}
+ fur.coatSample={value:new T.Vector2(16,16)}
  fur.faceDye=new T.Color()
  fur.facePattern=new T.Vector4()
  const orbit=new T.Vector4(...[[.048,.009,.117,.165],[.059,.019,.117,.251],[.086,.017,.067,.16]][k])
@@ -84778,6 +84779,7 @@ function coatMaterial(fur,mark,k){
    shader.uniforms.curlSpine={value:fur.curlSpine}
   }
   shader.uniforms.toCollar={value:fur.toCollar}
+  shader.uniforms.coatSample=fur.coatSample
   shader.uniforms.weltWidth=fur.weltWidth
   shader.uniforms.fibreGrain={value:underfur()}
   shader.uniforms.ribField={value:anatomy(k).field}
@@ -85439,6 +85441,14 @@ function coatMaterial(fur,mark,k){
       transformed+=(position-groom)*(retriever.z-1.)*fringe;
      }
     #endif
+    // Represent subpixel hairs with a wider ribbon centred on the
+    // same follicle. Preserve tips, articulated tails and cuffs.
+    #if defined(STANDARD) && !defined(PLUME)
+     if(gl_VertexID%3!=2 && (zone==1.||zone==2.||zone==5.||zone==7.)){
+      float density=zone==5.||zone==7.?coatSample.y:coatSample.x;
+      transformed+=(position-groom)*(sqrt(16./density)-1.);
+     }
+    #endif
     // The dog's five-vertex plume is already shaped above. A three-
     // vertex tip index would pull every third vertex off its ribbon
     // when the player lengthens the body coat.
@@ -85923,15 +85933,18 @@ function coatMaterial(fur,mark,k){
   }
   // The taper is independent of colour and pose. Interpolate inside the
   // covered MSAA samples, even if the pixel centre misses the ribbon.
-  const taper='\n#if defined(STANDARD) && defined(GUARD_HAIR)\ncentroid varying vec2 strandUV; varying float restingFur;\n#endif\n'
-  shader.vertexShader=taper+shader.vertexShader.replace('#include <project_vertex>',`
+  const taper='\n#if defined(STANDARD) && defined(GUARD_HAIR)\ncentroid varying vec2 strandUV; varying float restingFur; flat varying vec2 strandLevel;\n#endif\n'
+  shader.vertexShader=coatSamplingGLSL+taper+shader.vertexShader.replace('#include <project_vertex>',`
    #include <project_vertex>
    #if defined(STANDARD) && defined(GUARD_HAIR)
     #ifdef PLUME
+     strandLevel=vec2(1.);
      int corner=gl_VertexID%5;
      strandUV=corner==4?vec2(0.,1.):vec2(corner%2==0?-1.:1.,corner<2?0.:.54);
     #else
      int corner=gl_VertexID%3;
+     float samples=region==6.?16.:(region==5.||region==7.?coatSample.y:coatSample.x);
+     strandLevel=vec2(strandWeight(gl_VertexID/3,samples),16./samples);
      strandUV=corner==2?vec2(0.,1.):vec2(corner==0?-1.:1.,0.);
     #endif
    #endif
@@ -86557,6 +86570,10 @@ function coatMaterial(fur,mark,k){
      ribbonCoverage*=mix(1.,(.29+.71*edge)*(.28+.72*side)*fray,faceDetail);
     }
     gl_FragColor.a=weight*ribbonCoverage*(1.-.68*smoothstep(.68,1.,tip));
+    if(strandLevel.y>1.){
+     float gain=region==3.?strandLevel.y:sqrt(strandLevel.y);
+     gl_FragColor.a=strandLevel.x*(1.-pow(1.-gl_FragColor.a,gain));
+    }
     // Accumulate coverage in the finish alpha above the matte receiver's
     // half-scale baseline. No depth write, and no glossy bounce from fur.
     surfaceInfo=vec4(0.,0.,1.,restingFur*gl_FragColor.a);
@@ -86570,6 +86587,7 @@ function coatMaterial(fur,mark,k){
  if(k===1)wool.defines={...wool.defines,RETRIEVER:1}
  if(!k)wool.defines={...wool.defines,TABBY:1}
  fur.fibres=wool.clone()
+ fur.fibres.coatSample=fur.coatSample
  fur.fibres.defines={...wool.defines,GUARD_HAIR:1}
  fur.fibres.onBeforeCompile=wool.onBeforeCompile
  // Keep the depth-tested coat immediately after the opaque skin, before
@@ -88026,6 +88044,7 @@ function muzzleStrands(head,curves,down=false,furnishings=false){
  const height={value:1},viewport=new T.Vector4()
  m.onBeforeCompile=shader=>{
   shader.uniforms.strandHeight=height
+  if(furnishings)shader.uniforms.coatSample=furnishings
   shader.vertexShader=`attribute float radius;
    uniform float strandHeight;
    varying vec2 coveragePx;
@@ -88042,17 +88061,23 @@ function muzzleStrands(head,curves,down=false,furnishings=false){
    vNormal=transformedNormal;
    float metresPerPixel=max(1.e-7,-2.*mvPosition.z/(projectionMatrix[1][1]*strandHeight));
    float halfWidth=abs(radius)*length(modelViewMatrix[0].xyz)/metresPerPixel;
+   ${furnishings?'halfWidth*=strandWeight(gl_VertexID/16,coatSample.y)*16./coatSample.y;':''}
    float offsetPx=sign(radius)*(halfWidth+1.);
    coveragePx=vec2(offsetPx,halfWidth);
    mvPosition.xyz+=handed*across*offsetPx*metresPerPixel;
    gl_Position=projectionMatrix*mvPosition;
   `)
+  if(furnishings)shader.vertexShader=coatSamplingGLSL+shader.vertexShader
   shader.fragmentShader='varying vec2 coveragePx;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    float dx=abs(coveragePx.x),r=coveragePx.y;
    float covered=clamp(min(dx+.53,r)-max(dx-.53,-r),0.,1.);
    diffuseColor.a*=covered*.93;
   `)
+ }
+ if(furnishings){
+  m.coatSample=furnishings
+  m.customProgramCacheKey=()=> 'cat-ear-furnishings'
  }
  const strands=part(head,geo,m,0,0,0)
  strands.name='whiskers';strands.userData.fibres=true
@@ -88410,7 +88435,7 @@ function animal(root,fur,mark,k){
   pinna.scale.set(s,k===0?.976:1,1);ears.push(pinna)
   eyes.push(animalEye(head,s,k,fur))
   if(!k){
-   if(s===1)fur.earTufts=catFurnishings(pinna)
+   if(s===1)fur.earTufts=catFurnishings(pinna,fur.coatSample)
    else fur.earTufts=fur.earTufts(pinna.children.find(o=>o.geometry.attributes.radius))
   }
   if(rabbit&&s===1){
@@ -170846,14 +170871,75 @@ function instanceScale(o){
  return scale
 }
 const detailCentre=V(),detailBuffer=new T.Vector2()
+// Draw the same follicles on every approach. Roots are ordered by
+// surface area, so spread retained samples over each run of 16. Keep
+// blend order, the original vertex IDs and every editable attribute.
+const coatLevels=new WeakMap(),coatPoint=V()
+function coatRank(j){
+ return (13*j+7*(j>>4))&15
+}
+function coatIndices(g,count,locks){
+ let levels=coatLevels.get(g)
+ if(!levels)coatLevels.set(g,levels=[])
+ const limit=count<=2?2:count<=4?4:8
+ if(levels[limit])return levels[limit]
+ const list=[],total=g.attributes.position.count/(locks?16:3)
+ for(let j=0;j<total;j++){
+  if(coatRank(j)>=limit)continue
+  if(locks){
+   // Two chords for the quadratic tuft. Keep the reversed winding
+   // and the same tapered endpoints used by the detailed seven spans.
+   const a=j*16
+   for(const [b,c] of [[a,a+6],[a+6,a+14]])list.push(b,b+1,c,c,b+1,c+1)
+  }else list.push(j*3,j*3+1,j*3+2)
+ }
+ if(locks)list.reverse()
+ const Index=g.attributes.position.count>=65535?Uint32Array:Uint16Array
+ return levels[limit]=new T.BufferAttribute(new Index(list),1)
+}
+function coatProjection(camera,focal){
+ // Preserve every authored fibre in photographs and hands-on care.
+ if(finder||brushing||petTrial||gesture?.kind==='coatCare'||cabinDisplay().fineFur)return
+ for(const pet of petModels){
+  if(!pet?.root.visible)continue
+  const {root,head,fur}=pet
+  head.updateWorldMatrix(true,false)
+  const sample=(node,radius,low,high,min)=>{
+   const depth=-coatPoint.setFromMatrixPosition(node.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z
+   const pixels=focal*node.matrixWorld.getMaxScaleOnAxis()/Math.max(.01,depth-radius)
+   return min+(16-min)*T.MathUtils.smoothstep(pixels,low,high)
+  }
+  // Face follicles are more closely spaced than the long hairs of
+  // the flank. Keep full detail at hand distance and through a lens.
+  fur.coatSample.value.set(sample(root,.36,155,866,4),sample(head,.14,172,985,1.75))
+ }
+}
+const coatSamplingGLSL=`
+ uniform vec2 coatSample;
+ float strandWeight(int j,float count){
+  int rank=(13*j+7*(j>>4))&15;
+  return smoothstep(0.,1.,count-float(rank));
+ }
+`
 function drawFittings(cam,hidden,screened,target=reflected){
  const direct=renderer.renderBufferDirect
  const height=cam===cabinEye?renderer.getDrawingBufferSize(detailBuffer).y:target.height
  const focal=height*Math.abs(cam.projectionMatrix.elements[5])*.5
  const soft=cam!==cabinEye&&target.width<=576
+ coatProjection(cam,focal)
  renderer.renderBufferDirect=function(c,s,g,m,o,group){
   if(c===cabinEye&&(hidden?.(o)||screened?.(o)))return
   const idx=g.index,p=g.attributes.position
+  if(c===cam&&m.coatSample){
+   const locks=!!g.attributes.radius
+   const zone=locks?7:Math.floor(g.attributes.follicle.getW(0))
+   const count=zone===5||zone===7?m.coatSample.value.y:m.coatSample.value.x
+   if(count<=8){
+    g.index=coatIndices(g,count,locks)
+    try{return direct.call(this,c,s,g,m,o,group)}
+    finally{g.index=idx}
+   }
+  }
   const multi=o.isInstancedMesh
   if(idx&&idx.count>=(multi?72:960)&&idx.count%6===0&&!group&&o.isMesh&&!o.isSkinnedMesh&&
      !o.morphTargetInfluences&&g.drawRange.start===0&&g.drawRange.count===Infinity&&!m.wireframe&&
@@ -170887,7 +170973,10 @@ function drawFittings(cam,hidden,screened,target=reflected){
   return direct.call(this,c,s,g,m,o,group)
  }
  try{renderer.render(deck,cam)}
- finally{renderer.renderBufferDirect=direct}
+ finally{
+  renderer.renderBufferDirect=direct
+  for(const pet of petModels)pet?.fur.coatSample.value.set(16,16)
+ }
 }
 function drawThroughHatch(){
  const hidden=hatchSight(cabinEye),screened=passageSight(cabinEye.position)
@@ -189529,7 +189618,7 @@ function pickBlock(e){
 
 // View preferences are separate from workshop optics and the finder.
 // The draft lives on its panel and vanishes on any exit without Save.
-const viewStock={angle:0,sway:100,smooth:100,walking:85,glass:1}
+const viewStock={angle:0,sway:100,smooth:100,walking:85,glass:1,fineFur:false}
 function freeView(){
  return mode==='cabin'&&!resting&&!gesture&&!finder&&!scopeView&&!$('#shop')&&!seatPose
 }
@@ -189544,6 +189633,7 @@ function cabinDisplay(){
   smooth:clamp(source.smooth??100,0,100)*.01,
   sway:free?clamp(source.sway??100,0,100)*.01:1,
   glass:[0,1,2].includes(source.glass)?source.glass:1,
+  fineFur:source.fineFur===true,
   trial:!!panelView?.walk
  }
 }
@@ -189557,13 +189647,22 @@ function cabinViewPanel(){
   slider('walking','Walking detail',70,100,5)+slider('sway','Head movement',0,100,5)+
   '<fieldset class="paneQuality"><legend>Forward window reflections</legend><div class="viewSwitch">'+
    ['Smooth','Balanced','Fine'].map((title,i)=>'<button class="sub" data-window="'+i+'">'+title+'</button>').join('')+
-  '</div></fieldset><p id="viewHint"></p><div class="viewButtons"><button class="sub" id="restoreView">Reset</button>'+
+  '</div></fieldset><fieldset class="paneQuality"><legend>Companion fur</legend><div class="viewSwitch">'+
+   '<button class="sub" data-fur="auto">Adaptive</button><button class="sub" data-fur="fine">Full detail</button>'+
+  '</div></fieldset><p id="viewHint" aria-live="polite"></p><div class="viewButtons"><button class="sub" id="restoreView">Reset</button>'+
    button('close','Cancel')+'<button class="primary" id="keepView">Save</button></div>')
  const el=$('.viewTune'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  el.draft=draft
  el.walk=false
  const panes=el.querySelectorAll('[data-window]')
+ const coats=el.querySelectorAll('[data-fur]')
+ coats.forEach(button=>button.onclick=()=>{
+  draft.fineFur=button.dataset.fur==='fine'
+  paint()
+  $('#viewHint').textContent=draft.fineFur?'Draw every hair at all distances. This can slow movement.':'Group distant hairs for smoother movement. Photos and grooming keep full detail.'
+ })
  const paint=()=>{
+  coats.forEach(button=>button.setAttribute('aria-pressed',String((button.dataset.fur==='fine')===draft.fineFur)))
   panes.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===draft.glass)))
   const base=innerWidth<innerHeight?84:68
   for(const key of ['angle','smooth','walking','sway']){
@@ -189576,7 +189675,7 @@ function cabinViewPanel(){
   el.animateStride=el.walk&&!reduced&&draft.sway>0
   $('#stillTest').setAttribute('aria-pressed',String(!el.walk))
   $('#walkTest').setAttribute('aria-pressed',String(el.walk))
-  $('#viewHint').textContent=reduced?'Reduced motion is on. Head movement stays off.':el.walk?'Previewing your stride in place. Lower walking detail for faster drawing.':'Full detail at rest. Use Walking to preview your stride and resolution.'
+  $('#viewHint').textContent=reduced?'Reduced motion is on. Head movement stays off.':el.walk?'Previewing your stride in place. Lower walking detail for faster drawing.':'Full resolution at rest. Use Walking to preview your stride and resolution.'
   redraw=true
  }
  el.refresh=paint
