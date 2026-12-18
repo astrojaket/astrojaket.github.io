@@ -666,7 +666,9 @@ nav svg{width:21px;height:21px}
 #shop.pets #nickname{height:32px;min-width:0}
 #shop.pets .furStudio .marking{min-height:33px;gap:5px}
 .furStudio .marking span{width:95px}
-#shop.pets .ruffStudio .filters [data-a=hipView],#shop.pets .ruffStudio .filters [data-a=ruffView]{flex:1.55;white-space:nowrap}
+#shop.pets .neckStyles [data-a=napeView]{flex:.59}
+#shop.pets .neckStyles button{padding-inline:3px;white-space:nowrap}
+#shop.pets .ruffStudio .filters [data-a=napeView],#shop.pets .ruffStudio .filters [data-a=hipView],#shop.pets .ruffStudio .filters [data-a=ruffView]{flex:1.55;white-space:nowrap}
 #shop.pets .furStudio .dyeRow{margin-top:9px;align-items:flex-end}
 #shop.pets .marking input{flex:1;min-width:60px;min-height:0;height:17px;accent-color:var(--mint);padding:0}
 .marking output{width:34px;text-align:right}
@@ -84494,6 +84496,7 @@ function coatMaterial(fur,mark,k){
   fur.topcoat=new T.Vector4(1,1,1,0)
   fur.loft=new T.Vector2(.48,.54)
   fur.skirt=new T.Vector3(.63,.44,.67)
+  fur.neckLay=new T.Vector3(.61,.57,.5)
   fur.ruffLay=new T.Vector3(.54,.56,.46)
   fur.earBrush=new T.Vector3()
   fur.earDye=new T.Color()
@@ -84517,6 +84520,7 @@ function coatMaterial(fur,mark,k){
    shader.uniforms.topcoat={value:fur.topcoat}
    shader.uniforms.loft={value:fur.loft}
    shader.uniforms.skirt={value:fur.skirt}
+   shader.uniforms.neckLay={value:fur.neckLay}
    shader.uniforms.ruffLay={value:fur.ruffLay}
    shader.uniforms.legBands={value:fur.legBands}
    shader.uniforms.catStride={value:fur.stride}
@@ -84560,7 +84564,23 @@ function coatMaterial(fur,mark,k){
     uniform vec4 topcoat;
     uniform vec2 loft;
     uniform vec3 skirt;
-    uniform vec3 ruffLay;
+    uniform vec3 ruffLay,neckLay;
+    // Approximate distance to the sculpted skull (Art/fit_nape.py). Fit the
+    // surface and its normals together (metres, local to Cranium). Only
+    // use this on the occipital side. The muzzle has its own contact.
+    float pollDistance(vec3 p,out vec3 axis){
+     vec3 q=(p+vec3(0.,.036,.01))/.14;
+     float y=q.y,z=q.z,x2=q.x*q.x;
+     float width=.4863+.0117*z-.018*y;
+     axis=vec3(2.*q.x*width,
+      -.1904-.4417*z+.0743*z*z+y*(1.1514+.1028*z-.4095*y)-.018*x2,
+      .0603+z*(.1686-.7719*z)+y*(-.4417+.1486*z+.0514*y)+.0117*x2);
+     return .14*(-.401+z*(.0603+z*(.0843-.2573*z))
+      +y*(-.1904+z*(-.4417+.0743*z)+y*(.5757+.0514*z-.1365*y))+x2*width);
+    }
+    float pollMask(vec3 p){
+     return (1.-smoothstep(.18,.224,length(p)))*(1.-smoothstep(-.062,.002,p.z))*(1.-smoothstep(.094,.141,p.y));
+    }
     uniform vec4 ringInk[12];
     uniform vec3 legBands;
     uniform vec4 catStride;
@@ -84898,6 +84918,7 @@ function coatMaterial(fur,mark,k){
         #ifdef TABBY
          // The pigment crosses the hip, but the stifle keeps a convex
          // surface. Smooth the normals only where it enters the rib coat.
+         if(zone==5.)feather*=1.-.49*scruff;
          if(zone==2.)feather*=1.-poseWeights.y*smoothstep(.001,.019,d);
         #endif
         vNormal=normalize(mix(vNormal,facing,feather));
@@ -84916,7 +84937,13 @@ function coatMaterial(fur,mark,k){
        dark*=.65/.32;
       #endif
       vec3 dye=coatPigment(rest,1.,vec3(1.-dark,dark,0.));
-      vColor.rgb=mix(vColor.rgb,dye*shade*value/(.89*own),roll);
+      float pigmentRoll=roll;
+      #ifdef TABBY
+       // Fade the last bar in its bind chart. A stripe projected from
+       // the shoulder onto the moving crown would swim with each turn.
+       if(zone==5.)pigmentRoll*=1.-scruff;
+      #endif
+      vColor.rgb=mix(vColor.rgb,dye*shade*value/(.89*own),pigmentRoll);
       vColor.rgb*=1.-fold*.49*exp2(-max(0.,d)*35.);
       // Blend colour and light over the joint. Mixing unrelated UV
       // coordinates pinches the fine grain into rings around the hip.
@@ -85094,12 +85121,48 @@ function coatMaterial(fur,mark,k){
     #endif
     // Store the difference before brushwork. Fully painted hairs stay
     // untouched, including those moving across a closing eye.
+    #if defined(TABBY) && defined(STANDARD)
+     // Below the ear the shoulder slides across the side of the
+     // skull. Both surfaces should receive the same grazing light.
+     float temple=smoothstep(.042,.098,abs(poll.x))*smoothstep(-.039,.028,poll.y);
+     if(temple*scruff>0.){
+      vec3 outward;
+      pollDistance(poll,outward);
+      vec3 axis=normalize(mat3(viewMatrix)*transpose(mat3(toHead))*outward);
+      vNormal=normalize(mix(vNormal,axis,.88*temple*scruff));
+     }
+     if(zone==1.&&scruff>0.){
+      vColor.rgb=mix(vColor.rgb,baseCoat*value*mix(1.12,1.,temple),scruff);
+      dyeChange*=1.-scruff;
+     }
+    #endif
     if(zone==5.)dyeChange=(value*faceDye-vColor.rgb)*(1.-furInk.a);
     vColor.rgb=mix(vColor.rgb, value*pow(furInk.rgb,vec3(2.2)),furInk.a);
    }
   `)
   shader.vertexShader=shader.vertexShader.replace('#include <morphtarget_vertex>',`
    #include <morphtarget_vertex>
+   #if defined(STANDARD) && defined(TABBY)
+    float scruff=0.;
+    vec3 poll=vec3(0.);
+    if(zone==1.||zone==5.){
+     poll=zone==1.?(toHead*modelMatrix*vec4(transformed,1.)).xyz:groom;
+     scruff=pollMask(poll);
+     if(zone==1. && scruff>0.){
+      vec3 outward;
+      float distanceToHead=pollDistance(poll,outward);
+      float fringe=.006*sin(235.*poll.x+36.*poll.z+sin(110.*poll.y));
+      scruff*=1.-smoothstep(.007,.084+fringe,distanceToHead);
+      if(scruff>0.){
+       vec3 headNormal=normalize(mat3(viewMatrix)*transpose(mat3(toHead))*outward);
+       vNormal=normalize(mix(vNormal,headNormal,(.49+.49*smoothstep(.009,.082,poll.y))*scruff));
+      }
+     }
+    }
+    #ifndef GUARD_HAIR
+     mantleFrame=vec4(poll,scruff);
+    #endif
+   #endif
    #ifdef PLUME
     float room=smoothstep(-.14,-.069,transformed.y);
     float lengthGain=1.+.47*(coatCut.x-1.);
@@ -85220,6 +85283,14 @@ function coatMaterial(fur,mark,k){
        float drop=(.0065+.019*ruffLay.z+.0029*flyaway)*tufts*(.67+.48*roll);
        float chin=goatee*(1.-force)*(1.-.68*poseWeights.y);
        bent=mix(bent,down*drop,chin);
+       // Loose clumps follow the nape as the cat lowers its head.
+       // Move the ends only. Hand-combed strands retain their lay.
+       float weight=scruff*(1.-force);
+       vec3 direction=normalize(vec3((.13+.84*neckLay.y)*tanh((groom.x+.111*(neckLay.z-.5))*31.)+.19*lock+.12*flyaway,
+        -.86-.24*tufts,-.35-.35*neckLay.x+.18*flutter));
+       float reach=(.013+.032*neckLay.x)*(.86+.23*split+.16*lock+.09*flyaway);
+       bent=mix(bent,direction*reach,weight);
+       lengthScale=mix(lengthScale,min(1.17,lengthScale),weight);
        lengthScale*=1.-freeTip*.36*max(0.,lengthScale-1.);
       }
       if(zone==1.||zone==2.||zone==6.){
@@ -85268,6 +85339,16 @@ function coatMaterial(fur,mark,k){
         original+=arc+cross(axis,arc)/max(.08,1.+dot(normal,to));
        #endif
        vec3 root=transformed-original-delta;
+       if(zone==1.&&scruff>0.){
+        vec3 outward=normalize(objectNormal);
+        vec3 down=mat3(toRibs)*transpose(mat3(toHead))*vec3((.13+.63*neckLay.y)*tanh((poll.x+.111*(neckLay.z-.5))*29.),-1.,-.72);
+        vec3 fall=down-outward*dot(outward,down);
+        float flutter=sin(891.*groom.y+814.*groom.z+951.*groom.x);
+        float tuft=sin(196.*groom.x+97.*groom.z+1.4*sin(75.*groom.y));
+        vec3 lay=normalize(fall+outward*(.45+.14*flutter)+vec3(.17*tuft,0.,0.));
+        float reach=(.011+.024*neckLay.x)*(.91+.22*tuft+.18*flutter);
+        transformed=mix(transformed,root+lay*reach*min(1.25,lengthScale),scruff*(1.-force));
+       }
        float seated=poseWeights.y+poseWeights.z;
        float under=zone==2.?1.-smoothstep(-.037,.125,root.y):
         (1.-smoothstep(.062,.21,root.y))*(1.-smoothstep(.015,.16,root.z))*seated;
@@ -85433,6 +85514,7 @@ function coatMaterial(fur,mark,k){
       vec3 outward=normalize(vec3(groom.x,.016,groom.z+.045));
       vec3 lay=mat3(viewMatrix)*mat3(modelMatrix)*outward;
       vNormal=normalize(mix(vNormal,normalize(lay),max(.78*bib,.69*jawline)));
+      under*=1.-.95*scruff;
       float hollow=1.-smoothstep(.017,.096,abs(groom.x));
       vec3 shade=1.-vec3(.43,.47,.5)*under*(.72+.56*hollow+.08*lock)*(1.-.56*fringe);
       vColor.rgb*=shade;dyeChange*=shade;
@@ -85446,6 +85528,7 @@ function coatMaterial(fur,mark,k){
       float cover=exp2(-max(0.,min(skull,chin))*34.)*smoothstep(.012,.104,groom.z);
       float mantle=smoothstep(.032,.087,abs(p.x))*(1.-smoothstep(.04,.128,p.z));
       cover*=1.-.37*mantle;
+      cover*=1.-.91*scruff;
       float pit=1.-smoothstep(.012,.056,abs(abs(transformed.x)-.077));
       float hollow=poseWeights.z*smoothstep(.098,.209,transformed.z)*(1.-smoothstep(.18,.322,transformed.y));
       vec3 light=(1.-cover*vec3(.42,.47,.51))*(1.-hollow*(.19+.38*pit));
@@ -85555,7 +85638,7 @@ function coatMaterial(fur,mark,k){
   if(!k){
    // The tube has a continuous arc coordinate and a duplicated closing
    // meridian. Keep its grain chart independent of the pigment blend.
-   const chart='\n#if defined(STANDARD) && !defined(GUARD_HAIR)\nvarying vec2 tailChart; varying float jawCover,seatNap;\n#endif\n'
+   const chart='\n#if defined(STANDARD) && !defined(GUARD_HAIR)\nvarying vec2 tailChart; varying float jawCover,seatNap; varying vec4 mantleFrame;\n#endif\n'
    shader.vertexShader=tabbyShader+chart+shader.vertexShader
    shader.fragmentShader=tabbyShader+chart+shader.fragmentShader
   }
@@ -85577,7 +85660,7 @@ function coatMaterial(fur,mark,k){
   shader.fragmentShader=taper+shader.fragmentShader
   // Short underfur between the individually modelled guard hairs. Sample
   // in local space so the fine mottling stays attached during a stride.
-  shader.fragmentShader='\n#ifdef TABBY\nuniform vec2 loft;\n#endif\n#if defined(STANDARD) && defined(GUARD_HAIR) && defined(RETRIEVER)\nvarying float bibLock;\n#endif\nvarying float lengthLost; uniform vec4 facePattern,eyeSite; varying vec3 dyeChange; uniform sampler2D whiskerShadow,fibreGrain; varying float earLight; varying vec4 laid; flat varying float region; varying vec3 groom;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.fragmentShader='\n#ifdef TABBY\nuniform vec2 loft; uniform vec3 neckLay;\n#endif\n#if defined(STANDARD) && defined(GUARD_HAIR) && defined(RETRIEVER)\nvarying float bibLock;\n#endif\nvarying float lengthLost; uniform vec4 facePattern,eyeSite; varying vec3 dyeChange; uniform sampler2D whiskerShadow,fibreGrain; varying float earLight; varying vec4 laid; flat varying float region; varying vec3 groom;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    #if defined(TABBY) && !defined(GUARD_HAIR)
     if(region==1.){
@@ -85843,9 +85926,22 @@ function coatMaterial(fur,mark,k){
       streak+=textureWeight*(.39*wave+.36*tuftEnd+.29*ripple+.22*tuft+.24*down+.096*strand);
       plume=0.;
       streak+=.11*tuft+.086*down;
+      #if defined(STANDARD) && !defined(GUARD_HAIR)
+       // Small surface eddies soften the broad grain of the shoulder.
+       float shoulder=region==1.?smoothstep(.18,.38,groom.y)*(1.-brushed):0.;
+       vec2 nap=vec2(groom.x*(.91-.27*groom.z)+.21*groom.y,groom.z-.42*groom.y);
+       nap.x+=.0035*(texture2D(fibreGrain,nap*vec2(2.3,.61)).r-.5);
+       float fleck=texture2D(fibreGrain,nap*vec2(10.2,2.67)).r-.5;
+       float lock=texture2D(fibreGrain,nap*vec2(6.2,.92)).r-.5;
+       streak=mix(streak,.43*fleck+.51*lock+.33*down,shoulder*.7);
+      #endif
       #ifdef STANDARD
        float glancing=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));
-       diffuseColor.rgb*=.841+.162*glancing;
+       #ifdef GUARD_HAIR
+        diffuseColor.rgb*=.841+.162*glancing;
+       #else
+        diffuseColor.rgb*=mix(.841+.162*glancing,1.,mantleFrame.w);
+       #endif
       #endif
      }
      #ifdef STANDARD
@@ -85983,6 +86079,32 @@ function coatMaterial(fur,mark,k){
    #ifdef STANDARD
     // A shorter patch shows the dense, paler undercoat. The changing
     // light on its edge follows the cut, independent of painted markings.
+    #if defined(TABBY) && !defined(GUARD_HAIR)
+     if(region==1.||region==5.){
+      vec3 p=mantleFrame.xyz;
+      float join=mantleFrame.w*(1.-brushed);
+      if(region==1.){
+       float hinge=smoothstep(.043,.094,p.y)*smoothstep(.045,.089,abs(p.x));
+       diffuseColor.rgb*=1.-.21*hinge*mantleFrame.w;
+      }
+      // The part follows the skull. Sweep the short coat out from
+      // the same line as the long guard hairs on both surfaces.
+      float part=p.x+.111*(neckLay.z-.5)+.0034*sin(58.*p.y+17.*p.z);
+      float sweep=tanh(part*17.)*(.05+.41*neckLay.y);
+      float along=p.y+.78*p.z;
+      float drift=sweep*(along+.041);
+      vec2 uv=vec2(p.x+drift+.0013*sin(83.*p.x+32.*p.y),along+.21*p.x);
+      vec2 vane=vec2(p.x+.59*drift+.078*along,p.y+.55*p.z-.24*p.x);
+      diffuseColor.rgb*=1.-join*(.14+.16*neckLay.y)*(1.-smoothstep(.0,.012,abs(part)));
+      float tuft=texture2D(fibreGrain,uv*vec2(1.76,.42)).r-.5;
+      uv.x+=.0033*tuft;
+      float strand=texture2D(fibreGrain,uv*vec2(7.8,1.11)).r-.5;
+      float split=texture2D(fibreGrain,(vane+vec2(.0017*tuft,0.))*vec2(12.7,2.67)).r-.5;
+      float down=texture2D(fibreGrain,vane*vec2(5.3,1.31)).r-.5;
+      streak=mix(streak,.26*tuft+.48*strand+.38*split+.35*down,join);
+      plume*=1.-join;
+     }
+    #endif
     float nap=lengthLost*(1.+.09*plume);
     vec3 downColour=sqrt(max(diffuseColor.rgb,vec3(0.)));
     diffuseColor.rgb=mix(diffuseColor.rgb,downColour,.34*nap);
@@ -86077,6 +86199,7 @@ function coatMaterial(fur,mark,k){
      crown*=1.-smoothstep(.044,.1,groom.z);
      ruffMask=max(ruffMask,crown);
     }
+    ruffMask=max(ruffMask,mantleFrame.w);
     if(ruffMask>0.)surfaceInfo.zw=vec2(ruffMask,124./255.);
     // Reserve the back-facing octahedral corner for the matte undercoat.
     // Blending another tuft keeps that signature and its contact mask.
@@ -88876,7 +88999,7 @@ function sockValues(p,all){
  return pawKeys.map(key=>p.splitSocks&&Number.isFinite(p[key])?clamp(p[key],0,100):all)
 }
 const brushDefaults={capLeft:0,capRight:0,earPencils:0,earSweep:50,earLift:50}
-const tipDefaults={tipping:0,loft:48,tufting:54,cheekFan:54,cheekLay:56,chinTuft:46,hipFluff:63,hipLay:44,hipFan:67}
+const tipDefaults={tipping:0,loft:48,tufting:54,cheekFan:54,cheekLay:56,chinTuft:46,hipFluff:63,hipLay:44,hipFan:67,napeLength:61,napeFan:57,napePart:50}
 function guardDyes(p){
  const d={guardTint:/^#[0-9a-f]{6}$/i.test(p.guardTint)?p.guardTint:'#e8cca4'}
  for(const [key,value] of Object.entries(tipDefaults))
@@ -89014,6 +89137,7 @@ function dyePet(m,p,k){
   const tint=new T.Color(d.guardTint)
   m.fur.topcoat.set(tint.r,tint.g,tint.b,d.tipping*.01)
   m.fur.loft.set(d.loft*.01,d.tufting*.01)
+  m.fur.neckLay.set(d.napeLength*.01,d.napeFan*.01,d.napePart*.01)
   m.fur.ruffLay.set(d.cheekFan*.01,d.cheekLay*.01,d.chinTuft*.01)
   m.fur.skirt.set(d.hipFluff*.01,d.hipLay*.01,d.hipFan*.01)
   m.fur.earBrush.set(d.capLeft/100,d.capRight/100,d.earPencils/100)
@@ -89544,6 +89668,13 @@ function shop(){
 let wardrobe,petAngle=0,eyeDetail=false,coatDetail=false
 // The pose is a viewing control, separate from coat history and saves.
 function frameCompanion(){
+ if(coatDetail==='guard'&&wardrobe[0].napeView){
+  const t=T.MathUtils.smootherstep(wardrobe[0].rest,0,100)
+  const focus=petModels[0].head.localToWorld(V(0,-.046,-.077))
+  const range=(innerWidth<=700?.657:.493)+.193*t
+  const pitch=.19+.58*t,reach=range*Math.cos(pitch)
+  return standAt(focus.x-.629*reach,focus.y+Math.sin(pitch)*range,focus.z+.777*reach,-.68,-pitch)
+ }
  if(coatDetail==='guard'&&wardrobe[0].hipView){
   const t=T.MathUtils.smootherstep(wardrobe[0].rest,0,100)
   const p=petModels[0].root.localToWorld(V(.056*Math.sign(-Math.sin(petAngle)),.139-.028*t,-.112))
@@ -89673,7 +89804,7 @@ function undoLook(){
 }
 function openGuardHair(){
  const w=wardrobe[0]
- w.hipView=false
+ w.hipView=w.napeView=false
  if(coatDetail==='guard'){
   w.ruffView=false;coatDetail=true;w.rest=w.beforeGuard;petAngle=1.07
  }else{
@@ -89723,20 +89854,24 @@ function petCard(){
   else if(coatDetail==='flanks')tabbyStudio(p,actions)
   else if(coatDetail==='tune')tuneCard(p,actions,range)
   else if(coatDetail==='guard'){
-   const rest=wardrobe[0].rest,close=wardrobe[0].ruffView,hip=wardrobe[0].hipView
-   card(hip?'Winter coat':close?'Cheek ruff':'Guard hairs','<div id="petOptions" class="furStudio'+(close||hip?' ruffStudio':'')+'"><div class="row filters">'+
+   const rest=wardrobe[0].rest,close=wardrobe[0].ruffView,hip=wardrobe[0].hipView,nape=wardrobe[0].napeView,detail=close||hip||nape
+   card(nape?'Nape':hip?'Winter coat':close?'Cheek ruff':'Guard hairs','<div id="petOptions" class="furStudio'+(detail?' ruffStudio':'')+'"><div class="row filters">'+
     button('coatView','Left','sub','data-n="1"')+(close?button('coatView','Front','sub','data-n="0"'):button('coatView','Back','sub','data-n="2"'))+button('coatView','Right','sub','data-n="-1"')+
-    (close||hip?button(hip?'hipView':'ruffView','Whole coat','sub'):'')+'</div>'+
+    (detail?button(nape?'napeView':hip?'hipView':'ruffView','Whole coat','sub'):'')+'</div>'+
     '<label class="marking"><span>Rest pose</span><input type="range" id="restPose" min="0" max="100" value="'+rest+'" aria-valuetext="'+poseLabel(rest)+'"><output>'+poseLabel(rest)+'</output></label>'+
-    (close||hip?'':'<div class="row">'+button('ruffView','Cheek ruff','sub')+button('hipView','Winter coat','sub')+'</div>')+
-    (hip?range('hipFluff','Fullness')+range('hipLay','Sweep back')+range('hipFan','Seat spread')+
+    (detail?'':'<div class="row neckStyles">'+button('ruffView','Cheek ruff','sub')+button('napeView','Nape','sub')+button('hipView','Winter coat','sub')+'</div>')+
+    (nape?range('napeLength','Length')+range('napeFan','Fan out')+range('napePart','Parting')+
+     '<label class="marking"><span>Look</span><input type="range" aria-label="Turn head" id="neckTurn" min="-100" max="100" value="'+wardrobe[0].headTurn+'"><output></output></label>'+
+     '<small>Look and Rest pose only change the preview.</small>':
+     hip?range('hipFluff','Fullness')+range('hipLay','Sweep back')+range('hipFan','Seat spread')+
      '<small>Set the fall of the hip fur, then brush for a herringbone pattern.</small>'+button('saveBrush','Save & brush','primary',locked?'disabled':''):
      close?range('cheekFan','Fullness')+range('cheekLay','Sweep back')+range('chinTuft','Chin tuft')+range('ruff','Neck & cheeks',40,225)+
     '<small>Check both sides. Brushwork stays in place.</small>':
     '<div class="tiny">Outer coat</div><div class="dyeRow">'+picker('guardTint','Hair tips')+picker('base','Undercoat')+'</div>'+
     range('tipping','Tip colour')+range('loft','Lift')+range('tufting','Tuft contrast')+
     '<small>Brush '+esc(p.name)+' after saving to collect the tip colour at the hand loom.</small>')+
-    '<div class="row">'+button('resetGuard',hip?'Reset hips':close?'Reset ruff':'Reset tips','sub')+button('guardHair','Back to coat','sub')+'</div></div>'+actions,'pets')
+    '<div class="row">'+button('resetGuard',nape?'Reset':hip?'Reset hips':close?'Reset ruff':'Reset tips','sub')+button('guardHair',nape?'Coat':'Back to coat','sub')+
+    (nape?button('saveBrush','Save & brush','primary','style="flex:1.65;white-space:nowrap"'+(locked?' disabled':'')):'')+'</div></div>'+actions,'pets')
   }
   else if(coatDetail==='graver'){
    graverStroke=null;tagStudio(p,actions);return
@@ -90008,6 +90143,16 @@ function petCard(){
   play.onclick=()=>set(true,!gait.playing)
   $('#pawStand').onclick=()=>set(false,false)
   stepBar.oninput=()=>{gait.step=+stepBar.value/100;set(true,false)}
+ }
+ const turn=$('#neckTurn')
+ if(turn){
+  turn.oninput=()=>{
+   const v=wardrobe[0].headTurn=+turn.value
+   const degrees=Math.round(v*.46)+'°'
+   turn.setAttribute('aria-valuetext',degrees)
+   turn.nextElementSibling.textContent=degrees
+  }
+  turn.oninput()
  }
  const rest=$('#restPose')
  if(rest)rest.oninput=()=>{
@@ -90282,6 +90427,13 @@ function homeAction(a,el){
  case 'callClear':setCallNote(null);break
  case 'callListen':playCall(petTrial,petTrial.index,true);break
  case 'guardHair':openGuardHair();break
+ case 'napeView':{
+  const w=wardrobe[0]
+  if(!w.napeView){w.beforeNeck=w.rest;w.rest=w.headTurn=0;petAngle=pi}
+  else{w.rest=w.beforeNeck;petAngle=pi/2}
+  w.napeView=!w.napeView
+  petCard();$('#petOptions').scrollTop=0;break
+ }
  case 'hipView':{
   const w=wardrobe[0]
   if(!w.hipView){w.beforeHip=w.rest;w.rest=0;petAngle=-pi/2}
@@ -90300,7 +90452,9 @@ function homeAction(a,el){
  }
  case 'resetGuard':
   rememberLook()
-  if(wardrobe[0].hipView){
+  if(wardrobe[0].napeView){
+   for(const key of ['napeLength','napeFan','napePart'])delete petTrial[key]
+  }else if(wardrobe[0].hipView){
    for(const key of ['hipFluff','hipLay','hipFan'])delete petTrial[key]
   }else if(wardrobe[0].ruffView){
    for(const key of ['cheekFan','cheekLay','chinTuft','ruff'])delete petTrial[key]
@@ -100479,7 +100633,7 @@ function stepPet(dt){
   if(fitting&&!i&&coatDetail==='bands')studio.previewRest=(fitting.curl??0)*.01
   // Turn the fitting model as the head tucks into the chest, so
   // Front and the side views keep the same anatomical bearing.
-  if(fitting&&!i&&coatDetail==='guard'&&fitting.ruffView)
+  if(fitting&&!i&&coatDetail==='guard'&&(fitting.ruffView||fitting.napeView))
    studio.angle+=.978*T.MathUtils.smootherstep(fitting.rest,0,100)
   if(fitting&&i!==1&&coatDetail==='paws'){
    // This temporary walker can turn, pause and scrub on the deck.
@@ -101636,6 +101790,13 @@ function walkFriend(dt,k){
  }
  if((typeof markTrial!=='undefined'&&markTrial)||(petTrial&&typeof eyeDetail!=='undefined'&&eyeDetail))head.rotation.set(0,0,0)
  if(petTrial&&(coatDetail==='ears'||coatDetail==='tune'&&!k))head.rotation.set(-.132,0,0)
+ // A fitting-room glance is local to the seated double. Release it
+ // progressively into the tucked pose so the chin clears the shoulder.
+ if(!k&&petTrial&&coatDetail==='guard'&&wardrobe[0].napeView){
+  const yaw=wardrobe[0].headTurn*.008
+  head.rotation.y=blend(yaw,head.rotation.y,tucked)
+  head.rotation.z+=yaw*.112*(1.-tucked)
+ }
  // Between movements follow the player with the head, then the eyes.
  // Don't steer the head out from under the glove or away from the dish.
  const idle=!air&&!velocity&&!petTrial&&!w.eating&&!gestureForPet(k)&&!pet
