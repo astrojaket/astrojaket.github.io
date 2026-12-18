@@ -3324,6 +3324,26 @@ body:has(#doing.passage) header{display:none}
  #shop.sprayShop .budSwatches button{min-height:32px}
  #shop.sprayShop .refitBody{padding-bottom:2px}
 }
+
+#overlay .toneLine{position:fixed;top:102px;width:40px;transform:translateX(-50%);cursor:ew-resize;touch-action:none;user-select:none}
+.toneLine::before,.toneLine::after{position:absolute;left:50%;box-shadow:0 0 3px #12191e}
+.toneLine::before{content:"";top:0;bottom:0;width:1px;background:#fffc}
+.toneLine::after{content:"‹ ›";top:50%;transform:translate(-50%,-50%);background:#10222deb;color:#fff;border:1px solid #c1ded9;border-radius:18px;width:33px;text-align:center;font:20px/33px sans-serif}
+.toneLine:focus-visible::after{outline:3px solid var(--mint)}
+.toneLine span{position:absolute;top:5px;padding:5px 9px;font-size:12px;color:#fff;background:#091726da;border:1px solid #adc9dc54;border-radius:6px}
+.toneLine span:first-child{right:29px}
+.toneLine span:last-child{left:29px;color:#9ceddf}
+.viewTune.toneView .viewDial:last-of-type{margin-bottom:10px}
+.viewTune.toneView #tone-warm{accent-color:#ffc185}
+@media(max-width:700px){
+ .viewTune.toneView .viewDial{margin-top:5px}
+ .viewTune.toneView .viewDial:last-of-type{margin-bottom:5px}
+ .viewTune.toneView #viewHint{min-height:0}
+}
+@media(max-height:640px) and (orientation:landscape){
+ #overlay:has(.viewTune.toneView){justify-items:start}
+ .viewTune.toneView{width:310px}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -81854,15 +81874,22 @@ const cabinTransport=`
      vec3 ray=q/d;
      float rise=max(dot(n,ray)-.052,0.)*(1.-smoothstep(.026,reach,d));
      if(rise>horizon){
-      float cover=rise-horizon;
+      // Diffuse response integrates cos(theta) over a solid angle.
+      // The projected area of a sector scales with sin(elevation)^2.
+      // Keep a small linear term for unresolved close contacts.
+      float tight=1.-smoothstep(.03,.14,d);
+      float cover=(rise-horizon)*mix(.21+.79*(rise+horizon),1.18,tight);
       horizon=rise;
       float toward=max(0.,dot(sky,ray));
-      ao+=cover*(1.+fill*(1.85*toward*toward-.18));
+      ao+=cover*(1.+fill*(1.24*toward*toward-.15));
       vec4 side=texture2D(finishes,uv);
       if(side.a>.46){
        float facing=smoothstep(-.08,.52,-dot(surfaceNormal(side.xy),ray));
        vec3 colour=textureLod(raw,uv,clamp(log2(d/footprint)-2.,0.,2.3)).rgb;
-       bounce+=cover*facing*min(colour,vec3(.88));
+       // A bright print next to a dark joint must not become a
+       // second lamp. Compress the energy of the whole colour together.
+       float energy=max(colour.r,max(colour.g,colour.b));
+       bounce+=cover*facing*colour/(1.+.98*energy);
       }
      }
     }
@@ -81870,13 +81897,13 @@ const cabinTransport=`
    }
    vec3 colour=textureLod(raw,at,0.).rgb;
    vec3 response=clamp(.025+.86*sqrt(max(colour,vec3(0.))),.0,.78);
-   bounce*=response*(1.-metal)*.255/(1.+.36*ao);
+   bounce*=response*(1.-metal)*.29/(1.+.245*ao);
    // A locally resolved reflection already includes both dark and bright
    // objects. Keep occlusion and bounce, and skip the additive trace there.
    if(finish.w>.49)spec=glossyRay(here,fine,finish.z,metal,dither());
   }
   float depth=clamp(-here.z/15.,0.,1.)*255.;
-  gl_FragColor=vec4(exp(-ao*.62),floor(depth)/255.,fract(depth),1.);
+  gl_FragColor=vec4(exp2(-ao*.814),floor(depth)/255.,fract(depth),1.);
   returnedLight=vec4(sqrt(max(vec3(0.),bounce+spec)),finish.a);
  }
 `
@@ -104693,6 +104720,7 @@ function terminal(){
 }
 // Preview a light circuit without touching the saved time of day.
 function cabinEvening(){
+ if(tonePreview)return tonePreview.period==='evening'
  if(typeof gesture!=='undefined'&&gesture?.kind==='turnIn'&&!gesture.woke)return true
  if(typeof petTrial!=='undefined'&&petTrial&&wardrobe?.evening!=null)return wardrobe.evening
  return (typeof refit!=='undefined'?refit?.evening:null)??draft?.evening??save.dim
@@ -158723,7 +158751,9 @@ function positionRub(j){
  }
  const centre=root.localToWorld(V(-.011,0,-.084))
  values.flannelSite.value.set(centre.x+2.282,centre.z+.65,Math.cos(angle),Math.sin(angle))
- j.goal={point:point.clone().add(V(0,.0532,0)),amount:1,anchor:V(0,0,0),q,curl:.11}
+ // Seat the padded palm on the upper ply. The fingers curl around
+ // the thicker heel while the wrist stays above the worktop.
+ j.goal={point:point.clone().add(V(0,.05705,0)),amount:1,anchor:V(0,0,0),q,curl:.15}
  j.close=1
  j.fold=.47-.19*j.v
  j.hips=V(-1.218,.912,-1.427-.072*(j.u-.5))
@@ -196625,6 +196655,141 @@ function cabinViewPanel(){
  paint()
 }
 
+// View-only adjustments are separate from the actual lights, the lamp
+// timer and material recipes. Previewing evening never writes save.dim.
+let tonePreview=null
+const toneDials=[
+ ['ev','Exposure',-15,15,v=>(v>0?'+':'')+(v/10).toFixed(1)+' EV'],
+ ['warm','Warmth',-60,60,v=>v===0?'Neutral':Math.abs(v)+(v>0?' warmer':' cooler')],
+ ['shade','Shadow detail',-50,85,v=>(v>0?'+':'')+v+'%'],
+ ['bright','Highlights',-50,50,v=>(v>0?'+':'')+v+'%'],
+ ['glow','Lamp glow',0,175,v=>v+'%']
+]
+const neutralTone={ev:0,warm:0,shade:0,bright:0,glow:100}
+function toneProfile(v){
+ const p={...neutralTone}
+ for(const [id,,lo,hi] of toneDials)if(Number.isFinite(v?.[id]))p[id]=clamp(Math.round(v[id]),lo,hi)
+ return p
+}
+function setEyeResponse(balance,response,night,t){
+ const level=(night?1.072:.978)*2**(t.ev*.1)
+ const warmth=t.warm*.006
+ balance.set((night?.927:.962)*level*(1+.72*warmth),level*(1-.094*warmth),
+  (night?1.207:1.086)*level*(1-warmth),t.glow*.01)
+ response.set((night?.204:.018)+t.shade*.01,.078+t.bright*.01,night?.00064:.00128)
+}
+function closeTones(){
+ if(!tonePreview)return
+ tonePreview=null
+ lighting()
+}
+function cabinTones(){
+ if(!freeView())return tell('Stand in the cabin to adjust the view')
+ const day=save.dim?'evening':'day'
+ const saved={day:toneProfile(save.cabinTone?.day),evening:toneProfile(save.cabinTone?.evening)}
+ const options=toneDials.map(([key,name,min,max])=>
+  '<label class="viewDial">'+name+'<output for="tone-'+key+'"></output>'+
+  '<input type="range" id="tone-'+key+'" min="'+min+'" max="'+max+'"></label>').join('')
+ const b=(key,text,kind='sub')=>'<button class="'+kind+'" data-tone="'+key+'">'+text+'</button>'
+ openPanel('viewTune','Light & colour','Aster  /  Cabin view',
+  '<div class="viewSwitch">'+b('day','Day')+b('evening','Evening')+b('split','Compare')+'</div>'+
+  options+'<div class="viewSwitch">'+b('undo','Undo')+b('reset','Reset')+b('copy','Copy')+'</div>'+
+  '<p id="viewHint" aria-live="polite"></p><div class="viewButtons">'+button('close','Cancel')+b('save','Save both','primary')+'</div>')
+ const el=$('.viewTune'),history=[]
+ el.classList.add('toneView')
+ const t=tonePreview={period:day,saved,draft:structuredClone(saved),compare:false,divider:0}
+ const key=k=>el.querySelector('[data-tone='+k+']')
+ const hint=$('#viewHint')
+ const split=document.createElement('div')
+ split.className='toneLine';split.innerHTML='<span>Saved</span><span>Preview</span>'
+ split.setAttribute('role','slider')
+ split.setAttribute('aria-label','Saved view width')
+ split.tabIndex=0
+ overlay.appendChild(split)
+ let portion=.5
+ function receive(clientX){
+  const box=el.getBoundingClientRect()
+  const wide=innerWidth-box.right>=185
+  const left=wide?box.right:0,width=innerWidth-left
+  const limit=Math.min(48,Math.ceil(8900/width))
+  if(clientX!=null)portion=(clientX-left)/width
+  portion=clamp(portion,limit/100,1-limit/100)
+  t.divider=(left+portion*width)/innerWidth
+  split.style.left=t.divider*100+'%'
+  split.style.bottom=wide?'18px':Math.max(0,innerHeight-box.top+6)+'px'
+  split.setAttribute('aria-valuemin',limit)
+  split.setAttribute('aria-valuemax',100-limit)
+  split.setAttribute('aria-valuenow',Math.round(portion*100))
+  split.setAttribute('aria-valuetext',Math.round(portion*100)+'% saved')
+  redraw=true
+ }
+ split.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  split.setPointerCapture(e.pointerId)
+  split.focus({preventScroll:true})
+  receive(e.clientX)
+ }
+ split.onpointermove=e=>{if(split.hasPointerCapture(e.pointerId))receive(e.clientX)}
+ split.onkeydown=e=>{
+  const next={ArrowLeft:portion-.05,ArrowRight:portion+.05,Home:0,End:1}[e.key]
+  if(!Number.isFinite(next))return
+  e.stopPropagation();e.preventDefault()
+  portion=next;receive()
+ }
+ const refresh=(note='')=>{
+  for(const [id,,,,label] of toneDials){
+   const x=$('#tone-'+id),v=t.draft[t.period][id]
+   x.value=v;x.previousElementSibling.value=label(v)
+   x.setAttribute('aria-valuetext',label(v))
+  }
+  key('day').setAttribute('aria-pressed',t.period==='day')
+  key('evening').setAttribute('aria-pressed',t.period==='evening')
+  key('split').setAttribute('aria-pressed',String(t.compare))
+  key('copy').textContent=t.period==='day'?'To evening':'To day'
+  key('undo').disabled=!history.length
+  split.hidden=!t.compare
+  hint.textContent=note||(t.compare?'Drag the line to compare your changes.':'Each light setting keeps its own view. Your lamp schedule stays the same.')
+  receive()
+  redraw=true
+ }
+ const record=()=>{
+  history.push({period:t.period,draft:structuredClone(t.draft)})
+  if(history.length>60)history.shift()
+ }
+ for(const [id] of toneDials){
+  const x=$('#tone-'+id)
+  let active=false
+  x.oninput=()=>{
+   if(!active){record();active=true}
+   t.draft[t.period][id]=+x.value
+   refresh()
+  }
+  x.onchange=x.onblur=()=>{active=false}
+ }
+ for(const period of ['day','evening'])key(period).onclick=()=>{
+  t.period=period;lighting();refresh()
+ }
+ key('copy').onclick=()=>{
+  record()
+  t.period=t.period==='day'?'evening':'day'
+  t.draft[t.period]={...t.draft[t.period==='day'?'evening':'day']}
+  lighting();refresh('Copied adjustments. Previewing '+t.period+'.')
+ }
+ key('reset').onclick=()=>{record();t.draft[t.period]={...neutralTone};refresh()}
+ key('undo').onclick=()=>{
+  if(!history.length)return
+  Object.assign(t,history.pop());lighting();refresh()
+ }
+ key('split').onclick=()=>{t.compare=!t.compare;refresh()}
+ key('save').onclick=()=>{
+  save.cabinTone=t.draft
+  persist();closePanel()
+  if(storage)tell('Day and evening views saved')
+ }
+ el.refresh=()=>refresh()
+ refresh()
+}
+
 // Final display-space edge reconstruction. Depth-selected occlusion and
 // bright trim can leave a step after the multisample colour resolve. Read
 // the current exposure only, so an animal or glove cannot leave a trail.
@@ -197140,11 +197305,19 @@ function cabinPass(windowFill,skyFill){
   }
  }
  const projectPets=companionContact(uniforms)
+ const balance=uniforms.eyeBalance={value:new T.Vector4()}
+ const response=uniforms.eyeResponse={value:new T.Vector3()}
+ const savedBalance=uniforms.savedBalance={value:new T.Vector4()}
+ const savedResponse=uniforms.savedResponse={value:new T.Vector3()}
+ const compare=uniforms.compareLine={value:0}
  const film=new T.ShaderMaterial({
   transparent:true,premultipliedAlpha:true,depthTest:false,depthWrite:false,
   uniforms,vertexShader,fragmentShader:common+contactGLSL+`
   uniform sampler2D diffusion,transport,finishes;
   uniform sampler2D middleHalo,outerHalo;
+  uniform vec4 eyeBalance,savedBalance;
+  uniform vec3 eyeResponse,savedResponse;
+  uniform float compareLine;
   // Fine rails and piping can be narrower than the sample spacing.
   // Resolve isolated changes in coverage before the highlight shoulder.
   // Keep window transparency, flat instrument graphics and the HUD intact.
@@ -197195,6 +197368,10 @@ function cabinPass(windowFill,skyFill){
    vec4 base=texture2D(raw,st);
    vec3 cameraPoint=viewPos(st);
    float z=-cameraPoint.z,rand=dither();
+   // Reproject the neighbouring sample onto this plane. Clamp slopes
+   // at silhouettes so a single foreground pixel cannot pull in a wall.
+   vec2 slope=vec2(dFdx(z),dFdy(z))*px/vec2(dFdx(st.x),dFdy(st.y));
+   slope*=1.-smoothstep(.007+.005*z,.018+.015*z,abs(slope));
    vec3 surfacePoint=(eyeFrame*vec4(cameraPoint,1.)).xyz;
    float support=contactLight(surfacePoint);
    vec2 weighted=vec2(.005);
@@ -197206,9 +197383,12 @@ function cabinPass(windowFill,skyFill){
     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
      vec2 uv=centre+vec2(float(i),float(j));
      vec3 sampleAO=texture2D(obscured,uv/grid).rgb;
-     vec2 delta=uv-st*grid;
-     float gap=(z-15.*(sampleAO.g+sampleAO.b/255.))/(.008+.012*z);
-     float weight=1./((1.+dot(delta,delta))*(1.+gap*gap));
+     // The transport pass snapped each tap to a full-resolution
+     // pixel. Account for that half-pixel shift during reconstruction.
+     vec2 offset=floor(uv/(grid*px))+.5-st/px;
+     vec2 delta=offset*(grid*px);
+     float gap=(z+dot(offset,slope)-15.*(sampleAO.g+sampleAO.b/255.))/(.004+.005*z);
+     float weight=1./((1.+.84*dot(delta,delta))*(1.+gap*gap));
      vec4 indirect=texture2D(transport,uv/grid);
      if(indirect.a<.46)continue;
      weight/=1.+15.*abs(indirect.a-local.a);
@@ -197234,13 +197414,15 @@ function cabinPass(windowFill,skyFill){
     coat=max(coat,mix(.79*fur,.48*local.b,underfur*mask));
    }
    float visibility=mix(weighted.x/weighted.y,1.,.984*coat);
-   vec3 rgb=base.rgb*mix(vec3(.17,.12,.09),vec3(1.),visibility);
+   vec3 rgb=base.rgb*mix(vec3(.143,.125,.109),vec3(1.),visibility);
    rgb+=lighting*(1.-.984*coat)/weighted.y;
    rgb*=support;
    vec3 nearGlow=texture2D(diffusion,st).rgb;
    vec3 haze=texture2D(middleHalo,st).rgb;
    vec3 veil=texture2D(outerHalo,st).rgb;
-   rgb+=(.33*nearGlow+.29*haze+.22*veil)*base.a;
+   vec4 tone=st.x<compareLine?savedBalance:eyeBalance;
+   vec3 gain=st.x<compareLine?savedResponse:eyeResponse;
+   rgb+=(.33*nearGlow+.29*haze+.22*veil)*base.a*tone.w;
    // All panes overlay the independently rendered sky. The depth
    // resolve can choose either side of a flower or gasket silhouette.
    // Use actual MSAA coverage, including partially occluded reflections,
@@ -197252,8 +197434,15 @@ function cabinPass(windowFill,skyFill){
    float glazing=step(abs(local.a-.25)+local.r+local.g+abs(local.b-.25),.007);
    coverage=mix(coverage,1.,glazing);
    rgb/=coverage;
-   rgb*=vec3(.985,1.0,1.045);
-   rgb=max(vec3(0.),rgb-.002*(1.-glazing));
+   // Adapt to the room in linear light. The sky and reflected pane,
+   // flat displays and instrument inks retain their reference colours.
+   float physical=step(.46,local.a)*(1.-glazing);
+   float luminance=dot(rgb,vec3(.2126,.7152,.0722));
+   float low=1.-smoothstep(.012,.168,luminance);
+   float lit=smoothstep(.09,.4,luminance);
+   float adapt=1.+gain.x*low+gain.y*lit;
+   rgb*=mix(vec3(.985,1.,1.045),tone.rgb*adapt,physical);
+   rgb=max(vec3(0.),rgb-mix(.002,gain.z,physical)*(1.-glazing));
    // Gentle highlight shoulder, keeping the warm lights distinct from white enamel.
    rgb=(rgb*(1.98*rgb+.315))/(rgb*(1.98*rgb+.80)+.26);
    rgb=mix(12.92*rgb,1.055*pow(rgb,vec3(.416667))-.055,step(.0031308,rgb));
@@ -197269,7 +197458,13 @@ function cabinPass(windowFill,skyFill){
   const glassLight=daylightAnchor()
   windowFill.decay=-portBlind.halfHeight
   windowFill.position.set(0,portBlind.centre,-4.433);windowFill.distance=8.4
-  const night=cabinEvening(),wash=portBlind.scatter*portBlind.beam
+  const night=cabinEvening()
+  const stage=night?'evening':'day'
+  const t=tonePreview
+  setEyeResponse(balance.value,response.value,night,t?t.draft[stage]:save.cabinTone?.[stage]||neutralTone)
+  compare.value=t?.compare?t.divider:0
+  if(t?.compare)setEyeResponse(savedBalance.value,savedResponse.value,night,t.saved[stage])
+  const wash=portBlind.scatter*portBlind.beam
   windowFill.intensity=(night?.63:2.76)*portBlind.strength
   windowFill.color.copy(portBlind.sky)
   const daylight=portBlind.transmission*portBlind.halfHeight/1.04
@@ -201097,7 +201292,7 @@ function poseExplorer(milling=null){
   const bare=onPull&&job.bare
   for(let i=0;i<4;i++){
    const f=i===0&&job?.goal?.press&&s===(job.goal.side??1)?T.MathUtils.lerp(curl,pressCurl,filtering||job.kind==='cells'||job.kind==='growSwitch'?job.goal.amount:1):curl
-   const drape=rubbing&&reaching?[.002,-.007,0,.031][i]:reaching&&goal.gentle?goal.amount*petDrape[i]+(goal.curls?.[i]||0):0
+   const drape=rubbing&&reaching?[.0024,-.0068,-.001,.039][i]:reaching&&goal.gentle?goal.amount*petDrape[i]+(goal.curls?.[i]||0):0
    flexFinger(l.fingers[i],s,i,f+drape+(stance?(i-1.5)*.064*stance.mix*(1-(s>0?stance.raise:0)):0)-(passing&&goal&&job.cap&&i===1?.114*goal.amount:0))
    if(stance?.raise&&s>0)l.fingers[i].finger.rotation.y+=(1.5-i)*.115*stance.raise
    if(rest&&s<0)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,lounge.curls[i],rest))
@@ -201144,7 +201339,7 @@ function poseExplorer(milling=null){
   else if(carrying)volumeThumb(l,carrying)
   else if(service)thumb.rotation.set(-.43-.72*goal.amount+.32*job.close,s*((.61-.48*curl)*(1-goal.amount)-.05*goal.amount),0)
   else if(plantingNow&&reaching)thumb.rotation.set(T.MathUtils.lerp(-.49,-1.64+.3902*(goal.close??job.close),goal.amount),.43*(1-goal.amount),0)
-  else if(rubbing&&reaching)thumb.rotation.set(-.082,.54,0)
+  else if(rubbing&&reaching)thumb.rotation.set(-.151,.54,0)
   else if(handling&&reaching)vialThumb(job,l)
   else if(job?.kind==='rugRun'&&reaching)thumb.rotation.set(-.41,.33*s,0)
   else if(picking&&!pressingLamp&&!whisking&&!quartering&&reaching)thumb.rotation.set(-.43-.57*goal.amount,.61-.469*goal.amount+.24*goal.amount*(1-job.close),0)
@@ -202997,6 +203192,7 @@ const slot='PlanetExplorer_Astra_Web_01'
 const save={target:699,t:0,rate:60,frame:699,credits:0,finds:[],solved:[],owned:[],fitted:[],cat:'Miso',sound:false}
 let storage=true
 try{Object.assign(save,JSON.parse(localStorage.getItem(slot)||'{}'))}catch{storage=false}
+if(save.cabinTone)save.cabinTone={day:toneProfile(save.cabinTone.day),evening:toneProfile(save.cabinTone.evening)}
 homeDefaults();lifeDefaults();voyageDefaults();loomDefaults()
 // Early saves used one date for two activities. Preserve the chess payout
 // guard when ambiguous, and carry over a meal if chess was never solved.
@@ -203085,8 +203281,9 @@ function nav(){
  $('#flight').hidden=mode!=='flight'||!!panel;home.hidden=mode!=='cabin'||!!panel
  overlay.hidden=!panel;keys.clear();drag=null
 }
-function closePanel(){if($('#proof'))developing=null;deskFrame=null;panel='';overlay.innerHTML='';nav();if(dishEdit) dishPanel()}
+function closePanel(){closeTones();if($('#proof'))developing=null;deskFrame=null;panel='';overlay.innerHTML='';nav();if(dishEdit) dishPanel()}
 function openPanel(which,title,kicker,html){
+ closeTones()
  redraw=true;panel=which
  overlay.innerHTML='<section class="dialog '+which+'"><div class="row between heading"><div><div class="tiny">'+kicker+'</div><h2>'+title+'</h2></div><button class="close" data-a="close" aria-label="Close">'+icon('close')+'</button></div>'+html+'</section>';nav()
 }
@@ -203332,7 +203529,7 @@ function paintChart(){
 }
 function guide(){
  openPanel('help','Flight guide','Aster · Expedition manual',`<div class="scroll guide">
- ${freeView()?'<div class="viewLink">'+button('viewTune','Cabin view','primary')+'<small>Field of view, walking detail and motion</small></div>':''}
+ ${freeView()?'<div class="viewLink">'+button('viewTune','Cabin view','primary')+button('cabinTones','Light &amp; colour')+'<small>Adjust motion, detail and the day and evening views.</small></div>':''}
  <h3>Your expedition</h3><p>Open Progression (T) to choose a path after your first scan. Open Missions (J) to follow a chapter, claim rewards, outfit Aster or pick a field contract. Supplies shows the crew’s needs. Each trip and active play use water and energy. Cook for the crew and extract water from surveyed asteroids and comets. Use Cabin → Computer → Radio for music and flight audio levels.</p>
  <h3>Earn your first fitting</h3><p>Press F to scan within six target radii. Each new survey pays 120 CR. Use the evidence to answer a question for another 60 CR. Research opens a visual question. Look for features such as cloud bands or repeating dips in starlight. Publish once per object for 150–200 CR. Revisit the Atlas at any time. Every new discovery brings a miniature for your shelf and a seed. Play patterns with your companions to earn more seeds, grow flowers for credits and decorate your cabin.</p>
  <h3>Fly the ship</h3><p>Hold W or S to accelerate forward or reverse. Release to coast. Hold Shift with thrust to boost. Space brakes. Q/E roll and Z/X strafe. Pilot (R) controls damping, centring and a cinematic orbit around a nearby target. Steering cancels the orbit. Drag to point the nose, or use A/D and ↑/↓. C centres your target. The radar shows directions to Solar System bodies and your target. The centre is straight ahead, the rim is behind you.</p>
@@ -203394,6 +203591,7 @@ function dispatch(a,el){
  case 'full':if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>tell('Fullscreen unavailable'));break
  case 'help':guide();break
  case 'viewTune':cabinViewPanel();break
+ case 'cabinTones':cabinTones();break
  case 'close':closePanel();break
  case 'flight':flight();break
  case 'chart':chart();break
