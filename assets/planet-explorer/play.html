@@ -1288,6 +1288,28 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.inlay .refitNav button[aria-pressed=true]{background:#3e5d59;border-color:#80c6ba77}
 
 #shop.tieBench .tieSpools{display:flex;gap:6px}
+
+#shop.winterBench .sub[aria-pressed=true]{background:#a6eee0;color:#122732;border-color:#aff9e9}
+#shop.winterBench .refitBody{font-size:13px}
+#shop.winterBench #seamTools{gap:3px}
+#shop.winterBench #seamTools button{padding:0 4px;min-width:0;flex:auto}
+#winterBolt{max-width:102px;padding:3px 6px}
+#quiltCount{font-weight:600;color:var(--gold)}
+#quiltWork{display:flex;justify-content:center;gap:14px;align-items:center;margin:8px 0 13px}
+.seamDyes{display:grid;gap:13px;color:#dce4e9}
+#shop.winterBench .seamDyes input[type=color]{display:block;width:58px;padding:0;border:0;height:30px;margin-top:3px}
+#seamGrid{width:min(70%,203px);aspect-ratio:7/10;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(10,1fr);background:#31414f;touch-action:none;box-shadow:0 0 0 1px #8aa19f66;user-select:none}
+#seamGrid button{position:relative;box-shadow:inset 0 0 0 .6px #c9dfed27;cursor:crosshair}
+#seamGrid button:hover,#seamGrid button:focus-visible{background:#648179;z-index:1}
+#seamGrid button[data-sewn="1"]:after,#seamGrid button[data-sewn="3"]:after,
+#seamGrid button[data-sewn="2"]:before,#seamGrid button[data-sewn="3"]:before{content:"";position:absolute;left:-21%;width:142%;height:2px;top:calc(50% - 1px);background:var(--up);box-shadow:0 1px 2px #07111d80;transform:rotate(-45deg);pointer-events:none}
+#seamGrid button[data-sewn]:before{background:var(--down);transform:rotate(45deg)}
+@media(max-width:700px){
+ #shop.winterBench .refitFoot{padding-top:5px}
+ #shop.winterBench .refitBody{min-height:0}
+ #shop.winterBench #seamTools{position:sticky;top:0;z-index:2;background:#101e2b}
+}
+
 .tieSpools>div{flex:1;min-width:0;display:grid;gap:4px}
 #shop.tieBench .tieSpools input{width:100%;height:25px;padding:0;border:0}
 #shop.tieBench>.refitNav .sub[aria-pressed=true],#shop.tieBench .tieSpools [aria-pressed=true],#shop.cuffBench .sub[aria-pressed=true]{color:#101d25;background:var(--mint)}
@@ -102024,7 +102046,7 @@ function homeProjects(){
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
   ownPlaceJob(),
   softNestJob(),
-  quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
+  winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -110461,6 +110483,7 @@ function loom(print){
    changeFinish({speaker:index});refitPanel()
    return
   }
+  if(target==='winterThrow')return fitWinter(index)
   if(target==='throwTape')return fitBinding(index)
   if(target==='studCaps')return tryCaps(index)
   if(target==='voyageBlock'){
@@ -110615,7 +110638,7 @@ function loom(print){
  '</div><div><div class="tiny">Cloth preview</div><canvas id="bolt" width="576" height="192"></canvas>'+
  (print?.wound?'<small>Wound by hand · '+esc(print.wound.name||'Thread')+' · Eight rows loaded. Undo restores your draft.</small>':'')+
  '<button class="sub" id="resetDyes" hidden>Use base weft on all rows</button>'+samples+'<button id="tailStripe" class="sub" hidden>Use tail stripes</button>'+stripePanel()+w.colors.map((col,i)=>'<label class="yarn">'+['Warp','Weft'][i]+'<input aria-label="'+['Warp','Weft'][i]+'" type="color" value="'+col+'" id="thread'+i+'"><span id="chips'+i+'">'+chips(i,palettes[0].swatches)+'</span>'+'</label>').join('')+
- '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="coatLiner">Pet brush case</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="lampShade">Floor lamp shade</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
+ '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="coatLiner">Pet brush case</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="lampShade">Floor lamp shade</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="winterThrow">Winter diamonds · throw</option><option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
  [...seatPanels.keys()].map((id,i)=>'<option value="'+id+'">Seat '+(i+1)+' · border</option>').join('')+'<option value="duvet">Bunk quilt</option><option value="pillows">Pillow · Aisle</option><option value="wallPillow">Pillow · Wall</option><option value="bedFold">Bunk sheet &amp; cuff</option><option value="starDrape">Starboard curtain</option><option value="portDrape">Port curtain</option>'+
  (save.rooms.includes('games')?'<option value="games:baize">Games table</option><option value="games:clubBrass">Engrave expedition handle</option>'+clubIDs.map((id,i)=>'<option value="'+id+'">'+['Left','Centre','Right'][i]+' arcade speaker</option>').join(''):'')+
  (save.rooms.includes('bedroom')?'<option value="bedroom:scarf">Travel scarf</option>'+[0,1,2].map(i=>'<option value="bedroom:jersey'+i+'">Folded knit · '+['Lower','Middle','Upper'][i]+'</option>').join('')+liningIds.map((id,i)=>'<option value="'+id+'">Wall cloth · '+['Entrance','Bed','Window'][i]+'</option>').join(''):'')+
@@ -120138,6 +120161,9 @@ function fitDrop(root,style){
  const {lift,sweep,folds}=dropPlan(style)
  const drape=root.userData.drape,{sheet,cut,base}=drape
  drape.selvedge=throwCut(style)
+ drape.quilt=throwQuilting(style)
+ drape.sewKey=drape.quilt.loft+':'+drape.quilt.cells.join('')
+ quiltingDye(drape)
  // Gather the weft progressively towards the end of the rail so
  // even a swept hem leaves the companion's sleeping cushion clear.
  const gather=T.MathUtils.smoothstep(root.position.z,.21,.38)
@@ -120200,6 +120226,7 @@ function tieFringe(root,style){
 }
 function frameFringe(){
  const root=fittingsByName.get('throw').root
+ if(refit.trim.stitch!=null)return quiltLens(root)
  if(refit.trim.bind)return frameBinding(root)
  if(refit.trim.shape)return frameDrop(root)
  if(refit.trim.cuff!=null)return inspectCuffs(root)
@@ -120234,6 +120261,7 @@ function yarnSwatches(btn,cmd,samples){
  return '<small>'+label+'</small><div class="fringeSamples">'+samples.map((c,i)=>btn(cmd,'','aria-label="Use yarn '+esc(c)+'" data-i="'+i+'" style="background:'+esc(c)+'"')).join('')+'</div>'
 }
 function fringePanel(){
+ if(refit.trim.stitch!=null)return quiltingPanel()
  if(refit.trim.bind)return selvedgePanel()
  if(refit.trim.shape)return dropPanel()
  const {parts,trim}=refit,plan=threadPlan(parts.throw)
@@ -120303,6 +120331,21 @@ function updateFringe(edit,remember=true){
 }
 function fringeCommand(cmd,el){
  const r=refit,i=+el?.dataset.i
+ if(cmd==='tieYarn'){
+  const hex=throwSamples()[i]
+  if(!hex)return
+  const k=r.trim.dye
+  quiltEdit(q=>q[k]=hex)
+  $('#shop [data-floss="'+k+'"]').value=hex
+  return quiltProgress()
+ }
+ if(cmd==='tieQuilt'){
+  if(r.parts.throw?.away){
+   recordFinish();changeFinish({away:false})
+  }
+  r.trim={stitch:4,dye:'light'}
+  r.view='fringe';frameFringe();return refitPanel()
+ }
  if(cmd==='tieCuffs'&&life.jobs.includes('quietCompany')){
   Object.assign(r.trim,{group:0,cuff:1});return refitPanel()
  }
@@ -120354,6 +120397,7 @@ function fringeCommand(cmd,el){
  }
 }
 function pickFringe(e){
+ if(refit.trim.stitch!=null)return quiltPick(e)
  if(refit.trim.bind)return
  const root=fittingsByName.get('throw').root
  const {knots}=root.userData.drape.edge
@@ -120742,14 +120786,27 @@ function blanket(root,centre,gingham=false){
   pattern.fillStyle='#af4435ac'
   for(let i=0;i<768;i+=64){pattern.fillRect(i,0,32,768);pattern.fillRect(0,i,512,32)}
  }else{
-  for(const y of [30,54,80,618,658,684,712]){
-   pattern.fillStyle='#394649';pattern.fillRect(0,y,512,y===658?22:6)
-   pattern.fillStyle='#fae0be';pattern.fillRect(0,y+7,512,4)
+  // Paired broken twill. Reverse the direction every few picks.
+  // Long colour changes are reserved for the woven end bands.
+  pattern.fillStyle='#ad8864';pattern.fillRect(0,0,512,768)
+  for(const side of [0,1]){
+   const band=(at,width,ink)=>{
+    pattern.fillStyle=ink
+    pattern.fillRect(0,side?768-at-width:at,512,width)
+   }
+   band(9,46,'#304b49');band(14,2,'#b17651')
+   band(20,4,'#d6c096');band(39,2,'#bd895f')
+   band(51,3,'#e5cfaa');band(59,6,'#80412b');band(68,2,'#334242')
+  }
+  for(let x=0;x<512;x++){
+   const pick=x%16<8?x%8:7-x%8
+   pattern.fillStyle=x%16<8?'#fff4da21':'#f9e3c914'
+   for(let y=pick%4;y<768;y+=4)pattern.fillRect(x,y,1,2)
   }
  }
  for(let j=0;j<768;j++){
-  pattern.fillStyle=r()>.5?'#fff5c63b':'#1f141a38';pattern.fillRect(0,j,512,1)
-  pattern.fillStyle=r()>.5?'#fff5c628':'#2f192834';pattern.fillRect(j,0,1,768)
+  pattern.fillStyle=gingham?(r()>.5?'#fff5c63b':'#1f141a38'):(r()>.5?'#fff5c613':'#1f141a13');pattern.fillRect(0,j,512,1)
+  pattern.fillStyle=gingham?(r()>.5?'#fff5c628':'#2f192834'):(r()>.5?'#fff5c614':'#2f19281b');pattern.fillRect(j,0,1,768)
  }
  const wool=finishSurface(new T.MeshStandardMaterial({side:T.DoubleSide,map:texture(pattern),vertexColors:true,roughness:1}),linenMap,.0031)
  wool.map.anisotropy=8
@@ -121224,10 +121281,14 @@ function bindThrow(root){
    const turn=Math.min(arc,Math.max(0,i-sections))
    const inward=Math.max(0,Math.abs(i-span*.5)-arc*.5)
    // Leave a narrow eased seam without coincident rows on slim tape.
-   const t=inward===sections?width:(width-.00165)*inward/across
+   // Follow the sheet's own columns so the tape cannot bridge a
+   // knife pleat and disappear through the face at its crest.
+   const pitch=pitches/w
+   const t=inward===sections?width:inward===across?width-.00135:
+    Math.min(pitch*inward,width-.00135-.0006*(across-inward))
    const dist=t*w/pitches,col=Math.floor(dist),k=start+col*sign
    const along=(attr)=>at(attr,k).lerp(at(attr,k+sign),dist-col)
-   const factor=i===0||i===span?.00018:.00134
+   const factor=i===0||i===span?.00051:.00134
    let location,tone
    const strip=Math.sin(turn*pi/arc)
    if(!inward){
@@ -121348,6 +121409,295 @@ function updateBinding(patch,remember){
  fitDrop(root,style)
  settleBlankets()
  if(cabinProbe)cabinProbe.dirty=true
+}
+
+// Seam chart in the original flat cutting coordinates of the Blender
+// throw. Each diagonal crosses twelve quads. Work from the unpadded
+// lining on every fit so re-draping never accumulates displacement.
+const quiltCols=7,quiltRows=10,quiltStep=12
+function throwQuilting(style){
+ if(style?.quilting)return style.quilting
+ // Leave existing personalised covers plain until their owner opts in.
+ const plain=!!(style?.finish||style?.needle)
+ return {cells:Array.from({length:70},(_,i)=>plain?0:i%14<7?0:i%7%2?1:2),
+  loft:plain?0:16,light:'#efd7ad',dark:'#70452d'}
+}
+function quiltLines(plan,each){
+ plan.cells.forEach((mask,i)=>{
+  const x=6+i%quiltCols*quiltStep,y=12+Math.floor(i/quiltCols)*quiltStep
+  if(mask&1)each(x,y+12,-1)
+  if(mask&2)each(x,y,1)
+ })
+}
+function quiltingDye(d){
+ const mesh=d.sutures
+ if(!mesh||!mesh.count)return
+ const a=new T.Color(d.quilt.light),b=new T.Color(d.quilt.dark)
+ for(let i=0;i<mesh.count;i++)mesh.setColorAt(i,d.threadSide[i]?a:b)
+ mesh.instanceColor.needsUpdate=true
+}
+function quiltSurface(root,pressure){
+ const d=root.userData.drape,{quilt:plan,sheet}=d
+ if(d.sutures)d.sutures.count=0
+ if(!plan||!plan.loft&&!plan.cells.some(Boolean))return
+ const g=sheet.geometry,{position:p,color:c}=g.attributes
+ const stride=g.parameters.widthSegments+1
+ // Finite seam segments. Use true perpendicular distance including
+ // the two round caps, so open ends let the down spread around them.
+ const dist=new Float32Array(p.count).fill(81)
+ quiltLines(plan,(x,y,dy)=>{
+  const y0=Math.min(y,y+12*dy)
+  for(let j=y0-9;j<=y0+21;j++)for(let i=Math.max(0,x-9);i<=Math.min(96,x+21);i++){
+   const t=clamp(((i-x)+dy*(j-y))*.5,0,12)
+   const k=j*stride+i
+   dist[k]=Math.min(dist[k],(i-x-t)**2+(j-y-t*dy)**2)
+  }
+ })
+ const smooth=T.MathUtils.smoothstep
+ for(let j=2;j<143;j++)for(let i=4;i<93;i++){
+  const k=j*stride+i,x=p.getX(k),y=p.getY(k),z=p.getZ(k)
+  const edge=Math.min(i,96-i,j,144-j)
+  const border=smooth(edge,5,11)
+  const r=Math.sqrt(dist[k]),line=Math.exp(-dist[k]/2.42)
+  const weight=pressure(x,z+root.position.z)*smooth(y,.48,.54)
+  const ease=1-.96*weight
+  // The welt retains its cut dimensions. The lock stitch pulls the
+  // cloth to the lining and leaves a tiny pucker on alternating sides.
+  const loft=(1-Math.exp(-r*.47))*border*ease*plan.loft*.001
+  const lift=loft*(1+.057*Math.sin(i*1.517+j*.41)*Math.exp(-r*.21)+.033*Math.sin(j*.471+i*.226))
+  const angle=Math.atan2(Math.max(0,1.633-x),Math.max(0,y-.397))
+  const nextX=x-lift*Math.sin(angle)
+  p.setXYZ(k,Math.max(Math.min(1.354,x),nextX),y+lift*Math.cos(angle),z)
+  const tint=c.getX(k)*(1-line*(.17+.14*ease)*smooth(edge,3,6)+.045*border*smooth(r,0,6))
+  c.setXYZ(k,tint,tint,tint)
+ }
+ p.needsUpdate=c.needsUpdate=true
+ g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere()
+ if(!plan.cells.some(Boolean))return
+ if(!d.sutures){
+  const mesh=d.sutures=new T.InstancedMesh(new T.SphereGeometry(1,6,4),
+   new T.MeshStandardMaterial({roughness:.84}),quiltCols*quiltRows*24)
+  d.threadSide=new Uint8Array(mesh.count)
+  mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.raycast=()=>{}
+  root.add(mesh)
+ }
+ // Sample each actual triangle at the midpoint of the stitch. The
+ // Blender grid's diagonal can run across the seam on a steep fold.
+ const mesh=d.sutures,idx=g.index.array,edges=d.diagonals??new Set()
+ if(!d.diagonals)for(let t=0;t<idx.length;t+=3){
+  for(let e=0;e<3;e++){
+   const a=idx[t+e],b=idx[t+(e+1)%3]
+   if(Math.abs(b-a)===stride+1)edges.add(Math.min(a,b))
+  }
+ }
+ d.diagonals=edges
+ const a=V(),b=V(),mid=V(),up=V(0,1,0),normal=V(),size=V(),m=new T.Matrix4(),q=new T.Quaternion()
+ quiltLines(plan,(x,y,dy)=>{
+  for(let i=0;i<12;i++){
+   const k=(y+i*dy)*stride+x+i,l=k+1+dy*stride
+   const top=dy>0?k:l-1
+   const along=edges.has(top)===(dy>0)
+   const u=along?k:k+1,v=along?l:l-1
+   a.fromBufferAttribute(p,u);b.fromBufferAttribute(p,v)
+   mid.lerpVectors(a,b,.5)
+   a.fromBufferAttribute(g.attributes.normal,u);b.fromBufferAttribute(g.attributes.normal,v)
+   normal.addVectors(a,b).normalize()
+   mid.addScaledVector(normal,.00048)
+   a.fromBufferAttribute(p,k);b.fromBufferAttribute(p,l).sub(a)
+   size.set(.00095,b.length()*.372,.00095)
+   q.setFromUnitVectors(up,b.normalize())
+   d.threadSide[mesh.count]=dy<0
+   mesh.setMatrixAt(mesh.count++,m.compose(mid,q,size))
+  }
+ })
+ mesh.instanceMatrix.needsUpdate=true
+ quiltingDye(d)
+}
+
+// A shared diagonal may close two adjoining diamonds. Count each
+// enclosed centre once, including crossed cells.
+function diamondCount(plan){
+ const c=plan.cells
+ let count=0
+ for(let i=0;i<63;i++)if(i%7<6&&(c[i]&1)&&(c[i+1]&2)&&(c[i+7]&2)&&(c[i+8]&1))count++
+ return count
+}
+function winterDiamonds(edit){
+ return {id:'winterDiamonds',name:'Winter diamonds',place:'Window sofa · Quilting',prize:'2 yarn + 1 dye',
+  path:'M12 2L22 12L12 22L2 12ZM12 6L18 12L12 18L6 12ZM7 7L17 17M17 7L7 17',
+  text:'Weave fabric for a padded throw. Sew three diamonds in it, add at least 10 mm of filling and save it on the window sofa.',
+  tip:save.textiles.length?'Choose Quilt throw and select a roll to reuse it free. Tap three places with Diamond. Brush your companion to collect thread colours.':'Choose Weave cloth. Start twill or draw in both colours, then choose Weave. Tap three places with Diamond.',
+  actions:[['Weave cloth',()=>{loom();$('#loomTarget').value='winterThrow';if(!save.loom.rows.some(Boolean))$('#stripeTools').open=true}],['Quilt throw',edit('throw','tieQuilt')],['Brush coat',groom]]}
+}
+function winterReady(style){
+ const q=style?.quilting
+ return q&&!style.away&&style.finish==='hand'&&save.textiles[style.pattern]&&q.loft>=10&&diamondCount(q)>=3
+}
+function winterReward(){
+ if(life.jobs.includes('winterDiamonds')||!winterReady(save.interiors.throw))return ''
+ life.jobs.push('winterDiamonds');save.loom.yarn+=2;save.loom.dye++
+ return 'Winter diamonds · +2 yarn · +1 dye'
+}
+function fitWinter(index){
+ openRefit('throw')
+ applyWinterBolt(index)
+ fringeCommand('tieQuilt')
+}
+function applyWinterBolt(index){
+ const before=refit.parts.throw
+ const q=structuredClone(throwQuilting(before))
+ if(!before?.quilting&&!q.loft)q.loft=16
+ recordFinish()
+ const fabric=save.textiles[index]
+ const scale=before?.scale??(fabric.stripes||fabric.damask||fabric.picture?100:35)
+ changeFinish({finish:'hand',pattern:index,color:'#ffffff',rough:.95,scale,away:false,quilting:q})
+}
+function quiltLens(root){
+ if(!refit.trim.detail)return frameDrop(root)
+ const ratio=innerHeight/Math.max(240,innerWidth<=700?innerWidth:innerWidth-345)
+ const d=Math.max(.414,ratio*(innerWidth<=700?.244:.416))
+ standAt(1.485-.847*d,.519+.612*d,root.position.z-1.61,-pi/2,-.59)
+}
+
+// Paint the flat chart with a single undo point per gesture. A touch
+// on the scene maps through the same UVs, even around a gathered fold.
+function quiltEdit(change,remember=true){
+ const old=throwQuilting(refit.parts.throw),q=structuredClone(old)
+ change(q)
+ if(JSON.stringify(q)===JSON.stringify(old))return false
+ if(remember)recordFinish()
+ const style=refit.parts.throw??={}
+ style.quilting=q
+ const root=fittingsByName.get('throw').root
+ fitDrop(root,style)
+ settleBlankets()
+ if(cabinProbe)cabinProbe.dirty=true
+ return true
+}
+function stitchAt(i,c,tool){
+ if(tool===4){
+  const j=i-(i%7===6?1:0)-(i>=63?7:0)
+  c[j]|=1;c[j+1]|=2;c[j+7]|=2;c[j+8]|=1
+ }else c[i]=tool
+}
+function quiltPick(e){
+ const root=fittingsByName.get('throw').root
+ const ray=new T.Raycaster()
+ ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cabinEye)
+ const hit=ray.intersectObject(root.userData.drape.sheet,false)[0]
+ const tip=s=>$('#fitNote').textContent=s
+ if(!hit)return tip('Tap the throw or draw on its chart.')
+ for(const pad of scatters.values())if(pad.frame.visible&&ray.intersectObjects(pad.faces,false)[0]?.distance<hit.distance)
+  return tip('Under the cushion. Use the chart to sew there.')
+ const i=Math.floor((hit.uv.x*96-6)/12),j=Math.floor((hit.uv.y*144-12)/12)
+ if(i<0||i>=7||j<0||j>=10)return tip('Leave the binding and tassels free. Try further in.')
+ quiltEdit(q=>stitchAt(j*7+i,q.cells,refit.trim.stitch))
+ quiltProgress()
+}
+function quiltProgress(cells){
+ const style=refit.parts.throw,q=throwQuilting(style)
+ const board=$('#seamGrid')
+ const c=cells||q.cells
+ board.style.setProperty('--up',q.light);board.style.setProperty('--down',q.dark)
+ for(let i=0;i<c.length;i++){
+  const el=board.children[i]
+  if(el.dataset.sewn===String(c[i]))continue
+  el.dataset.sewn=c[i]
+  el.setAttribute('aria-label','Row '+(1+Math.floor(i/7))+', column '+(1+i%7)+', '+['empty','rising','falling','cross'][c[i]])
+ }
+ const total=diamondCount({cells:c})
+ $('#quiltCount').textContent=total+(total===1?' diamond':' diamonds')
+ $('#fitNote').textContent=life.jobs.includes('winterDiamonds')?'Winter diamonds complete.':style?.finish!=='hand'?'For Winter diamonds, use a roll from the hand loom.':q.loft<10?'Add at least 10 mm of filling.':total<3?'Sew '+(3-total)+' more to earn yarn and dye.':'Save to collect 2 yarn and 1 dye.'
+ $('#undoFinish').disabled=!refit.past.length
+}
+function quiltingPanel(){
+ const {trim,parts}=refit
+ const v=parts.throw,q=throwQuilting(v)
+ const btn=(key,title,extra='')=>button('refit',title,'sub','data-cmd="'+key+'" '+extra)
+ const local=(title,key,active)=>'<button class="sub" data-seam="'+key+'" aria-pressed="'+active+'">'+title+'</button>'
+ const rolls=save.textiles.map((t,i)=>'<option value="'+i+'" '+(v?.finish==='hand'&&v.pattern===i?'selected':'')+'>Roll '+(i+1)+'</option>').join('')
+ const dye=(label,k)=>'<label>'+label+'<input type="color" data-floss="'+k+'" value="'+q[k]+'"></label>'
+ const chart=Array.from({length:70},(_,i)=>'<button type="button" data-tile="'+i+'"></button>').join('')
+ card('Winter diamonds',
+  '<div class="refitNav">'+local('Drape','whole',!trim.detail&&!trim.above)+local('From above','top',!!trim.above)+local('Close up','detail',!!trim.detail)+'</div>'+
+  '<div class="refitBody"><div class="row between"><strong id="quiltCount"></strong>'+
+  (rolls?'<label>Cloth <select id="winterBolt">'+(v?.finish==='hand'?'':'<option value="" selected disabled>Current</option>')+rolls+'</select></label>':'')+'</div>'+
+  '<small id="fitNote" role="status"></small>'+
+  '<div class="refitNav" id="seamTools">'+[4,1,2,3,0].map(i=>local(['Erase','Rise','Fall','Cross','Diamond'][i],i,i===trim.stitch)).join('')+'</div>'+
+  '<small>Tap the throw or drag on the chart. The fringe is at the bottom.</small>'+
+  '<div id="quiltWork"><div id="seamGrid">'+chart+'</div><div class="seamDyes">'+
+  dye('Rise','light')+dye('Fall','dark')+local('Clear','clear',false)+
+  '</div></div>'+finishDial('padding','Filling',0,26,1,q.loft,1,' mm')+
+  (v?.finish==='hand'?finishDial('quiltScale','Weave size',25,220,5,v.scale??100,1,'%'):'')+
+  (throwSamples().length?'<small>Pick a thread, then a colour from your yarn.</small><div class="refitNav">'+local('Rise thread','light',trim.dye==='light')+local('Fall thread','dark',trim.dye==='dark')+'</div>'+
+   yarnSwatches(btn,'tieYarn',throwSamples()):'')+
+  '<div class="refitNav">'+btn('tieExit','Fabric')+btn('tieShape','Shape')+btn('tieBind','Edges')+'</div></div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+btn('undo','Undo','id="undoFinish"')+button('refit','Save'+oilCost(parts),'primary','data-cmd="save"')+'</div>',
+  'bespoke tieBench winterBench')
+ const board=$('#seamGrid')
+ const bolt=$('#winterBolt')
+ if(bolt)bolt.onchange=()=>{applyWinterBolt(+bolt.value);quiltingPanel()}
+ for(const b of $('#shop').querySelectorAll('[data-seam]'))b.onclick=()=>{
+  const k=b.dataset.seam
+  if(k==='clear'){quiltEdit(q=>q.cells.fill(0));return quiltProgress()}
+  if(k==='light'||k==='dark')trim.dye=k
+  else if(isFinite(+k))trim.stitch=+k
+  else{trim.detail=k==='detail';trim.above=k==='top'}
+  for(const el of b.parentElement.querySelectorAll('[data-seam]'))el.setAttribute('aria-pressed',String(el===b))
+ }
+ for(const el of $('#shop').querySelectorAll('input')){
+  let fresh=true
+  el.oninput=()=>{
+   const k=el.dataset.floss
+   if(!k)el.previousElementSibling.value=el.value+el.dataset.unit
+   if(el.dataset.prop==='quiltScale'){
+    if(fresh)recordFinish()
+    fresh=false
+    changeFinish({scale:+el.value})
+    return quiltProgress()
+   }
+   if(quiltEdit(q=>q[k||'loft']=k?el.value:+el.value,fresh))fresh=false
+   quiltProgress()
+  }
+  el.onchange=el.onblur=()=>fresh=true
+ }
+ let drag
+ function mark(e){
+  const r=board.getBoundingClientRect()
+  const x=Math.floor((e.clientX-r.left)*7/r.width),y=Math.floor((e.clientY-r.top)*10/r.height)
+  if(x<0||x>6||y<0||y>9){drag.last=null;return}
+  const from=drag.last||{x,y},n=Math.max(1,Math.abs(x-from.x),Math.abs(y-from.y))
+  for(let i=1;i<=n;i++){
+   const a=Math.round(from.x+(x-from.x)*i/n),b=Math.round(from.y+(y-from.y)*i/n)
+   stitchAt(b*7+a,drag.cells,trim.stitch)
+  }
+  drag.last={x,y}
+  quiltProgress(drag.cells)
+ }
+ board.onpointerdown=e=>{
+  if(drag||e.button!==0)return
+  e.preventDefault()
+  board.setPointerCapture(e.pointerId)
+  drag={id:e.pointerId,cells:throwQuilting(parts.throw).cells.slice()}
+  mark(e)
+ }
+ board.onpointermove=e=>{if(e.pointerId===drag?.id)mark(e)}
+ board.onpointerup=e=>{
+  if(e.pointerId!==drag?.id)return
+  mark(e)
+  quiltEdit(v=>v.cells=drag.cells);drag=null
+  quiltProgress()
+ }
+ board.onlostpointercapture=board.onpointercancel=e=>{
+  if(drag?.id===e.pointerId){drag=null;quiltProgress()}
+ }
+ board.onclick=e=>{
+  if(!e.detail&&e.target.dataset.tile!=null){
+   quiltEdit(q=>stitchAt(+e.target.dataset.tile,q.cells,trim.stitch))
+   quiltProgress()
+  }
+ }
+ quiltProgress()
 }
 
 // A telescoping pair of saddles carries each arm on the outboard lip
@@ -122209,7 +122559,16 @@ function shapeScatter(pad,style,support=""){
    const loose=.007*Math.sin(6*u+phase+v*4)+.004*Math.cos(22*u+v*5+phase)
    const droop=.022*settle*Math.exp(-(((v-.39)/.16)**2))*Math.sin(4*u+phase)
    const shift=(fill[k]-sum/area)*Math.sqrt(w)*loft*.42
-   const crown=h*(1-.24*v*settle)+side*shift
+   // Gather the insert just inside the knife seam. Carry short
+   // tension folds into the face at oblique angles from each corner.
+   const seam=rim
+   const grain=Math.abs(u)>Math.abs(v)?v:u
+   const pull=grain+.38*seam*Math.sign(grain)+.019*Math.sin(22*grain+j)
+   const bunch=Math.sin(61*pull+phase)+.46*Math.sin(107*pull-18*seam)
+   const welt=Math.exp(-(((seam-.035)/.019)**2))
+   const pinchRoll=T.MathUtils.smoothstep(seam,0,.064)*Math.exp(-seam*9)
+   const creases=pinchRoll*bunch*(.004+.017*Math.abs(grain))-.0036*welt
+   const crown=h*(1-.24*v*settle)+side*(shift+creases+.013*w*w*settle)
    const roll=toe*flank*Math.sin(pi*high)*(.058+.13*(1-high))
    const shape=side*(roll+.27*ridge*T.MathUtils.smoothstep(rim,0,.112)-Math.min(pinch,Math.abs(crown)*.49))
    const bow=(.016+.022*settle)*(1-.74*T.MathUtils.smoothstep(toe,.066,.185))*Math.sin(pi*high)*Math.exp(-((high-.37)**2)/.14)
@@ -122224,7 +122583,7 @@ function shapeScatter(pad,style,support=""){
    const half=span[0]-pad.left-.006
    const wz=clamp(z*c-x*s,-half,half)
    p.setXYZ(k,wx*c-wz*s,wy,wx*s+wz*c)
-   const shade=base.color.getX(cut)*Math.exp(-4.4*pinch-1.6*dip)*(1-3.7*tuck)*(1-.24*dart*softness)*(.57+.43*T.MathUtils.smoothstep(wy,floor,floor+.104))
+   const shade=base.color.getX(cut)*Math.exp(-4.4*pinch-1.6*dip)*(1-3.7*tuck)*(1-.24*dart*softness)*(1-.26*welt-.075*pinchRoll*Math.max(0,-bunch))*(.57+.43*T.MathUtils.smoothstep(wy,floor,floor+.104))
    t.setXYZ(k,shade,shade,shade)
   }
  }
@@ -122410,7 +122769,7 @@ function settleBlankets(){
  const windowThrow=fittingsByName.get('throw').root
  const loaded=[...scatters.values()].filter(p=>p.frame.visible)
  const support=[throwRug.visible,...sofaSeats.map(s=>s.userData.wadding?.key),...loaded.map(p=>p.id+p.frame.position.z+':'+p.frame.rotation.y+':'+pillowFoot(p))].join('|')
- const key=[windowThrow.userData.drape.form,windowThrow.position.z,windowThrow.visible,support].join('|')
+ const key=[windowThrow.userData.drape.sewKey,windowThrow.userData.drape.form,windowThrow.position.z,windowThrow.visible,support].join('|')
  if(windowThrow.userData.load!==key){
   windowThrow.userData.load=key
   pressBlankets(windowThrow,loaded)
@@ -122711,6 +123070,7 @@ function pressBlankets(windowThrow,loaded){
   p.needsUpdate=t.needsUpdate=true
   g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere()
   bindThrow(root)
+  if(root===windowThrow)quiltSurface(root,weight)
   hems.push(bedHem(root))
  }
  shadeThrowEdges(hems)
@@ -145452,7 +145812,7 @@ function refitPanel(){
   (id==='floor'?'<div class="refitNav">'+(isWood(id,v)?btn('boards','Individual boards'):'')+btn('edge','Aisle inlay')+'</div>':'')+
   (framed?'<div class="refitNav">'+btn('mountOpen','Arrange prints & mount')+(id==='gallery'&&!mitre?btn('mitreOpen','Corner details','sub',v.away?'disabled':''):'')+'</div>':'')+
   (id==='lockers'||id==='handles'?'<div class="refitNav">'+btn('caseStart','Individual lockers')+btn('caseBank','Desk keys')+btn('rack','Textile lift')+'</div>':'')+
-  (id==='throw'?'<div class="refitNav">'+btn('tieShape','Shape the throw')+btn('tieStart','Knot the fringe')+'</div><div class="refitNav">'+btn('tieBind','Bind edges')+'</div>':'')+sofaTool(id,btn)+coverTools(id,v,select,btn)+armTools(id,v,btn)+polishTool+(detail?'':inspect+veneer+oilTool)+periods+balance+(id==='pathLight'?pathControls(v,btn):line?.overhead&&refit.cove!=null?aim:aim+(id==='blind'?'<div class="refitNav">'+btn('guideOpen','Aim daylight')+btn('planetOpen','Planet light')+'</div>':'')+(id==='portLight'?'<small>Upper light</small>':'')+'<div class="finishLine"><input aria-label="Colour" type="color" id="dye" value="'+hex+'"><input aria-label="Hex colour" id="hexDye" maxlength="7" spellcheck="false" value="'+hex.toUpperCase()+'">'+btn('copy','Copy')+btn('paste','Paste','sub',refit.sample?'':'disabled')+'</div>'+
+  (id==='throw'?'<div class="refitNav">'+btn('tieShape','Shape the throw')+btn('tieStart','Knot the fringe')+'</div><div class="refitNav">'+btn('tieBind','Bind edges')+btn('tieQuilt','Quilt throw')+'</div>':'')+sofaTool(id,btn)+coverTools(id,v,select,btn)+armTools(id,v,btn)+polishTool+(detail?'':inspect+veneer+oilTool)+periods+balance+(id==='pathLight'?pathControls(v,btn):line?.overhead&&refit.cove!=null?aim:aim+(id==='blind'?'<div class="refitNav">'+btn('guideOpen','Aim daylight')+btn('planetOpen','Planet light')+'</div>':'')+(id==='portLight'?'<small>Upper light</small>':'')+'<div class="finishLine"><input aria-label="Colour" type="color" id="dye" value="'+hex+'"><input aria-label="Hex colour" id="hexDye" maxlength="7" spellcheck="false" value="'+hex.toUpperCase()+'">'+btn('copy','Copy')+btn('paste','Paste','sub',refit.sample?'':'disabled')+'</div>'+
   '<div class="refitSwatches">'+palette.map(c=>btn('swatch','','','style="background:'+c+'" data-col="'+c+'" aria-label="Use '+c+'"')).join('')+'</div>'+pigmentSwatches(btn)+photoDyes(btn,select)+controls)+
   (s.room==='kitchen'&&life.simmers?.length?'<div class="tiny">Kitchen colours</div><div class="refitSwatches">'+life.simmers.map(i=>btn('swatch','','','style="background:'+simmerInk[i]+'" data-col="'+simmerInk[i]+'" aria-label="'+simmerName(i)+'"')).join('')+'</div>':'')+
   (life.cuts?.length?'<div class="tiny">Mineral colours</div><div class="refitSwatches">'+life.cuts.map(k=>btn('swatch','','','style="background:'+orePaint[k]+'" data-col="'+orePaint[k]+'" aria-label="Use '+ores[k]+'"')).join('')+'</div>':'')+
@@ -145942,7 +146302,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,woundPrize(),makersPrize(),hopReward(),tieReward(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,woundPrize(),makersPrize(),hopReward(),tieReward(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crossPrize(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
