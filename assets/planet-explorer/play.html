@@ -703,6 +703,10 @@ nav svg{width:21px;height:21px}
  #shop.pets #callStaff button{height:67px}
  #shop.pets #callStaff b{top:2px}
  #shop.pets #callStaff,#shop.pets .callKeys{margin-block:5px}
+ #shop.pets:has(.seamStudio){max-height:min(433px,51dvh)}
+ #shop.pets:has(.seamStudio)~#turnPet{bottom:calc(min(433px,51dvh) + 6px)}
+ #shop.pets .seamStudio .dyeRow{margin:3px 0}
+ #shop.pets .seamStudio .row{margin:2px 0}
  #shop.pets .ruffStudio small{display:none}
  #shop.pets .ruffStudio .filters{margin:1px 0 4px}
  #shop.pets .ruffStudio .marking{min-height:clamp(27px,3.9dvh,35px)}
@@ -83701,6 +83705,7 @@ function drawCabin(dt){
  else if(petTrial&&(coatDetail===true||coatDetail==='flanks'||coatDetail==='guard'))frameCompanion()
  else if(petTrial&&coatDetail==='paws')framePaws()
  else if(petTrial&&coatDetail==='field')frameHeadwear()
+ else if(petTrial&&coatDetail==='saddler')frameStitch()
  else if(petTrial&&coatDetail==='collar')frameCollar()
  else if(petTrial&&coatDetail==='scarf')frameScarf()
  else if(petTrial&&coatDetail==='bands')frameRings()
@@ -84500,6 +84505,8 @@ function coatMaterial(fur,mark,k){
   fur.ruffLay=new T.Vector3(.54,.56,.46)
   fur.earBrush=new T.Vector3()
   fur.earDye=new T.Color()
+  fur.toCollar=new T.Matrix4()
+  fur.weltWidth={value:0}
   fur.curlSpine=Array.from({length:6},()=>new T.Vector4())
   fur.blaze=new T.Vector3()
   fur.blazeDye=new T.Color()
@@ -84527,6 +84534,8 @@ function coatMaterial(fur,mark,k){
    shader.uniforms.whiskerShadow={value:fur.bed.map}
    shader.uniforms.earBrush={value:fur.earBrush}
    shader.uniforms.earDye={value:fur.earDye}
+   shader.uniforms.toCollar={value:fur.toCollar}
+   shader.uniforms.weltWidth=fur.weltWidth
    shader.uniforms.curlSpine={value:fur.curlSpine}
   }
   shader.uniforms.fibreGrain={value:underfur()}
@@ -85423,6 +85432,8 @@ function coatMaterial(fur,mark,k){
    uniform mat4 brushSpace;
    uniform vec4 lapField,foamGrid;
    #ifdef TABBY
+    uniform mat4 toCollar;
+    uniform float weltWidth;
     uniform vec4 curlSpine[6];
    #endif
   `+shader.vertexShader.replace('#include <project_vertex>',`
@@ -85465,6 +85476,25 @@ function coatMaterial(fur,mark,k){
      vColor.rgb*=shade;dyeChange*=shade;
     }
     #ifdef TABBY
+     // Ease the coat under the flared lining. Use the final pose of
+     // the strap so a narrower width releases the fur along both edges.
+     if(weltWidth>0. && (zone==1. || zone==5. || zone==3.)){
+      mat4 bandFrame=toCollar*modelMatrix;
+      vec3 q=(bandFrame*vec4(transformed,1.)).xyz;
+      float seam=abs(q.y)-weltWidth;
+      float radius=length(q.xz);
+      float gap=radius+.29*q.y*.026/weltWidth-.156;
+      float nearBand=(1.-smoothstep(.008,.048,abs(gap)));
+      float contact=nearBand*(1.-smoothstep(-.006,.022,seam));
+      vec3 shadow=vec3(1.)-contact*vec3(.35,.40,.46);
+      vColor.rgb*=shadow;dyeChange*=shadow;
+      #ifdef GUARD_HAIR
+       if(contact>0. && gap>0.){
+        vec3 inward=normalize(vec3(q.x,.29*radius,q.z)*mat3(bandFrame));
+        transformed-=inward*min(.017,.81*gap)*contact;
+       }
+      #endif
+     }
      #ifndef GUARD_HAIR
       // The arm and bib meet under the cheek. Sample one continuous
       // occlusion envelope in head space, even during a stride.
@@ -87978,6 +88008,11 @@ function animal(root,fur,mark,k){
    fur.toRibs.copy(world).invert()
   }
   if(!rabbit)fur.toHead.copy(head.matrixWorld).invert()
+  if(!k){
+   const strap=fur.collarStrap,band=strap?.parent
+   fur.weltWidth.value=band?.visible ? .026*strap.scale.y : 0
+   if(fur.weltWidth.value)fur.toCollar.copy(band.matrixWorld).invert()
+  }
   const [rest,sit=0]=ribs.children[0].morphTargetInfluences
   fur.poseWeights.set(1-rest-sit,rest,sit)
   if(!k&&rest>0){
@@ -89114,6 +89149,8 @@ function coatDyes(p,k){
   capBinding:p.capBinding??'#482b20',capThread:p.capThread??'#e5c696',capPin:p.capPin??'#e4b365',
   bowEdge:p.bowEdge??'#e5c696',bowKnot:p.bowKnot??p.trim??'#256665',
   tagMetal:p.tagMetal??'#dbb377',stitchTint:p.stitchTint??'#f3d3a0',
+  pipingDye:p.pipingDye??'#42271b',stitchRate:clamp(p.stitchRate??50,0,100),
+  stitchBias:clamp(p.stitchBias??58,0,100),
   strapWidth:clamp(p.strapWidth??80,52,115),tagSize:clamp(p.tagSize??94,68,132),
   ...faceDyes(p),...naturalCoat(p),...(k===2?rabbitDetails(p):k===0?{noseRound:Number.isFinite(p.noseRound)?clamp(p.noseRound,0,100):85,dotInk:p.dotInk??'#512922',dotSize:clamp(p.dotSize??42,0,100),...tabbyEars(p),...guardDyes(p),...tabbyLines(p,base)}:{}),...tailPattern(p,k),base:p.base??'#'+base[1].toString(16).padStart(6,'0'),mark:p.mark??'#'+base[2].toString(16).padStart(6,'0'),
   ...irisPatch(p,false),...irisPatch(p,true),
@@ -89225,39 +89262,42 @@ function makeCollar(collar,leather,k){
  const section=[[.156,-.021],[.158,-.025],[.163,-.026],[.166,-.024],[.167,-.021],
   [.167,-.018],[.1658,-.016],[.167,-.014],[.167,.014],[.1658,.016],[.167,.018],
   [.167,.021],[.166,.024],[.163,.026],[.158,.025],[.156,.021],[.156,-.021]]
- const hoop=new T.LatheGeometry(section.map(p=>new T.Vector2(...p)),96)
+ // A shallow flare seats the lower welt against the wider chest.
+ const taper=k===0?.29:0
+ const hoop=new T.LatheGeometry(section.map(([r,y])=>new T.Vector2(r-y*taper,y)),96)
  part(strap,hoop,leather,0,0,0)
  const metal=new T.MeshStandardMaterial({color:0xd9b17a,metalness:.74,roughness:.32})
  const edge=matClone(0x42271b),floss=matClone(0xe5bd88)
- for(const j of [-1,1])part(strap,new T.TorusGeometry(.164,.002,8,96),edge,0,.024*j,0).rotation.x=pi/2
- const count=118
- const seams=new T.InstancedMesh(new T.SphereGeometry(1,6,5),floss,count*2)
- const stub=new T.Object3D()
- for(let i=0;i<count*2;i++){
-  const a=tau*i/count
-  stub.position.set(.1668*Math.sin(a),i<count?-.016:.016,.1668*Math.cos(a))
-  stub.rotation.set(0,a,.063,'YXZ');stub.scale.set(.00367,.0013,.001)
-  stub.updateMatrix();seams.setMatrixAt(i,stub.matrix)
- }
+ for(const j of [-1,1])part(strap,new T.TorusGeometry(.164-.024*j*taper,.002,8,96),edge,0,.024*j,0).rotation.x=pi/2
+ const seams=new T.InstancedMesh(new T.SphereGeometry(1,8,5),floss,348)
  strap.add(seams)
  // The tongue bears on the roller at the far side of the buckle.
  const clasp=node(strap)
- clasp.rotation.y=-1.09
+ clasp.rotation.set(-Math.atan(taper),-1.09,0,'YXZ')
+ clasp.position.set(-.17*Math.sin(1.09),0,.17*Math.cos(1.09))
+ const frame=node(clasp,0,0,-.17)
  for(const s of [-1,1]){
-  tube(clasp,metal,.028*s,0,.17,.004,.059)
-  tube(clasp,metal,0,.028*s,.17,.003,.056).rotation.z=pi/2
-  oval(clasp,metal,.043*s,0,.163,.005,.005,.0026)
+  tube(frame,metal,.028*s,0,.17,.004,.059)
+  tube(frame,metal,0,.028*s,.17,.003,.056).rotation.z=pi/2
+  oval(frame,metal,.043*s,0,.163,.005,.005,.0026)
  }
- tube(clasp,metal,0,0,.175,.0024,.056).rotation.z=pi/2
- tube(clasp,edge,-.058,0,.158,.006,.055)
+ tube(frame,metal,0,0,.175,.0024,.056).rotation.z=pi/2
+ tube(frame,edge,-.058,0,.158,.006,.055)
+ // Swaged eyelets sit high on the free end, clear of the bib.
+ const socket=k===0?new T.TorusGeometry(.004,.0011,6,20):null
+ const recess=socket?matClone(0x241913):edge
  for(let i=0;i<3;i++){
-  const a=.87+.105*i
-  oval(strap,edge,.167*Math.sin(a),0,.167*Math.cos(a),.0024,.003,.0024)
+  const a=(socket?1.19:.87)+.105*i
+  const hole=node(strap,.167*Math.sin(a),0,.167*Math.cos(a))
+  hole.rotation.set(-Math.atan(taper),a,0,'YXZ')
+  if(socket)part(hole,socket,metal,0,0,.001)
+  const radius=socket?.0037:.0024
+  oval(hole,recess,0,0,0,radius,socket?radius:.003,socket?.0012:.0024)
  }
  const ring=node(collar,0,0,.167)
  part(ring,new T.TorusGeometry(.014,.0029,9,30),metal,0,0,0)
  const hinge=node(ring,0,-.014,.005),coin=node(hinge)
- const disc={strap,floss,metal,ring,hinge,coin,angle:0,rate:0}
+ const disc={strap,seams,taper,edge,floss,metal,ring,hinge,coin,angle:0,rate:0}
  const tag=part(coin,new T.CylinderGeometry(.034,.034,.006,72),metal,0,0,0)
  tag.rotation.x=pi/2
  part(coin,new T.TorusGeometry(.032,.0021,10,72),metal,0,0,.003)
@@ -89285,7 +89325,30 @@ function makeCollar(collar,leather,k){
  }
  return disc
 }
+// Space the two saddle seams independently of strap width. Reuse
+// the instance buffer while the player draws the thread tighter.
+function stitchCollar({seams,taper},d){
+ const count=Math.round(62+d.stitchRate*1.12)
+ const slant=(d.stitchBias-50)*.008
+ const key=count+':'+slant
+ if(seams.userData.pitch===key)return
+ seams.userData.pitch=key
+ const stub=new T.Object3D()
+ seams.count=count*2
+ for(let i=0;i<seams.count;i++){
+  const a=tau*i/count
+  const y=i<count?-.016:.016,r=.1668-y*taper
+  stub.position.set(r*Math.sin(a),y,r*Math.cos(a))
+  stub.rotation.set(-Math.atan(taper),a,slant,'YXZ')
+  stub.scale.set(.431/count,.0013,.001)
+  stub.updateMatrix();seams.setMatrixAt(i,stub.matrix)
+ }
+ seams.instanceMatrix.needsUpdate=true
+ seams.boundingSphere=null
+}
 function fitCollar(m,p,k,d){
+ m.disc.edge.color.set(d.pipingDye)
+ stitchCollar(m.disc,d)
  const {strap,floss,metal,ring,coin,ctx,map}=m.disc
  strap.scale.y=d.strapWidth/100
  if(ring.parent===m.items[0])ring.position.y=-.026*strap.scale.y
@@ -89309,12 +89372,27 @@ function fitCollar(m,p,k,d){
  const ink=metal.color.getHSL({}).l>.135?'#271d19':'#fff1cd'
  paintTag(m.disc,p,label,ink)
 }
+// Centre lines measured on the Blender chest in each of its three
+// poses. Rotate about the ribs with the same diagonal as the front feet.
+// In a curl the disc folds back between the bib and the front paws.
+function shoulderBand(m,fold,up){
+ const band=m.items[0],body=m.body[0],walk=(1-fold)*up,sit=1-fold-walk
+ band.position.set(.036*fold,.392*sit+.355*walk+.155*fold,
+  .14*sit+.184*walk+.092*fold+.068*fold*(1-fold))
+ band.position.multiply(body.scale).applyQuaternion(body.quaternion).add(body.position)
+ band.rotation.set(.746*sit+.939*walk+1.365*fold,-.136*fold,0,'YXZ')
+ band.quaternion.premultiply(body.quaternion)
+ band.scale.set((.127*sit+.12*walk+.141*fold)*body.scale.x/.167,.86,
+  (.129*sit+.115*walk+.132*fold)*body.scale.y/.167)
+}
 function swingTag(m,k,tucked,standing,phase,moving,reach,dt){
  const collar=m.items[0],d=m.disc
  const tilt=(1-tucked)*(k===0?.26+.16*standing:.19)
  collar.rotation.x+=tilt
  collar.scale.set([.75,.936,.823][k],.86,[.676,.836,.68][k])
  collar.position.z-=(k===0?.016:.008)*(1-tucked)
+ const fitted=!k&&!m.scarf.visible&&collar.visible
+ if(fitted)shoulderBand(m,tucked,standing)
  // Damped swing about a point on the ring. Small steps keep the
  // response stable when the player returns from a background tab.
  const target=.115*moving*Math.sin(phase*2)+.34*reach
@@ -89323,7 +89401,8 @@ function swingTag(m,k,tucked,standing,phase,moving,reach,dt){
   d.rate+=((target-d.angle)*166-8*d.rate)*h
   d.angle+=d.rate*h
  }
- d.hinge.rotation.set(-collar.rotation.x-.08-.24*standing,.03,d.angle,'XZY')
+ const gravity=-collar.rotation.x-.08-.24*standing
+ d.hinge.rotation.set(fitted?T.MathUtils.lerp(gravity,.08,tucked):gravity,.03,d.angle,'XZY')
 }
 function frameCatEars(){
  const m=petModels[0],centre=m.head.localToWorld(V(0,.044,.032))
@@ -89335,6 +89414,14 @@ function frameHeadwear(){
  const focus=mesh.localToWorld(V(0,cap?.019:0,cap?.04:0))
  const back=(cap?.337:.275)*(innerWidth<=700?1.43:1)
  standAt(focus.x-.629*back,focus.y+.34*back,focus.z+.777*back,-.68,-.328)
+}
+function frameStitch(){
+ const w=wardrobe[0],walk=w.bandPose===1,m=petModels[0]
+ const a=walk?pi/2:-.68,r=innerWidth<=700?.67:.53
+ const target=m.items[0].getWorldPosition(V())
+ const pitch=.15+.31*Math.max(0,-Math.cos(petAngle))
+ standAt(target.x+r*Math.sin(a)*Math.cos(pitch),target.y+r*Math.sin(pitch),
+  target.z+r*Math.cos(a)*Math.cos(pitch),a,-pitch)
 }
 function frameCollar(){
  const m=petModels[petTrial.index],d=m.disc
@@ -89458,7 +89545,7 @@ function mountTag(m){
  const on=r.keeper.visible
  const parent=on?r.keeper:collar
  if(d.ring.parent!==parent)parent.add(d.ring)
- d.ring.position.set(0,on?0:-.026*d.strap.scale.y,on?0:.167)
+ d.ring.position.set(0,on?0:-.026*d.strap.scale.y,on?0:.167+.026*d.taper)
  if(!s.visible)r.ready=false
 }
 function drapeScarf(m,k,dt,fold,standing,dip,reach){
@@ -89574,6 +89661,7 @@ function companionModel(k){
  const thread=matClone(0x256665),silk=leather.clone()
  silk.roughness=.94;silk.metalness=thread.metalness=0;silk.side=T.DoubleSide
  const disc=makeCollar(collar,leather,k)
+ if(!k)fur.collarStrap=disc.strap
  const field=fieldAccessories(hat,bow,k)
  const scarf=node(root,0,.294,.166)
  neckerchief(scarf,silk,thread,disc)
@@ -89799,7 +89887,7 @@ function undoLook(){
  before.bond=petTrial.bond
  petTrial=w.draft=before
  if(eyeDetail==='nose'&&!noseMarks(before)[w.dotIndex])w.dotIndex=-1
- if((coatDetail==='scarf'&&!before.scarf)||(['collar','graver'].includes(coatDetail)&&before.wear!==1)||(coatDetail==='field'&&![2,3].includes(before.wear))){coatDetail=false;petAngle=0;pose('pet')}
+ if((coatDetail==='scarf'&&!before.scarf)||(['collar','graver','saddler'].includes(coatDetail)&&before.wear!==1)||(coatDetail==='field'&&![2,3].includes(before.wear))){coatDetail=false;petAngle=0;pose('pet')}
  petCard()
 }
 function openGuardHair(){
@@ -89901,6 +89989,18 @@ function petCard(){
     save.textiles.map((_,i)=>'<option value="'+i+'" '+(p.fabric===i?'selected':'')+'>Handwoven cloth '+(i+1)+'</option>').join('')+'</select></label>'+
     '<small>Trim and cloth carry over to this companion’s other accessories. '+(locked?'Earn two hearts to keep the cap.':'Drag to turn.')+'</small>'+
     button('fieldEdit','Back to coat','sub')+'</div>'+actions,'pets')
+  }else if(coatDetail==='saddler'){
+   const w=wardrobe[0],walking=w.bandPose===1
+   const poses=['Sit','Walk','Curl'].map((label,i)=>button('bandPose',label,w.bandPose===i?'chosen':'sub',
+    'data-n="'+i+'" aria-pressed="'+(w.bandPose===i)+'"')).join('')
+   card('Saddle stitch','<div id="petOptions" class="furStudio ruffStudio seamStudio"><div class="row filters">'+poses+'</div>'+
+    (walking?'<div class="row"><button id="pawPlay" class="sub">'+(w.playing?'Pause':'Play')+'</button>'+
+     '<input aria-label="Stride position" type="range" min="0" max="100" id="catStride" style="min-width:60px;flex:1;accent-color:#86eae3" value="'+Math.round(w.step*100)+'"></div>':'')+
+    '<div class="row filters">'+button('buckle','Buckle','sub')+button('coatView','Nape','sub','data-n="2"')+button('bandHoles','Holes','sub')+'</div>'+
+    '<div class="dyeRow">'+picker('pipingDye','Edging')+picker('stitchTint','Thread')+picker('tagMetal','Metal')+'</div>'+
+    range('stitchRate','Density')+range('stitchBias','Slant')+range('strapWidth','Width',52,115)+
+    '<small>'+(p.scarf?'The scarf covers the strap. Its keeper carries the tag.':'Drag to turn. Set slant to 50% for straight stitches.')+'</small>'+
+    button('collarEdit','Back to collar','sub')+'</div>'+actions,'pets')
   }else if(coatDetail==='collar'){
    const atlas=save.finds.slice().reverse().map(id=>byId.get(id)).filter(Boolean)
    card('Collar workshop','<div id="petOptions" class="furStudio">'+
@@ -89910,7 +90010,7 @@ function petCard(){
     '<small>'+(atlas.length?'The inscription sits below the name on the tag.':'Survey a world to engrave its name here.')+'</small>'+
     '<div class="dyeRow">'+(save.textiles?.[p.fabric]?'':picker('trim','Leather'))+picker('stitchTint','Stitches')+picker('tagMetal','Hardware')+'</div>'+
     range('strapWidth','Strap width',52,115)+range('tagSize','Tag size',68,132)+
-    '<div class="row">'+button('collarEdit','Back to coat','sub')+'</div></div>'+actions,'pets')
+    '<div class="row">'+button('collarEdit','Back to coat','sub')+(p.index?'':button('saddler','Saddle stitch','sub'))+'</div></div>'+actions,'pets')
    $('#tagWorld').onchange=e=>dressPet('tagWorld',e.target.value===''?null:+e.target.value)
   }else if(coatDetail==='ears'){
    card('Cat ears','<div id="petOptions" class="furStudio tailStudio earStudio">'+
@@ -90138,10 +90238,10 @@ function petCard(){
   const gait=wardrobe[p.index],play=$('#pawPlay')
   const set=(stride,playing)=>{
    gait.stride=stride;gait.playing=playing
-   play.textContent=playing?'Pause':p.index===2?'Hop':'Walk'
+   play.textContent=playing?'Pause':coatDetail==='saddler'?'Play':p.index===2?'Hop':'Walk'
   }
   play.onclick=()=>set(true,!gait.playing)
-  $('#pawStand').onclick=()=>set(false,false)
+  if($('#pawStand'))$('#pawStand').onclick=()=>set(false,false)
   stepBar.oninput=()=>{gait.step=+stepBar.value/100;set(true,false)}
  }
  const turn=$('#neckTurn')
@@ -90476,6 +90576,14 @@ function homeAction(a,el){
  case 'wipeDots':rememberLook();petTrial.noseDots=[];wardrobe[0].dotIndex=-1;petCard();break
  case 'faceView':petAngle=n*(eyeDetail==='nose'?.5:petTrial.index===2?.94:.69);break
  case 'coatView':petAngle=n*(coatDetail==='guard'&&wardrobe[0].ruffView?1.18:pi/2);break
+ case 'saddler':
+  coatDetail='saddler';petAngle=1.32
+  Object.assign(wardrobe[0],{bandPose:0,step:.24,playing:false,stride:true})
+  pose('pet');petCard();$('#petOptions').scrollTop=0;break
+ case 'bandPose':
+  Object.assign(wardrobe[0],{bandPose:n,playing:n===1,stride:true})
+  petCard();break
+ case 'bandHoles':petAngle=-1.32;break
  case 'buckle':petAngle=1.07;break
  case 'plainCap':dressPet('plainCap',!petTrial.plainCap);break
  case 'matchKnot':dressPet('bowKnot',null);break
@@ -100635,7 +100743,9 @@ function stepPet(dt){
   // Front and the side views keep the same anatomical bearing.
   if(fitting&&!i&&coatDetail==='guard'&&(fitting.ruffView||fitting.napeView))
    studio.angle+=.978*T.MathUtils.smootherstep(fitting.rest,0,100)
-  if(fitting&&i!==1&&coatDetail==='paws'){
+  const saddler=fitting&&!i&&coatDetail==='saddler'
+  if(saddler)studio.previewRest=fitting.bandPose===2?1:0
+  if(fitting&&i!==1&&(coatDetail==='paws'||saddler&&fitting.bandPose===1)){
    // This temporary walker can turn, pause and scrub on the deck.
    // Leave the timing and destination of the real walker alone.
    if(fitting.playing){
