@@ -105266,6 +105266,11 @@ function homeProjects(){
    text:'Harvest a crop. Sweep the three filter screens under the sill and trade the pollen for a seed or a loom dye.',
    tip:lotsLeft()?'Drag the three tabs down or use the numbered buttons. You can leave a sweep partway through.':'Each harvest fills another sample. Your first exchange also earns flax.',
    actions:lotsLeft()?[['Sweep screens',()=>backHome('filterCare')],['Window garden',()=>backHome('garden')]]:[['Window garden',()=>backHome('garden')]]},
+  {id:'tiedTogether',name:'Tied together',place:'Aft bunk · Hand ties',prize:'Paw stitch + daily yarn',
+   path:'M12 12C1 5 3 2 6 3S11 9 12 12C13 9 15 2 18 3S23 5 12 12M5 20Q6 13 12 12Q18 13 19 20M4 12H2M22 12H20',
+   text:'Tie three blocks on your quilt and save. Sit on the bunk, wait for your companion and stroke them to learn paw stitch.',
+   tip:tieCount(save.interiors?.duvet)<3?tieCount(save.interiors?.duvet)+' of 3 tied. Tap inside each block or pick a square and use Tie centre.':life.jobs.includes('tiedTogether')?'Add paw stitches in Tie quilt. Come back for another skein each day.':'Choose Sit together and wait for the Stroke button to light up.',
+   actions:[['Tie quilt',edit('duvet','voyageTie')],['Sit together',()=>backHome('sleep')]]},
   {id:'voyageQuilt',name:'Voyage quilt',place:'Aft bunk · Bunk quilt',prize:'1 dye + 1 yarn',
    path:'M3 3H21V21H3ZM12 3V21M3 12H21M3 3L12 12L21 3M3 21L12 12L21 21',
    text:'Piece three blocks on the bunk quilt. Include a journal engraving, a harvested flower and cloth from your loom. Save, then sleep for 8 hours in the aft bunk.',
@@ -120609,9 +120614,10 @@ function endCompany(j,finished){
  const cuffs=!j.left&&typeof earnCuffs==='function'&&earnCuffs()
  const knit=!j.left&&!life.jobs.includes('closeKnit')&&sharedCloth(p).ready
  if(knit){life.jobs.push('closeKnit');save.loom.dye++;save.loom.flax++}
- const message=reaction+(knit?' · Close knit · +1 dye and 1 flax':'')+(cuffs?' · A familiar thread · Tassel cuffs unlocked':'')+(throwGift?' · Throw +1 yarn':'')+(quilt?' · +1 yarn':'')+(study?' · Sun stripes at the loom':'')+(pair?' · Stitch paws':'')
+ const tied=j.left?tiedGift(day):''
+ const message=reaction+tied+(knit?' · Close knit · +1 dye and 1 flax':'')+(cuffs?' · A familiar thread · Tassel cuffs unlocked':'')+(throwGift?' · Throw +1 yarn':'')+(quilt?' · +1 yarn':'')+(study?' · Sun stripes at the loom':'')+(pair?' · Stitch paws':'')
  if(p.companyDay===day){
-  if(quilt||study||pair||throwGift||cuffs||knit)persist()
+  if(tied||quilt||study||pair||throwGift||cuffs||knit)persist()
   return tell(message)
  }
  p.companyDay=day;bondPoint(message)
@@ -141281,6 +141287,220 @@ function exposePlate(){
  scopeView=null;cabinMenu();develop()
 }
 
+// Work in the cutting pattern, in metres. The grid from make_berth.py
+// runs from the hanging edge up over the roll, opposite the UI rows.
+function gatherQuilt(geo,h,ties){
+ const {position:p,uv,color}=geo.attributes
+ const bell=x=>Math.exp(-x*x)
+ for(let i=0;i<p.count;i++){
+  const u=uv.getX(i),t=1-uv.getY(i),col=7*(1-u),row=6*(1-t)
+  const crown=Math.pow(Math.abs(Math.sin(pi*col)*Math.sin(pi*row)),.68)
+  const zone=easeStep((u-.138)/.052)*easeStep((t-.2)/.12)
+  const edge=easeStep((u-.145)/.045)*easeStep((1-u)/.032)*easeStep(Math.min(t,1-t)/.04)
+  // Short, irregular bias folds run from stitch intersections. Let
+  // the softer rebounds decay before they cross into the next panel.
+  const x=(col-Math.round(col))*2.391/7,y=(row-Math.round(row))*1.85/6
+  const phase=2.1*Math.round(col)+4.7*Math.round(row)
+  const shear=x*(.73+.31*Math.sin(phase))+.009*Math.sin(34*x+phase)
+  const d=y-shear*(Math.cos(phase)>0?1:-1)
+  const drag=(.004*bell((d-.031)/.025)-.008*bell(d/.022)+.002*bell((d+.028)/.021))*bell(x/.086)*bell(y/.09)
+  const pleat=Math.sin(col*11+row*4+1.8*Math.sin(row*5+col*3))
+  let lift=edge*(drag+.0045*pleat*bell(y/.055)-.008*crown+.0026*Math.sin(row*22+col*12+pleat)*bell(x/.081))
+  let shade=1+lift*6
+  const tie=col<6&&ties?.[Math.floor(row)*6+Math.floor(col)]
+  if(tie){
+   const dx=(col%1-tie.x*.01)*2.391/7,dy=(row%1-tie.y*.01)*1.85/6
+   const r=Math.hypot(dx,dy),pull=tie.pull*.01
+   const fall=bell(r/.048),fan=Math.cos(5*Math.atan2(dy,dx)+phase+r*21)*easeStep(r/.04)
+   const w=easeStep((.12-r)/.064)
+   const stop=easeStep(Math.min(Math.abs(x),Math.abs(y))/.026)
+   lift+=w*stop*(-(.009+.021*pull)*fall+(.0015+.0041*pull)*fan*bell((r-.05)/.035))
+   shade*=1-stop*(.16*fall+.38*bell(r/.016)+.057*(1-fan)*bell((r-.038)/.027))
+  }
+  const a=easeStep((t-.155)/.09)*pi*.5
+  p.setY(i,p.getY(i)+(h-100)*.00057*zone*crown+Math.sin(a)*lift)
+  p.setZ(i,p.getZ(i)-Math.cos(a)*lift)
+  const b=clamp(color.getX(i)*shade,0,1)
+  color.setXYZ(i,b,b,b)
+ }
+}
+
+// Lay each strand on the original triangles. A tie is attached at more
+// than its centre so even the fringed ends wrap around the front roll.
+// Reuse the binding when a companion compresses or releases the cloth.
+function layKnots(work){
+ const mesh=work.knots
+ if(!mesh)return
+ const g=mesh.geometry,face=bunkQuilt.geometry,src=face.attributes,delta=face.morphAttributes
+ const p=g.attributes.position,dp=g.morphAttributes.position[0]
+ const v=V(),k=V(),tmp=V()
+ function sample(attr,i,j,l,a,b,c,out){
+  return out.fromBufferAttribute(attr,i).multiplyScalar(a).addScaledVector(tmp.fromBufferAttribute(attr,j),b).addScaledVector(tmp.fromBufferAttribute(attr,l),c)
+ }
+ for(let h=0;h<p.count;h++){
+  const [i,j,l,a,b,c,z]=work.bound[h]
+  sample(src.position,i,j,l,a,b,c,v)
+  sample(src.normal,i,j,l,a,b,c,k)
+  p.setXYZ(h,v.x+k.x*z,v.y+k.y*z,v.z+k.z*z)
+  sample(delta.position[0],i,j,l,a,b,c,v)
+  sample(delta.normal[0],i,j,l,a,b,c,k)
+  dp.setXYZ(h,v.x+k.x*z,v.y+k.y*z,v.z+k.z*z)
+ }
+ p.needsUpdate=dp.needsUpdate=true
+ g.computeVertexNormals()
+ g.computeBoundingSphere()
+}
+function makeKnots(work,ties){
+ if(work.knots){
+  work.knots.removeFromParent()
+  work.knots.geometry.dispose()
+  work.knots=null
+ }
+ const binding=work.bound=[],index=[],rgb=[]
+ const faces=bunkQuilt.geometry.index.array
+ for(const [cell,t] of Object.entries(ties||{})){
+  const u=(cell%6+t.x*.01)*36,v=(Math.floor(cell/6)+t.y*.01)*34
+  const angle=t.turn*pi/180,cs=Math.cos(angle),sn=Math.sin(angle)
+  const dye=new T.Color(t.yarn).multiplyScalar(1.36)
+  function strand(points,r,count,tint){
+   const curve=new T.CatmullRomCurve3(points.map(x=>V(...x)))
+   const tube=new T.TubeGeometry(curve,count,r,7,false),p=tube.attributes.position
+   const offset=binding.length
+   for(const i of tube.index.array)index.push(i+offset)
+   for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    const a=252-u-(cs*x-sn*y)*.252/2.391,b=204-v-(sn*x+cs*y)*.204/1.85
+    const left=Math.floor(a),top=Math.floor(b),idx=top*253+left
+    const first=(top*252+left)*6,fx=a-left,fy=b-top
+    // Blender may split either diagonal on export.
+    const diag=faces[first]===idx+254||faces[first+1]===idx+254||faces[first+2]===idx+254
+    const side=faces[first]===idx||faces[first+1]===idx||faces[first+2]===idx
+    const weights=diag&&side?
+     (fx>fy?[idx,idx+1,idx+254,1-fx,fx-fy,fy]:[idx,idx+253,idx+254,1-fy,fy-fx,fx]):
+     (fx+fy<1?[idx,idx+1,idx+253,1-fx-fy,fx,fy]:[idx+254,idx+1,idx+253,fx+fy-1,1-fy,1-fx])
+    binding.push([...weights,z*.001])
+    const f=tint*(.9+.1*Math.sin(i*1.71)+.13*Math.cos(i*.71))*(.68+.32*easeStep(z/4))
+    rgb.push(dye.r*f,dye.g*f,dye.b*f)
+   }
+  }
+  // A double wrap, a loop tucked under it, two loose, frayed ends.
+  const length=t.length
+  for(const s of [-1,1]){
+   strand([[s*2,-4,0],[s*3,0,7],[s*3,4,6],[s*6,2,3],[s*13,-4,3],[s*18,-11,4],[s*13,-15,4],[s*6,-10,3],[0,-1,5]],2.15,26,1.14)
+   strand([[0,-2,4],[s*6,6,5],[s*10,12,3],[s*17,length*.7,2.5],[s*15,length,3]],2.1,14,1)
+   for(let j=-1;j<=1;j++)strand([[s*15,length-1,3],[s*15+j*1.6,length+3,3],[s*13+j*3,length+6+j,2]],.77,4,1.05+j*.15)
+  }
+  strand([[-6,0,1],[-3,1,8],[2,0,10],[6,0,5],[5,-1,0]],2.45,13,1.22)
+ }
+ if(!binding.length)return
+ const g=new T.BufferGeometry(),position=()=>new T.BufferAttribute(new Float32Array(rgb.length),3)
+ g.setIndex(index);g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ g.setAttribute('position',position());g.setAttribute('normal',position())
+ g.morphTargetsRelative=true;g.morphAttributes.position=[position()]
+ work.cotton??=new T.MeshStandardMaterial({roughness:.92,vertexColors:true,side:T.DoubleSide})
+ const mesh=work.knots=new T.Mesh(g,work.cotton)
+ mesh.morphTargetInfluences=bunkQuilt.morphTargetInfluences
+ mesh.raycast=()=>{}
+ bunkQuilt.add(mesh)
+ layKnots(work)
+}
+
+// A ring of running stitches or a padded paw around the point of the tie.
+function stitchTie(c,t){
+ c.save()
+ c.translate(2.56*t.x,2.56*t.y)
+ c.rotate(t.turn*pi/180)
+ c.scale(.91,1)
+ c.lineCap='round'
+ c.shadowColor='#130c05c9';c.shadowBlur=1.3;c.shadowOffsetY=1.7
+ c.strokeStyle=c.fillStyle=t.yarn
+ const ellipse=(x,y,w,h,r)=>{
+  c.save();c.translate(x,y);c.rotate(r)
+  c.beginPath();c.ellipse(0,0,w,h,0,0,tau)
+  c.fill();c.clip();c.shadowColor='transparent'
+  c.lineWidth=.9;c.strokeStyle='#31190870'
+  for(let i=-20;i<=20;i+=2){
+   c.beginPath();c.moveTo(i,-12);c.lineTo(i+6,12);c.stroke()
+  }
+  c.restore()
+ }
+ if(t.paw){
+  for(const s of [-1,1]){
+   ellipse(11*s,-35,7.2,10.3,.18*s)
+   ellipse(30*s,-20,6.5,9.1,.56*s)
+  }
+  c.beginPath();c.moveTo(-21,9)
+  c.bezierCurveTo(-22,0,-9,-14,0,-14)
+  c.bezierCurveTo(9,-14,22,0,21,9)
+  c.bezierCurveTo(19,21,8,12,0,12)
+  c.bezierCurveTo(-8,12,-19,21,-21,9)
+  c.setLineDash([3.4,2.3]);c.lineWidth=3.2;c.stroke()
+ }else{
+  c.setLineDash([3.6,3.1]);c.lineWidth=1.65
+  c.beginPath();c.arc(0,0,32,0,tau);c.stroke()
+ }
+ c.restore()
+}
+function tieCount(v){return Object.keys(v?.ties||{}).length}
+function tieSettings(){
+ return refit.parts.duvet?.ties?.[refit.cell]||{x:50,y:50,yarn:'#f2c589',turn:0,pull:64,length:29,paw:false}
+}
+function knotTools(v,grid,btn){
+ const r=refit,t=tieSettings(),set=!!v.ties?.[r.cell],earned=life.jobs.includes('tiedTogether')
+ const dial=(k,name,lo,hi,unit)=>finishDial(k,name,lo,hi,1,t[k],1,unit)
+ return '<div class="refitNav">'+btn('voyageDone','Edges')+btn('voyageClose',r.view==='quiltCut'?'Whole quilt':'Detail')+btn('voyageUntie','Untie','sub',set?'':'disabled')+'</div>'+
+  '<div class="tiny">Tie '+voyageLocation(r.cell)+' · tap inside a block to place a knot</div><div class="voyageGrid">'+grid+'</div>'+
+  '<div class="voyageTools"><div class="refitNav">'+btn('voyageKnot',set?'Centre knot':'Tie centre','primary')+
+  btn('voyageThread','Copy','sub',set?'':'disabled')+btn('voyageRepeat','Paste','sub',r.threadSample?'':'disabled')+'</div>'+
+  '<div class="finishLine"><label>Yarn <input type="color" aria-label="Tie yarn" value="'+esc(t.yarn)+'"></label>'+
+  btn('voyagePaw',t.paw?'Ring stitch':'Paw stitch','sub',earned?'':'disabled')+'</div>'+
+  '<small id="tieTip">'+(earned?'Paw stitch unlocked':'Save three ties and stroke your companion on the bunk to learn paw stitch.')+'</small>'+
+  dial('pull','Tension',0,100,'%')+dial('turn','Twist',-180,180,'°')+dial('length','Tails',22,40,' mm')+
+  dial('x','Across',20,80,'%')+dial('y','Down',20,80,'%')+'</div><div class="tiny">Main fabric</div>'
+}
+function pinKnot(t,record=true){
+ const r=refit
+ if(record)recordFinish()
+ const v=r.parts.duvet??={},ties=v.ties??={}
+ if(t)ties[r.cell]=t
+ else delete ties[r.cell]
+ dyeVoyage(r.parts);voyageGrid()
+ if(cabinProbe)cabinProbe.dirty=true
+}
+function pinpointTie(hit){
+ const x=Math.round(hit.across*100),y=Math.round(hit.down*100)
+ if(Math.min(x,y,100-x,100-y)<20){
+  const msg='Leave room for the seam. Tap nearer the middle of a block.'
+  $('#tieTip').textContent=msg;tell(msg)
+  return
+ }
+ refit.cell=hit.quiltCell
+ pinKnot({...tieSettings(),x,y})
+ chooseVoyage(refit.cell)
+}
+function wireTies(){
+ for(const input of document.querySelectorAll('.voyageTools input')){
+  let writing=false
+  input.oninput=()=>{
+   const t={...tieSettings()},key=input.dataset.prop
+   if(key){
+    t[key]=+input.value
+    input.previousElementSibling.value=input.value+input.dataset.unit
+   }else t.yarn=input.value
+   pinKnot(t,!writing);writing=true
+  }
+  input.onchange=input.onblur=()=>writing=false
+ }
+}
+function tiedGift(day){
+ if(tieCount(save.interiors?.duvet)<3||life.tiedDay===day)return ''
+ const first=!life.jobs.includes('tiedTogether')
+ if(first)life.jobs.push('tiedTogether')
+ life.tiedDay=day
+ save.loom.yarn++
+ return first?' · Paw stitch unlocked · +1 yarn':' · Bunk quilt +1 yarn'
+}
+
 // Column 7 turns underneath the cuff. Six visible columns run from
 // the far wall down over the knee roll, numbered from the aisle view.
 const voyageCols=6,voyageTile=256
@@ -141340,6 +141560,8 @@ function voyageShader(s){
    stitch=max(lineAt(hem-.012,.0011,aa),lineAt(abs(band)-w+.0035,.001,aa))*running(m.y,quilting.z,aa);
    lightness=1.-.19*lineAt(hem-.011,.003,aa)+.14*lineAt(band+w,.0014,aa);
   }
+  float twill=sin(2430.*m.x-1550.*m.y+.75*sin(182.*m.y));
+  lightness*=1.+(.08*twill+.047*sin(3460.*m.y))*(1.-smoothstep(.00045,.00135,aa));
   diffuseColor.rgb=mix(diffuseColor.rgb,weltTint,clamp(trim,0.,1.));
   diffuseColor.rgb=mix(diffuseColor.rgb*lightness,seamTint,stitch);
   #include <color_fragment>
@@ -141408,13 +141630,14 @@ function dyeVoyage(d){
  a.cuff.color.set(cuff.welt||'#804535')
  const c=a.c
  for(let i=0;i<36;i++){
-  const b=v.pieces?.[i],key=JSON.stringify(b)
+  const b=v.pieces?.[i],t=v.ties?.[i],key=b||t?JSON.stringify([b,t]):undefined
   if(a.keys[i]===key)continue
   a.keys[i]=key
   c.save();c.translate((i%6)*voyageTile,Math.floor(i/6)*voyageTile)
   c.beginPath();c.rect(0,0,voyageTile,voyageTile);c.clip()
   c.clearRect(0,0,voyageTile,voyageTile)
   if(b)voyageBlock(c,b)
+  if(t)stitchTie(c,t)
   c.restore();a.map.needsUpdate=true
  }
  setVoyagePick()
@@ -141431,20 +141654,21 @@ function setVoyagePick(){
 // belongs to one cut only. Keep both sides of every edge on the roll.
 function fillBaffles(v){
  const work=bunkQuilt.userData.work,h=v.puff??100
- if(work.puff===h)return
+ const signature=JSON.stringify(v.ties)
+ if(work.puff===h&&work.signature===signature)return
+ work.signature=signature
+ // A different stitch, yarn or tail shape doesn't move the filling.
+ const pressure=JSON.stringify(Object.entries(v.ties||{}).map(([id,t])=>[id,t.x,t.y,t.pull]))
+ if(work.puff===h&&work.pressure===pressure)return makeKnots(work,v.ties)
+ work.pressure=pressure
  const geo=work.face.clone()
  geo.userData={}
- const {position:p,uv}=geo.attributes
- for(let i=0;i<p.count;i++){
-  const u=uv.getX(i),t=1-uv.getY(i)
-  const crown=Math.pow(Math.abs(Math.sin(pi*u*7)*Math.sin(pi*t*6)),.68)
-  const zone=T.MathUtils.smoothstep(u,.138,.19)*T.MathUtils.smoothstep(t,.2,.32)
-  p.setY(i,p.getY(i)+(h-100)*.00057*zone*crown)
- }
+ gatherQuilt(geo,h,v.ties)
  geo.computeVertexNormals()
  pressureBunk(geo)
  bunkQuilt.geometry.dispose()
  bunkQuilt.geometry=geo;work.puff=h
+ makeKnots(work,v.ties)
  // A resting animal may already be on the bed during a preview.
  const h0=bunkQuilt.userData.imprint
  if(h0){
@@ -141492,7 +141716,7 @@ function voyageTools(id,v,select,btn){
   (fold?finishDial('tapeWidth','Stripe width',10,47,1,v.tapeWidth??26,1,' mm'):finishDial('hemWidth','Edge width',14,53,1,v.hemWidth??27,1,' mm'))+
   finishDial('pitch','Running stitch',5,17,1,v.pitch??8,1,' mm')
  if(fold)return trim+'<div class="refitNav">'+btn('voyageOther','Bunk quilt')+'</div>'
- if(!r.piecing)return '<div class="refitNav">'+btn('voyageStart','Piece quilt','primary')+btn('voyageOther','Cuff')+'</div>'+
+ if(!r.piecing)return '<div class="refitNav">'+btn('voyageStart','Piece quilt','primary')+btn('voyageTie','Hand ties')+btn('voyageOther','Cuff')+'</div>'+
   finishDial('puff','Filling',61,142,1,v.puff??100,1,'%')+trim+'<div class="tiny">Main fabric</div>'
  const b=v.pieces?.[r.cell]||voyageCell()
  const printed={none:'No embroidery'}
@@ -141507,6 +141731,7 @@ function voyageTools(id,v,select,btn){
  const badge=b.world!=null?'o'+b.world:b.bloom?'f'+flowers.findIndex(f=>sameFlower(b.bloom,f)):'none'
  const grid=Array.from({length:36},(_,i)=>btn('voyagePick',voyageLocation(i),'sub',
   'data-cell="'+i+'" aria-label="Block '+voyageLocation(i)+'" aria-pressed="'+(r.cell===i)+'"')).join('')
+ if(r.tying)return knotTools(v,grid,btn)
  return '<div class="refitNav">'+btn('voyageDone','Edges')+btn('voyageClose',r.view==='quiltCut'?'Whole quilt':'Detail')+btn('voyageClear','Unpick','sub',v.pieces?.[r.cell]?'':'disabled')+'</div>'+
   '<div class="tiny">Block '+voyageLocation(r.cell)+' · tap the cloth or choose below</div><div class="voyageGrid">'+grid+'</div>'+
   '<div class="refitNav">'+btn('voyageSet','Stitch block','primary')+btn('voyageCopy','Copy')+btn('voyagePaste','Paste','sub',r.offcut?'':'disabled')+'</div>'+
@@ -141522,6 +141747,9 @@ function voyageGrid(){
  const v=refit.parts.duvet||{},a=bunkQuilt.userData.work
  for(const el of document.querySelectorAll('.voyageGrid button')){
   const i=+el.dataset.cell,b=v.pieces?.[i]
+  const tie=v.ties?.[i]
+  el.style.boxShadow=tie?'inset 0 -4px '+tie.yarn:''
+  if(refit.tying)el.setAttribute('aria-label','Block '+voyageLocation(i)+(tie?', tied':', free'))
   // Show the committed cut direction, offset, weaving and embroidery.
   if(!b){el.style.background='';continue}
   const thumbs=a.thumbs??=[]
@@ -141535,6 +141763,12 @@ function voyageGrid(){
  }
  const clear=$('[data-cmd=voyageClear]')
  if(clear)clear.disabled=!v.pieces?.[refit.cell]
+ if(refit.tying){
+  const empty=!v.ties?.[refit.cell]
+  $('[data-cmd=voyageUntie]').disabled=empty
+  $('[data-cmd=voyageThread]').disabled=empty
+  $('[data-cmd=voyageKnot]').textContent=empty?'Tie centre':'Centre knot'
+ }
 }
 function chooseVoyage(i){
  refit.cell=i
@@ -141555,11 +141789,18 @@ function pieceVoyage(value,record=true){
 function voyageCommand(cmd,el){
  const r=refit,b=r.parts.duvet?.pieces?.[r.cell]||voyageCell()
  if(cmd==='voyageOther')return fitSelection(r.id==='duvet'?'bedFold':'duvet',true)
- if(cmd==='voyageStart'){r.piecing=true;r.cell??=14;voyageView()}
+ if(cmd==='voyageStart'||cmd==='voyageTie'){
+  r.piecing=true;r.tying=cmd==='voyageTie';r.cell??=14;voyageView(r.tying)
+ }
+ if(cmd==='voyageKnot')pinKnot({...tieSettings(),x:50,y:50})
+ if(cmd==='voyageUntie')pinKnot(null)
+ if(cmd==='voyageThread')r.threadSample={...tieSettings()}
+ if(cmd==='voyageRepeat'&&r.threadSample)pinKnot({...r.threadSample})
+ if(cmd==='voyagePaw'&&life.jobs.includes('tiedTogether'))pinKnot({...tieSettings(),paw:!tieSettings().paw})
  if(cmd==='voyagePick')return chooseVoyage(+el.dataset.cell)
  if(cmd==='voyageClose')voyageView(r.view!=='quiltCut')
  if(cmd==='voyageClear')pieceVoyage(null)
- if(cmd==='voyageDone'){r.piecing=false;voyageView()}
+ if(cmd==='voyageDone'){r.tying=r.piecing=false;voyageView()}
  if(cmd==='voyageSet')pieceVoyage(b)
  if(cmd==='voyageSplit')pieceVoyage({...b,whole:!b.whole})
  if(cmd==='voyageCopy')r.offcut=structuredClone(b)
@@ -141568,6 +141809,7 @@ function voyageCommand(cmd,el){
 }
 function wireVoyage(){
  voyageGrid()
+ if(refit.tying)return wireTies()
  const current=()=>refit.parts.duvet?.pieces?.[refit.cell]||voyageCell()
  for(const input of document.querySelectorAll('.voyageTools input')){
   let writing=false
@@ -141617,12 +141859,13 @@ function pressureBunk(g){
  const loaded=g.clone(),p=loaded.attributes.position
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)+3.66
-  const across=1-T.MathUtils.smoothstep(Math.abs(x-.54),.17,.328)
-  const weight=across*(1-T.MathUtils.smoothstep(z,3.24,3.44))
-  const d=Math.max(0,3.16-z)
-  // Match the sloping underside from the seat bones towards both knees.
-  const height=.5835-.27*d
-  p.setY(i,y+(height-y)*weight*T.MathUtils.smoothstep(y,.418,.506))
+  // The trouser legs splay out from the hip. Let the filling rise
+  // between them, with a small hollow at each reinforced knee seam.
+  const d=Math.max(0,3.16-z),r=Math.abs(Math.abs(x-.54)-(.093+.112*d))
+  const weight=(1-T.MathUtils.smoothstep(r,.045,.184))*(1-T.MathUtils.smoothstep(z,3.22,3.45))
+  const height=.5657-.20*d-.125*d*d-.010*Math.exp(-(((d-.2327)/.011)**2))
+   +.006*easeStep((d-.244)/.027)+Math.min(.042,r*r*4.1)
+  p.setY(i,y+(height-y)*weight*T.MathUtils.smoothstep(y,.418,.482))
  }
  loaded.computeVertexNormals()
  // The person's hip compression is additive, so the quilt can carry a
@@ -141659,7 +141902,7 @@ function dressBunk(root,stock){
  const cuff=fall.clone()
  part(root,stock.boundFall,fall,0,0,3.66).userData.finish='duvet'
  part(root,stock.cuffHem,cuff,0,0,3.66).userData.finish='bedFold'
- bunkQuilt.userData.work={puff:100,fall,cuff,face:stock.baffleQuilt}
+ bunkQuilt.userData.work={puff:null,fall,cuff,face:stock.baffleQuilt}
  bunkQuilt.userData.cuff=fold.geometry
  return bunkQuilt
 }
@@ -141836,6 +142079,7 @@ function loadBunk(m,occupied,rest){
   p.needsUpdate=color.needsUpdate=true
   geo.computeVertexNormals()
  }
+ layKnots(quilt.userData.work)
 }
 
 // Two separate envelope closures. Each root sits on the mattress and
@@ -156316,7 +156560,7 @@ function fitSelection(id,focus=false){
  const leftBench=refit.id===assayZone&&id!==assayZone
  if(refit.id!==id){refit.optics=refit.opticClose=false;refit.panPlate=null;refit.paperDrag=null;refit.readPaper=false;refit.paperSurface=false;refit.pressPage=false;delete refit.lampTurn;delete refit.wheel;refit.cutTape=null;refit.pieces=null;refit.rose=null;refit.guide=false;refit.mount=null;refit.trim=null;refit.sew=null;refit.clothPage=null;refit.needle=null;refit.stow=null}
  refit.id=id
- if(id!=='duvet')refit.piecing=false
+ if(id!=='duvet')refit.tying=refit.piecing=false
  if(id!=='portLight')refit.paintLight=false
  setVoyagePick()
  if(leftBench)drawInlay(labStyle())
@@ -157267,7 +157511,7 @@ function selectFitting(e){
   if(id===bowlID)refit.pick.bloom=stem
   if(id==='duvet'&&refit.id==='duvet'&&refit.piecing&&hit.object===bunkQuilt){
    const x=Math.floor(7*(1-hit.uv.x)),y=Math.floor(6*hit.uv.y)
-   if(x<6&&y<6)refit.pick={id,quiltCell:y*6+x}
+   if(x<6&&y<6)refit.pick={id,quiltCell:y*6+x,across:7*(1-hit.uv.x)-x,down:6*hit.uv.y-y}
    return
   }
   if(id===nightStandID){
@@ -157350,7 +157594,10 @@ function chooseFitting(e){
  const hit=refit.pick
  if(hit?.quiltCell!=null){
   refit.pick=null
-  if(pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<7)chooseVoyage(hit.quiltCell)
+  if(pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<7){
+   if(refit.tying)pinpointTie(hit)
+   else chooseVoyage(hit.quiltCell)
+  }
   return
  }
  if(hit?.arranging){
@@ -196087,7 +196334,7 @@ function poseExplorer(milling=null){
  const seatLoadFactor=sitting==='sit'?easeStep((seated-.70)/.29):0
  applySofaWeight(seatLoadFactor)
  if(typeof breakfast!=='undefined'&&breakfast)loadBooth(sitting==='dine'?easeStep((seated-.68)/.29):typeof refit!=='undefined'&&refit?.view==='saddlery'?(refit.previewLoad||0)*.01:0)
- if(typeof bunkQuilt!=='undefined'&&bunkQuilt)bunkQuilt.morphTargetInfluences[0]=sitting==='sleep'?easeStep((seated-.69)/.31):0
+ if(typeof bunkQuilt!=='undefined'&&bunkQuilt)bunkQuilt.morphTargetInfluences[0]=sitting==='sleep'?easeStep((seated-.66)/.34):0
  if(typeof readingEnd!=='undefined'&&readingEnd)readingEnd.morphTargetInfluences[0]=sitting==='lampSeat'?easeStep((seated-.76)/.22):0
  if(typeof watchPad!=='undefined'&&watchPad)watchPad.morphTargetInfluences[0]=sitting==='starsSeat'?easeStep((seated-.76)/.22):0
  if(typeof viewingPad!=='undefined'&&viewingPad)viewingPad.morphTargetInfluences[0]=sitting==='reefSeat'?easeStep((seated-.76)/.22):0
@@ -196209,7 +196456,7 @@ function poseExplorer(milling=null){
   if(atSill)wrist.x+=s*.054*job.t
   // Settle onto the fabric only once the boots are planted. Let a reach
   // take over from the supported pose without snapping the wrist up.
-  const lap=seatLoadFactor*(1-rest)*(1-(reading?.visit?.f||0))
+  const lap=(sitting==='sleep'&&!job?.nap?easeStep((seated-.70)/.29):seatLoadFactor)*(1-rest)*(1-(reading?.visit?.f||0))
   if(lap){
    wrist.y-=(s>0?.0904:.0935)*lap
    orientation.slerp(new T.Quaternion().setFromEuler(new T.Euler(s>0?-.16:-.144,yaw+s*.202,-s*.14,'YXZ')),lap)
