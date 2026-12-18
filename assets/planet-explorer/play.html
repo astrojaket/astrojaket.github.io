@@ -100842,12 +100842,18 @@ function faceSofa(w,g,dt){
 function rollCatPaw(foot,fore,weight){
  const u=foot.userData.solve.swing
  if(u<=0)return
- const flex=T.MathUtils.smootherstep(u,0,.37)*(1-T.MathUtils.smootherstep(u,.37,.84))
+ // Spread wrist flexion over the rising arc. A fast early roll adds
+ // a second vertical kick on top of the pad lift.
+ const flex=Math.sin(pi*u)**2*(1-T.MathUtils.smoothstep(u,.35,.87))
  const extend=T.MathUtils.smootherstep(u,.58,.84)*(1-T.MathUtils.smootherstep(u,.84,1))
- const a=weight*((fore?.89:.71)*flex-.15*extend)
+ const a=weight*((fore?.72:.61)*flex-.13*extend)
  const sn=Math.sin(a),short=1-Math.cos(a)
  foot.rotation.x+=a
- foot.position.y+=(a>0?.064:-.026)*sn-.061*short
+ // The wrist rise already clears part of the toe arc. Blend the two
+ // clearances, keeping the larger as the minimum at every phase.
+ const lift=foot.userData.solve.far,roll=(a>0?.064:-.026)*sn
+ const clearance=Math.hypot(lift,roll)
+ foot.position.y+=clearance-lift-.061*short
  foot.position.z+=.42*(.061*sn+.064*short)
 }
 // Pose from the jump clock so the live animal, a paused exposure and
@@ -101734,7 +101740,14 @@ function walkFriend(dt,k){
      const back=deckPaw(wx-sin*advance,wz-cos*advance,yaw,k,fore)
      const ahead=deckPaw(wx+sin*(stride-advance),wz+cos*(stride-advance),yaw,k,fore)
      const arc=blend(back,ahead,smooth(swing,0,1))
-     support=Math.max(support-far-.119*hop,arc)
+     // Reserve some of the rising arc for the curling toes. Use
+     // fixed samples along the step so the lift starts before the lip.
+     if(walking){
+      const middle=stride*.5-advance
+      const crest=Math.max(back,ahead,deckPaw(wx+sin*middle,wz+cos*middle,yaw,k,fore))
+      const clear=(crest-arc)*Math.sin(pi*swing)
+      support=Math.max(support-far*.56,arc+clear*.74)
+     }else support=Math.max(support-far-.119*hop,arc)
     }
    }else support=Math.max(rugHeight(wx,wz),rugHeight(wx+Math.sin(yaw)*toe*.81,wz+Math.cos(yaw)*toe*.81))
    stamp=!w.sampleLamp&&!w.fittingWalk&&velocity>0&&!air&&far+.119*hop+turnLift<.003&&support>=.064&&typeof pressRunner==='function'
@@ -103536,6 +103549,10 @@ function homeProjects(){
    text:'Keep two different prints in the album. Frame them side by side above the sofa and save the arrangement.',
    tip:photos+' saved '+(photos===1?'print':'prints')+' · Try a window view and a portrait of '+esc(pet.name)+'.',
    actions:photos>=2?[['Arrange prints',edit('gallery','mountOpen')],['Photo studio',studio]]:[['Photo studio',studio]]},
+  {id:'underfoot',name:'Soft steps',place:runnerLabel+' · Pile',prize:'1 yarn + 1 seed',
+   path:'M5 14q-4-9 1-11t4 10zM5 17h5v3H5zM14 8q5-5 6 2l-1 6-5-1zM14 18l5 1-1 3-5-1z',
+   text:'Give the wool a long memory. Compare your boot with '+esc(pet.name)+'’s paws and watch the fibres lift.',
+   tip:footfallNote(save.interiors?.[rug]||{}),actions:[['Underfoot',edit(rug,'underfoot')]]},
   {id:'pawTrail',name:'Familiar steps',place:runnerLabel+' · Paw trail',prize:'1 yarn + 1 seed',
    path:'M7 10a2 2 0 1 0 0-4 2 2 0 1 0 0 4M12 7a2 2 0 1 0 0-4 2 2 0 1 0 0 4M17 10a2 2 0 1 0 0-4 2 2 0 1 0 0 4M6 17q6-12 12 0c2 7-5 2-6 2s-8 5-6-2Z',
    text:'Call a companion across this runner. Trace the walk in yarn, keep at least four pawprints and save the rug.',
@@ -114857,7 +114874,7 @@ const currentRug=()=>equipped('rug')?'kilim':'runner'
 // Contact bends the pile briefly. Keep a separate, bounded tracing for
 // the sewing room, so players can take their time after the wool lifts.
 function pressRunner(foot,x,z,yaw,k=-1,hind=false){
- if(!deckCloths.size||petTrial||refit)return
+ if(!deckCloths.size||petTrial||refit||typeof bootEdit!=='undefined'&&bootEdit)return
  let rug
  if(Math.abs(x)<1.2&&Math.abs(z)<4)rug=deckCloths.get(currentRug())
  else{
@@ -114879,8 +114896,8 @@ function pressRunner(foot,x,z,yaw,k=-1,hind=false){
  z-=rug.root.position.z
  if(Math.abs(x)>=w/2||Math.abs(z)>=d/2)return
  const old=rug.loaded.get(foot)
- if(old&&Math.hypot(x-old.x,z-old.z)<(pet?.061:.21))return
- rug.loaded.set(foot,{x,z})
+ if(old&&time-old.time<rug.recovery&&Math.hypot(x-old.x,z-old.z)<(pet?.061:.21))return
+ rug.loaded.set(foot,{x,z,time})
  // Rug-relative coordinates survive a later move or a change of size.
  const print=[Math.round(10000*x/w),Math.round(10000*z/d),Math.round(yaw*1000),k,+hind]
  rug.steps.push({print,time})
@@ -114899,8 +114916,8 @@ function printPath(c,print,w,d,scale=1){
  c.rotate(-a/1000)
  c.beginPath()
  if(k<0){
-  c.roundRect(-.059,-.139,.118,.157,.04)
-  c.roundRect(-.052,.049,.104,.088,.025)
+  for(const [u,v] of soleRim)c.lineTo(k===-2?-u:u,v+.046)
+  c.closePath()
  }else{
   const shape=pawChart(k,!!hind)
   const length=scale*shape.section.r
@@ -114914,30 +114931,74 @@ function printPath(c,print,w,d,scale=1){
  }
  c.restore()
 }
+// Draw the preview through the live pile map. It never enters the step
+// queue, the sewing trace or the companion's training history.
 function relaxPile(){
  relaxCloth(deckCloths.get(currentRug()))
- for(const rug of wingCloths.values())if(rug.steps.length)relaxCloth(rug)
+ for(const rug of wingCloths.values())relaxCloth(rug)
 }
 function relaxCloth(rug){
- if(!rug?.steps||!rug.root.visible||(!rug.changed&&(!rug.steps.length||time<rug.relaxAt)))return
- rug.relaxAt=time+.42
+ if(!rug?.steps||!rug.root.visible)return
+ const trial=refit?.clothPage==='underfoot'&&clothFor(refit.id)===rug
+ if(trial){
+  const r=refit
+  if(r.replayAt!=null){
+   const age=Math.min(rug.recovery,Math.floor((time-r.replayAt)*40)/10)
+   if(age!==r.imprintAge){
+    r.imprintAge=age
+    showRecovery(r)
+   }
+   if(age>=rug.recovery){r.replayAt=null;$('#pressPlay').textContent='Replay ×4'}
+  }
+  if(rug.trial&&rug.shown===r.imprintAge&&!rug.changed)return
+  rug.trial=true;rug.shown=r.imprintAge
+ }else{
+  if(!rug.trial&&!rug.changed&&(!rug.steps.length||time<rug.relaxAt))return
+  rug.trial=null
+ }
+ rug.relaxAt=time+Math.min(.42,rug.recovery/24)
  rug.changed=false
  const {x:w,y:d}=rug.uniforms.rugMetres.value,c=rug.nap
  const {width:W,height:H}=c.canvas
  c.setTransform(1,0,0,1,0,0)
  c.fillStyle='#000';c.fillRect(0,0,W,H)
  c.setTransform(W/w,0,0,H/d,W/2,H/2)
- rug.steps=rug.steps.filter(record=>time-record.time<24)
- for(const {time:at,print} of rug.steps){
+ let marks
+ if(trial){
+  const sample=(x,z,a,k,h=0)=>({time:time-refit.imprintAge,print:[10000*x/w,10000*(z+refit.pressOffset)/d,a,k,h]})
+  marks=[sample(-.079,.001,-183,-1),sample(.088,-.057,146,save.pet),sample(.113,.061,-85,save.pet,1)]
+ }else{
+  rug.steps=rug.steps.filter(record=>time-record.time<rug.recovery)
+  marks=rug.steps
+ }
+ for(const {time:at,print} of marks){
   const angle=print[2]/1000,side=print[3]<0?-1:1
   const x=side*Math.sin(angle),y=-side*Math.cos(angle)
-  c.globalAlpha=1-T.MathUtils.smoothstep(time-at,1,24)
+  const weight=rug.pressure*.01*(1-T.MathUtils.smoothstep(time-at,1,rug.recovery))
+  if(weight<=0)continue
   c.fillStyle=c.strokeStyle='rgb(255,'+Math.round((1+x)*127.5)+','+Math.round((1+y)*127.5)+')'
   printPath(c,print,w,d)
   c.lineJoin='round'
-  c.lineWidth=side<0?.016:.009
-  c.globalAlpha*=.35;c.stroke()
-  c.globalAlpha/=.35;c.fill()
+  c.lineWidth=side<0?.012:.009
+  c.globalAlpha=weight*.31;c.stroke()
+  c.globalAlpha=weight
+  if(side>0)c.fill()
+  else{
+   c.save()
+   c.clip()
+   c.translate(print[0]*w/10000,print[1]*d/10000)
+   c.rotate(-angle)
+   // Leave the instep unloaded. The separated bars transfer more
+   // pressure than the shallow grooves between them.
+   c.globalAlpha=weight*.29
+   c.fillRect(-.09,-.15,.18,.16);c.fillRect(-.09,.05,.18,.09)
+   c.globalAlpha=weight;c.lineWidth=.016
+   c.beginPath()
+   for(const z of [-.112,-.085,-.058,-.031,-.004,.059,.086,.113]){
+    c.moveTo(-.08,z+.016);c.lineTo(0,z-.008);c.lineTo(.08,z+.016)
+   }
+   c.stroke();c.restore()
+  }
  }
  c.globalAlpha=1
  rug.uniforms.footfalls.value.needsUpdate=true
@@ -115252,11 +115313,14 @@ function weavePile(r,m){
    float dapple=.019*cloud+.22*flock.r+.39*tuft.b+.084*(weft-.5)*detail+.55*(seedKnot-.5)*detail;
    float lint=.89+napSetting.w*dapple+.07*streak-.13*detail*cos(cycle.y);
    lint*=1.-min(.44,.19*valley*closePile);
-   lint*=1.-load*(.108+.21*velvet+.068*detail*seedKnot);
+   // Pressed fibres lie across the adjacent knots and expose darker
+   // yarn at the roots. The nap catches a brighter lip on the far side.
+   lint*=1.-load*(.39+.27*velvet+.092*detail*seedKnot);
    if(load>0.){
     vec2 laid=vec2(texture2D(footfalls,uvKnot+vec2(offset.x,0.)).r-texture2D(footfalls,uvKnot-vec2(offset.x,0.)).r,
                    texture2D(footfalls,uvKnot+vec2(0.,offset.y)).r-texture2D(footfalls,uvKnot-vec2(0.,offset.y)).r);
-    relief-=.124*closePile*laid;
+    relief-=(.23+.18*velvet)*closePile*laid;
+    lint*=1.+.24*closePile*dot(laid,napSetting.xy);
    }
    // Twisted irregular tufts break up the grid. Short fibres lay
    // towards the brushing direction. Keep the contact colour below
@@ -115270,7 +115334,7 @@ function weavePile(r,m){
    lint*=shade*(1.+fluff*(.18*flock.b+.27*tuft.g+.14*detail-.39*detail*furrow));
    relief+=fluff*(.33*detail*sin(crown)+.23*vec2(tuft.r,flock.g));
    diffuseColor.rgb*=max(.08,lint)*(.96+.067*velvet+.24*grazing*velvet);
-   relief+=.064*flock.gb+.16*tuft.xy+(.09+.16*velvet)*fibres+.12*velvet*grain;
+   relief+=(1.-.74*load)*(.064*flock.gb+.16*tuft.xy+(.09+.16*velvet)*fibres)+.12*velvet*grain;
    // Across the roll, include the height above the deck in the length
    // of the wrap. The same repeat continues down the rounded side.
    float edgeX=1000.*bindingUV.x*rugMetres.x;
@@ -115301,6 +115365,9 @@ function layRug(id,v){
  const r=clothFor(id),m=r.top.material,{width:w,length:d}=runnerSize(id,v)
  const threads=rugThreads(id,v)
  const nap=(v.nap??28)*pi/180
+ r.pressure=clamp(v.pressure??80,0,100)
+ r.recovery=clamp(v.recovery??24,4,48)
+ if(r.steps.length||r.trial)r.changed=true
  sewBinding(r,id,v,w,d)
  r.uniforms.rugMetres.value.set(w,d)
  r.uniforms.yarnHeight.value.fromArray(pileNumbers(v))
@@ -115376,13 +115443,24 @@ function wingPaw(x,z,yaw,k,fore){
  }
  return high
 }
-// The rubber sole projects 191 mm forward of the ankle. Test contact
-// at the heel, toe and tread instead of using the room under the eyes.
-function bootFloor(x,z,yaw){
+// Use the first five rings of deckSole, including its sloping toe
+// and rolled heel. Higher rings share the same outline. The call sites
+// that place detached props use the unmirrored last by default.
+let soleRings,soleRim
+function bootFloor(x,z,yaw,side=1){
  const s=Math.sin(yaw),c=Math.cos(yaw)
- let high=0
- for(const u of [-.054,0,.054])for(const v of [-.176,-.111,-.046,.019,.084])
-  high=Math.max(high,rugHeight(x+c*u+s*v,z+c*v-s*u))
+ const h=rugHeight(x,z)
+ if(!soleRings||h===.064||h===.0765||h===.072)return h
+ if(Math.abs(x)<3&&z<4.5){
+  const rug=deckCloths.get(currentRug())
+  const onEdge=rug?.root.visible&&Math.abs(x)<1.0525*rug.top.scale.x+.21&&Math.abs(z-rug.root.position.z)<2.557*rug.top.scale.z+.21
+  if(!onEdge&&(h===.061||Math.abs(Math.abs(x)-1.32)>.25))return h
+ }
+ let high=h
+ for(const [u,v,raise] of soleRings){
+  if(high>=.0765-raise)break
+  high=Math.max(high,rugHeight(x+c*u*side+s*v,z+c*v-s*u*side)-raise)
+ }
  return high
 }
 // Cache vertices within one step of the floor, including the dog's claws
@@ -115400,6 +115478,10 @@ function soleProfile(k,fore){
    const h=Math.max(0,p.getY(i)+base)
    if(h>.042)continue
    under.push([p.getX(i),p.getZ(i),h<.0007?0:h])
+   // The rabbit spreads its hind toes as the ankle takes the load.
+   // Include the expanded pad in the contact envelope at a step.
+   const spread=k===2&&!fore&&geo.morphAttributes.position?.[0]
+   if(spread)under.push([spread.getX(i),spread.getZ(i),Math.max(0,spread.getY(i)+base)])
   }
  }
  add(fore?shape.arm:shape.hock,.247)
@@ -115726,7 +115808,90 @@ function trailAction(cmd){
  trailCard()
  return true
 }
+function showRecovery(r){
+ const input=$('[data-prop=imprintAge]')
+ if(input){
+  input.value=r.imprintAge
+  input.previousElementSibling.value=Number(input.value)+' s'
+ }
+}
+function underfootLens(camera){
+ const box=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const w=phone?innerWidth:box.left,h=Math.max(130,(phone?box.top:innerHeight)-96)
+ camera.fov=360/pi*Math.atan(innerHeight*Math.max(.405/w,.355/h)/.92)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-96,innerWidth,innerHeight)
+}
+function focusPressure(r){
+ const rug=clothFor(r.id),b=rugBerth(r.id)
+ const a=r.pressLow?.54:1.287
+ const y=b?(softWing(save.rooms[b-1])?.0765:.072):.064
+ faceRoom(b,0,y+.46*Math.sin(a),rug.root.position.z+r.pressOffset+.46*Math.cos(a),0,-a)
+}
+function footfallNote(v){
+ if(life.jobs.includes('underfoot'))return 'Soft steps complete. Try a shorter recovery near the door.'
+ if(v.pressure>=85&&v.recovery>=32)return 'Save design to collect one yarn and one seed.'
+ return 'Set compression to 85% or more and recovery to at least 32 seconds for one yarn and one seed.'
+}
+function footfallReward(){
+ if(life.jobs.includes('underfoot')||!fittedRugs().some(v=>v.pressure>=85&&v.recovery>=32))return ''
+ life.jobs.push('underfoot')
+ save.loom.yarn++;save.seeds++
+ return 'Soft steps · +1 yarn · +1 seed'
+}
+function underfootPanel(){
+ const r=refit,v=r.parts[r.id]||{},btn=(key,label,attr='')=>button('refit',label,'sub','data-cmd="'+key+'" '+attr)
+ const replay=r.replayAt!=null
+ card('Underfoot',
+  '<div class="refitNav">'+btn('pile','Back to pile')+btn('pressAngle',r.pressLow?'From above':'Low angle')+'</div>'+
+  '<div class="refitBody">'+
+  '<small>Your boot and '+esc(save.pets[save.pet].name)+'’s paws · Preview only</small>'+
+  finishDial('pressure','Compression',0,100,1,v.pressure??80,1,'%')+
+  finishDial('recovery','Recovery',4,48,1,v.recovery??24,1,' s')+
+  '<div class="tiny">Watch the wool rise</div>'+
+  finishDial('imprintAge','Time since step',0,48,.1,r.imprintAge,1,' s')+
+  '<div class="refitNav">'+btn('pressAgain','Fresh step')+btn('pressPlay',replay?'Pause':'Replay ×4','id="pressPlay"')+'</div>'+
+  '<div class="pileTask"><div class="tiny">Soft steps</div><small id="pressNote">'+footfallNote(v)+'</small></div></div>'+
+  '<div class="refitNav">'+btn('pressReset','Reset wool')+btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled'))+'</div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save design','primary','data-cmd="save"')+'</div>','bespoke atelier pileTools')
+ for(const input of home.querySelectorAll('input[data-prop]')){
+  let started=false
+  input.oninput=()=>{
+   const key=input.dataset.prop
+   input.previousElementSibling.value=input.value+input.dataset.unit
+   if(key==='imprintAge'){
+    r.replayAt=null;r.imprintAge=+input.value
+    $('#pressPlay').textContent='Replay ×4'
+   }else{
+    if(!started){recordFinish();started=true}
+    changeFinish({[key]:+input.value})
+    $('#pressNote').textContent=footfallNote(r.parts[r.id])
+   }
+  }
+  input.onchange=()=>started=false
+ }
+}
+function pressureAction(cmd,r){
+ if(cmd==='underfoot'){
+  if(r.parts[r.id]?.away){recordFinish();changeFinish({away:false})}
+  r.clothPage=cmd;r.imprintAge=0;r.replayAt=null;r.pressLow=false
+  const d=runnerSize(r.id,r.parts[r.id]||{}).length
+  r.pressOffset=-Math.min(.67,d*.22)
+ }else if(cmd==='pressAngle')r.pressLow=!r.pressLow
+ else if(cmd==='pressAgain'){r.replayAt=null;r.imprintAge=0}
+ else if(cmd==='pressPlay'){
+  if(r.replayAt!=null)r.replayAt=null
+  else{
+   if(r.imprintAge>=clothFor(r.id).recovery)r.imprintAge=0
+   r.replayAt=time-r.imprintAge*.25
+  }
+ }else if(cmd==='pressReset'){
+  recordFinish();changeFinish({pressure:80,recovery:24})
+ }else return false
+ focusPressure(r);underfootPanel()
+ return true
+}
 function runnerCard(){
+ if(refit.clothPage==='underfoot')return underfootPanel()
  if(refit.clothPage==='crewel')return crewelPanel()
  if(refit.clothPage==='sunMat')return sunMatPanel()
  if(refit.clothPage==='edging')return edgeWorkshop()
@@ -115768,7 +115933,7 @@ function runnerCard(){
    pupils.map(pawButtons).join('')+
    (dyeBag.length?'<div class="tiny">Your dyes</div><div class="refitSwatches yarnBag">'+dyeBag.map(c=>'<button style="background:'+c+'" aria-label="Dye '+c+'" data-wool="'+c+'"></button>').join('')+'</div>':''):
    pile?
-   '<div class="refitNav">'+btn('pawTrail','Paw trail')+btn('crewel','Leaf stitch')+'</div>'+
+   '<div class="refitNav">'+btn('underfoot','Underfoot')+btn('pawTrail','Paw trail')+btn('crewel','Leaf stitch')+'</div>'+
    '<div class="pileTask"><div class="tiny">Raised weave</div><small id="pileNote" aria-live="polite">'+pileNote(v)+'</small></div>'+
    '<div class="tiny">Shear by yarn</div>'+
    pileKeys.map((key,i)=>'<div class="pileRow"><i style="background:'+cols[i]+'"></i>'+dial(key,inks[i],1,9,pileNumbers(v)[i],' mm')+'</div>').join('')+
@@ -115865,6 +116030,7 @@ function wireEmblem(id,cols,slot){
  grid.onpointermove=e=>{if(grid.hasPointerCapture(e.pointerId))stroke(e)}
 }
 function runnerAction(cmd){
+ if((cmd==='underfoot'||refit.clothPage==='underfoot')&&pressureAction(cmd,refit))return true
  if(cmd==='crewel'||refit.clothPage==='crewel'&&cmd.startsWith('leafRug')){crewelAction(cmd);return true}
  if(refit.id===baskID&&sunMatAction(cmd))return true
  const r=refit
@@ -141147,7 +141313,7 @@ function fetchBody(j,progress,crouch){
   const a=clamp(cycle-n,0,1),b=clamp(cycle-n-2,0,1)
   const heading=j.baseYaw+pi*.5*(easeStep(a)+easeStep(b))
   const foot=base.clone().addScaledVector(V(Math.cos(heading),0,-Math.sin(heading)),sign*.128)
-  foot.y=bootFloor(foot.x,foot.z,heading-sign*.1)+.086+.062*Math.sin(pi*(a+b)%pi)
+  foot.y=bootFloor(foot.x,foot.z,heading-sign*.1,sign)+.086+.062*Math.sin(pi*(a+b)%pi)
   foot.heading=heading
   return foot
  })
@@ -141551,7 +141717,7 @@ function supperStance(j,hips,lean){
  j.hips=hips;j.fold=lean
  j.feet=[-1,1].map(s=>{
   const p=hips.clone().addScaledVector(V(Math.cos(j.yaw),0,-Math.sin(j.yaw)),s*.131)
-  p.y=bootFloor(p.x,p.z,j.yaw-.1*s)+.086
+  p.y=bootFloor(p.x,p.z,j.yaw-.1*s,s)+.086
   return p
  })
 }
@@ -150575,7 +150741,7 @@ function positionRub(j){
  j.close=1
  j.fold=.47-.19*j.v
  j.hips=V(-1.218,.912,-1.427-.072*(j.u-.5))
- j.feet=[-1,1].map(s=>V(-1.254+.039*s,.086+bootFloor(-1.254+.039*s,-1.427-.16*s,pi/2-.1*s),-1.427-.16*s))
+ j.feet=[-1,1].map(s=>V(-1.254+.039*s,.086+bootFloor(-1.254+.039*s,-1.427-.16*s,pi/2-.1*s,s),-1.427-.16*s))
  standAt(-1.542,1.542,-1.486,Math.atan2(.306,.139),-1.083)
 }
 function rubLens(camera){
@@ -152567,7 +152733,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
@@ -153009,6 +153175,7 @@ function refitLens(camera){
  if(refit?.id===rackID)return rackLens(camera)
  if(refit?.view==='cast'&&refit.id===castID)return castLens(camera)
  if(refit?.view==='washEdit'&&refit.id===washID)return washLens(camera)
+ if(refit?.clothPage==='underfoot')return underfootLens(camera)
  if(refit?.clothPage==='crewel')return crewelLens(camera)
  if(refit?.clothPage==='sunMat')return sunMatLens(camera)
  if(checkDraft)return checkLens(camera)
@@ -160719,7 +160886,7 @@ function serviceStep(route,t,s,settle=0){
  const plant=k=>{
   const {p,yaw}=sample(k*beat)
   p.add(V(.13*s,0,.054).applyAxisAngle(upAxis,yaw))
-  p.y=typeof bootFloor==='function'?bootFloor(p.x,p.z,yaw-.1*s)+.086:
+  p.y=typeof bootFloor==='function'?bootFloor(p.x,p.z,yaw-.1*s,s)+.086:
    (bayAt(p.z,p.x)?.084:typeof rugHeight==='function'?rugHeight(p.x,p.z):.046)+.086
   return {p,yaw}
  }
@@ -160730,7 +160897,7 @@ function serviceStep(route,t,s,settle=0){
  p.y+=.076*Math.sin(pi*u)
  p.heading=blendAngle(a.yaw,b.yaw,f)
  if(typeof bootFloor==='function'){
-  const h=bootFloor(p.x,p.z,p.heading-.1*s)+.086
+  const h=bootFloor(p.x,p.z,p.heading-.1*s,s)+.086
   p.y=T.MathUtils.lerp(Math.max(h,p.y),h,settle)
  }
  return p
@@ -189566,21 +189733,96 @@ function fieldTrousers(work,limbs,chest,lining){
 const trouserCols=80,trouserRows=112
 // Fade the heel and forefoot separately as the shoe clears a tread.
 // Both marks lie on their own patch of deck, even over the rug edge.
-function treadContact(shin,boot){
- const heel=shadow(shin.parent,0,0,0,.232,.245,1)
- const toe=shadow(shin.parent,0,0,0,.262,.313,1)
- return ()=>{
-  for(const m of [heel,toe]){
-   const p=m.position.set(0,-.0855,m===heel?.029:-.108)
-   p.applyQuaternion(boot.quaternion).add(boot.position)
-   const floor=rugHeight(p.x,p.z),gap=p.y-floor
-   m.visible=gap>=-.004&&gap<.116
-   if(!m.visible)continue
-   p.y=floor+.00055
-   m.rotation.set(-pi/2,boot.rotation.y,0,'YXZ')
-   m.material.opacity=.84*(1-T.MathUtils.smoothstep(gap,0,.116))
-   m.scale.setScalar(1+3*Math.max(0,gap))
+// Cache the distance to the outsole contour in millimetres. The roll
+// around the rubber and the upturned toe both admit light at contact.
+function traceTread(work){
+ const p=work.stock.deckSole.attributes.position
+ const rim=[]
+ soleRings=[];soleRim=rim
+ for(let row=0;row<=4;row++)for(let i=0;i<64;i++){
+  const k=row*65+i,x=p.getX(k),z=p.getZ(k)
+  if(row===2)rim.push([x,z])
+  if(row||!i)soleRings.push([x,z,Math.max(0,p.getY(k)+.0855)])
+ }
+ soleRings.sort((a,b)=>a[2]-b[2])
+ const W=160,H=224,field=new Uint8Array(W*H)
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+  const x=(i+.5-W/2)*.0025,z=(j+.5-H/2)*.0025-.051
+  let inside=false,d=1
+  for(let k=0;k<rim.length;k++){
+   const a=rim[k],b=rim[(k+1)%rim.length]
+   const u=b[0]-a[0],v=b[1]-a[1],dx=x-a[0],dz=z-a[1]
+   if((z>a[1])!==(z>b[1])&&dx<u*dz/v)inside=!inside
+   const t=clamp((dx*u+dz*v)/(u*u+v*v||1),0,1)
+   d=Math.min(d,(dx-u*t)**2+(dz-v*t)**2)
   }
+  field[j*W+i]=clamp(Math.round(64+(inside?-1:1)*Math.sqrt(d)*1250),0,255)
+ }
+ const map=new T.DataTexture(field,W,H,T.RedFormat)
+ map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true
+ return map
+}
+function treadContact(work,shin,boot,s){
+ work.tread??=traceTread(work)
+ const uniforms={treadMap:{value:work.tread},ankle:{value:boot.position},
+  facing:{value:new T.Vector2()},pitch:{value:new T.Vector2()},side:{value:s}}
+ const ink=cabinShader({transparent:true,depthWrite:false,uniforms,
+  vertexShader:`
+   varying vec3 point;
+   void main(){
+    vec4 p=modelMatrix*vec4(position,1.);
+    point=p.xyz;
+    gl_Position=projectionMatrix*viewMatrix*p;
+   }`,
+  fragmentShader:`
+   uniform sampler2D treadMap;
+   uniform vec3 ankle;
+   uniform vec2 facing,pitch;
+   uniform float side;
+   varying vec3 point;
+   void main(){
+    vec3 delta=point-ankle;
+    float x=side*dot(delta.xz,vec2(facing.y,-facing.x));
+    float z=(dot(delta.xz,facing)+.0855*pitch.x)/pitch.y;
+    vec2 uv=vec2(x/.4,(z+.051)/.56)+.5;
+    float d=(texture2D(treadMap,uv).r*255.-64.)*.0008;
+    float toe=clamp((-z-.136)/.055,0.,1.);
+    float heel=clamp((z-.058)/.032,0.,1.);
+    float gap=max(0.,-delta.y-.0855*pitch.y-z*pitch.x+.007*toe*toe+.003*heel*heel);
+    float penumbra=.006+gap*.92;
+    float edge=1.-smoothstep(-penumbra,.004+penumbra*1.6,d);
+    float shade=.65*edge*exp(-gap*38.)+.37*exp(-max(0.,d)/(.035+gap*.48)-gap*13.);
+    gl_FragColor=vec4(.003,.002,.002,min(.94,shade)*(1.-smoothstep(.087,.129,d)));
+   }`})
+ const planes=Array.from({length:3},()=>{
+  const m=part(shin.parent,new T.PlaneGeometry(1,1),ink,0,0,0)
+  m.rotation.x=-pi/2;m.raycast=()=>{}
+  return m
+ })
+ // Clip each receiver at its real boundary. The deck continues under
+ // the runner and rail, where the opaque surfaces hide it.
+ return ()=>{
+  for(const m of planes)m.visible=false
+  const {x,y,z}=boot.position
+  if(y>.31||y<.076)return
+  const a=boot.rotation.y,b=boot.rotation.x
+  uniforms.facing.value.set(Math.sin(a),Math.cos(a))
+  uniforms.pitch.value.set(Math.sin(b),Math.cos(b))
+  function patch(i,h,u=x,v=z,w=.37,d=.37){
+   const l=Math.max(x-.37,u-w),r=Math.min(x+.37,u+w)
+   const t=Math.max(z-.37,v-d),end=Math.min(z+.37,v+d)
+   if(r<=l||end<=t||y<h+.067)return
+   const m=planes[i]
+   m.visible=true;m.position.set((l+r)/2,h,(t+end)/2);m.scale.set(r-l,end-t,1)
+  }
+  if(Math.abs(x)>3.3||z>4.79){
+   patch(0,rugHeight(x,z)+.001)
+   return
+  }
+  patch(0,.0396)
+  patch(1,.0615,Math.sign(x)*1.32,z,.0395)
+  const r=deckCloths.get(currentRug())
+  if(r?.root.visible)patch(2,.0667,0,r.root.position.z,1.0525*r.top.scale.x-.003,2.557*r.top.scale.z-.003)
  }
 }
 // Sample the same two consecutive steps as placeBoots, in the
@@ -189620,7 +189862,7 @@ function trouserRig(work,shin,boot,s){
  for(let i=0;i<uv.count;i++)uv1.setXY(i,uv.getX(i)*.38,uv.getY(i)*.448)
  // A constant bound covers the swept garment even at full ankle flex.
  g.boundingSphere=new T.Sphere(V(0,-.218,0),.36)
- const contact=treadContact(shin,boot)
+ const contact=treadContact(work,shin,boot,s)
  const prior=new T.Quaternion(0,0,0,0),toShin=new T.Quaternion(),bend=new T.Quaternion()
  const leg=V(),axis=V(),centre=V(),rot=new T.Matrix4(),m3=new T.Matrix4(),v=V()
  let oldEase
@@ -190744,7 +190986,7 @@ const quietMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const windowWalk=j=>j?.kind==='curtainPull'||j?.kind==='pluck'||j?.kind==='selfPortrait'
 function standingFoot(p,yaw,s){
  const foot=V(s*.13,0,.067).applyAxisAngle(upAxis,yaw).add(p)
- return foot.setY(bootFloor(foot.x,foot.z,yaw-.1*s)+.086)
+ return foot.setY(bootFloor(foot.x,foot.z,yaw-.1*s,s)+.086)
 }
 function settleExplorer(e,dt,walking){
  const self=finder?.self
@@ -191290,10 +191532,10 @@ function poseExplorer(milling=null){
   const stepping=typeof bootFloor==='function'&&(atSill||(!sitting&&(!job||job.walking||windowWalk(job)||job.bedside||job.nap||job.kind==='fieldSlip'||job.kind==='washstand')&&!atSill)||sitting==='sit'||sitting==='windowSet')
   if(shoe)foot.copy(shoe.p)
   else if(planted||seat?.windowSet)foot.copy(sofaBoot(seat||job.pose,s))
-  const tread=stepping?bootFloor(foot.x,foot.z,(pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s):bayAt(eye.z,eye.x)?.084:typeof rugHeight==='function'?rugHeight(foot.x,foot.z):.046
+  const tread=stepping?bootFloor(foot.x,foot.z,(pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s,s):bayAt(eye.z,eye.x)?.084:typeof rugHeight==='function'?rugHeight(foot.x,foot.z):.046
   foot.y=tread+(atSill?.0855:.086)+sideLift+(pivot?.064*pivot.lift:(shoe&&shoe.swing!=null?.067:.089)*lift)
   if(job?.kind==='goodnight'&&(!job.perch||job.perch.room))foot.y-=.038
-  if(sitting==='lampSeat'||sitting==='starsSeat')foot.y=T.MathUtils.lerp(foot.y,bootFloor(foot.x,foot.z,yaw-.1*s)+.0855,seated)
+  if(sitting==='lampSeat'||sitting==='starsSeat')foot.y=T.MathUtils.lerp(foot.y,bootFloor(foot.x,foot.z,yaw-.1*s,s)+.0855,seated)
   if(sitting==='dine'||job?.kind==='studio'||privateBed||sitting==='reefSeat'||sitting==='window'||sitting==='readSeat')foot.y-=.045*seated
   // The aft berth faces the 40 mm crossway deck. Blend the boot sole
   // onto that surface independently of the approach tread or rug.
@@ -191323,7 +191565,7 @@ function poseExplorer(milling=null){
   boot.position.copy(foot);boot.rotation.set(pivot?.10*pivot.lift:shoe&&shoe.swing!=null?shoe.swing*lift:.14*lift,(pouring||service||(job?.kind==='rugRun'||job?.kind==='coatCare'||job?.kind==='softFetch')&&job.feet?job.feet[s>0?1:0].heading:pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s,0,'YXZ')
   l.trousers();l.knee.flex()
   if(e.pace>.2&&lift<.015&&tread>=.064&&Math.abs(foot.y-tread-.086)<.003&&typeof pressRunner==='function')
-   pressRunner(boot,foot.x,foot.z,boot.rotation.y)
+   pressRunner(boot,foot.x,foot.z,boot.rotation.y,s<0?-2:-1)
   const shoulder=local(hips,.2*s,.474,.201*bend+.024)
   if(milling||writing||unpacking||filtering||operating||sharing||eating||twist||rest||picking||pouring||brewing||stirring||job?.bedside){
    const span=atSill?.2-.009*job.t:rest&&!twist?.2-.009*rest:.191
