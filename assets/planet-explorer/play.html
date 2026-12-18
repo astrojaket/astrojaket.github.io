@@ -674,6 +674,20 @@ nav svg{width:21px;height:21px}
 .marking output{width:34px;text-align:right}
 #location #sofaBlink{position:absolute;top:calc(100% + 9px);left:0;max-width:min(75vw,300px);min-height:35px;border-radius:19px;background:#091925dc;border:1px solid #86c4bc82;color:var(--mint);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #location #sofaBlink:disabled{opacity:.88;color:#efcf94}
+#irisSky{display:block;width:100%;border-radius:10px;outline:1px solid #acc4e24a;touch-action:none;cursor:crosshair}
+#irisSky:focus-visible{outline:2px solid var(--mint)}
+#shop.pets .inkTabs{gap:5px;margin:6px 0 10px}
+#shop.pets .inkTabs button{display:flex;align-items:center;justify-content:center;gap:6px;padding-inline:3px;min-height:32px}
+.inkTabs i{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1px #dde4f075}
+.inkRead{display:flex;justify-content:space-between;align-items:center;font:12px ui-monospace,monospace;color:#c0d4df;margin:8px 0}
+.inkRead output{color:var(--mint)}
+#shop.pets #inkHint{display:block;font-size:12px;line-height:1.38}
+@media(max-width:700px){
+ #shop.pets:has(.lensStudio){max-height:51dvh}
+ #shop.pets:has(.lensStudio)~#turnPet{bottom:calc(51dvh + 10px)}
+ #shop.pets .inkTabs{margin:3px 0 5px}
+ .inkRead{margin:4px 0}
+}
 .helloStudio .marking output{width:44px;font-variant-numeric:tabular-nums}
 #shop.pets #blinkBack{flex:1.4}
 #shop.pets .helloStudio .row button{min-height:37px}
@@ -81990,10 +82004,10 @@ function installSillLight(){
 // enters the diffuse window emitter from the directions visible in glass.
 // The distant image is fixed to the ship. Walking never recaptures it.
 const planetField=new Float32Array(18*3)
-const portSample={pixels:new Uint8Array(192*92*4),rays:[],version:0,tint:new T.Color(),bounce:new T.Color(),sky:new T.Color()}
+const portSample={glass:{value:null},pixels:new Uint8Array(192*92*4),rays:[],version:0,tint:new T.Color(),bounce:new T.Color(),sky:new T.Color()}
 function sampleExterior(rt){
  const {pixels,rays}=portSample
- renderer.readRenderTargetPixels(rt,0,0,192,92,pixels)
+ renderer.readRenderTargetPixels(rt,(rt.width-192)/2,(rt.height-92)/2,192,92,pixels)
  rays.length=0
  // The planet and ring shaders output display colours. Linearise before
  // averaging, so a bright crescent can light the cabin alongside dark sky.
@@ -82363,8 +82377,11 @@ function projectCabinLight(){
 // renderer. Sample them from the fixed capture point, never the player's
 // current gaze or shop lens. Only the opening in the hull sees this texture.
 function probeWindow(scene){
- const view=new T.PerspectiveCamera(360/pi*Math.atan(1.18/4.468),4.96/2.36,.001,30000)
- const exterior=new T.WebGLRenderTarget(192,92)
+ // Keep the central 192 × 92 pixels on the identical projection.
+ // The margins cover reflected sightlines from the sofa and aisle.
+ const view=new T.PerspectiveCamera(360/pi*Math.atan(3*1.18/4.468),2*4.96/(3*2.36),.001,30000)
+ const exterior=new T.WebGLRenderTarget(384,276,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+ portSample.glass.value=exterior.texture
  const tint={value:1}
  const surface=new T.ShaderMaterial({
   uniforms:{exterior:{value:exterior.texture},transmission:tint},
@@ -82372,7 +82389,7 @@ function probeWindow(scene){
    void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`varying vec2 st;uniform sampler2D exterior;uniform float transmission;
    void main(){
-    vec3 image=texture2D(exterior,st).rgb;
+    vec3 image=texture2D(exterior,.5+(st-.5)/vec2(2.,3.)).rgb;
     gl_FragColor=vec4(transmission*(vec3(.087,.134,.21)+image*image*2.9),1.);
    }`
  })
@@ -82387,7 +82404,7 @@ function probeWindow(scene){
   renderer.getClearColor(clear)
   try{
    renderer.setRenderTarget(exterior);renderer.setClearColor(0,1);renderer.clear()
-   // The fixed 192 × 92 capture must not inherit screen-sized star sprites.
+   // The fixed angular capture must not inherit screen-sized star sprites.
    skyPointScale.value=.4
    renderer.render(sky,view);renderer.clearDepth();renderer.render(space,view)
    sampleExterior(exterior)
@@ -86302,6 +86319,9 @@ function coatMaterial(fur,mark,k){
        *napEdge*napEdge*napEdge*(1.-.77*lengthLost);
    #endif
    #if defined(STANDARD) && defined(TABBY)
+    // Keep the grain of the muzzle and ruff in direct window light.
+    float high=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+    outgoingLight/=1.+.32*max(0.,high-.65);
     if(region==7.){
      // Diffuse transmission through the cartilage is warm. Compress
      // the sheen at the tip without dimming the cheek below it.
@@ -87068,9 +87088,8 @@ function furOval(root,fur,x,y,z,w,h,d,zone,count,k){
 }
 // Project an almond aperture onto the Blender orbit. Every column has its
 // own lash line and depth profile, shared by the open and sleeping poses.
-// Project the actual observation pane and the four lighting rows onto
-// the cornea. Reuse the blind's area and light centroid. Do not allocate
-// reflection textures or draw another copy of the room for either eye.
+// Both eyes share the existing room atlas and forward sky capture.
+// Keep the angular position of each emitter relative to each cornea.
 // The same physical diffusers light the room and appear on the cornea.
 // Keep the pet's local exposure independent of the camera light pool.
 // Estimate incident light at the animal's head using the same pooled
@@ -87114,14 +87133,14 @@ function eyeLighting(){
  const windowBox=V(),origin=V(),plane=V(),light=V()
  const rows=['portCeiling','starCeiling','deskLight','sofaLight']
  const lamps=rows.map(()=>new T.Vector4()),radiance=rows.map(()=>new T.Color())
- const aperture={value:0}
+ const aperture={value:0},shutter=new T.Vector4()
  // Each of the three pooled lights can have two opal globes.
  // Negative radii denote the linen shades on the standing and desk lamps.
  const emitters=Array.from({length:6},()=>new T.Vector4())
  const energy=emitters.map(()=>new T.Vector4()),toEye=V(),discAxis=V()
  const lit={value:0}
  const portColour=new T.Color(),sources=rows.map(()=>new T.Vector4())
- const uniforms={portTint:{value:portColour},opalDisc:{value:sources},paneBox:{value:windowBox},paneFlux:aperture,lightRun:{value:lamps},lightRGB:{value:radiance}}
+ const uniforms={eyeSky:portSample.glass,eyeSlats:{value:shutter},portTint:{value:portColour},opalDisc:{value:sources},paneBox:{value:windowBox},paneFlux:aperture,lightRun:{value:lamps},lightRGB:{value:radiance}}
  function refresh(){
   origin.setFromMatrixPosition(this.matrixWorld)
   const i=wingAt(origin.x,origin.z),cross=inGallery(origin)
@@ -87161,12 +87180,20 @@ function eyeLighting(){
   const circuit=room&&circuits.get(room+':lamplight')
   const pane=panes.get(cross?'end'+Math.sign(origin.x)*wingCount(save.rooms.length):main?'':save.rooms[i-1])
   aperture.value=0
+  shutter.set(0,0,0,0)
   portColour.setRGB(.63,.823,1.07)
   if(pane&&pane.parent.visible){
    pane.getWorldPosition(plane)
-   if(main)plane.y=portBlind.centre
-   windowBox.set(pane.geometry.parameters.width/2,main?portBlind.halfHeight:pane.geometry.parameters.height/2,cross?1:0)
-   aperture.value=main?portBlind.transmission:1
+   windowBox.set(pane.geometry.parameters.width/2,pane.geometry.parameters.height/2,cross?1:0)
+   aperture.value=1
+   if(main){
+    // The pupil sees the actual opening. Diffuse room lighting and
+    // pupil size still use the integrated area and first moment.
+    windowBox.set(2.38,1.04,0)
+    plane.y=1.852
+    aperture.value=portBlind.sunTransmission
+    shutter.set(cabinEvening()?.49:1,portBlind.blades.count,Math.sin(portBlind.tilt),Math.cos(portBlind.tilt))
+   }
    if(circuit){
     const u=pane.material.uniforms,filter=u.absorption.value
     portColour.lerp(u.ink.value,.58*filter)
@@ -87352,6 +87379,21 @@ function animalEye(head,s,k,fur){
   `)
   shader.fragmentShader=shared+`uniform vec3 tint,collarTint,irisAccent,irisSector,paneCentre,lightRGB[4];
    uniform float collarSize,dilation,paneFlux;
+   // A repeatable, interpolated pigment field in iris space. Sampling
+   // along rays keeps the strands on the eye during turns and blinks.
+   float pigmentDot(vec2 p){
+    vec3 q=fract(p.xyx*vec3(.1473,.1199,.1061));
+    q+=dot(q,q.yzx+17.61);
+    return fract((q.x+q.y)*q.z);
+   }
+   float pigmentVeil(vec2 p){
+    vec2 a=floor(p),b=fract(p);
+    b=b*b*(3.-2.*b);
+    return mix(mix(pigmentDot(a),pigmentDot(a+vec2(1,0)),b.x),
+     mix(pigmentDot(a+vec2(0,1)),pigmentDot(a+1.),b.x),b.y);
+   }
+   uniform sampler2D eyeSky;
+   uniform vec4 eyeSlats;
    uniform vec2 gaze;
    uniform vec3 paneBox;
    uniform vec4 lightRun[4],opalDisc[4],bulbShape[6];
@@ -87377,7 +87419,7 @@ function animalEye(head,s,k,fur){
    float pupilR=${k?'radius/dilation':`length(vec2(abs(d.x)/dilation+(.64-dilation)*.93*pow(abs(d.y)*1.51,2.),d.y/.669))`};
    float feather=max(.025,fwidth(pupilR)*.55);
    ${!k?`// Faint irregularities in the iris gather at the pupillary rim.
-   pupilR+=.026*sharp*sin(47.*theta+2.4*sin(21.*theta));
+   pupilR+=.012*sharp*sin(47.*theta+2.4*sin(21.*theta));
    fibres+=.085*sharp*sin(67.*radial+3.*sin(theta*11.+radius*15.));`:''}
    float lower=smoothstep(-.085,.58,-optical.y);
    float gold=1.-smoothstep(.48,.76,radius);
@@ -87386,6 +87428,22 @@ function animalEye(head,s,k,fur){
    // Carry the accent around the moving pupil. A serrated edge follows
    // the radiating fibres rather than cutting across them in a straight line.
    vec2 direction=d/max(.0001,radius);
+   // Pigment pockets in the collarette sit over finer, branching
+   // strands. Fade each band before it can alias at seat distance.
+   float detail=length(fwidth(d));
+   vec2 strand=vec2(cos(radial),sin(radial));
+   float cloud=pigmentVeil(d*18.+4.*strand);
+   float lace=pigmentVeil(d*36.+strand*11.+cloud*1.4);
+   float fine=pigmentVeil(strand*(47.+radius*8.)+d*7.+vec2(cloud,lace));
+   float veins=pigmentVeil(strand*(98.+radius*24.)+d*18.+vec2(lace,cloud));
+   float focus=1.-smoothstep(.005,.024,detail);
+   float closeUp=1.-smoothstep(.0017,.006,detail);
+   float ringlet=radius+.09*(cloud-.5)+.073*(lace-.5)-.032*(fine-.5);
+   float scallop=1.-smoothstep(.003,.037,abs(ringlet-.502));
+   float pocket=smoothstep(.48,.86,lace)*smoothstep(.2,.59,cloud);
+   float irisGrain=1.+sharp*(.28*(cloud-.5)+.18*fibres)
+    +focus*(.51*(fine-.5)-.49*pocket+.19*scallop*(fine-.29))
+    +closeUp*(.53*(veins-.5)+.27*(pigmentVeil(d*159.)-.5));
    float fringe=atan(dot(direction,vec2(-irisSector.y,irisSector.x)),dot(direction,irisSector.xy)+.000001);
    float spread=abs(fringe)+.138*fibres;
    float softness=.022+min(.12,length(fwidth(direction))*.62);
@@ -87424,7 +87482,31 @@ function animalEye(head,s,k,fur){
     // Falloff inside the gasket keeps the grazing reflection translucent.
     float sky=clamp(.5+.5*err.y/max(.01,paneBox.y*f),0.,1.);
     float aperture=opalDisc[0].w>0.?.19+.86*sky*sky:1.;
-    sheen+=portTint*port*paneFlux*aperture;
+    if(eyeSlats.x>0.){
+     // A distant world is addressed by ray direction. Trace the
+     // gasket, the drawn film and the slats at their own finite depths.
+     float inv=1./max(.1,f);
+     vec2 slope=ray.xy*inv;
+     vec2 pixel=.5+slope*vec2(4.468/9.92,4.468/7.08);
+     float cone=blur*inv;
+     float lod=max(0.,log2(max(1.,cone*196.)));
+     vec3 skyRGB=textureLod(eyeSky,pixel,lod).rgb;
+     float border=max(abs(pixel.x-.5),abs(pixel.y-.5));
+     skyRGB*=1.-smoothstep(.47,.5,border);
+     vec2 hit=eyePoint.xy+abs(delta.z)*slope;
+     float footprint=clamp(cone*abs(delta.z),.002,1.4);
+     vec2 g=paneBox.xy-abs(hit-paneCentre.xy);
+     float corners=smoothstep(-footprint,footprint,(g.x+g.y-.34)*.707);
+     float pass=1.-shadeAt(hit,footprint);
+     float y=eyePoint.y+(eyePoint.z+4.362)*slope.y;
+     float row=(2.852-y)/.104;
+     float blade=min(1.,(.118*abs(eyeSlats.z-slope.y*eyeSlats.w)+.006)/.104);
+     float cover=smoothstep(-footprint,footprint,y-2.904+.104*eyeSlats.y);
+     float ripple=1.-smoothstep(-footprint,footprint,(abs(fract(row+.5)-.5)-.5*blade)*.104);
+     cover*=step(.5,eyeSlats.y)*mix(ripple,blade,smoothstep(.01,.064,footprint));
+     vec3 view=vec3(.063,.104,.162)+3.6*skyRGB*skyRGB;
+     sheen+=port*corners*eyeSlats.x*mix(paneFlux*pass*view,vec3(.071,.061,.048),cover);
+    }else sheen+=portTint*port*paneFlux*aperture;
    }
    for(int j=0;j<4;j++){
     if(opalDisc[j].w>0.){
@@ -87452,7 +87534,12 @@ function animalEye(head,s,k,fur){
     float width=(j<2?.067:.034)*max(0.,along)/dist;
     float coverage=clamp((width+blur-transverse)/(2.*blur),0.,min(1.,width/blur));
     float end=(lightRun[j].w*along-abs(reach))/dist;
-    sheen+=lightRGB[j]*coverage*smoothstep(-blur,blur,end)*.96;
+    // Resolve the frosted edges and dim the ends of each strip.
+    float core=smoothstep(-blur,blur,end);
+    float soft=max(blur,.044);
+    float halo=clamp((width+soft-transverse)/(2.*soft),0.,min(1.,width/soft));
+    float diffuser=.48*coverage*core+.44*halo*smoothstep(-soft,soft,end);
+    sheen+=lightRGB[j]*diffuser*(.45+.55*smoothstep(0.,.42,end));
    }
    // Intersect the reflected ray with each visible diffuser in
    // angular space. Preserve energy as the footprint falls below
@@ -87506,8 +87593,10 @@ function animalEye(head,s,k,fur){
    // Keep a weak environmental fill. A second mirror image from the
    // screen-space pass would wash out the pupil when facing the port.
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-    outgoingLight=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+
-     totalEmissiveRadiance+.19*(reflectedLight.directSpecular+reflectedLight.indirectSpecular);
+    vec3 pigmentLight=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse;
+    float peak=max(pigmentLight.r,max(pigmentLight.g,pigmentLight.b));
+    outgoingLight=pigmentLight*mix(1.,max(.22,irisGrain),opening*limbus)/(1.+1.28*peak)+totalEmissiveRadiance+
+     .024*(reflectedLight.directSpecular+reflectedLight.indirectSpecular);
     #include <opaque_fragment>
     surfaceInfo.w=.475;
    `)
@@ -89998,6 +90087,118 @@ function framePaws(){
  cabinEye.position.copy(target).addScaledVector(V(-.602,.27,.751),back)
  cabinPose.yaw=-.674;cabinPose.pitch=-.273
 }
+
+// The preview turns the studio model and lens together. The live
+// companion and the ship's bearing never move during a fitting.
+function windowDyes(){
+ return petTrial&&irisClose()&&wardrobe[petTrial.index].windowDyes
+}
+function eyeThreadKeys(p){
+ const keys=['iris']
+ if(p.ring)keys.push('innerIris')
+ if(p.arcLeft)keys.push('accentLeft')
+ if(p.splitEyes){
+  keys.push('irisRight')
+  if(p.arcRight)keys.push('accentRight')
+ }
+ return keys
+}
+function pickedThreads(p){
+ return new Set(eyeThreadKeys(p).filter(k=>p[k]&&p[k]===p.windowInk?.[k]).map(k=>p[k])).size
+}
+function windowPrize(p){
+ if(life.jobs.includes('starlitEyes')||pickedThreads(p)<2)return ''
+ life.jobs.push('starlitEyes')
+ save.loom.dye+=2
+ return 'Starlit eyes · 2 dyes for the hand loom'
+}
+function openWindowDyes(){
+ const w=wardrobe[petTrial.index]
+ if(!irisClose()){eyeDetail='Left';pose('pet')}
+ w.blink=0
+ w.windowDyes=!w.windowDyes
+ petAngle=irisAngle()
+ petCard();$('#petOptions').scrollTop=0
+}
+function skyPortrait(p,side,actions){
+ const w=wardrobe[p.index],d=coatDyes(p,p.index)
+ const edit=w.colourPick??={channel:0,marks:{}}
+ const fields=[side==='Right'?'irisRight':'iris','accent'+side,'innerIris']
+ const tabs=['Iris','Accent','Ring'].map((name,i)=>
+  '<button class="sub" data-ink="'+i+'" aria-pressed="'+(edit.channel===i)+'"><i style="background:'+d[fields[i]]+'"></i>'+name+'</button>').join('')
+ const face=p.splitEyes?eyeDetail+' eye':'Both eyes'
+ card('Window colours','<div id="petOptions" class="furStudio tailStudio lensStudio skyTints">'+
+  '<div class="row filters"><button class="sub" id="inkBack">Iris detail</button><button class="sub" id="inkSide">'+(eyeDetail==='Right'?'Left':'Right')+' eye</button></div>'+
+  '<div class="row inkTabs">'+tabs+'</div>'+
+  '<canvas id="irisSky" tabindex="0" width="576" height="276" aria-label="Pick a colour from space. Arrow keys move the sample."></canvas>'+
+  '<div class="inkRead"><span id="inkName"></span><output id="inkHex"></output></div>'+
+  '<small id="inkHint" role="status"></small></div>'+actions,'pets')
+ const sky=$('#irisSky'),c=sky.getContext('2d')
+ // Freeze a fresh copy of the uncoated exterior as the palette.
+ // Lowering a blind must never paint a dark stripe into a saved iris.
+ const photo=canvas(192,92),data=photo.createImageData(192,92)
+ for(let y=0;y<92;y++)data.data.set(portSample.pixels.subarray(768*y,768*(y+1)),768*(91-y))
+ photo.putImageData(data,0,0)
+ const buttons=[...home.querySelectorAll('[data-ink]')]
+ function paint(){
+  c.drawImage(photo.canvas,0,0,576,276)
+  const key=fields[edit.channel],colour=coatDyes(p,p.index)[key],mark=edit.marks[key]
+  if(mark&&colour===mark.colour){
+   c.beginPath();c.arc(3*mark.x+1.5,3*mark.y+1.5,12,0,tau)
+   c.strokeStyle='#0a131c';c.lineWidth=8;c.stroke()
+   c.strokeStyle='#fff';c.lineWidth=3;c.stroke()
+  }
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===edit.channel))
+  buttons[edit.channel].firstElementChild.style.background=colour
+  $('#inkName').textContent=edit.channel===2?'Both inner rings':face+' · '+buttons[edit.channel].textContent
+  $('#inkHex').textContent=colour.toUpperCase()
+  const n=pickedThreads(p)
+  $('#inkHint').textContent=life.jobs.includes('starlitEyes')?'Tap or drag on the sky. Keep an awake portrait for the loom.':
+    n>=2?'Save to earn 2 dyes. Keep an awake portrait for the loom.':
+    n+'/2 · Pick different colours from the sky for two parts, then save.'
+ }
+ let held=null,moving=false
+ function pick(x,y){
+  if(!portSample.version)return
+  x=clamp(Math.round(x),0,191);y=clamp(Math.round(y),0,91)
+  const key=fields[edit.channel],offset=4*(192*y+x)
+  const colour='#'+[0,1,2].map(i=>data.data[offset+i].toString(16).padStart(2,'0')).join('')
+  if(!moving)rememberLook()
+  moving=true
+  edit.marks[key]={x,y,colour}
+  p.windowInk={...p.windowInk,[key]:colour}
+  p[key]=colour
+  if(edit.channel===1&&!p['arc'+side])p['arc'+side]=90
+  if(edit.channel===2&&!p.ring)p.ring=36
+  dyePet(petModels[p.index],p,p.index)
+  paint()
+ }
+ function move(e){
+  const box=sky.getBoundingClientRect()
+  pick(192*(e.clientX-box.left)/box.width-.5,92*(e.clientY-box.top)/box.height-.5)
+ }
+ sky.onpointerdown=e=>{
+  if(held!==null||e.button!==0)return
+  held=e.pointerId;sky.setPointerCapture(held);move(e)
+ }
+ sky.onpointermove=e=>{if(held===e.pointerId)move(e)}
+ sky.onpointerup=sky.onpointercancel=sky.onlostpointercapture=e=>{
+  if(held===e.pointerId){held=null;moving=false}
+ }
+ sky.onkeydown=e=>{
+  const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+  if(!dir)return
+  e.preventDefault();e.stopPropagation()
+  const {x,y}=edit.marks[fields[edit.channel]]||{x:96,y:46},step=e.shiftKey?8:1
+  pick(x+dir[0]*step,y+dir[1]*step)
+  moving=false
+ }
+ buttons.forEach((b,i)=>b.onclick=()=>{edit.channel=i;paint()})
+ $('#inkSide').onclick=()=>{eyeDetail=eyeDetail==='Right'?'Left':'Right';petAngle=irisAngle();petCard()}
+ $('#inkBack').onclick=openWindowDyes
+ paint()
+}
+
 function irisClose(){return eyeDetail==='Left'||eyeDetail==='Right'}
 function irisAngle(){return (eyeDetail==='Right'?1:-1)*[.31,.366,1.01][petTrial.index]}
 function turnCompanion(delta){
@@ -90017,6 +90218,11 @@ function frameEyes(){
  if(irisClose()){
   const e=petModels[k].eyes[eyeDetail==='Right'?1:0]
   e.getWorldPosition(centre)
+  if(windowDyes()){
+   const yaw=-2.67,d=[.128,.157,.138][k]*(innerWidth<=700?1.46:1)
+   standAt(centre.x+d*Math.sin(yaw),centre.y+.044*d,centre.z+d*Math.cos(yaw),yaw,-.044)
+   return
+  }
   const offset=V(-.644,.035,.765)
   cabinEye.position.copy(centre).addScaledVector(offset,[.271,.25,.212][k])
   cabinPose.yaw=-.7;cabinPose.pitch=-.035
@@ -90284,10 +90490,12 @@ function petCard(){
   const side=p.splitEyes?eyeDetail:'Left',arc='arc'+side,dir='direction'+side
   const angle=(key,label,max)=>'<label class="marking"><span>'+label+'</span><input aria-label="'+label+'" type="range" data-dye="'+key+'" data-degrees min="0" max="'+max+'" value="'+d[key]+'"><output>'+d[key]+'°</output></label>'
   const choose=(which,n)=>button('irisDetail',which+' eye',eyeDetail===which?'chosen':'sub','data-n="'+n+'" aria-pressed="'+(eyeDetail===which)+'"')
-  card('Iris detail','<div id="petOptions" class="furStudio tailStudio lensStudio">'+
+  if(windowDyes())skyPortrait(p,side,actions)
+  else card('Iris detail','<div id="petOptions" class="furStudio tailStudio lensStudio">'+
    '<div class="row filters">'+choose('Right',1)+choose('Left',0)+'</div>'+
    '<div class="tiny">'+(p.splitEyes?eyeDetail+' iris':'Both irises · mirrored')+'</div>'+
    '<div class="dyeRow">'+picker(side==='Right'?'irisRight':'iris','Iris')+picker('accent'+side,'Accent')+'</div>'+
+   '<div class="row">'+button('inkSky','Window colours','sub')+'</div>'+
    angle(arc,'Accent width',300)+angle(dir,'Direction',359)+
    blinkSlider()+'<small>0° hides the accent. Blinks are preview only.</small>'+
    '<div class="row">'+button('pairEyes',p.splitEyes?'Match both eyes':'Colour separately','sub')+button('irisBack','Back to face','sub')+'</div>'+
@@ -90821,6 +91029,7 @@ function homeAction(a,el){
   petCard();$('#petOptions').scrollTop=0;break
  case 'clearFace':
   rememberLook();Object.assign(petTrial,faceDefaults);petCard();break
+ case 'inkSky':openWindowDyes();break
  case 'irisDetail':
   eyeDetail=n?'Right':'Left'
   petAngle=irisAngle()
@@ -90855,10 +91064,11 @@ function homeAction(a,el){
   if(save.pet!==petTrial.index)finishPetVisit(petTrial.index)
   if(a==='saveBrush'&&coatDetail==='ears')petTrial.plumeComb=true
   const helloThanks=a==='adopt'&&!petTrial.index&&saveGreeting(petTrial)
+  const inkThanks=windowPrize(petTrial)
   save.pet=petTrial.index;save.pets[save.pet]={...petTrial,name:petTrial.name.trim()};persist();leaveActivity()
   if(a==='saveHops'||a==='saveBrush')ui(()=>groom())
   else if(a==='weaveCoat')ui(()=>loom(el.clipping?{clipped:save.pet}:{combed:save.pet}))
-  else tell(helloThanks||'Welcome aboard, '+companion().name)
+  else tell([helloThanks,inkThanks].filter(Boolean).join(' · ')||'Welcome aboard, '+companion().name)
   break
  case 'garden':focusCells=!!save.crop;gardenSeat=el.userData?.slot??save.crop?.seat??gardenSeat;gardenCard(false);break
  case 'flowerCmd':flowerCommand(el);break
@@ -101564,6 +101774,7 @@ function stepPet(dt){
   // even if the player hasn't opened a wardrobe on this voyage.
   const studio=petTrial&&i===k&&{state:'seat',x:1.99,z:sofaPetZ,angle:petAngle-.68,
    phase:0,wait:10,previewRest:pose?fitting.rest*.01:null}
+  if(fitting&&windowDyes())studio.angle-=1.97
   if(fitting&&!i&&coatDetail==='hello')Object.assign(studio,{angle:catSofaYaw,previewRest:1,hello:helloPreview(dt,petTrial)})
   if(fitting&&!i&&coatDetail==='bands')studio.previewRest=(fitting.curl??0)*.01
   // Turn the fitting model as the head tucks into the chest, so
@@ -103905,6 +104116,11 @@ function homeProjects(){
   tailor();suitCommand({dataset:{tailor:'cuffs'}})
  }
  return [
+  {id:'starlitEyes',name:'Starlit eyes',place:'Companions · Window colours',prize:'2 dyes',
+   path:'M2 12Q12 0 22 12Q12 24 2 12ZM12 8a4 4 0 1 0 4 4M17 2v6m-3-3h6',
+   text:'Pick two different colours from the forward view. Try a planet for the iris and a ring for the accent. Save your companion’s look.',
+   tip:'Keep an awake portrait with Look here in the camera. The hand loom picks up the eye colours from the print.',
+   actions:[['Window colours',()=>{backHome('pets');openWindowDyes()}],['Hand loom',()=>loom()]]},
   {id:'skyline',name:'Two horizons',place:'Window · Skyline shade',prize:'2 seeds',
    path:'M2 6h20v13H2zM2 14l4-2 3 1 6-4 4 3 3-1M6 6v3m11-3v1',
    text:'Draw a shade over the bright part of the window. Give Day and Evening different outlines, then save them together.',
@@ -168641,6 +168857,7 @@ function setBlind(style){
  Object.assign(portBlind,{planetGain,planetColour})
  const {foot,blades,saddles,guides}=portBlind
  const tilt=angle*pi/180,length=steps*bladePitch
+ portBlind.tilt=tilt
  blades.material.color.set(color)
  blades.count=steps;blades.visible=steps>0
  const mat=new T.Matrix4().makeRotationX(tilt)
