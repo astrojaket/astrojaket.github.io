@@ -656,6 +656,9 @@ nav svg{width:21px;height:21px}
 #shop #callStaff button.sounding i{background:#18262b}
 #shop .callKeys button{color:#a1f3e8;min-height:40px;font:600 14px monospace}
 .earStudio .dyeRow label{display:grid;grid-template-columns:95px 1fr;align-items:center;gap:5px}
+#shop.pets .earStudio .tuftPair label{grid-template-columns:43px 1fr;flex:1;min-width:0}
+#shop.pets .earStudio>.row+.row{margin-top:5px}
+#shop.pets .earStudio small{margin:0;display:block;font-size:12px}
 #shop.pets .earStudio .dyeRow input{margin:0;height:26px;min-height:26px}
 #shop.pets input[type=color]{appearance:none;display:block;border-radius:6px;padding:0;cursor:pointer;min-height:0;width:100%;height:26px;margin:4px 0;background:none;border:1px solid #ffffff40;overflow:hidden}
 #shop.pets input::-webkit-color-swatch-wrapper{padding:0}
@@ -84107,6 +84110,102 @@ function tabbyStudio(p,actions){
  face(w.flank)
 }
 
+// Cat ear furnishings. Comb in the resting frame of the folded shell.
+// Pick triangles by projected area so a denser patch of topology can't
+// introduce a dark band. Each little fan starts within one triangle.
+function catFurnishings(pinna){
+ const {attributes:{position:p,normal:n},index}=pinna.children[0].geometry
+ const rand=seed(83751),noise=()=>rand()*2-1,ease=T.MathUtils.smoothstep
+ const rows=[],a=V(),b=V(),c=V(),centre=V()
+ let area=0
+ for(let i=0;i<index.count;i+=3){
+  const ia=index.getX(i),ib=index.getX(i+1),ic=index.getX(i+2)
+  const front=(n.getZ(ia)+n.getZ(ib)+n.getZ(ic))/3
+  if(front<=.06)continue
+  a.fromBufferAttribute(p,ia);b.fromBufferAttribute(p,ib);c.fromBufferAttribute(p,ic)
+  centre.copy(a).add(b).add(c).multiplyScalar(1/3)
+  const {x,y:h}=centre
+  if(h<.009||h>.146)continue
+  // Half width and centre of the helix in metres, fitted to the ear.
+  const t=Math.max(0,(h-.059)/.094)
+  const span=.063*Math.sqrt(Math.max(.06,1-t*t))
+  const offset=x-.079*h-.01*Math.sin(18*h)-.0059*Math.exp(-(((h-.139)/.034)**2))
+  const u=Math.abs(offset)/span
+  const lip=ease(u,.31,.72)*(1-ease(u,.87,1.06))
+  if(!lip)continue
+  area+=b.sub(a).cross(c.sub(a)).length()*lip*(.28+.72*front)
+  rows.push({area,ia,ib,ic,side:Math.sign(offset),u})
+ }
+ const locks=[]
+ let row=0
+ for(let j=0;j<222;j++){
+  const q=area*(j+rand())/222
+  while(rows[row].area<q)row++
+  const {ia,ib,ic,side,u}=rows[row]
+  a.fromBufferAttribute(p,ia)
+  b.fromBufferAttribute(p,ib).sub(a)
+  c.fromBufferAttribute(p,ic).sub(a)
+  const h=a.y,short=ease(h,.035,.143)
+  const fall=noise(),bend=noise()
+  const long=rand()>.38&&u<.898
+  const reach=(.036-.029*short)*(long?1:.41)*(.81+.31*fall+.17*Math.cos(153*h+side))
+  const slope=.39+.41*bend+.37*short
+  const count=5+Math.floor(6*rand())
+  for(let k=0;k<count;k++){
+   const r=Math.sqrt(rand()),s=r*rand()
+   const root=a.clone().addScaledVector(b,r-s).addScaledVector(c,s)
+   const dist=reach*(1+.35*noise()),rise=slope+.21*noise()
+   const lift=.27+.16*noise()+.09*fall
+   const mid=root.clone().addScaledVector(V(-side*(.48+.16*noise()),.29*rise-.18+.17*noise(),.27+lift*.35),dist)
+   const tip=root.clone().addScaledVector(V(-side*(.91-.21*short+.17*noise()),rise,lift),dist)
+   locks.push({line:new T.QuadraticBezierCurve3(root,mid,tip),radius:.000117+.000056*noise(),
+    tone:(.85+.23*noise())*(long?1:.65),bias:.18*noise()})
+  }
+ }
+ return muzzleStrands(pinna,locks,true,true)
+}
+
+// Maintain fixed follicles and recompute the ribbon tangent along with
+// the curl. Always work from the original controls to avoid drag drift.
+function combFurnishings(geo,locks,steps,material){
+ const {position,normal,color}=geo.attributes
+ const base=new T.Color(),tip=new T.Color(),ink=new T.Color(),v=V(),axis=V()
+ const arc=new T.QuadraticBezierCurve3(V(),V(),V())
+ let prev
+ return (scale,d)=>{
+  const state=[scale,d.earSweep,d.earLift,d.tuftBase,d.tuftTip].join('/')
+  if(prev===state)return
+  prev=state
+  base.set(d.tuftBase);tip.set(d.tuftTip)
+  material.emissive.copy(tip).multiplyScalar(.039)
+  const angle=(d.earSweep-50)*.013,curl=(d.earLift-50)*.011
+  let j=0
+  for(const {line:{v0,v1,v2},tone,bias} of locks){
+   const sign=Math.sign(v2.x-v0.x)
+   arc.v0.copy(v0)
+   const bend=(p,q,t)=>{
+    p.subVectors(q,v0)
+    const span=Math.hypot(p.x,p.y),theta=Math.atan2(p.y,sign*p.x)+angle*t
+    p.set(sign*span*Math.cos(theta),span*Math.sin(theta),Math.max(.04*span,p.z+span*curl*t))
+    p.multiplyScalar(scale).add(v0)
+   }
+   bend(arc.v1,v1,.57);bend(arc.v2,v2,1)
+   for(let k=0;k<=steps;k++){
+    const t=k/steps
+    arc.getPoint(t,v);arc.getTangent(t,axis)
+    ink.copy(base).lerp(tip,T.MathUtils.smoothstep(t+bias,0,.82)).multiplyScalar(tone*(.61+.4*t))
+    for(let i=0;i<2;i++,j++){
+     position.setXYZ(j,v.x,v.y,v.z)
+     normal.setXYZ(j,axis.x,axis.y,axis.z)
+     color.setXYZ(j,ink.r,ink.g,ink.b)
+    }
+   }
+  }
+  position.needsUpdate=normal.needsUpdate=color.needsUpdate=true
+  geo.computeBoundingSphere()
+ }
+}
+
 // Smooth indexed surfaces from Art/Companions.blend. Unpack on first boarding.
 // Keep the rig pivots independent of the coat, eye optics and accessories.
 let animalShapes
@@ -84889,10 +84988,10 @@ function coatMaterial(fur,mark,k){
       float inner=smoothstep(.014,.076,groom.y)*smoothstep(.08,.47,skin);
       float channel=.003*sin(91.*groom.y)+.15*groom.y;
       float branch=abs(groom.x-channel-.009*sin(19.*groom.y));
-      earLight+=inner*(.016+.039*max(0.,normal.z));
+      earLight+=inner*(.044+.074*max(0.,normal.z));
       float height=groom.y;
       float well=1.-smoothstep(-.002,.026,groom.z+.105*height+.016*sin(20.*height));
-      vColor.rgb*=1.-.44*inner*well;
+      vColor.rgb*=1.-.31*inner*well;
       vColor.rgb+=skin*vec3(.096,.051,.029)*(1.-.61*exp2(-branch*235.));
       #ifdef STANDARD
        // A radial fit to the Blender crown. The first 20 mm of ear
@@ -84908,10 +85007,11 @@ function coatMaterial(fur,mark,k){
        joinWeight*=smoothstep(.013,.042,headPoint.y)*(1.-smoothstep(.066,.093,height));
        vec3 scalp=normalize(vec3(headPoint.x,headPoint.y,1.31*headPoint.z-.007));
        vec3 axis=normalize(mat3(viewMatrix)*transpose(mat3(toHead))*scalp);
-       float align=joinWeight*(.8+.13*smoothstep(-.4,.36,dot(axis,vNormal)));
+       float rootWrap=(1.-smoothstep(.008,.071,height+.004*seam))*(.52+.40*smoothstep(-.7,.28,normal.z));
+       float align=max(joinWeight,rootWrap)*(.81+.13*smoothstep(-.4,.36,dot(axis,vNormal)));
        vNormal=normalize(mix(vNormal,axis,align));
        float warmth=.76-.19*smoothstep(.043,.1,abs(headPoint.x));
-       vColor.rgb=mix(vColor.rgb,baseCoat*warmth,joinWeight*.83);
+       vColor.rgb=mix(vColor.rgb,baseCoat*warmth,max(joinWeight,rootWrap)*.83);
        earLight*=1.-joinWeight;
       #endif
       float cap=determinant(mat3(modelMatrix))>0.?earBrush.x:earBrush.y;
@@ -85801,7 +85901,13 @@ function coatMaterial(fur,mark,k){
        // Break up the intersection with the ear in the same grain.
        float hinge=smoothstep(.043,.094,groom.y+.009*fringe)*smoothstep(.045,.089,side);
        float rootShadow=1.-smoothstep(.012,.068,groom.z+.014*sideHair);
-       diffuseColor.rgb*=1.-.32*hinge*rootShadow;
+       diffuseColor.rgb*=1.-.21*hinge*rootShadow;
+       float nape=1.-smoothstep(-.093,-.025,groom.z);
+       vec2 poll=vec2(groom.x-.21*groom.y+.29*groom.z,groom.y-.58*groom.z);
+       poll.x+=.0036*(texture2D(fibreGrain,poll*vec2(2.,.67)).r-.5);
+       float hair=.59*(texture2D(fibreGrain,poll*vec2(7.8,1.63)).r-.5)+.45*(texture2D(fibreGrain,poll*vec2(12.6,2.43)).r-.5);
+       streak=mix(streak,hair,nape);
+       plume*=1.-nape;
       }
      #endif
      #if defined(STANDARD) && !defined(GUARD_HAIR)
@@ -85927,7 +86033,9 @@ function coatMaterial(fur,mark,k){
      // the sheen at the tip without dimming the cheek below it.
      float rim=smoothstep(.018,.133,groom.y);
      outgoingLight*=mix(vec3(1.),vec3(.94,.885,.86),rim)/
-      (1.+rim*.36*max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b));
+      (1.+rim*.43*max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b));
+     float grazing=1.-smoothstep(.06,.68,abs(dot(normal,normalize(vViewPosition))));
+     outgoingLight*=1.-.16*grazing;
     }
    #endif
    #if defined(STANDARD) && defined(GUARD_HAIR) && defined(RETRIEVER)
@@ -86141,19 +86249,19 @@ function coatTint(k,zone,x,y,z,nz=1){
   if(!k){
    // Only the inward-facing surface exposes the pink concha. Preserve
    // a band of fur around the rolled rim and the outer pocket.
-   const across=x-.079*y-.01*Math.sin(18*y)
-   const span=.067*(1-Math.max(0,y/.158)**2.45)+.003
+   const across=x-.079*y-.01*Math.sin(18*y)-.0059*Math.exp(-(((y-.139)/.034)**2))
+   const span=.063*Math.sqrt(Math.max(.06,1-Math.max(0,(y-.059)/.094)**2))
    const front=smooth(nz,-.14,.55)
    const depth=smooth(.53*speck-z-.105*y-.016*Math.sin(20*y),-.039,.009)
    const ratio=Math.abs(across+speck*.86)/Math.max(span,.005)
-   const soft=1-smooth(ratio,.44,.788)
+   const soft=1-smooth(ratio,.51,.833)
    const skin=front*soft*smooth(y+speck*1.4,.031,.074)*(1-smooth(y,.111,.146))
    const rim=.042+.195*smooth(y,.022,.059)*(1-smooth(y,.04,.123))
    const curl=smooth(z+.105*y+.016*Math.sin(20*y),.015,.042)
    const rimLight=smooth(ratio,.50,.79)*(1-smooth(ratio,.85,1.09))
    // A thin rolled lip catches direct light. The coat underneath
    // darkens toward the tip and follows the shadow of that roll.
-   const shade=(.98-.22*smooth(y,.042,.155))*(1-.51*depth*front)+.102*curl-.086*rimLight
+   const shade=(.98-.22*smooth(y,.042,.155))*(1-.29*depth*front)+.102*curl-.086*rimLight
    const edge=.878*skin
    return [(1-edge)*shade*(1-rim),(1-edge)*rim*shade,-edge*shade]
   }
@@ -86311,7 +86419,7 @@ function coatLayout(k){
   body:['body',dog?31900:rabbit?28200:23100,dog?.023:.018],
   face:['face',dog?29400:rabbit?24500:38400,.012],
   hip:['hip',dog?8410:rabbit?9250:6460,rabbit?.021:.016],
-  ear:['ear',k?3400:6220,dog?.029:.009],
+  ear:['ear',k?3400:10300,dog?.029:.009],
   arm:limb,hock:rabbit?['arm',5140,.014]:limb
  }
 }
@@ -86553,10 +86661,10 @@ function growCoat(geo,zone,count,len,k){
    const faceIn=ease(normal.z,-.14,.55)
    const shelf=ease(z+.105*y+.016*Math.sin(20*y),.009,.033)
    const inner=faceIn*shelf*(1-ease(y,.086,.137))
-   const root=1-ease(y,.012,.046)
-   l*=.72+root*1.04+inner*.44
-   l*=.83+.38*(1-ease(y,.012,.069))+inner*(.96+.69*lock)
-   u.set(.12-Math.sign(axis)*(.39+.6*inner)+.37*root,.94-.45*inner-1.69*root,.28*inner-.44*root)
+   const root=1-ease(y,.014,.056)
+   l*=1.12+root*1.24+inner*.29
+   l*=.83+.38*(1-ease(y,.012,.069))+inner*(.65+.52*lock)
+   u.set(.11-Math.sign(axis)*(.36+.56*inner)+.31*root,1-.41*inner-1.96*root,.28*inner-.61*root-.14)
   }
   else if(ear&&k===2){
    const base=1-ease(y,.007,.075)
@@ -87397,13 +87505,13 @@ function steerWhiskers(geo,curves,count){
 // The tip of a whisker is narrower than one pixel even at arm's length.
 // Carry both edges of each 3D curve in the same batch. The vertex stage
 // adds one pixel of support, then the fragment stage integrates coverage.
-function muzzleStrands(head,curves,down=false){
+function muzzleStrands(head,curves,down=false,furnishings=false){
  const p=[],directions=[],sizes=[],shades=[],indices=[]
- const count=24
+ const count=furnishings?7:24
  for(const {line,radius,pale} of curves){
   const base=p.length/3
   for(let n=0;n<=count;n++){
-   const u=n/count,v=line.getPointAt(u),dir=line.getTangentAt(u)
+   const u=n/count,v=furnishings?line.getPoint(u):line.getPointAt(u),dir=furnishings?line.getTangent(u):line.getTangentAt(u)
    const tone=new T.Color(pale?0xe6d9ba:0x695039)
    tone.multiplyScalar(.62+.46*Math.sqrt(u))
    for(const s of [-1,1]){
@@ -87425,7 +87533,7 @@ function muzzleStrands(head,curves,down=false){
  // These ribbons show their softly backlit side on both ears.
  if(down)indices.reverse()
  geo.setIndex(indices)
- const m=new T.MeshStandardMaterial({transparent:true,depthWrite:false,vertexColors:true,roughness:.63,side:T.DoubleSide,forceSinglePass:true,emissive:down?0x583b2c:0x221a10,opacity:down?.47:1})
+ const m=new T.MeshStandardMaterial({transparent:true,depthWrite:false,vertexColors:true,roughness:.63,side:T.DoubleSide,forceSinglePass:true,emissive:down?0x583b2c:0x221a10,opacity:furnishings?.57:down?.47:1})
  const height={value:1},viewport=new T.Vector4()
  m.onBeforeCompile=shader=>{
   shader.uniforms.strandHeight=height
@@ -87485,6 +87593,7 @@ function muzzleStrands(head,curves,down=false){
   }
   return {steer,shade}
  }
+ if(furnishings)return combFurnishings(geo,curves,count,m)
  // The ears share this mesh. Each strand has its own fixed root on
  // the shell. Scaling the offsets preserves its tangent and taper.
  const attr=geo.attributes.position,rest=attr.array.slice(),stride=6*(count+1)
@@ -87794,44 +87903,7 @@ function animal(root,fur,mark,k){
   pinna.rotation.z=dog?0:-s*(rabbit?.17:.24)
   pinna.scale.set(s,k===0?.896:1,1);ears.push(pinna)
   eyes.push(animalEye(head,s,k,fur))
-  if(!k&&s===1){
-   // Cast onto the actual curved rim so the fine inner wisps emerge
-   // from the fold itself as the ear rotates and tilts.
-   const tuft=[],shell=pinna.children[0]
-   for(let j=0;j<299;j++){
-    const h=.006+(j+.5)/299*.098+.0021*Math.cos(458.53*j),sign=j%2?1:-1
-    const seed=Math.sin(31.84*j+3.4*Math.cos(67*j))
-    const span=.067*(1-(h/.158)**2.45)+.003
-    const x=.079*h+.01*Math.sin(18*h)+sign*span*(.714+.137*seed+.044*Math.sin(j))
-    ray.set(V(x,h,.13),V(0,0,-1))
-    const pt=ray.intersectObject(shell,false)[0]?.point
-    if(!pt)continue
-    // Stagger the fine ends in small locks. The higher roots need
-    // shorter hairs to stay within the lip even at full extension.
-    const wave=Math.sin(h*211+sign*.4)
-    const extent=(.046-.303*h)*(.86+.26*seed+.23*Math.cos(j*3.7)+.26*wave)
-    const tips=[pt,pt.clone().add(V(-sign*extent*(.41+.061*seed),(.117+.155*wave)*extent,.004)),
-     pt.clone().add(V(-sign*extent,extent*(.55+.315*seed+.143*wave),.010+.005*seed))]
-    tuft.push({line:new T.CatmullRomCurve3(tips),radius:.000257+.000094*seed,pale:j%5!==1})
-   }
-   // Above the long tufts the helix narrows rapidly. Shorter down
-   // grows across the lip and up toward the apex in broken fans.
-   for(let j=0;j<237;j++){
-    const u=(j+.5)/237,h=.079+.067*u,sign=j%2?1:-1
-    const ripple=Math.cos(7.83*j+2.86*Math.sin(11.7*j))
-    const edge=.067*(1-(h/.158)**2.45)+.003
-    const x=.079*h+.01*Math.sin(18*h)+sign*edge*(.61+.16*ripple+.092*Math.sin(147*h))
-    ray.set(V(x,h,.122),V(0,0,-1))
-    const pt=ray.intersectObject(shell,false)[0]?.point
-    if(!pt)continue
-    const fall=.58+.42*ripple,span=(.014-.009*u)*(.47+.68*fall+.23*Math.cos(j*3.3))
-    const slope=.5+.42*Math.cos(233*h)+.26*Math.sin(j*.481)
-    const mid=pt.clone().add(V(-sign*.42*span,slope*.38*span,.0047))
-    const end=pt.clone().add(V(-sign*span,slope*span,.0031+.0041*fall))
-    tuft.push({line:new T.CatmullRomCurve3([pt,mid,end]),radius:.000119+.000074*fall,pale:j%4!==0})
-   }
-   fur.earTufts=muzzleStrands(pinna,tuft,true)
-  }
+  if(!k&&s===1)fur.earTufts=catFurnishings(pinna)
   if(rabbit&&s===1){
    const tuft=[],shell=pinna.children[0]
    for(let j=0;j<208;j++){
@@ -88803,7 +88875,7 @@ const pawKeys=['hindRight','foreRight','hindLeft','foreLeft']
 function sockValues(p,all){
  return pawKeys.map(key=>p.splitSocks&&Number.isFinite(p[key])?clamp(p[key],0,100):all)
 }
-const brushDefaults={capLeft:0,capRight:0,earPencils:0}
+const brushDefaults={capLeft:0,capRight:0,earPencils:0,earSweep:50,earLift:50}
 const tipDefaults={tipping:0,loft:48,tufting:54,cheekFan:54,cheekLay:56,chinTuft:46,hipFluff:63,hipLay:44,hipFan:67}
 function guardDyes(p){
  const d={guardTint:/^#[0-9a-f]{6}$/i.test(p.guardTint)?p.guardTint:'#e8cca4'}
@@ -88812,7 +88884,7 @@ function guardDyes(p){
  return d
 }
 function tabbyEars(p){
- const d={earDye:p.earDye??'#543325'}
+ const d={earDye:p.earDye??'#543325',tuftBase:p.tuftBase??'#ad7754',tuftTip:p.tuftTip??'#fff0d0'}
  for(const [key,value] of Object.entries(brushDefaults))
   d[key]=clamp(Number.isFinite(p[key])?p[key]:value,0,100)
  return d
@@ -88968,7 +89040,7 @@ function dyePet(m,p,k){
  m.fur.cut.set(d.lengthBody/100,d.ruff/100)
  m.head.userData.nose.material.color.set(d.nose)
  m.fur.whiskers.shade(d.whiskerRoot,d.whiskerTip)
- if(k!==1)m.fur.earTufts(d.feathers/100)
+ if(k!==1)m.fur.earTufts(d.feathers/100,d)
  if(k===2){
   m.fur.cuff.set(d.cuffSoft*.01,d.pawFlecks*.01)
   m.fur.rabbit.set(d.ticking/100,d.mantle/100,d.earTips/100,d.eyeRing/100)
@@ -89708,10 +89780,15 @@ function petCard(){
   }else if(coatDetail==='ears'){
    card('Cat ears','<div id="petOptions" class="furStudio tailStudio earStudio">'+
     '<div class="row filters">'+button('coatView','Front','sub','data-n="0"')+button('coatView','Side','sub','data-n="1"')+button('coatView','Back','sub','data-n="2"')+'</div>'+
-    '<div class="dyeRow">'+picker('earDye','Tip colour')+'</div>'+
+    (wardrobe[0].combView?
+     '<div class="dyeRow tuftPair">'+picker('tuftBase','Roots')+picker('tuftTip','Ends')+'</div>'+
+     range('earSweep','Sweep up')+range('earLift','Lift forward')+
+     '<small>Brush to weave these colours into a plume.</small>':
+     '<div class="dyeRow">'+picker('earDye','Tip colour')+'</div>'+
     range('capLeft','Left tip')+range('capRight','Right tip')+
-    '<small>Use your cat’s left and right. Zero hides the tip colour.</small>'+
-    range('earPencils','Pointed tufts')+range('feathers','Inner tufts',40,225)+
+     range('earPencils','Pointed tufts'))+
+    range('feathers','Inner tufts',40,225)+
+    '<div class="row">'+button('combEars',wardrobe[0].combView?'Ear tips':'Comb inner hairs','sub')+(wardrobe[0].combView?button('saveBrush','Save & brush','primary',locked?'disabled':''):'')+'</div>'+
     '<div class="row">'+button('resetEars','Reset ears','sub')+button('catEars',eyeDetail?'Back to face':'Back to coat','sub')+'</div></div>'+actions,'pets')
   }else if(coatDetail==='rabbit'){
    card('Rabbit coat & ears','<div id="petOptions" class="furStudio tailStudio">'+
@@ -90260,7 +90337,10 @@ function homeAction(a,el){
  case 'collarEdit':
   coatDetail=coatDetail==='collar'?false:'collar';petAngle=0
   pose('pet');petCard();$('#petOptions').scrollTop=0;break
+ case 'combEars':
+  wardrobe[0].combView=!wardrobe[0].combView;petCard();break
  case 'catEars':
+  wardrobe[0].combView=false
   coatDetail=coatDetail==='ears'?!eyeDetail:'ears';petAngle=coatDetail===true?1.07:0
   pose('pet');petCard();$('#petOptions').scrollTop=0;break
  case 'resetEars':
@@ -90342,6 +90422,7 @@ function homeAction(a,el){
   if(!petTrial.name.trim())return tell('Enter a name')
   if(save.pet!==petTrial.index&&walker.pouf)return tell("Call "+companion().name+" down from the pouf first.")
   if(save.pet!==petTrial.index)finishPetVisit(petTrial.index)
+  if(a==='saveBrush'&&coatDetail==='ears')petTrial.plumeComb=true
   const helloThanks=a==='adopt'&&!petTrial.index&&saveGreeting(petTrial)
   save.pet=petTrial.index;save.pets[save.pet]={...petTrial,name:petTrial.name.trim()};persist();leaveActivity()
   if(a==='saveHops'||a==='saveBrush')ui(()=>groom())
@@ -102714,7 +102795,7 @@ function homeProjects(){
    actions:[['Handrest',edit('pot'+(save.crop?.seat??save.mintRoot??0),'restOpen')],['Window garden',()=>backHome('garden')]]},
   ownPlaceJob(),
   softNestJob(),
-  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),coatJob(),sorrelJob(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
+  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),plumeJob(),coatJob(),sorrelJob(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -111196,6 +111277,40 @@ function winterTwill(d){
  return {trace:Array.from(scores.keys()).sort((a,b)=>scores[a]-scores[b]),crossings,
   swatches:[...new Set([d.base,d.mark,d.vest,...(d.tipping?[d.guardTint]:[])])]}
 }
+// The rising line of each fan determines the ribs. Lift bows the
+// spine and the length of the furnishings sets the number of crossings.
+function plumeRepeat(d){
+ const slope=.24+.008*d.earSweep,bow=(d.earLift-50)*.036
+ const weights=Array.from({length:64},(_,i)=>{
+  const y=i>>3,x=i%8-3.5-bow*Math.sin(Math.PI*y/7)
+  const r=Math.abs(x)
+  const rib=Math.abs((y+r*slope+2)%3-1.5)
+  return Math.min(r*.79,rib+.145*r+.18*Math.abs(3-y))+.05*r+(y===0?.25:0)
+ })
+ return {trace:Array.from(weights.keys()).sort((a,b)=>weights[a]-weights[b]),crossings:18+Math.round(.104*d.feathers),
+  swatches:[...new Set([d.tuftTip,d.tuftBase])]}
+}
+function plumeJob(){
+ const cat=save.pets[0]
+ return {id:'plume',name:'Soft as a feather',place:'Cat · Hand loom',prize:'1 yarn + 1 dye',
+  path:'M3 21L16 8M6 18Q4 7 16 3Q24 1 20 10L14 12L17 13L12 17ZM9 15V10',
+  text:'Comb the fine hairs inside '+esc(cat.name)+'’s ears. Brush, weave a plume and fit it to a sofa cushion.',
+  tip:cat.plumeSample?'Choose Plume cloth, Use pattern and Weave & try. Save the cushion to collect your reward.':
+   'Choose root and end colours. Sweep shapes the ribs, lift bends the spine and length fills in the pattern. Choose Save & brush.'+(save.pet?' This makes '+esc(cat.name)+' your active companion.':''),
+  actions:[['Ear comb',()=>{backHome('pets');if(save.pet)pets(0);homeAction('catEars',{});homeAction('combEars',{})}],
+    ...(cat.plumeSample?[['Plume cloth',()=>loom({plume:true})]]:[]),['Window garden',()=>backHome('garden')]]}
+}
+function plumePrize(){
+ if(life.jobs.includes('plume')||!life.plumeRolls)return ''
+ for(const id of ['centrePillow','portPillow','aftPillow']){
+  const v=save.interiors[id]
+  if(!v?.away&&v?.finish==='hand'&&life.plumeRolls.includes(v.pattern)&&save.textiles[v.pattern]){
+   life.jobs.push('plume');save.loom.yarn++;save.loom.dye++
+   return 'Soft as a feather · +1 yarn · +1 dye'
+  }
+ }
+ return ''
+}
 const coatJobID='winterCoat'
 function coatJob(){
  const cat=save.pets[0]
@@ -111254,6 +111369,7 @@ function hopJob(){
 function sampleYarn(k){
  const pet=save.pets[k],d=coatDyes(pet,k),colours=[d.base,d.mark,d.vest]
  if(!k)pet.winterTwill=winterTwill(d)
+ if(!k&&(pet.plumeComb||pet.tuftBase||pet.tuftTip||pet.earSweep!=null||pet.earLift!=null))pet.plumeSample=plumeRepeat(d)
  if(k===2)pet.hopSample=hopPalette(pet)
  const tipped=!k&&d.tipping>0
  if(tipped)colours.push(d.guardTint)
@@ -111436,10 +111552,12 @@ function loom(print){
  }
  if(daily)palettes.push(daily)
  const rabbit=save.pets[2],hops=rabbit.hopSample
+ const plume=cat.plumeSample
+ if(plume)palettes.push({...plume,name:cat.name+' · Plume cloth',plume:true})
  const winter=cat.winterTwill
  if(winter)palettes.push({...winter,name:cat.name+' · Herringbone',winterTwill:true})
  if(hops)palettes.push({...hops,name:rabbit.name+' · Hopscotch',hopscotch:true})
- const chosen=print?.winterTwill&&winter?palettes.findIndex(p=>p.winterTwill):print?.hopscotch&&hops?palettes.length-1:print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
+ const chosen=print?.plume&&plume?palettes.findIndex(p=>p.plume):print?.winterTwill&&winter?palettes.findIndex(p=>p.winterTwill):print?.hopscotch&&hops?palettes.length-1:print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
  const samples=palettes.length>1?'<label class="skeins">Swatches<select id="skeins">'+palettes.map((group,i)=>'<option value="'+i+'">'+esc(group.name)+'</option>').join('')+'</select></label>':''
  const day=puzzleDay(),request=day%3,done=w.last===day
  const orders=['a mirror pattern from left to right','two identical four-row bands','a pattern with 32 weft crossings']
@@ -111555,6 +111673,10 @@ function loom(print){
    tell('Ring by ring · +1 yarn · +1 dye')
   }
   rememberWoundCloth(index,design)
+  if(brushedMatch(plume,design.rows)){
+   const saved=life.plumeRolls??=[]
+   if(!saved.includes(index)){saved.push(index);persist()}
+  }
   if(brushedMatch(winter,design.rows)){
    const saved=life.coatRolls??=[]
    if(!saved.includes(index)){saved.push(index);persist()}
@@ -111730,7 +111852,7 @@ function loom(print){
   if(target===sundialID)return openSundial()
   if(mercerIndex(target)>=0)return openMercer(target)
   refitPanel()
-  $('#fitNote').textContent=target==='centrePillow'&&life.coatRolls?.includes(index)&&!life.jobs.includes(coatJobID)?'Winter coat · Save this cushion for two yarn and one dye.':target==='centrePillow'&&life.hopRolls?.includes(index)&&!life.jobs.includes('hopscotch')?'Hopscotch · Save this cushion for a seed and dye.':(target==='centrePillow'&&pawFit(refit.parts.centrePillow)?.note)||'Cloth saved. Try it on another textile under Surface, or save this placement.'
+  $('#fitNote').textContent=target==='centrePillow'&&life.plumeRolls?.includes(index)&&!life.jobs.includes('plume')?'Soft as a feather · Save this cushion for one yarn and one dye.':target==='centrePillow'&&life.coatRolls?.includes(index)&&!life.jobs.includes(coatJobID)?'Winter coat · Save this cushion for two yarn and one dye.':target==='centrePillow'&&life.hopRolls?.includes(index)&&!life.jobs.includes('hopscotch')?'Hopscotch · Save this cushion for a seed and dye.':(target==='centrePillow'&&pawFit(refit.parts.centrePillow)?.note)||'Cloth saved. Try it on another textile under Surface, or save this placement.'
  }
  function unpick(){
   const b=$('#unpick')
@@ -111901,7 +112023,7 @@ function loom(print){
   const palette=palettes[+group.value]
   trace.hidden=palette.trace?.length!==64
   if(trace.hidden)return
-  const title=palette.winterTwill?'Herringbone':palette.hopscotch?'Hopscotch · '+hops.socks.join(' / '):palette.paw?palette.paw:palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
+  const title=palette.plume?'Plume cloth':palette.winterTwill?'Herringbone':palette.hopscotch?'Hopscotch · '+hops.socks.join(' / '):palette.paw?palette.paw:palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
   trace.querySelector('.tiny').textContent=title
   $('#traceCloth').setAttribute('aria-label',title)
   const ctx=$('#traceCloth').getContext('2d')
@@ -117534,6 +117656,7 @@ function finishGroom(inRoom,soothed=false){
  const next=cushion?'Stitch a trail of paw prints on the '+scatters.get(cushion).label.toLowerCase()+'.':'Restore a sofa cushion in Decorate to stitch paw prints.'
  card('All brushed','<p>'+esc(p.name)+(first?' · +1 heart, one seed and one soft yarn for the loom.':' is relaxed. Come back tomorrow for more yarn.')+'</p>'+(silver?'<p>Silver tips · +1 loom dye. Your tip colour is in the brushed yarn.</p>':'')+(bonus?'<p>Written in the stars · +1 loom dye</p>':'')+stitched+(quietDye?'<p>Quiet company · +1 dye for the loom</p>':'')+'<p>'+next+' Or choose '+esc(p.name)+' · brushed yarn at the loom to weave '+(save.pet===0?'the right flank. Choose '+esc(p.name)+' · left flank for the other side.':'a pattern from this coat.')+'</p>'+
   row(tap('Wind yarn',()=>{leaveActivity();openWinder()}),tap('Line brush case',()=>{leaveActivity();ui(()=>caseLoom())}))+
+  (!save.pet&&p.plumeSample?row(tap('Plume cloth',()=>{leaveActivity();ui(()=>loom({plume:true}))},'primary')):'')+
   (!save.pet&&p.winterTwill?row(tap('Herringbone',()=>{leaveActivity();ui(()=>loom({winterTwill:true}))},'primary')):'')+
   (save.pet===2?row(tap('Hopscotch cloth',()=>{leaveActivity();ui(()=>loom({hopscotch:true}))},'primary')):'')+
   (life.homePin==='homeThread'&&save.rooms.includes('bedroom')&&!life.jobs.includes('homeThread')?
@@ -152168,7 +152291,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),shapedBonus(),rosetteBonus(),planterBonus(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
