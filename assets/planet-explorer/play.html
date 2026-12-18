@@ -1027,8 +1027,9 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
 #shop.bouquet .refitFoot .primary{flex:1.45;padding:0 4px;font-size:13px}
 #shop.bouquet output{font-family:monospace}
 #shop.windowCare .soil button{padding:0}
-#shop.windowCare>.refitNav button{padding:0 4px;white-space:nowrap}
-#shop.windowCare [data-flower=side]{color:var(--mint);flex:0 0 auto;padding:0 6px}
+#shop.windowCare>.refitNav{display:grid;grid-template-columns: .74fr .94fr 1.25fr 1.17fr;gap:4px}
+#shop.windowCare>.refitNav button{padding:0 1px;min-width:0;white-space:normal;font-size:12px}
+#shop.windowCare [data-flower=side]{color:var(--mint)}
 #shop.windowCare .soil .touching{outline:2px solid var(--mint);outline-offset:1px;transform:translateY(2px)}
 @media(max-width:335px){#shop.windowCare>.refitNav button{white-space:normal;font-size:12px}}
 @media(min-width:355px) and (max-width:700px){
@@ -90941,11 +90942,44 @@ function windowCeramic(g,i){
  const soil=part(g,shapes.compost,botany.earth,0,0,0)
  return {bowl,soil,bark:mulch(g,i,false),grit:mulch(g,i,true)}
 }
+// Bake the contact under the actual visible bark and pumice into the
+// planter's diffuse map. Keep the coir relief and wet vertex tint separate.
+function settleCompost(bed){
+ const {soil,bark,grit}=bed
+ const key=bark.count+'/'+grit.count
+ if(soil.userData.bedKey===key)return
+ soil.userData.bedKey=key
+ if(soil.material===botany.earth){
+  soil.material=botany.earth.clone()
+  soil.material.map=texture(canvas(512))
+  soil.material.map.anisotropy=4
+ }
+ const map=soil.material.map,c=map.image.getContext('2d'),m=new T.Matrix4()
+ c.drawImage(botany.earth.map.image,0,0)
+ c.save()
+ c.translate(256,256);c.scale(512/.235,512/.235)
+ const contact=c.createRadialGradient(0,0,0,0,0,1)
+ contact.addColorStop(0,'#100805df');contact.addColorStop(.44,'#170b079a')
+ contact.addColorStop(1,'#14090500')
+ c.fillStyle=contact
+ for(const chips of [bark,grit]){
+  for(let i=0;i<chips.count;i++){
+   chips.getMatrixAt(i,m)
+   const a=m.elements
+   c.save()
+   c.transform(a[0],a[2],a[8],a[10],a[12],a[14])
+   c.scale(.0079,.0063);c.fillRect(-1,-1,2,2)
+   c.restore()
+  }
+ }
+ c.restore();map.needsUpdate=true
+}
 function buildSill(){
  for(let i=0;i<3;i++){
   const root=node(deck,-.13+i*.38,.668,-4.08)
   root.userData.slot=i
   const bed=windowCeramic(root,i)
+  settleCompost(bed)
   const crown=node(root,0,.202,0)
   plantLeaves.push(crown)
   const base=part(crown,botany.shapes['green'+i],botany.greens[i],0,0,0)
@@ -91005,8 +91039,79 @@ function flowerAxis(s,growth){
  const u=1-travel/speed*(1-growth.t*.48)
  return new T.QuadraticBezierCurve3(curve.v0,curve.v0.clone().lerp(curve.v1,u),curve.getPoint(u))
 }
-function trainStalk(shapes,s,curve,angle,stems){
- const shaft=shapes['shaft'+s.kind].clone(),blade=shapes['sideLeaf'+s.kind].clone()
+// Use whole Blender leaves from the matching rosette. Keep every pinna
+// in the same indexed patch as its midrib, including for pressing.
+function windowShoot(shapes,s,curve,angle,stems,growth){
+ const kind=s.kind,paired=kind===1,count=paired?8:4
+ const source=shapes['green'+kind],stride=bladeStride(source)
+ const g=new T.BufferGeometry(),end=count*stride
+ g.userData.stride=stride
+ const limited=g.userData.limited=[]
+ for(const key of ['position','color','uv']){
+  const a=source.attributes[key]
+  g.setAttribute(key,new T.BufferAttribute(a.array.slice(0,end*a.itemSize),a.itemSize))
+ }
+ const indices=source.index.array
+ g.setIndex(new T.BufferAttribute(indices.slice(0,indices.length*end/source.attributes.position.count),1))
+ const {position:p,color,uv}=g.attributes
+ const origin=V(),v=V(),direction=V()
+ for(let n=0;n<count;n++){
+  const j=paired?n>>1:n,first=n*stride
+  const centre=curve.getPoint(.226+.142*j)
+  const {turn,lift,spread,roll,edge}={...leafDefaults,...s.shoots?.[kind]?.[n]}
+  const phase=angle+(paired?j*pi/2+(n%2)*pi:j*2.39996)+.64*kind
+  const azimuth=phase+.23*Math.sin(4*angle+3*n)+turn*pi/180
+  const sn=Math.sin(azimuth),cs=Math.cos(azimuth)
+  origin.fromBufferAttribute(p,first+5)
+  direction.fromBufferAttribute(p,first+423).sub(origin)
+  const base=Math.atan2(direction.x,direction.z),a=Math.sin(base),b=Math.cos(base)
+  const slope=Math.atan2(direction.y,Math.hypot(direction.x,direction.z))
+  const pitch=(.22+.105*j+.15*Math.sin(phase*3.12))-slope
+  const reach=(.116-.013*j)*(1+.085*Math.cos(phase))*(growth?.57+.43*growth.t:1)/direction.length()
+  const tone=.86+.095*j+.099*Math.cos(phase*3.8)
+  // Each head gets a separating plane tangent to its clearance sphere.
+  // Between vertices the entire triangle stays on the safe side. Shorten
+  // the whole leaf about its joint so it never develops a flattened tip.
+  const planes=stems.map(q=>{
+   const normal=V(q.x,q.h,q.z).multiplyScalar(.001).sub(centre)
+   return {space:normal.length()-flowerRadius(q)*.001-.001,normal:normal.normalize()}
+  })
+  const spare=.142**2-centre.x**2-centre.z**2
+  let fit=1
+  for(let k=first;k<first+stride;k++){
+   v.fromBufferAttribute(p,k).sub(origin)
+   const across=v.x*b-v.z*a,along=v.x*a+v.z*b
+   const t=clamp(v.dot(direction)/direction.lengthSq(),0,1)
+   const twist=roll*pi/180*t
+   const width=across*reach*(paired?1.14:1.08)
+   const x=width*Math.cos(twist)
+   const z=(along*Math.cos(pitch)-v.y*Math.sin(pitch))*reach*(1+(spread*.01-1)*t)
+   v.y=(v.y*Math.cos(pitch)+along*Math.sin(pitch))*reach+width*Math.sin(twist)+lift*.001*t*t
+   v.x=x*cs+z*sn;v.z=z*cs-x*sn
+   p.setXYZ(k,v.x,v.y,v.z)
+   for(const plane of planes){
+    const dot=v.dot(plane.normal)
+    if(dot>plane.space&&dot>0)fit=Math.min(fit,plane.space/dot)
+   }
+   if(centre.y+v.y<.032&&v.y<0)fit=Math.min(fit,(centre.y-.032)/-v.y)
+   const d=v.x*v.x+v.z*v.z,f=centre.x*v.x+centre.z*v.z
+   if(d+2*f>spare&&d>0)fit=Math.min(fit,(Math.sqrt(f*f+d*spare)-f)/d)
+   const margin=Math.abs(2*uv.getX(k)-1)
+   const glaze=edge*.01*t*T.MathUtils.smoothstep(margin+.05*Math.cos(t*33),.82-edge*.005,1-edge*.005)
+   const light=color.getX(k)*tone
+   color.setXYZ(k,light*(1+2.76*glaze),light*(1+.72*glaze),light*(1-.43*glaze))
+  }
+  if(fit<.999)limited.push(n)
+  for(let k=first;k<first+stride;k++){
+   v.fromBufferAttribute(p,k).multiplyScalar(Math.max(0,fit)).add(centre)
+   p.setXYZ(k,v.x,v.y,v.z)
+  }
+ }
+ g.computeVertexNormals();g.computeBoundingSphere()
+ return g
+}
+function trainStalk(shapes,s,curve,angle,stems,sill=false,growth=null){
+ const shaft=shapes['shaft'+s.kind].clone()
  const up=V(0,1,0),orient=new T.Quaternion(),p=V(),centre=V(),axis=V()
  const a=shaft.attributes.position,uv=shaft.attributes.uv
  let prev=-1
@@ -91019,6 +91124,11 @@ function trainStalk(shapes,s,curve,angle,stems){
   p.set(a.getX(i),0,a.getZ(i)).applyQuaternion(orient).add(centre)
   a.setXYZ(i,p.x,p.y,p.z)
  }
+ if(sill){
+  shaft.computeVertexNormals();shaft.computeBoundingSphere()
+  return {shaft,blade:windowShoot(shapes,s,curve,angle,stems,growth)}
+ }
+ const blade=shapes['sideLeaf'+s.kind].clone()
  // Leaves emerge at the swollen joints. Fold the blade inward near the
  // rim or a neighbouring head rather than shrinking the entire stem.
  const b=blade.attributes.position,leaf=b.count/4
@@ -91117,6 +91227,7 @@ function dressBud(f,s,j,growth){
 // Each cosmos blade includes ten pinnae (five on
 // each side). Keep the leaflets attached when the mint grows.
 function bladeStride(g){
+ if(g.userData.stride)return g.userData.stride
  const count=g.attributes.position.count
  return count===23*(11*39+10*5*10)?11*39+10*5*10:11*39
 }
@@ -91230,11 +91341,11 @@ function syncFlowerPot(i){
   f.stalk.visible=f.shoot.visible=f.head.visible=!!s
   if(!s)continue
   const growth=growing&&j===stems.length-1?flowerGrowth(s,save.crop.bestLit||0):null
-  const key=[neighbours,s.bend,s.lean,s.leafTurn,growth?.t].join('/')
+  const key=[neighbours,s.bend,s.lean,s.leafTurn,growth?.t,JSON.stringify(s.shoots)].join('/')
   if(f.key!==key){
    const curve=flowerAxis(s,growth)
    const angle=j*2.4+i*.65+(s.leafTurn||0)*pi/180
-   const {shaft,blade}=trainStalk(shapes,s,curve,angle,stems)
+   const {shaft,blade}=trainStalk(shapes,s,curve,angle,stems,true,growth)
    f.stalk.geometry.dispose();f.shoot.geometry.dispose()
    f.stalk.geometry=shaft;f.stalk.material=bark
    f.shoot.geometry=blade;f.shoot.material=greens[s.kind]
@@ -91329,8 +91440,10 @@ function harvestWindow(seat,bud){
  }
  save.petalDyes=[...new Set([...tones,...(save.petalDyes||[])])].slice(0,12)
  const tagged=plan.press
- if(tagged?.kind===plan.foliage){
-  const print=takeImpression(planters[i].base.geometry,tagged.j,tagged.kind)
+ if(tagged&&tagged.kind===(tagged.stem==null?plan.foliage:plan.stems[tagged.stem]?.kind)){
+  const obj=tagged.stem==null?planters[i].base:planters[i].stems[tagged.stem].shoot
+  const print=takeImpression(obj.geometry,tagged.j,tagged.kind)
+  if(print&&tagged.stem!=null)print.stem=tagged.stem
   if(print){
    save.leafPrints??={}
    save.leafPrints[i]=print
@@ -91346,21 +91459,69 @@ function harvestWindow(seat,bud){
  syncWindow()
  return tagged&&!plan.press
 }
+function leafObject(f){
+ const p=planters[f.i]
+ return f.shoot?p.stems[f.j].shoot:p.base
+}
+function markedLeaf(f){
+ const tag=f.plan.press
+ return !!tag&&tag.j===f.blade&&tag.stem===(f.shoot?f.j:undefined)
+}
 function leafPose(f){
- const g=planters[f.i].base.geometry
+ const g=leafObject(f).geometry
  const step=bladeStride(g),count=g.attributes.position.count/step
  f.blade=clamp(f.blade??0,0,count-1)
- const cut=f.plan.training?.[f.plan.foliage]?.[f.blade]
+ const stem=f.plan.stems[f.j]
+ const cut=f.shoot?stem.shoots?.[stem.kind]?.[f.blade]:f.plan.training?.[f.plan.foliage]?.[f.blade]
  return {n:f.blade,count,step,cut,setting:{...leafDefaults,...cut}}
 }
 function leafTip(f){
- const obj=planters[f.i].base,{n,step}=leafPose(f)
+ const obj=leafObject(f),{n,step}=leafPose(f)
  return obj.localToWorld(V().fromBufferAttribute(obj.geometry.attributes.position,n*step+32*11+5))
 }
+// Centre the stem between the soil and the flower. Include the projected
+// head even when it leans towards the camera. For fine work, hold the
+// view still during a drag so the target doesn't slide under the pointer.
+function shootLens(f){
+ const obj=leafObject(f),{n,step}=leafPose(f)
+ const panel=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const width=(phone?innerWidth:panel.left)-34
+ const height=phone?panel.top-122:innerHeight-138
+ const yaw=(f.look??0)*pi/180,pitch=f.detail?.57:.38,back=f.detail?.323:.57
+ const orbit=new T.Quaternion().setFromEuler(new T.Euler(-pitch,yaw,0,'YXZ'))
+ const p=obj.geometry.attributes.position
+ const poseKey=[obj.geometry.id,n,f.detail,yaw,width,height].join(':')
+ let frame=f.leafFrame
+ if(!frame||frame.key!==poseKey&&!f.drag){
+  const centre=V(),stem=f.plan.stems[f.j]
+  const head=V(stem.x,stem.h,stem.z).multiplyScalar(.001)
+  if(f.detail){
+   for(let k=0;k<39;k++)centre.add(V().fromBufferAttribute(p,n*step+k*11+5))
+   centre.multiplyScalar(1/39)
+  }else centre.copy(head).lerp(head.clone().multiply(V(.39,0,.39)),.44)
+  const at=obj.localToWorld(centre)
+  const eye=at.clone().add(V(0,0,back).applyQuaternion(orbit))
+  const view=new T.Matrix4().compose(eye,orbit,V(1,1,1)).invert().multiply(obj.matrixWorld)
+  let fit=(f.detail?.077:.178)/back/Math.max(120,Math.min(width,height))
+  const include=(v,r=0)=>{
+   v.applyMatrix4(view)
+   fit=Math.max(fit,Math.max((Math.abs(v.x)+r)/Math.max(120,width),(Math.abs(v.y)+r)/Math.max(120,height))/Math.max(.048,-v.z-r))
+  }
+  if(!f.detail)include(head,flowerRadius(stem)*.001)
+  const pt=V(),first=f.detail?n*step:0,last=f.detail?first+step:p.count
+  for(let i=first;i<last;i++)include(pt.fromBufferAttribute(p,i))
+  frame=f.leafFrame={key:poseKey,eye,fov:360/pi*Math.atan(fit*innerHeight)}
+ }
+ standAt(frame.eye.x,frame.eye.y,frame.eye.z,yaw,-pitch)
+ return frame.fov
+}
 function leafLens(f){
+ if(f.shoot)return shootLens(f)
+ f.leafFrame=null
  const pos=planters[f.i].crown.getWorldPosition(V())
  const yaw=(f.look??0)*pi/180,pitch=.59,back=.375,along=back*Math.cos(pitch)
- standAt(pos.x+along*Math.sin(yaw),pos.y+.083+back*Math.sin(pitch),pos.z+along*Math.cos(yaw),yaw,-pitch)
+ pos.y+=.083
+ standAt(pos.x+along*Math.sin(yaw),pos.y+back*Math.sin(pitch),pos.z+along*Math.cos(yaw),yaw,-pitch)
  const panel=$('#shop').getBoundingClientRect()
  const area=innerWidth<=700?Math.min(innerWidth-12,panel.top-98):Math.min(panel.left-48,innerHeight-135)
  return 360/pi*Math.atan(.169*innerHeight/(back*Math.max(145,area)))
@@ -91375,15 +91536,18 @@ function markLeaf(){
 }
 function leafPanel(f,btn){
  const {n,count,setting}=leafPose(f)
- const tagged=f.plan.press?.kind===f.plan.foliage&&f.plan.press.j===n
+ const tagged=markedLeaf(f)
+ const targets=btn('crown','Base','aria-pressed="'+!f.shoot+'"')+f.plan.stems.map((s,j)=>
+  btn('shoot',j+1,'aria-label="Stem '+(j+1)+' leaves" data-n="'+j+'" aria-pressed="'+(!!f.shoot&&f.j===j)+'" style="--tone:'+s.tint+'"')).join('')
  const scroll=$('#leafTools')?.scrollTop||0
  const slider=(key,name,lo,hi,unit)=>finishDial(key,name,lo,hi,1,setting[key],1,unit)
- card(gardenSeats[f.i]+' foliage',
-  '<div class="row leafStep">'+btn('backBlade','‹','aria-label="Previous leaf"')+
+ card(gardenSeats[f.i]+(f.shoot?' · Stem '+(f.j+1):' · Base leaves'),
+  '<div class="stemRow">'+targets+'</div><div class="row leafStep">'+btn('backBlade','‹','aria-label="Previous leaf"')+
   '<span>Leaf '+(n+1)+' of '+count+'</span>'+btn('nextBlade','›','aria-label="Next leaf"')+'</div>'+
   '<small id="stemNote" role="status"></small>'+
   '<div class="refitBody" id="leafTools">'+
-  '<div class="row">'+btn('tagLeaf',tagged?'Marked for pressing · Unmark':'Press at harvest','aria-pressed="'+tagged+'"')+'</div>'+
+  '<div class="row">'+btn('tagLeaf',tagged?'Unmark leaf':'Press at harvest','aria-pressed="'+tagged+'"')+
+  (f.shoot?btn('leafZoom',f.detail?'Whole stem':'Close up','aria-pressed="'+!!f.detail+'"'):'')+'</div>'+
   slider('turn','Turn',-60,60,'°')+slider('lift','Lift tip',-34,32,' mm')+
   slider('spread','Spread',62,125,'%')+slider('roll','Twist',-57,57,'°')+
   slider('edge','Gold margin',0,100,'%')+
@@ -91407,9 +91571,10 @@ function leafPanel(f,btn){
 }
 function leafReadout(f){
  const {cut,setting}=leafPose(f)
- $('#stemNote').textContent=planters[f.i].limits.has(f.blade)?
-  'Folded back to clear the rim, mint or flowers. Reduce the spread for more room.':
-  'Tap a leaf near the soil. Drag sideways to turn it or up to lift its tip.'
+ const tight=f.shoot?leafObject(f).geometry.userData.limited.includes(f.blade):planters[f.i].limits.has(f.blade)
+ $('#stemNote').textContent=tight?
+  'Folded back for clearance. Turn the leaf or reduce its spread.':
+  'Tap a leaf or choose a stem above. Drag sideways to turn or up to lift.'
  $('[data-flower=resetBlade]').disabled=!cut
  for(const el of home.querySelectorAll('#leafTools input')){
   const key=el.dataset.prop
@@ -91419,33 +91584,38 @@ function leafReadout(f){
 }
 function changeBlade(f,patch,sequence){
  rememberFlower(sequence)
- const k=f.plan.foliage,j=f.blade
+ const owner=f.shoot?f.plan.stems[f.j]:f.plan,field=f.shoot?'shoots':'training'
+ const k=f.shoot?owner.kind:owner.foliage,j=f.blade
  if(patch){
-  const edits=f.plan.training??={}
+  const edits=owner[field]??={}
   const blades=edits[k]??={}
   blades[j]={...blades[j],...patch}
  }else{
-  const edits=f.plan.training
+  const edits=owner[field]
   delete edits[k][j]
   if(!Object.keys(edits[k]).length)delete edits[k]
-  if(!Object.keys(edits).length)delete f.plan.training
+  if(!Object.keys(edits).length)delete owner[field]
  }
- dressFoliage(f.i,k)
+ if(f.shoot)syncFlowerPot(f.i)
+ else dressFoliage(f.i,k)
  leafReadout(f)
 }
 function leafPointer(f,e,down){
- const obj=planters[f.i].base
+ const pot=planters[f.i]
  if(down){
   if(f.drag||e.button!==0)return
   aimRefit(e)
   const hit=firstCabinSurface(picker)
-  if(hit?.object!==obj){
-   $('#stemNote').textContent='Pick a lower leaf or use the arrows. Change the view angle to see behind a stem.'
+  const obj=hit?.object,j=pot.stems.findIndex(b=>b.shoot===obj)
+  if(obj!==pot.base&&j<0){
+   $('#stemNote').textContent='Choose a leaf with the arrows or change the view angle to see behind a stem.'
    return
   }
+  f.shoot=j>=0
+  if(f.shoot)f.j=j
   f.blade=Math.floor(hit.face.a/bladeStride(obj.geometry))
   f.sequence=null;flowerCard()
-  const tip=leafTip(f),root=obj.getWorldPosition(V())
+  const tip=leafTip(f),root=obj.localToWorld(V().fromBufferAttribute(obj.geometry.attributes.position,f.blade*bladeStride(obj.geometry)+5))
   const orient=tip.clone().sub(root).dot(cabinEye.position.clone().sub(root))>=0?1:-1
   const snap=leafPose(f).setting
   f.drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,turn:snap.turn,lift:snap.lift,orient}
@@ -91498,7 +91668,7 @@ function flowerCard(){
   if(!changeFlower({kind:+e.target.value}))e.target.value=plan.stems[j].kind
  }
  if(!nursery)$('#leafForm').onchange=e=>{
-  rememberFlower();plan.foliage=+e.target.value;delete plan.press;syncFlowerPot(i)
+  rememberFlower();plan.foliage=+e.target.value;if(plan.press?.stem==null)delete plan.press;syncFlowerPot(i)
  }
  for(const el of home.querySelectorAll('[data-prop],#petalDye,#petalRim')){
   const key=el.dataset.prop||(el.id==='petalRim'?'rim':'tint')
@@ -91516,7 +91686,7 @@ function flowerCard(){
 function rememberFlower(sequence){
  const f=flowerEdit
  if(sequence&&f.sequence===sequence)return
- f.sequence=sequence;f.past.push({plan:structuredClone(f.plan),j:f.j,blade:f.blade})
+ f.sequence=sequence;f.past.push({plan:structuredClone(f.plan),j:f.j,blade:f.blade,shoot:!!f.shoot})
  if(f.past.length>50)f.past.shift()
  $('#shop [data-flower=undo]').disabled=false
 }
@@ -91530,6 +91700,7 @@ function changeFlower(patch,sequence){
   (flowerEdit.nursery?'Next bloom':'Stem '+(j+1))+' · '+flowerNames[s.kind]+(flowerEdit.macro?'':' · Drag to reposition.'))
  if(error)return false
  rememberFlower(sequence)
+ if(plan.press?.stem===j&&s.kind!==plan.stems[j].kind)delete plan.press
  plan.stems[j]=s;syncFlowerPot(i)
  for(const el of home.querySelectorAll('[data-prop]')){
   const v=s[el.dataset.prop]??(el.dataset.prop==='opening'?65:0)
@@ -91593,14 +91764,20 @@ function flowerCommand(el){
   return gardenCard(false)
  }
  if(cmd==='leaves'&&!f.nursery)f.macro=f.macro==='leaves'?false:'leaves'
+ if(cmd==='leafZoom')f.detail=!f.detail
+ if(cmd==='crown'||cmd==='shoot'){
+  f.shoot=cmd==='shoot'
+  if(f.shoot)f.j=+el.dataset.n
+  f.blade=0
+ }
  if(cmd==='backBlade'||cmd==='nextBlade'){
   const {n,count}=leafPose(f)
   f.blade=(n+count+(cmd==='backBlade'?-1:1))%count
  }
  if(cmd==='tagLeaf'){
   rememberFlower()
-  if(plan.press?.kind===plan.foliage&&plan.press.j===f.blade)delete plan.press
-  else plan.press={kind:plan.foliage,j:f.blade}
+  if(markedLeaf(f))delete plan.press
+  else plan.press=f.shoot?{kind:plan.stems[j].kind,stem:j,j:f.blade}:{kind:plan.foliage,j:f.blade}
  }
  if(cmd==='resetBlade'&&leafPose(f).cut)changeBlade(f,null)
  if(cmd==='macro')f.macro=!f.macro
@@ -91614,7 +91791,12 @@ function flowerCommand(el){
   if(waiting)next.stems.splice(plan.stems.length,1)
   rememberFlower();f.plan=next;f.j=next.stems.length-1
  }
- if(cmd==='remove'&&plan.stems.length>1){rememberFlower();plan.stems.splice(j,1);f.j=Math.min(j,plan.stems.length-1)}
+ if(cmd==='remove'&&plan.stems.length>1){
+  rememberFlower()
+  if(plan.press?.stem===j)delete plan.press
+  else if(plan.press?.stem>j)plan.press.stem--
+  plan.stems.splice(j,1);f.j=Math.min(j,plan.stems.length-1)
+ }
  if(cmd==='pigment')changeFlower({tint:el.dataset.tone})
  if(cmd==='undo'&&f.past.length)Object.assign(f,f.past.pop())
  f.sequence=null;syncFlowerPot(i);flowerCard()
@@ -91623,6 +91805,9 @@ function flowerCommand(el){
 function lightGrid(){
  const style=padFinish(save.interiors?.['pot'+(save.crop.seat??0)]||{})
  return '<div class="soil" style="--signal:'+panelSignal(style)+'">'+save.crop.grid.map((on,i)=>button('water',i+1,on?'lit':'','data-n="'+i+'" aria-pressed="'+on+'" aria-label="Cell '+(i+1)+(on?' lit':' unlit')+'"')).join('')+'</div>'+button('hint','Show next move','sub')
+}
+function leafCaption(p){
+ return (p.stem==null?'':'Stem '+(p.stem+1)+' · ')+'Leaf '+(p.j+1)
 }
 function windowCare(preserve=false){
  if(!preserve&&!cellMotion?.done){clearCellQueue();withdrawCell()}
@@ -91662,8 +91847,8 @@ function windowCare(preserve=false){
   (life.bowerSeed?'<small>Next harvest · Seed library '+life.bowerSeed.toUpperCase()+'</small>':'')+
   (stored?'<p>This pot is in storage. Select Restore in Decorate to display it.</p>':'')+
   '<div class="refitNav">'+manage+'</div>'+seedTagNote(gardenSeat)+
-  (flowerPlan(gardenSeat).press?'<small>Leaf '+(flowerPlan(gardenSeat).press.j+1)+' will be pressed at the next harvest here.</small>':
-   save.leafPrints?.[gardenSeat]?'<small>Leaf '+(save.leafPrints[gardenSeat].j+1)+' pressed · Choose Pot finish → Shape & glaze.</small>':'')+care+
+  (flowerPlan(gardenSeat).press?'<small>'+leafCaption(flowerPlan(gardenSeat).press)+' will be pressed at the next harvest here.</small>':
+   save.leafPrints?.[gardenSeat]?'<small>'+leafCaption(save.leafPrints[gardenSeat])+' pressed · Choose Pot finish → Shape & glaze.</small>':'')+care+
   (!crop&&!stored?button('flowerCmd','Nameplate','sub','data-flower="marker"'):'')+
   (!crop?'<div class="refitNav">'+(save.fitted.includes('ivy')?button('ivyCare',save.ivy?.glass&&ivyGrown(save.ivy.glass)?'Ivy · Rooted':'Trailing ivy','sub'):'')+button('filterCare','Garden filter'+(lotsLeft()?' · '+lotsLeft()+' ready':''),'sub')+'</div>':'')+
   (!save.seeds&&!crop?'<p>Earn seeds by surveying or playing with your companion.</p>':'')+
@@ -92127,6 +92312,7 @@ function releaseCells(){
 const isPlanter=id=>id==='vinePot'||/^pot[012]$/.test(id)||prayerId(id)
 function shapePlanter(i,v,bed=planters[i].bed){
  shapeBowl(v,bed,botany.shapes['fluted'+i],.227)
+ if(bed.soil&&planters[i]?.bed===bed)settleCompost(bed)
 }
 function shapeBowl(v,bed,stock,height){
  const {bowl,bark,grit}=bed
