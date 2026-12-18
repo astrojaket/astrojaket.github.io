@@ -3195,6 +3195,45 @@ body:has(#doing.passage) header{display:none}
 #shop #legend{min-width:0;border:1px solid var(--edge);border-radius:7px;padding:6px 9px;background:#06101ccc;color:#f7f3e8}
 #shop.mountBench small{min-height:32px;line-height:1.3}
 @media(max-width:700px){#shop.mountBench{height:51dvh;gap:6px}#shop.mountBench .refitBody{flex:1}}
+
+#shop.homePort{width:min(372px,94vw);bottom:max(14px,3vh);padding:16px 18px;border:1px solid #75959180;background:linear-gradient(145deg,#132a37f7,#071727f2);box-shadow:0 10px 48px #0006}
+#shop.homePort h3{font-size:18px;letter-spacing:-.35px}
+.bearingPlace,.bearingFeet{display:flex;gap:8px;align-items:center}
+.bearingPlace{margin:9px 0;color:#ffdc9c}
+.bearingPlace svg{width:24px;flex:none;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linejoin:round}
+#bearingProof figure{margin:17px 0 16px;padding:8px;background:#f2e8d4;transform:rotate(-1.5deg);box-shadow:0 10px 26px #0006}
+#bearingProof img{display:block;width:100%;aspect-ratio:2}
+#bearingProof figcaption{font:italic 16px Georgia,serif;color:#3b3533;text-align:center;overflow-wrap:anywhere;padding:9px 2px 4px}
+#bearingProof p{color:#dae6e9;font-size:13px;line-height:1.44}
+#shop.homePort select,#shop.homePort #bearingNote{min-width:0;border-radius:8px;background:#061322;color:#f5fafc;font:14px system-ui;padding:9px;border:1px solid #63798875}
+#shop.homePort select{flex:1}
+#shop.homePort #bearingNote{width:100%;margin:0}
+#shop.homePort button:not(.close){font-size:13px;min-height:36px;padding:6px 10px;white-space:nowrap}
+.bearingFeet button:last-child{flex:1}
+.bearingDials{display:grid;grid-template-columns:1fr 1fr;gap:5px 17px;margin:14px 0 6px}
+.bearingDials label{min-width:0;color:#dde6ee;font-size:13px}
+.bearingDials output{float:right;color:var(--mint);font-variant-numeric:tabular-nums}
+#shop.homePort input[type=range]{width:100%;padding:0;margin:4px 0;accent-color:var(--mint);height:22px;cursor:pointer}
+#bearingAdvice{font-size:12.5px;line-height:1.36;min-height:34px;margin:9px 0;color:#bbd3de}
+#bearingAdvice.blocked{color:#ffcd93}
+#shop.rooms .bearingLink{display:flex;align-items:center;gap:9px;font-size:14px;margin:10px 0;width:100%;color:#ffe5b3;background:#44372977;border:1px solid #c99c6855;min-height:41px}
+.bearingLink svg{width:20px;flex:none}
+.bearingLink small{margin-left:auto;color:#d2ddd9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#arrivalPrint{width:min(430px,84vw,78vh);margin:0 0 9px;transform:rotate(-2deg);padding:9px;background:#f2e8d4;box-shadow:0 10px 40px #0005;border-radius:2px}
+#arrivalPrint img{width:100%;height:auto;aspect-ratio:2;display:block}
+#arrivalPrint figcaption{color:#3b3533;font:italic 18px Georgia,serif;overflow-wrap:anywhere;padding:10px 5px 4px}
+#launch:has(#arrivalPrint)>svg{display:none}
+@media(max-width:700px){
+ #shop.homePort{left:50%;transform:translateX(-50%);padding:11px 13px}
+ #shop.homePort button:not(.close){padding:6px 7px}
+ .bearingFeet{gap:5px}
+ .bearingLink small{max-width:43%}
+}
+@media(max-height:530px){
+ #arrivalPrint{width:min(54vh,84vw);margin-bottom:0;padding:6px}
+ #arrivalPrint figcaption{font-size:13px;padding:4px 0 0}
+}
+@media(max-height:365px){#arrivalPrint{display:none}}
 </style></head>
 <body>
 <div id="launch">
@@ -83711,6 +83750,7 @@ async function boardCabin(welcome=false){
   const tip=plan.done?'Today’s cushion is finished.':!plan.pet?'Brush '+esc(companion().name)+' for yarn.':!plan.petals.length?'Harvest the window garden for dye.':'Your '+plan.motif+' pattern is ready to weave.'
   hint.innerHTML=(welcome&&scoreOnBoard(companion()))||pawSketch(plan)+'<div><b>Missions  ›  Petal &amp; paw  ·  '+plan.steps+' / 3</b>'+tip+'</div>'
   launchScreen.append(hint)
+  if(welcome)arrivalPrint()
   // A direct link can board before the packed finishes have decoded.
   // Settle their completion callback before materials() creates cloth,
   // otherwise it can refinish a partially assembled desk or sofa.
@@ -83718,7 +83758,8 @@ async function boardCabin(welcome=false){
   await surfacesReady
   const dressed=()=>{stopCoats?.();stopCoats=null}
   for(const label of cabinAssembly(dressed))await step(label)
-  enterCabin()
+  enterCabin(true)
+  if(welcome)boardBearing()
   await step('Lighting the cabin')
   await prepareDeckPrograms()
   await step('Bringing the view into focus')
@@ -83882,13 +83923,15 @@ function leaveActivity(){
  if(readingInBed)return seatMenu('privateBed')
  cabinMenu()
 }
-function enterCabin(){
+function enterCabin(assembled=false){
  if(gesture)stopUse(true)
  seatPose=null
  if(travel){tell('Stop cruise before entering the cabin');return}
  sweep=false
  if(!cloth)makeCabin()
- scopeView=null;resting=null;restorePose=null;viewBefore=null;speed=0;scan=0;mode='cabin';closePanel();cancelPreview()
+ scopeView=null;resting=null;restorePose=null;viewBefore=null;speed=0;scan=0;mode='cabin';closePanel()
+ // configureBays has just dressed the entire deck on first boarding.
+ if(!assembled)cancelPreview()
  syncLightClock(new Date(Date.now()),true)
  pose('front')
  cabinMenu()
@@ -98215,7 +98258,8 @@ function roomMenu(){
  (life.jobs.includes('doors')?'Housewarming complete · Dress another entrance.':'Housewarming · Name a room and pair your art with a surveyed world for 2 loom dyes.')+
  button('dressDoor','Dress entrance','sub')+'</div>':''
  const travel='<div class="journey" role="group" aria-label="Travel mode">'+button('journey','Quick visit','sub','data-mode="quick"')+button('journey','Walk','sub','data-mode="walk"')+'</div>'
- card('Rooms aboard Aster',travel+built+button('wayOpen','Crossway display cases','sub')+welcome+(choices?'<p>'+(price?'Add a room for '+price+' CR':'First room free · choose a wing room')+'. Preview it before building.</p>'+choices:'<p>All 15 rooms open off the crossway.</p>'),'rooms')
+ const arrive=button('editBearing',icon('focus')+'Set arrival<small>'+esc(bearingTitle(save.bearing))+'</small>','bearingLink')
+ card('Rooms aboard Aster',travel+built+arrive+button('wayOpen','Crossway display cases','sub')+welcome+(choices?'<p>'+(price?'Add a room for '+price+' CR':'First room free · choose a wing room')+'. Preview it before building.</p>'+choices:'<p>All 15 rooms open off the crossway.</p>'),'rooms')
  travelMode(!!save.walkRooms)
 }
 function previewBay(id){
@@ -101547,6 +101591,178 @@ function tickBedPull(j,dt){
  bedRailPose(j)
 }
 
+// Store the standing place in room coordinates, never as a camera matrix.
+// A room may live on either side of the crossway.
+const bearingCard='PlanetExplorer_Astra_Web_01_arrival'
+function bearingSpot(v){
+ if(!v||typeof v.room!=='string'||![v.x,v.z,v.look,v.tilt].every(Number.isFinite))return
+ const i=v.room?save.rooms.indexOf(v.room)+1:0
+ if(v.room&&(!i||!Object.hasOwn(plans,v.room)))return
+ if(Math.abs(v.x)>110||v.z<(i?51:-325)||v.z>(i?530:420)||Math.abs(v.look)>180||Math.abs(v.tilt)>48)return
+ const p=deckPoint(i,v.x/100,1.61,v.z/100)
+ const yaw=(i?pi+berthFor(i).yaw:0)-v.look*pi/180
+ if(!walkable(p.x,p.z))return
+ for(const s of [-1,1]){
+  const f=standingFoot(p,yaw,s)
+  if(!walkable(f.x,f.z))return
+ }
+ return {p,yaw,pitch:v.tilt*pi/180}
+}
+function busyBearing(p){
+ gatherWalkers()
+ return neighbours.some(w=>Math.hypot(p.x-w.x,p.z-w.z)<.85)
+}
+function faceBearing(v){
+ const spot=bearingSpot(v)
+ if(!spot||busyBearing(spot.p))return false
+ returnTo(spot)
+ explorer.previous.copy(spot.p);explorer.gait=null
+ return true
+}
+function boardBearing(){
+ const v=save.bearing
+ if(!v)return
+ if(!faceBearing(v)){
+  tell('Arrival spot unavailable · Starting in the command cabin')
+  return
+ }
+ cabinMenu()
+ if(v.note)tell(String(v.note).slice(0,60))
+}
+function bearingTitle(v){
+ const i=v?.room?save.rooms.indexOf(v.room)+1:0
+ return i&&plans[v.room]?save.interiors?.[entryEdit(v.room)]?.title?.trim()||roomName(i):roomName(0)
+}
+// The little print is optional and replaceable. Its quota and lifetime
+// must never prevent a new save. Only a matching photo can be shown.
+function arrivalPrint(){
+ const v=save.bearing
+ if(!v||!v.print||v.room&&!save.rooms.includes(v.room))return
+ try{
+  const photo=JSON.parse(localStorage.getItem(bearingCard))
+  if(photo?.id!==v.print||!photo?.jpeg?.startsWith('data:image/jpeg;base64,'))return
+  const card=document.createElement('figure'),img=document.createElement('img'),label=document.createElement('figcaption')
+  img.src=photo.jpeg;img.alt=''
+  label.textContent=v.note||bearingTitle(v)
+  card.id='arrivalPrint';card.append(img,label);launchScreen.prepend(card)
+ }catch{}
+}
+function printBearing(){
+ try{
+  const image=renderer.domElement,w=image.width,h=image.height
+  const paper=canvas(624,312),sw=Math.min(w,2*h),sh=sw/2
+  paper.imageSmoothingQuality='high'
+  paper.drawImage(image,(w-sw)/2,(h-sh)/2,sw,sh,0,0,624,312)
+  return paper.canvas.toDataURL('image/jpeg',.86)
+ }catch{return null}
+}
+function editBearing(){
+ if(!restorePose)restorePose=snapshot()
+ const here=restorePose
+ const normal=angle=>Math.round(Math.atan2(Math.sin(angle),Math.cos(angle))*180/pi)
+ const make=(room='')=>({room,x:0,z:room?82:257,look:0,tilt:-8})
+ const wing=bayAt(here.p.z,here.p.x)
+ const b=wing?berthFor(wing):{x:0,z:0,yaw:0,sign:1}
+ const start={room:save.rooms[wing-1]||'',x:Math.round((here.p.x-b.x)*100*b.sign),z:Math.round((here.p.z-b.z)*100*b.sign),
+  look:normal((wing?pi:0)+b.yaw-here.yaw),tilt:Math.round(here.pitch*180/pi)}
+ const saved=save.bearing
+ const valid=bearingSpot(saved)
+ let v={...(valid?saved:bearingSpot(start)?start:make(start.room))}
+ const range=(key,title,min,max)=>'<label>'+title+'<output id="read'+key+'"></output><input type="range" id="aim'+key+'" min="'+min+'" max="'+max+'"></label>'
+ card('A view to come home to',
+  '<div id="bearingControls"><div class="bearingPlace">'+icon('rooms')+'<select id="bearingBay" aria-label="Arrival room">'+['',...save.rooms].map((room,i)=>'<option value="'+esc(room)+'">'+esc(roomName(i))+'</option>').join('')+'</select><button class="sub" id="fromHere">Stand here</button></div>'+
+  '<div class="bearingDials">'+range('x','Across',-110,110)+range('z','Depth',-325,420)+range('look','Turn',-180,180)+range('tilt','Tilt',-48,48)+'</div>'+
+  '<input id="bearingNote" maxlength="60" aria-label="Note to myself" placeholder="A note to myself for next time">'+
+  '<div id="bearingAdvice" role="status"></div><div class="bearingFeet"><button id="resetBearing" class="sub">Reset</button>'+
+  (saved?'<button class="sub" id="removeBearing">Clear</button>':'')+button('cancel','Cancel','sub')+
+  '<button id="frameBearing" class="primary">See photo</button></div></div>'+
+  '<div id="bearingProof" hidden><figure><img alt="Your arrival photo"><figcaption></figcaption></figure>'+
+  '<p></p><div class="bearingFeet"><button class="sub" id="backBearing">Edit</button>'+button('cancel','Cancel','sub')+
+  '<button id="keepBearing" class="primary">Set arrival</button></div></div>','homePort')
+ const note=$('#bearingNote'),bay=$('#bearingBay'),frame=$('#frameBearing'),message=$('#bearingAdvice')
+ const dials=['x','z','look','tilt']
+ function show(){
+  bay.value=v.room
+  $('#aimz').min=v.room?51:-325
+  $('#aimz').max=v.room?530:420
+  for(const k of dials){
+   $('#aim'+k).value=v[k]
+   $('#read'+k).value=k==='look'||k==='tilt'?v[k]+'°':(v[k]/100).toFixed(2)+' m'
+  }
+  const spot=bearingSpot(v)
+  if(spot)returnTo(spot)
+  const error=!spot?'Too near a fitting. Move towards the centre.':busyBearing(spot.p)?'A companion is here. Wait or move along the aisle.':''
+  frame.disabled=!spot
+  message.textContent=error||'Choose where to return from flight. Preview your boarding photo before you save.'
+  message.classList.toggle('blocked',!!error)
+ }
+ function reset(){
+  v=valid?{...saved}:make()
+  note.value=saved?.note||''
+  show()
+ }
+ note.value=saved?.note||''
+ for(const k of dials)$('#aim'+k).oninput=e=>{v[k]=+e.target.value;show()}
+ bay.onchange=()=>{v=make(bay.value);show()}
+ $('#fromHere').onclick=()=>{
+  if(!bearingSpot(start)){
+   message.classList.add('blocked')
+   message.textContent='Stand in a room facing ahead, clear of doors and furniture.'
+   return
+  }
+  v={...start};show()
+ }
+ $('#resetBearing').onclick=reset
+ const controls=$('#bearingControls'),proof=$('#bearingProof'),keep=$('#keepBearing')
+ let jpeg,clear
+ function review(remove){
+  if(!remove){
+   const spot=bearingSpot(v)
+   if(!spot||busyBearing(spot.p)){show();return}
+   returnTo(spot)
+   drawCabin(0)
+   jpeg=printBearing()
+  }
+  clear=remove
+  const photo=proof.querySelector('figure')
+  photo.hidden=clear||!jpeg
+  if(!photo.hidden){
+   photo.querySelector('img').src=jpeg
+   photo.querySelector('figcaption').textContent=note.value.trim()||bearingTitle(v)
+  }
+  proof.querySelector('p').textContent=clear?'Remove your photo and note and start in the command cabin again?':
+   jpeg?bearingTitle(v)+' · This print stays in this browser.':'Your browser couldn’t capture a photo. You can still save the view.'
+  keep.textContent=clear?'Clear arrival':'Set arrival'
+  controls.hidden=true;proof.hidden=false
+ }
+ frame.onclick=()=>review(false)
+ if(saved)$('#removeBearing').onclick=()=>review(true)
+ function back(){
+  proof.hidden=true;controls.hidden=false
+  show()
+ }
+ $('#backBearing').onclick=back
+ keep.onclick=()=>{
+  if(clear){
+   delete save.bearing
+   try{localStorage.removeItem(bearingCard)}catch{}
+   persist();restorePose=viewBefore=null;pose('front');cabinMenu();tell('Restored the command view')
+   return
+  }
+  if(!faceBearing(v)){back();return}
+  const {room,x,z,look,tilt}=v,print=Date.now()
+  save.bearing={room,x,z,look,tilt,note:note.value.trim(),print}
+  restorePose=viewBefore=null;cabinMenu()
+  try{localStorage.removeItem(bearingCard)}catch{}
+  if(!life.jobs.includes('homeBearing')){
+   life.jobs.push('homeBearing');save.seeds++;reward(25,'A view to come home to · 1 seed')
+  }else{persist();tell('Arrival saved · '+bearingTitle(v))}
+  if(jpeg&&storage)try{localStorage.setItem(bearingCard,JSON.stringify({id:print,jpeg}))}
+  catch{tell('Arrival saved without the photo · Browser storage full')}
+ }
+ show()
+}
+
 // One inset guide for each pair of wardrobe drawers and bed locker.
 // Dimensions and the receiving light field use room-local metres.
 const pathPart='bedroom:footlights'
@@ -104483,6 +104699,7 @@ function activity(a,el){
   terminal();break
  case 'manageRooms':closePanel();if(resting)standUp();roomMenu();break
  case 'rooms':roomMenu();break
+ case 'editBearing':editBearing();break
  case 'journey':travelMode(el.dataset.mode==='walk');break
  case 'visit':chooseRoom(+el.dataset.room);break
  case 'previewBay':previewBay(el.dataset.plan);break
@@ -105357,6 +105574,11 @@ function homeProjects(){
    text:'Dye two leather straps each way on the lower shelf. Leave the stitching in and set out a cup of coffee on the tabletop. Confirm the table to earn weaving supplies.',
    tip:'A new table costs 50 CR. Pick your own colours or collect swatches by grooming a companion and growing flowers. Use Alternate for stripes.',
    actions:[['Weave shelf',openTeaShelf],['Window garden',()=>backHome('garden')],['Hand loom',weave]]},
+  {id:'homeBearing',name:'A view to come home to',place:'Rooms · Set arrival',prize:'25 CR + 1 seed',
+   path:'M3 6h5l2-3h4l2 3h5v14H3ZM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+   text:'Find a view that makes you feel at home. Choose a standing spot and frame a photo. Write a note to yourself if you like, then choose See photo and Set arrival.',
+   tip:'Return from flight to start here. Next time you load the cabin, look for your photo. Plant your reward in the window garden.',
+   actions:[['Frame view',()=>backHome('editBearing')],['Window garden',()=>backHome('garden')]]},
   {id:'firstLightPull',name:'A little daylight',place:'Bedroom · Curtain rail',prize:'20 CR + 1 yarn',
    path:'M2 4h20M4 5v16h6V5m4 0v16h6V5M7 7v11m10 0V7',
    text:'Take either bedroom curtain by hand. Change its position by at least 25 percentage points and keep the opening. Try framing the fern house in the gap.',
@@ -174703,14 +174925,19 @@ function prepareDeckPrograms(){
   renderer.setRenderTarget(wideGlass)
   deck.onBeforeRender(renderer,deck,cabinEye)
   const wings=new Set(Object.values(bayModels))
+  const current=bayAt(cabinEye.position.z)
+  if(current)wings.delete(bayModels[save.rooms[current-1]])
+  const hidden=current&&hatchSight(cabinEye)
+  if(hidden)deck.updateMatrixWorld(true)
   const visible={
    traverseVisible(){}, // Three gathers all lights from the target scene.
    traverse(fn){
-    // The first view faces the command window. Leave fitted rooms
-    // beyond the crossway to their own first visit.
+    // Use the same doorway bounds as the main pass on wing arrivals.
+    // The pilot and pets can move before the first frame.
     function visit(m){
      if(!m.visible||wings.has(m))return
-     if(m.isMesh&&m.layers.test(cabinEye.layers)&&m.material.visible)fn(m)
+     if(m.isMesh&&m.layers.test(cabinEye.layers)&&m.material.visible&&
+        (!hidden||!hidden(m)||reflectedActor(m)))fn(m)
      for(const child of m.children)visit(child)
     }
     visit(deck)
@@ -200213,7 +200440,14 @@ function persist(){
   if(travel.field){save.target=anchor.id;save.fixed=false}
  }
  $('#credits').textContent=num(save.credits)
- try{localStorage.setItem(slot,JSON.stringify(save))}catch{storage=false}
+ try{localStorage.setItem(slot,JSON.stringify(save))}catch{
+  // The optional photo must yield space to the voyage if the quota fills.
+  try{
+   if(!localStorage.getItem(bearingCard))throw Error('No print to release')
+   localStorage.removeItem(bearingCard)
+   localStorage.setItem(slot,JSON.stringify(save))
+  }catch{storage=false}
+ }
 }
 function tell(text){
  clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').className='show'
@@ -200556,7 +200790,7 @@ function dispatch(a,el){
   else if(!boarding){
    const docked=mode==='flight'&&!travel
    enterCabin()
-   if(docked)cabinWelcome()
+   if(docked){boardBearing();cabinWelcome()}
   }
   break
  case 'action':action();break
