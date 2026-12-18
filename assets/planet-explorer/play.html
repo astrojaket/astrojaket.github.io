@@ -3279,6 +3279,32 @@ body:has(#doing.passage) header{display:none}
  .watchTune input[type=color]{width:44px}
  .watchRow button{font-size:12px}
 }
+
+#nightTitle{border:1px solid #bba47a80;background:#020f1c9e;color:#ffdfab;border-radius:10px;width:186px;max-width:37vw;padding:9px 10px;font:15px Georgia,serif}
+#nightTitle::placeholder{color:#f7e9d0a8}
+.watchTune label:has(#nightCount){grid-template-columns:1fr auto;width:94px}
+#doing.nightBook .watchRow span{font-size:13px;color:#ffe4bd}
+.nightSide{display:none}
+@media(max-aspect-ratio:91/100){.nightSide{display:inline}}
+@media(max-width:800px){
+ #watchRead{bottom:144px}
+ #doing.turnBar.watchBar{width:max-content}
+ #doing.nightBook .watchRow{gap:5px}
+ #doing.nightBook button{padding:7px 10px}
+ #nightTitle{max-width:30vw}
+}
+@media(max-width:440px){
+ .watchTune:has(#nightCount) label:first-child{min-width:82px;width:82px}
+ .watchTune label:has(#nightCount){width:76px}
+}
+
+#doing .pinText{color:#ffe6c0;text-align:center;font-size:13px}
+@media(min-width:900px){
+ #doing.turnBar.nightBook{display:flex;bottom:3%}
+}
+@media(max-width:470px){
+ #doing.watchBar .watchRow button{padding-inline:8px}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -84260,6 +84286,7 @@ function drawCabin(dt){
  cabinEye.position.y+=.016*sway*Math.sin(2*phase)
  cabinEye.rotation.set(pitch,yaw+(jovSession?.optical||0),.007*sway*Math.sin(phase),'YXZ')
  if(gesture?.windowRest&&gesture.inspect)watchInspect(gesture)
+ if(gesture?.windowRest&&gesture.journal)nightLens(gesture.journal)
  if(gesture?.windowRest&&gesture.star&&!gesture.inspect)followWindowStar(gesture)
  if(gesture?.wax){
   cabinEye.rotation.y-=.256*easeStep(gesture.winch)
@@ -105626,6 +105653,11 @@ function homeProjects(){
    text:'Dye two leather straps each way on the lower shelf. Leave the stitching in and set out a cup of coffee on the tabletop. Confirm the table to earn weaving supplies.',
    tip:'A new table costs 50 CR. Pick your own colours or collect swatches by grooming a companion and growing flowers. Use Alternate for stripes.',
    actions:[['Weave shelf',openTeaShelf],['Window garden',()=>backHome('garden')],['Hand loom',weave]]},
+  {id:'nightJournal',name:'Sky plates',place:'Private bedroom · Journal',prize:'1 flax + 1 dye',
+   path:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M7 8v5M4.5 10.5h5M15 9h4m-4 4h4',
+   text:'Save three different stars in your bedroom journal. Choose Stitch chart, set Stars to three or more and Keep the design.',
+   tip:'Find a star, open Journal and choose Save page. Return to Sky view and use Next star. Saved '+(life.skyNotes?.length||0)+' of 3.',
+   actions:save.rooms.includes('bedroom')?[['Wind down',visitWatchRest]]:[['Rooms +',()=>backHome('rooms')]]},
   {id:'windowHours',name:'Window hours',place:'Private bedroom · Wind down',prize:'1 dye + daily flax',
    path:'M4 20V8a8 7 0 0 1 16 0v12H4Zm8-15 1.4 4.6L18 11l-4.6 1.4L12 17l-1.4-4.6L6 11l4.6-1.4L12 5Z',
    text:'Lean back, find a catalogue star in the bedroom window and use its colour for your cushion piping. Choose Keep for a dye.',
@@ -142599,7 +142631,8 @@ function restBar(j){
   button('turnView','Look around')+button('stopUse','Sit up',j.woke?'primary':'sub')+'</div>'
 }
 function bedPan(j,e,phase){
- if(j.windowRest&&j.inspect)return
+ if(j.windowRest&&j.tracing&&phase==='down')return chartPin(j,e)
+ if(j.windowRest&&(j.inspect||j.journal))return
  if(j.phase!=='still')return
  if(phase==='down'){
   e.target.setPointerCapture(e.pointerId)
@@ -142635,6 +142668,7 @@ function turnAction(a){
  }
 }
 function leaveRest(j,now){
+ if(j.windowRest&&j.journal)lowerNightPage(j)
  if(!now&&j.t>0){
   if(j.windowRest){j.inspect=false;j.star=null;j.pan=j.az;j.nod=j.alt}
   else{j.pan=j.nod=null;j.look=0}
@@ -142816,6 +142850,7 @@ const watchDefault={lean:43,face:'#3b645e',band:'#844935',welt:'#dfb474'}
 function fitWatchRest(){
  const stock=sewnStock(artData.windowrest),root=node(bedLinen.parent)
  const mats={},pieces=[]
+ let front
  for(const role of ['face','band','welt']){
   const m=mats[role]=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.91})
   finishSurface(m,linenMap,.00053)
@@ -142830,21 +142865,38 @@ function fitWatchRest(){
    uv1.setXY(i,uv.getX(i)*(cloth||rear?.515:2.17),uv.getY(i)*(braid?.023:cloth||rear?.601:.21))
   }
   const panel=part(root,g,mats[role],0,0,0)
+  if(cloth)front=panel
   panel.raycast=()=>{}
   pieces.push({g,t,base:base.attributes.position,braid})
  }
  root.visible=false
- const needle=canvas(1024,1200)
+ const needle=canvas(1024,1200),height=canvas(1024,1200)
+ mats.face.bumpMap=new T.CanvasTexture(height.canvas)
+ mats.face.bumpMap.anisotropy=6
+ mats.face.bumpScale=.00126
  mats.face.map=texture(needle)
  mats.face.map.anisotropy=4
- return {root,mats,pieces,needle}
+ return {root,mats,pieces,needle,front,height}
 }
 // The long running stitches sit beside the channel seams. A kept
 // observation puts one small satin-stitched compass above the lower tape.
+function chartRelief(r,style){
+ const c=r.height
+ const mask=style.light?.stars?style.light.i+'-'+style.stars+'-'+(style.light.path||[]).join(','):'blank'
+ if(mask===r.mask)return
+ r.mask=mask
+ c.fillStyle='#1d1d1d';c.fillRect(0,0,1024,1200)
+ c.globalAlpha=.28
+ c.fillStyle=c.createPattern(linenMap.image,'repeat');c.fillRect(0,0,1024,1200)
+ c.globalAlpha=1
+ if(style.light?.stars&&style.stars)stitchField(c,{...style,welt:'#ffffff'})
+ r.mats.face.bumpMap.needsUpdate=true
+}
 function stitchWatch(r,style){
- const {face,welt,light}=style,key=face+welt+light?.i
+ const {face,welt,light}=style,key=face+welt+light?.i+'-'+style.stars+'-'+!!light?.stars+'-'+(light?.path||[]).join(',')
  if(r.seam===key)return
  r.seam=key
+ chartRelief(r,style)
  const c=r.needle
  c.fillStyle=face;c.fillRect(0,0,1024,1200)
  c.save()
@@ -142864,6 +142916,7 @@ function stitchWatch(r,style){
  }
  c.setLineDash([7,5]);c.globalAlpha=.82
  for(const y of [36,1164])line(36,y,988,y)
+ if(light?.stars&&style.stars)stitchField(c,style)
  if(light){
   c.translate(512,157)
   c.setLineDash([]);c.strokeStyle=welt;c.lineWidth=3
@@ -142880,6 +142933,11 @@ function stitchWatch(r,style){
   c.rotate(light.i*2.39996)
   c.fillStyle=welt;c.beginPath();c.arc(0,54,8,0,2*pi);c.fill()
  }
+ c.restore()
+ c.save()
+ c.globalCompositeOperation='multiply';c.globalAlpha=.42
+ c.fillStyle=c.createPattern(linenMap.image,'repeat')
+ c.fillRect(0,0,1024,1200)
  c.restore()
  r.mats.face.map.needsUpdate=true
 }
@@ -142921,7 +142979,7 @@ function visitWatchRest(){
 function openWatchRest(){
  if(gesture||seatPose?.a!=='privateBed')return
  const j=approach({a:'windowHours',label:'Settling by the window'},seatPose.p,0,0,'turnIn')
- const style={...watchDefault,...life.windowSeat}
+ const style={...watchDefault,...structuredClone(life.windowSeat)}
  Object.assign(j,{from:snapshot(),windowRest:true,style,undo:[],walking:false,sit:1,
   phase:'lower',reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,
   pan:1.09,nod:.139,az:0,alt:0,lean:style.lean,room:fernRoom(),open:true})
@@ -142948,19 +143006,21 @@ function watchTick(j,dt){
  j.alt+=((j.nod??.139)-j.alt)*(j.phase==='lower'||up?1:blend)
  cabinPose.yaw=blendAngle(j.from.yaw,yaw+j.az,e)
  cabinPose.pitch=T.MathUtils.lerp(j.from.pitch,j.alt,e)
+ if(j.journal)raiseNightPage(j,dt)
  dressWatchRest(j)
  if(j.phase==='lower'&&j.t===2.7){j.phase='still';watchBar(j)}
 }
 function watchHands(j,l,wrist,q,pole,curl){
  const s=l.s,f=j.release,angle=seatPose.yaw+j.turn
  const frame=new T.Quaternion().setFromEuler(new T.Euler(j.angle,angle,0,'YXZ'))
- const grip=V(.154*s,.182+.048*s,-.204).applyQuaternion(frame).add(j.hips)
+ const grip=V(.146*s,.182+.047*s,-.163).applyQuaternion(frame).add(j.hips)
  wrist.lerp(grip,f)
- q.slerp(new T.Quaternion().setFromEuler(new T.Euler(-.24,1.15*s,-.31*s,'YXZ')).premultiply(frame),f)
+ q.slerp(new T.Quaternion().setFromEuler(new T.Euler(-.19,1.28*s,-.39*s,'YXZ')).premultiply(frame),f)
  pole.lerp(V(1.08*s,-.47,.14).applyQuaternion(frame),f)
  return T.MathUtils.lerp(curl,.305,f)
 }
 function watchInspect(j){
+ if(j.tracing)return traceLens(j)
  const p=(x,y,z)=>bedLinen.localToWorld(V(x,y,z))
  cabinEye.position.copy(p(-.84,1.45,1.24))
  cabinEye.lookAt(p(.018,.94,.206))
@@ -142971,11 +143031,11 @@ function watchInspect(j){
 
 // HYG is already in flight axes. Keep the catalogue geometry in one
 // place, match the sky shader's parallax and apparent magnitude rules.
-function watchRay(i){
+function watchRay(i,at=pos){
  const {p,m}=fieldPhotometry
  const ray=V().fromBufferAttribute(p,i)
  if(ray.lengthSq()<4)return // no measured distance in this part of the file
- ray.addScaledVector(pos,-1/PC)
+ ray.addScaledVector(at,-1/PC)
  const pc=ray.length(),mag=m.getX(i)+5*Math.log10(pc*.1),bv=m.getY(i)
  if(Math.abs(bv-.45)<.0001)return // missing index placeholder in the packed field
  ray.normalize()
@@ -143050,8 +143110,7 @@ function findWindowStar(j){
  j.star=picks[n]
  // A thread palette inspired by the catalogue colour index. Real
  // stellar light is far less saturated than its woven interpretation.
- const bv=j.star.bv
- j.star.ink=bv<.35?'#91c3e5':bv<.68?'#ece5cc':bv<1.06?'#e4b579':'#cb8062'
+ j.star.ink=starCotton(j.star.bv)
  watchBar(j)
 }
 function followWindowStar(j){
@@ -143068,11 +143127,13 @@ function skyYarn(j){
  rememberRest(j)
  const {i,ink,pc,bv}=j.star
  j.style.welt=ink
+ delete j.style.stars
  j.style.light={i,pc,bv,ink}
  j.inspect=true
  watchBar(j)
 }
 function rememberRest(j){
+ if(j.tracing)return j.tracing.steps.push(structuredClone(j.style))
  if(j.undo.length>39)j.undo.shift()
  j.undo.push(structuredClone(j.style))
 }
@@ -143081,8 +143142,10 @@ function keepRest(j){
  life.windowSeat=structuredClone(v)
  const prize=v.light&&!life.jobs.includes('windowHours')
  if(prize){life.jobs.push('windowHours');save.loom.dye++}
+ const field=v.light?.stars&&v.stars>=3&&life.skyNotes?.length>=3&&!life.jobs.includes('nightJournal')
+ if(field){life.jobs.push('nightJournal');save.loom.flax++;save.loom.dye++}
  persist();j.undo=[]
- if(storage)tell(prize?'Window hours · +1 dye':'Reading rest saved')
+ if(storage)tell(field?'Sky plates · +1 flax and '+(prize?2:1)+' dye':prize?'Window hours · +1 dye':'Reading rest saved')
  watchBar(j)
 }
 function sunriseThread(){
@@ -143092,6 +143155,7 @@ function sunriseThread(){
  return 'Starlight thread · +1 flax'
 }
 function watchBar(j){
+ if(j.tracing)return traceBar(j)
  const b=(a,title,active=false,attr='')=>button(a,title,active?'primary':'sub',attr)
  const swatch=(role,title)=>'<label>'+title+'<input type="color" aria-label="'+title+'" data-rest="'+role+'" value="'+esc(j.style[role])+'"></label>'
  const s=j.star
@@ -143099,9 +143163,10 @@ function watchBar(j){
  const rest=j.woke?'<span>Morning · '+when(save.t).slice(-8)+'</span>':b('turnSleep','Sleep 8 hours')
  home.innerHTML=info+'<div id="doing" class="turnBar watchBar">'+(j.inspect?
   '<div class="watchTune"><label>Lean <output id="watchDegree">'+j.style.lean+'°</output><input type="range" min="32" max="57" data-rest="lean" aria-label="Lean" value="'+j.style.lean+'"></label>'+
+  (j.style.light?.stars?'<label>Stars <output id="nightCount">'+j.style.stars+'</output><input type="range" data-rest="stars" aria-label="Stars" min="0" max="'+j.style.light.stars.length+'" value="'+j.style.stars+'"></label>':'')+
   swatch('face','Cover')+swatch('band','Sides')+swatch('welt','Piping')+'</div>'+
-  '<div class="watchRow">'+b('watchUndo','Undo',false,j.undo.length?'':'disabled')+b('watchRevert','Cancel')+b('watchKeep','Keep',true)+b('restSky','Sky view')+'</div>':
-  '<div class="watchRow">'+b('watchStar',s?'Next star':'Find a star',!s)+(s?b('watchThread','Try colour',true):'')+b('watchFit','Backrest')+b('restShade',j.open?'Close curtains':'Open curtains')+
+  '<div class="watchRow">'+b('watchUndo','Undo',false,j.undo.length?'':'disabled')+b('watchRevert','Cancel')+(j.style.light?.stars?b('nightPageTrace','Trace',false,j.style.stars?'':'disabled'):'')+b('watchKeep','Keep',true)+b('restSky','Sky view')+'</div>':
+  '<div class="watchRow">'+b('watchStar',s?'Next star':'Find a star',!s)+(s?b('watchThread','Try colour',true):'')+b('nightPageOpen','Journal')+b('watchFit','Backrest')+b('restShade',j.open?'Close curtains':'Open curtains')+
   rest+b('stopUse','Sit up')+'</div>')+'</div>'
  if(j.inspect){
   for(const el of home.querySelectorAll('[data-rest]')){
@@ -143109,8 +143174,13 @@ function watchBar(j){
    el.oninput=()=>{
     if(!started){rememberRest(j);started=true}
     const key=el.dataset.rest
-    j.style[key]=key==='lean'?+el.value:el.value
-    if(key==='welt')delete j.style.light
+    j.style[key]=el.type==='range'?+el.value:el.value
+    if(key==='stars'){
+     $('#nightCount').value=el.value
+     if(j.style.light.path)j.style.light.path=j.style.light.path.filter(i=>i<+el.value)
+     home.querySelector('[data-a=nightPageTrace]').disabled=!+el.value
+    }
+    if(key==='welt'){delete j.style.light;delete j.style.stars;home.querySelector('[data-rest=stars]')?.parentElement.remove();home.querySelector('[data-a=nightPageTrace]')?.remove()}
     if(key==='lean')j.star=null
     $('#watchDegree').value=j.style.lean+'°'
     home.querySelector('[data-a=watchUndo]').disabled=false
@@ -143127,7 +143197,7 @@ function watchChoice(j,a){
  if(a==='watchFit')j.inspect=true
  if(a==='watchUndo'&&j.undo.length)j.style=j.undo.pop()
  if(a==='watchRevert'){
-  j.style={...watchDefault,...life.windowSeat}
+  j.style={...watchDefault,...structuredClone(life.windowSeat)}
   j.undo=[];j.inspect=false
  }
  if(a==='restSky'){
@@ -143135,6 +143205,324 @@ function watchChoice(j,a){
   if(j.undo.length)tell('Preview · Keep in Backrest before sitting up')
  }
  if(a==='restShade'){j.open=!j.open;j.star=null}
+ watchBar(j)
+}
+
+// A journal page belongs to one source in the packed HYG v4.1 field.
+// Freeze the observer at the time of the entry. Reopening a page from
+// another system must not move its neighbours, date or brightness.
+function chartField(note){
+ const at=V().fromArray(note.at),s=watchRay(note.i,at)
+ // Orient this little chart to the forward and up directions of the
+ // bedroom at capture. A tangent plane centred on the picked source
+ // keeps the pattern independent of the screen's dimensions.
+ const up=V().fromArray(note.up)
+ const east=s.ray.clone().cross(up).normalize()
+ up.crossVectors(east,s.ray)
+ const scale=Math.tan(6*pi/180),points=[]
+ const p=fieldPhotometry.p,v=V()
+ for(let i=0;i<p.count;i++){
+  if(i===s.i)continue
+  v.fromBufferAttribute(p,i)
+  if(v.lengthSq()<4)continue
+  v.addScaledVector(at,-1/PC).normalize()
+  const d=v.dot(s.ray)
+  if(d<.9945)continue
+  const x=v.dot(east)/(d*scale),y=-v.dot(up)/(d*scale)
+  if(x*x+y*y>=1)continue
+  const t=watchRay(i,at)
+  if(t&&t.mag<9.6)points.push({x,y,mag:t.mag,bv:t.bv})
+ }
+ points.sort((a,b)=>a.mag-b.mag)
+ const picks=[]
+ for(const p of points){
+  if(Math.hypot(p.x,p.y)<.16||picks.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<.125))continue
+  picks.push(p)
+  if(picks.length===9)break
+ }
+ return {s,points,picks}
+}
+function newNightPage(j){
+ const up=V(0,1,0).applyQuaternion(rot.clone().multiply(portRotation))
+ return {i:j.star.i,at:pos.toArray(),up:up.toArray(),t:save.t,title:''}
+}
+function holdNightPage(j){
+ const pages=life.skyNotes||[]
+ let index=j.star?pages.findIndex(p=>p.i===j.star.i):pages.length-1
+ if(!j.star&&!pages.length)return tell('Find a star first to start your journal.')
+ const fresh=index<0
+ if(fresh)index=pages.length
+ const note=fresh?newNightPage(j):{...pages[index]}
+ const mesh=prepareGuide({id:0,name:'Window journal'},true)
+ if(!mesh.leaf)mesh.leaf=makeLeaf(mesh)
+ const book=j.journal={...mesh,index,note,fresh,clock:0,open:0,grasp:1,
+  centre:mesh.root.position,orientation:mesh.root.quaternion,
+  originYaw:cabinPose.yaw,originPitch:cabinPose.pitch,chart:chartField(note),notesSide:true}
+ resetLeaf(book)
+ inkNightPage(book,false)
+ nightBar(j)
+ raiseNightPage(j,0)
+}
+function lowerNightPage(j){
+ const b=j.journal
+ if(!b)return
+ resetLeaf(b);foldVolume(b,1)
+ b.root.visible=false
+ j.journal=null
+}
+function raiseNightPage(j,dt){
+ const b=j.journal
+ if(b.closing){
+  b.clock=Math.max(0,b.clock-(j.reduced?1:dt/.72))
+  if(!b.clock){
+   lowerNightPage(j)
+   return watchBar(j)
+  }
+ }else b.clock=Math.min(1,b.clock+(j.reduced?1:dt/1.12))
+ const f=easeStep(b.clock)
+ b.open=easeStep((b.clock-.11)/.87)
+ const yaw=seatPose.yaw+j.turn,pitch=j.angle-.87-.23*(1-f)
+ b.orientation.setFromEuler(new T.Euler(pitch,yaw,0,'YXZ'))
+ b.centre.set(-.139*(1-b.open),-.033*(1-f),-.535).applyQuaternion(b.orientation).add(cabinEye.position)
+ foldVolume(b,b.open)
+ b.root.updateMatrixWorld(true)
+ cabinPose.yaw=blendAngle(b.originYaw,yaw,f)
+ cabinPose.pitch=T.MathUtils.lerp(b.originPitch,pitch,f)
+ if(b.turn)advanceLeaf(b,dt)
+}
+function nightLens(b){
+ const a=cabinEye.aspect,small=a<.91
+ const right=b.notesSide?1:-1
+ const focus=small?.129*right:0
+ const point=b.root.localToWorld(V(focus,-.008,.025))
+ const f=easeStep(b.clock)
+ if(small)cabinEye.quaternion.slerp(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(cabinEye.position,point,upAxis)),f)
+ if(!small)cabinEye.rotateX(-.028*f)
+ const tan=Math.max(.56,(small?.298:.627)/a)
+ cabinEye.fov=T.MathUtils.lerp(cabinEye.fov,360/pi*Math.atan(tan),f)
+ cabinEye.updateProjectionMatrix()
+}
+function nightBar(j){
+ const b=j.journal
+ const count=life.skyNotes?.length||0
+ const key=(id,name,on=false,off=false)=>button('nightPage'+id,name,on?'primary':'sub',off?'disabled':'')
+ const meter=b.fresh?'New page':(b.index+1)+' / '+count
+ home.innerHTML='<div id="doing" class="turnBar watchBar nightBook"><div class="watchRow">'+
+  '<span>'+meter+'</span><input type="text" maxlength="22" aria-label="Page title" id="nightTitle" placeholder="Name this page" value="'+esc(b.note.title)+'">'+
+  key('Keep','Save page',b.fresh)+key('Sew','Stitch chart',!b.fresh,b.fresh)+'</div><div class="watchRow">'+
+  key('Prev','Previous',false,!b.index)+key('Next','Next',false,b.index>=count-1)+
+  '<span class="nightSide">'+key('Side',b.notesSide?'Chart':'Notes')+'</span>'+key('Close','Sky view')+'</div></div>'
+ const input=$('#nightTitle')
+ input.oninput=()=>{
+  if(b.turn)finishLeaf(b)
+  b.note.title=input.value
+  inkNightPage(b,b.comparing)
+ }
+}
+function nightChoice(j,a){
+ if(j.phase!=='still')return
+ if(a==='nightPageOpen')return holdNightPage(j)
+ if(j.tracing||a==='nightPageTrace')return traceStep(j,a)
+ const b=j.journal
+ if(!b||b.closing)return
+ if(b.turn)finishLeaf(b)
+ if(a==='nightPageKeep'){
+  const pages=life.skyNotes??=[]
+  b.note.title=b.note.title.trim()
+  pages[b.index]={...b.note}
+  b.fresh=false
+  persist()
+  if(storage)tell('Saved to the window journal')
+  inkNightPage(b,b.comparing)
+ }else if(a==='nightPageSide')b.notesSide=!b.notesSide
+ else if(a==='nightPageClose'||a==='nightPageSew'){
+  if(a==='nightPageSew'){
+   if(b.fresh)return
+   const {s,picks}=b.chart
+   rememberRest(j)
+   const ink=starCotton(s.bv)
+   j.style.light={i:s.i,pc:s.pc,bv:s.bv,ink,stars:picks.map(p=>[p.x,p.y])}
+   j.style.welt=ink;j.style.stars=picks.length
+   j.inspect=true
+  }else if(!j.reduced){
+   b.closing=true;home.innerHTML='';return
+  }
+  lowerNightPage(j)
+  return watchBar(j)
+ }else{
+  const forward=a==='nightPageNext',index=b.index+(forward?1:-1)
+  const note=life.skyNotes?.[index]
+  if(!note)return
+  if(forward===!!b.comparing)inkNightPage(b,!forward)
+  b.note={...note};b.index=index;b.fresh=false;b.chart=chartField(note)
+  inkNightPage(b,forward)
+  b.comparing=forward;b.turn={progress:forward?0:1}
+  if(j.reduced)finishLeaf(b)
+ }
+ nightBar(j)
+}
+function starCotton(bv){
+ return bv<.35?'#91c3e5':bv<.68?'#ece5cc':bv<1.06?'#e4b579':'#cb8062'
+}
+function inkNightPage(b,extra){
+ const {note,chart:{s,points,picks}}=b
+ const ink=starCotton(s.bv),title=note.title||'Window light'
+ for(const page of b.pages){
+  const c=extra?page.print:page.c,right=page.right
+  c.save()
+  const navy='#142733',gold='#d7b47b',teal='#245456',red='#934023',paper='#f5e8cb'
+  const r=seed(7384),bg=c.createLinearGradient(0,0,768,1010)
+  bg.addColorStop(0,right?'#f3e4c8':'#162636');bg.addColorStop(.63,right?paper:'#223f48')
+  bg.addColorStop(1,right?'#d6bd97':'#132735')
+  c.fillStyle=bg;c.fillRect(0,0,768,1024)
+  for(let i=0;i<21000;i++){
+   c.fillStyle=i%2?'#faf7e514':'#190a0812'
+   c.fillRect(768*r(),1024*r(),1+3*r(),1)
+  }
+  function type(text,x,y,font,color,align='left',max=590){
+   c.fillStyle=color;c.font=font;c.textAlign=align;c.fillText(text,x,y,max)
+  }
+  function line(x,y,X,Y,color,w=2){
+   c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke()
+  }
+  function ring(x,y,r,color,w=2){
+   c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.arc(x,y,r,0,tau);c.stroke()
+  }
+  function dot(x,y,r,color){
+   c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,tau);c.fill()
+  }
+  if(!right){
+   c.translate(361,477)
+   type('A S T E R    /    S K Y   P L A T E',0,-358,'bold 27px monospace',gold,'center')
+   for(let i=0;i<120;i++){
+    line(0,283,0,i%5?291:304,gold,i%5?1:3);c.rotate(pi/60)
+   }
+   for(let i=1;i<4;i++)ring(0,0,i*92,i<3?'#e8c37552':gold)
+   for(const p of points)dot(276*p.x,276*p.y,Math.max(1.25,8-p.mag*.68),starCotton(p.bv))
+   for(const p of picks)ring(276*p.x,276*p.y,10,gold,1.8)
+   ring(0,0,21,gold)
+   for(let i=0;i<4;i++){line(0,14,0,36,ink,2.7);c.rotate(pi/2)}
+   dot(0,0,10,ink)
+   type('12° field   ·   From your window',0,378,'italic 37px Georgia',paper,'center')
+   type('Circled stars give the stitch positions.',0,433,'28px Georgia',gold,'center')
+  }else{
+   type('W I N D O W    /    '+String(b.index+1).padStart(3,'0'),104,113,'bold 28px monospace',red)
+   type(title,102,213,'italic 68px Georgia',navy)
+   type(when(note.t)+' UTC',106,274,'30px monospace',teal)
+   line(104,314,684,314,red,3)
+   const row=(key,value,y)=>{
+    type(key,104,y,'34px Georgia',navy)
+    type(value,684,y,'bold 34px Georgia',teal,'right')
+    line(104,y+24,684,y+24,'#86604077')
+   }
+   row('Distance',(s.pc*PC/LY).toFixed(1)+' ly',385)
+   row('Apparent magnitude',s.mag.toFixed(2),473)
+   row('Colour index  B−V',s.bv.toFixed(2),561)
+   type('Thread sample',104,664,'italic 35px Georgia',red)
+   for(let i=0;i<19;i++){
+    const y=623+i*3
+    line(389+r()*17,y,679-r()*17,y+6,'#70463070',4)
+    line(389+r()*17,y-2,679-r()*17,y+4,ink,3)
+   }
+   type(s.bv<.68?'Bluer stars have a smaller B−V.':'Redder stars have a larger B−V.',104,764,'33px Georgia',navy)
+   type('HYG  v4.1   /   SHIP VIEW',104,855,'bold 26px monospace',teal)
+  }
+  c.restore()
+  ;(extra?page.extra:page.map).needsUpdate=true
+ }
+}
+function stitchField(c,style){
+ const points=style.light.stars.slice(0,style.stars)
+ c.save()
+ c.translate(512,603);c.rotate(pi)
+ c.strokeStyle=c.fillStyle=style.welt
+ c.setLineDash([5,6]);c.lineWidth=2.3;c.globalAlpha=.63
+ c.beginPath();c.arc(0,0,351,0,tau);c.stroke()
+ const trail=style.light.path||[]
+ if(trail.length){
+  c.save()
+  c.beginPath();c.moveTo(0,0)
+  for(const i of trail)c.lineTo(351*points[i][0],351*points[i][1])
+  c.lineJoin='round';c.lineCap='round'
+  c.setLineDash([]);c.strokeStyle='#130b08';c.lineWidth=7;c.globalAlpha=.54;c.stroke()
+  c.strokeStyle=style.welt;c.lineWidth=4.8;c.globalAlpha=1;c.stroke()
+  c.setLineDash([4,5]);c.strokeStyle='#fff3d6';c.lineWidth=2;c.globalAlpha=.48;c.stroke()
+  c.restore()
+ }
+ c.setLineDash([])
+ for(const [x,y] of [[0,0],...points]){
+  c.save();c.translate(351*x,351*y)
+  const r=x||y?24:39
+  for(let i=0;i<8;i++){
+   const len=i%2?r*.6:r
+   for(let a=0;a<len;a+=1.6){
+    const w=.21*r*(1-a/len)
+    c.globalAlpha=.73+.25*Math.sin(4*a)**2
+    c.beginPath();c.moveTo(-w,a);c.lineTo(w,a+1);c.stroke()
+   }
+   c.rotate(pi/4)
+  }
+  c.restore()
+ }
+ c.restore()
+}
+
+// Front-on stitching view. The front panel faces local -Z and its
+// exported UV origin is at the hem, so both canvas axes are reversed.
+function traceLens(j){
+ const a=j.angle,sd=Math.sin(a),cd=Math.cos(a),r=watchRest.root
+ const at=(y,z)=>r.localToWorld(V(0,.764+cd*y-sd*z,sd*y+cd*z))
+ cabinEye.position.copy(at(.351,-.464))
+ cabinEye.lookAt(at(.351,.116))
+ cabinEye.fov=360/pi*Math.atan(Math.max(.60,.444/cabinEye.aspect))
+ cabinEye.updateProjectionMatrix();cabinEye.updateMatrixWorld()
+ j.traceCam=cabinEye.clone()
+}
+function chartPin(j,e){
+ const panel=watchRest.front,cast=new T.Raycaster(),hits=[]
+ if(!j.traceCam)return
+ const rect=e.currentTarget.getBoundingClientRect()
+ cast.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},j.traceCam)
+ T.Mesh.prototype.raycast.call(panel,cast,hits)
+ const uv=hits.sort((a,b)=>a.distance-b.distance)[0]?.uv
+ if(!uv)return
+ const chart=j.style.light,stars=chart.stars.slice(0,j.style.stars)
+ const x=(512-1024*uv.x)/351,y=(603-1200*(1-uv.y))/351
+ let best=.159,pick=-1
+ for(const [i,[u,v]] of stars.entries()){
+  const d=Math.hypot(u-x,v-y)
+  if(d<best){best=d;pick=i}
+ }
+ if(pick<0)return tell('Tap a small star to lead the thread from the centre.')
+ const path=chart.path||[]
+ if(path.at(-1)===pick)return tell('Choose a different star, or Undo the last stitch.')
+ if(path.length>=36)return tell('Thread used up. Undo a stitch or clear the lines.')
+ rememberRest(j);chart.path=[...path,pick]
+ watchBar(j)
+}
+function traceBar(j){
+ const n=j.style.light.path?.length||0
+ home.innerHTML='<div id="doing" class="turnBar watchBar"><span class="pinText">'+(n?n+' / 36 · Tap the next star':'Tap stars to sew a path from the centre')+'</span><div class="watchRow">'+
+  button('nightPageBack','Undo','sub',n?'':'disabled')+button('nightPageClear','Clear','sub',n?'':'disabled')+
+  button('nightPageDrop','Cancel')+button('nightPageFinish','Done','primary')+'</div></div>'
+}
+function traceStep(j,a){
+ if(a==='nightPageTrace'){
+  j.tracing={before:structuredClone(j.style),steps:[]}
+ }else if(a==='nightPageBack'){
+  if(j.tracing.steps.length)j.style=j.tracing.steps.pop()
+  else if(j.style.light.path?.length)j.style.light.path.pop()
+ }else if(a==='nightPageClear'){
+  rememberRest(j);j.style.light.path=[]
+ }else{
+  const old=j.tracing.before
+  j.tracing=null;j.traceCam=null
+  if(a==='nightPageDrop')j.style=old
+  else if(JSON.stringify(old.light.path)!==JSON.stringify(j.style.light.path)){
+   if(j.undo.length>=40)j.undo.shift()
+   j.undo.push(old)
+  }
+ }
  watchBar(j)
 }
 
@@ -189554,13 +189942,13 @@ function readingCuts(mesh,o,binding){
  paintCuts(mesh.cuts,o,binding)
  mesh.cuts.other.material=mesh.cuts.fore.material
 }
-function prepareGuide(o){
+function prepareGuide(o,journal=false){
  const id=o.id,mesh=openFolioMesh()
  foldVolume(mesh,1)
  if(mesh.leaf)resetLeaf(mesh)
  mesh.root.scale.setScalar(1)
  mesh.root.visible=true
- const binding=bookStyle(readingList(),id)
+ const binding=journal?{cover:'#2a4841',foil:'#d7ab68',marker:'#934826',cloth:-1}:bookStyle(readingList(),id)
  mesh.cover.color.set(binding.cover)
  readingCuts(mesh,o,binding)
  if(!mesh.tabInk){
@@ -189573,6 +189961,7 @@ function prepareGuide(o){
  mesh.clasp.color.set(binding.foil)
  const weave=save.textiles[binding.cloth]?loomTexture(binding.cloth):null
  if(mesh.cover.map!==weave){mesh.cover.map=weave;mesh.cover.needsUpdate=true}
+ if(journal)return mesh
  for(const {c,map,right} of mesh.pages){
   printGuide(c,o,right)
   trimEndpaper(c,right,binding)
@@ -199338,7 +199727,9 @@ function poseExplorer(milling=null){
    wrist.copy(milling.wrist);orientation.copy(milling.rotation);pole.set(1,-.52,-.33).lerp(V(0,0,1).applyQuaternion(orientation),.47*milling.press)
   }
   if(writing)penArm(writing,l,wrist,orientation,pole)
+  const held=watching?.journal
   if(watching)curl=watchHands(watching,l,wrist,orientation,pole,curl)
+  if(held){gripVolume(held,s,wrist,orientation);curl=.045}
   if(bedRest)curl=reclineGlove(bedRest,l,wrist,orientation,pole,curl)
   if(job?.nap&&reaching)floatGlove(l,goal,wrist,orientation,curl)
   twoBone(shoulder,wrist,.319,.287,pole,l.upper,l.arm)
@@ -199392,10 +199783,10 @@ function poseExplorer(milling=null){
    else if(handling&&reaching)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,[.742,.778,.751,.549][i],job.close))
    else if(job?.kind==='coatCare'&&reaching)flexFinger(l.fingers[i],s,i,curl)
    else if(picking&&!drawing&&!rubbing&&!whisking&&!quartering&&reaching)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,[.835,.711,.709,.796][i],job.close))
-   if(reading||carrying){
+   if(reading||carrying||held){
     // The four tips have different lengths. Bring each one up under
     // the board as it finishes opening, keeping the heel planted.
-    const weight=easeStep(((carrying??reading.opening)?.open??1)*5-4)
+    const weight=easeStep(((carrying??held??reading.opening)?.open??1)*5-4)
     const {finger,tip}=l.fingers[i]
     finger.rotation.x=T.MathUtils.lerp(finger.rotation.x,.166,weight)
     tip.rotation.x=T.MathUtils.lerp(tip.rotation.x,[.377,.343,.368,.425][i],weight)
@@ -199403,12 +199794,13 @@ function poseExplorer(milling=null){
    if(i===3&&job?.kind!=='corner')l.fingers[i].finger.rotation.x+=(whisking?.403+.052*(1-onPull):(pouring||pulling||quartering||stirring||drinking)?.403:bare?.347:.31)*onPull
   }
   const pinch=s===1&&job?.kind==='supper'?job.goal?.amount||0:0
-  l.pad.visible=!!reading||!!carrying
+  l.pad.visible=!!reading||!!carrying||!!held
   thumb.pinch(l.pad.visible)
   thumb.position.x=-s*.042
   thumb.position.y=reading?(s<0?.0255:.0235):-.011
   thumb.position.z=reading?-.011:-.018
   if(rest&&s<0)thumb.rotation.set(T.MathUtils.lerp(-.43,-lounge.thumb,rest),T.MathUtils.lerp(-.61+.48*curl,-.6,rest),0)
+  else if(held)volumeThumb(l,held)
   else if(reading?.night||reading?.opening)volumeThumb(l,reading.night||reading.opening)
   else if(reading){
    thumb.rotation.set(1.457,.092*s,0)
@@ -199442,6 +199834,7 @@ function poseExplorer(milling=null){
   if(drawing&&!pressingLamp&&reaching)curtainDigits(job,l)
   if(plucking&&reaching)pluckDigits(job,l,curl)
   if(reading?.turn)readingThumb(l,reading.turn.progress)
+  if(held?.turn)readingThumb(l,held.turn.progress)
   const pointing=reaching&&(job.kind==='growSwitch'||job.kind==='dayPlant')
   const approachKey=job?.kind==='growSwitch'||job?.kind==='dayPlant'
   const free=(!job||approachKey)&&!seat&&!reading&&!carrying&&!trying&&!milling&&!writing&&!stance&&!atSill&&!lounge&&!finder&&!fitting
@@ -201617,6 +202010,7 @@ function guide(){
  <p>${storage?'Progress saves automatically in this browser. Local file saves may depend on the file path.':'Browser storage unavailable. Progress lasts for this session only.'}</p></div>`)
 }
 function dispatch(a,el){
+ if(gesture?.windowRest&&a?.startsWith('nightPage'))return nightChoice(gesture,a)
  if(gesture?.windowRest&&['restSky','watchFit','watchKeep','watchUndo','watchRevert','watchStar','restShade','watchThread'].includes(a))return watchChoice(gesture,a)
  if(a==='turnSleep'||a==='turnView')return turnAction(a)
  if(a==='tipMeasure')return tipMeasure()
@@ -201721,6 +202115,15 @@ window.addEventListener('keyup',e=>$('#arc')?.gameKey?.(e.key.toLowerCase(),fals
 window.addEventListener('keydown',e=>{
  if(!launchScreen.hidden)return
  const k=e.key.toLowerCase()
+ if(gesture?.windowRest&&gesture.tracing&&k==='escape')return traceStep(gesture,'nightPageDrop')
+ if(gesture?.windowRest&&gesture.journal){
+  if(e.target.id==='nightTitle'){
+   if(k==='enter'){e.preventDefault();nightChoice(gesture,'nightPageKeep')}
+   if(k==='escape')e.target.blur()
+   return
+  }
+  if(k==='escape')return nightChoice(gesture,'nightPageClose')
+ }
  if(keySong&&!panel&&playDeskKey(e,k))return
  if(gesture){
   if(gesture.kind==='corner'&&gesture.hold&&(k==='e'||k===' ')){
