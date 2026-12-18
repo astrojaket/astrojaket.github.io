@@ -2857,6 +2857,11 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
  #shop.piece #sampler #silkTurn{height:23px}
  #shop.piece #sampler .threadRack button{height:31px;aspect-ratio:auto;border-radius:8px}
 }
+#skylinePlan{width:100%;display:block;background:#122536;border-radius:8px;cursor:crosshair;touch-action:none;margin:9px 0}
+#skylinePlan:focus-visible{outline:2px solid var(--mint)}
+#shop.guideLight:has(#skylinePlan) .dial{grid-template-columns:69px 45px minmax(0,1fr)}
+#shop.guideLight:has(#skylinePlan) .dial input{height:30px}
+@media(max-height:740px),(max-width:700px){#skylinePlan{max-height:105px}#shop.guideLight:has(#skylinePlan){gap:7px;padding:11px}}
 #planetMeter{width:100%;display:block;border:1px solid #849ca44a;border-radius:8px;margin:7px 0 10px;background:#111c27}
 #shop.guideLight:has(#planetMeter) .dial{grid-template-columns:69px 40px minmax(0,1fr)}
 #shop.guideLight:has(#planetMeter) .dial input{height:30px}
@@ -82026,7 +82031,10 @@ function updatePlanetField(){
   // Fractional bins on the boundaries let slats lower continuously.
   for(const [u,v,R,G,B] of portSample.rays){
    const a=clamp(.5+(2.38-Math.abs(x+d*u))/(.02313*d),0,1)
-   const t=a*clamp(.5+(h-Math.abs(y+d*v))/(.02296*d),0,1)
+   let t=a*clamp(.5+(h-Math.abs(y+d*v))/(.02296*d),0,1)
+   // The area average already scales the diffuse emitter. Preserve
+   // direction-dependent colour when only a portion of a world is shaded.
+   if(t&&portBlind.shadeMean<1)t*=horizonLight(x+d*u,centre+y+d*v)/portBlind.shadeMean
    r+=R*t;g+=G*t;b+=B*t
   }
   const energy=.213*r+.715*g+.072*b
@@ -82037,6 +82045,8 @@ function updatePlanetField(){
  portSample.bounce.copy(portSample.tint).multiplyScalar(.65)
  portSample.sky.copy(portSample.tint).multiplyScalar(.51)
  if($('#planetMeter'))paintPlanetMeter()
+ const plan=$('#skylinePlan')
+ if(plan&&plan.skyVersion!==portSample.version)drawShadePlan()
 }
 // Interpolate in cabin space, never screen space. The 18 triplets are
 // shared by all finishes, the glass reflection and the desk mirror.
@@ -103829,6 +103839,11 @@ function homeProjects(){
   tailor();suitCommand({dataset:{tailor:'cuffs'}})
  }
  return [
+  {id:'skyline',name:'Two horizons',place:'Window · Skyline shade',prize:'2 seeds',
+   path:'M2 6h20v13H2zM2 14l4-2 3 1 6-4 4 3 3-1M6 6v3m11-3v1',
+   text:'Draw a shade over the bright part of the window. Give Day and Evening different outlines, then save them together.',
+   tip:'Shade falls above the line. Leave the garden in the clear to see the flowers against space.',
+   actions:[['Draw shade',edit('blind','shadeOpen')],['Window garden',()=>backHome('garden')]]},
   {id:'steady',name:'A steady hand',place:'Window garden · Handrest',prize:'2 yarn + 1 seed',
    path:'M3 5h18v5H3zM6 5v5m12-5v5m-8 0v7h4v-7M6 20h12',
    text:'Fit a leather handrest to a planter. Stamp your initials or adjust the fit and save. Harvest from that planter.',
@@ -152688,6 +152703,13 @@ function changeFinish(patch){
   if(refit.stepMap)markAisle()
   return
  }
+ if(id==='blind'&&refit.guide==='shade'){
+  // Leave the blind geometry in place while the coating changes.
+  fitHorizon(style)
+  cabinProbe.dirty=true;lastGlint=-Infinity
+  updatePlanetField()
+  return
+ }
  if(id==='blind'&&(patch.planetColour!=null||patch.planetGain!=null)){
   // Moving the light controls leaves all of the fitted geometry intact.
   const v=blindState(style)
@@ -152917,6 +152939,7 @@ function refitPanel(){
  if(s.view==='door'&&refit.doorPart===3)return thresholdPanel(s.room,v,select,btn)
  if(id==='pathLight'&&refit.stepMap)return aislePanel(v,btn)
  if(id==='blind'&&refit.rose)return rosePanel(btn)
+ if(id==='blind'&&refit.guide==='shade')return shadePanel(btn)
  if(id==='blind'&&refit.guide==='planet')return planetMeterPanel(v,btn)
  if(id==='blind'&&refit.guide)return guidePanel(v,btn)
  if(id==='slats'&&inBoardView())return liningControls(v,btn)
@@ -153388,6 +153411,17 @@ function refitCommand(el){
   return refitPanel()
  }
  if(cmd==='day'||cmd==='evening'){r.evening=cmd==='evening';lighting();refitPanel();return}
+ if(id==='blind'&&(cmd==='shadeOpen'||cmd==='shadeWindow')){
+  r.guide='shade';r.lightView='shadeWindow'
+  refitView('port');return refitPanel()
+ }
+ if(id==='blind'&&cmd==='clearShade'){
+  const style=parts.blind?.[cabinEvening()?'evening':'day']
+  if(!style)return
+  recordFinish()
+  delete style.skyline;delete style.smoke;delete style.softEdge
+  lighting();return refitPanel()
+ }
  if(id==='blind'&&cmd==='planetReset'){
   recordFinish()
   const style=parts.blind?.[cabinEvening()?'evening':'day']
@@ -153492,7 +153526,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),shapedBonus(),rosetteBonus(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[pawReward,firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),fringeBonus(),winterReward(),postReward(),sorrelReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),shapedBonus(),rosetteBonus(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
@@ -166761,7 +166795,7 @@ function installLineLights(){
  for(const shader of Object.values(T.ShaderLib)){
   if(shader.uniforms.pointLights)Object.assign(shader.uniforms,{
    chartBeam:{value:lightAxis},fluteSlots:{value:fluteSlots},deckFlux:{value:stepBeam},deckCut:{value:stepCuts},deckSoles:{value:stepFeet},
-   roseBeam:{value:roseBeam},planetField:{value:planetField},lampSlabs:{value:lampSlabs},sillLevels:{value:sillLevels},deskFront:{value:portGains.front},deskAft:{value:portGains.aft},
+   horizonFilm:{value:horizonFilm},roseBeam:{value:roseBeam},planetField:{value:planetField},lampSlabs:{value:lampSlabs},sillLevels:{value:sillLevels},deskFront:{value:portGains.front},deskAft:{value:portGains.aft},
    seatFront:{value:starGains.front},seatAft:{value:starGains.aft},
    aisleDesk:{value:aisleDesk},aisleSeat:{value:aisleSeat},
    deskDimmers:{value:deskDimmers},deskAimX:{value:deskAimX},deskAimY:{value:deskAimY},
@@ -166879,6 +166913,10 @@ function installLineLights(){
     float border=max(max(q.x-2.39,q.y-1.09),dot(q,vec2(.75,.66))-2.24);
     float softness=.01+spread*run;
     directLight.color*=1.-smoothstep(-softness,softness,border);
+    if(horizonFilm[4].x>0.){
+     float paneRun=max(0.,surface.z+4.468)/max(.01,-ray.z);
+     directLight.color*=1.-shadeAt(surface.xy+paneRun*ray.xy,spread*paneRun);
+    }
     // Intersect the guided ray with the inside face of the hanging
     // glass. The blind and metalwork already cast in the depth map.
     if(roseBeam[0].z>0. && surface.z>-4.15){
@@ -167013,6 +167051,7 @@ function installLineLights(){
   uniform highp vec4 chartBeam;
   uniform highp vec4 fluteSlots[6];
   ${hoodFlux}
+  ${horizonShader}
   uniform highp vec4 roseBeam[5];
   vec3 roseTint(int k){
    highp uint rgb=uint(roseBeam[1+k/4][k%4]);
@@ -168607,16 +168646,18 @@ function setBlind(style){
  portBlind.centre=1.852-loss*(1.04-length*.5)/Math.max(.0001,1-loss)
  const wash=scatter*portBlind.beam
  portBlind.sky.set(0xc4e3ff).lerp(enamel,blocked*.28).lerp(new T.Color(0xffebd0),wash*.68)
- portBlind.strength=transmission*(1+1.24*wash)
+ portBlind.plainStrength=transmission*(1+1.24*wash)
+ portBlind.sunTransmission=transmission
  const pane=panes.get('').material.uniforms
  pane.absorption.value=1-transmission
  pane.coating.value=coating/100
+ fitHorizon(style)
  lastGlint=-Infinity
 }
 function blindControls(v,btn,select){
  const tapes={'-1':'Bare cables'}
  for(const i of save.textiles.keys())tapes[i]='Handwoven · '+(i+1)
- return '<div class="refitNav">'+btn('roseOpen','Sun catcher')+'</div>'+finishDial('steps','Lower blind',0,blindSteps,1,v.steps,100/blindSteps,'%')+
+ return '<div class="refitNav">'+btn('roseOpen','Sun catcher')+btn('shadeOpen','Draw shade')+'</div>'+finishDial('steps','Lower blind',0,blindSteps,1,v.steps,100/blindSteps,'%')+
   finishDial('angle','Slat angle',-78,78,1,v.angle,1,'°')+
   finishDial('filter','Glass tint',0,85,1,v.filter,1,'%')+
   finishDial('coating','Glare reduction',0,100,1,v.coating,1,'%')+
@@ -168656,7 +168697,7 @@ function guidePanel(v,btn){
  }
 }
 function aimGuide(p){
- if(refit.guide==='planet')return
+ if(refit.guide==='planet'||refit.guide==='shade')return
  const note=$('#fitNote')
  if(!p||p.z< -4||p.z>2.9||Math.abs(p.x)>3.1){
   note.textContent='Choose a spot on the desk, sofa or aisle.'
@@ -168682,6 +168723,7 @@ function aimGuide(p){
 }
 function paintGuide(){
  if(refit.guide==='planet')return paintPlanetMeter()
+ if(refit.guide==='shade')return drawShadePlan()
  const {incoming,beam,scatter,transmission}=portBlind
  const across=incoming.x/incoming.z,down=-incoming.y/incoming.z
  const ctx=$('#guidePlan').getContext('2d')
@@ -168701,10 +168743,20 @@ function paintGuide(){
   ctx.fillStyle='rgba(255,196,112,'+(.06+.59*direct)+')'
   ctx.beginPath()
   for(const [d,edge] of [[near,-1],[far,-1],[far,1],[near,1]])ctx.lineTo(u(d),v(across*d+edge*2.27))
-  ctx.closePath();ctx.fill()
+  ctx.closePath()
+  if(portBlind.shadeMean<1){
+   ctx.clip()
+   const strength=.59*beam*portBlind.sunTransmission*(1-.85*scatter)
+   for(let i=u(a);i<u(b);i+=2)for(let j=y;j<y+height;j+=2){
+    const depth=(i-11)/36+.106
+    const pass=horizonLight((54-j)/17-across*depth,h+down*depth)
+    ctx.fillStyle='rgba(255,196,112,'+(.06+strength*pass)+')'
+    ctx.fillRect(i,j,2,2)
+   }
+  }else ctx.fill()
+  ctx.restore()
   ctx.fillStyle='#edf1f0';ctx.font='bold 10px monospace'
   ctx.fillText(label,u(a)+9,y+height*.5+3)
-  ctx.restore()
  }
  let d=Math.min(7.1,2.94/Math.abs(across))
  for(const {a,b,x,w,h} of guidePlanes){
@@ -168752,7 +168804,13 @@ function sofaSunlight(style){
    const row=Math.round(blade)
    if(offset>2.27||row<0||row>=v.steps||v.tape>=0&&Math.abs(offset-1.44)<v.breadth*.0005)continue
    if(Math.abs(blade-row)<fraction*.5)shadow++
-   else{sun++;open++}
+   else{
+    // Sample the same filtered ray on the cat's coat that reaches
+    // the cushion. The glass is 106 mm behind the rotating slats.
+    const depth=d+.106
+    sun+=horizonLight(1.99-depth*across,.539+depth*slope)
+    open++
+   }
   }
   weights.push(sun/8)
  }
@@ -168761,6 +168819,172 @@ function sofaSunlight(style){
  const dark=new T.Color(dyes.mark).lerp(new T.Color(v.color),.08).multiplyScalar(.57)
  const light=new T.Color(dyes.base).lerp(new T.Color(0xffda94),.28)
  return weights.map(t=>'#'+dark.clone().lerp(light,t*brightness).getHexString())
+}
+
+// A graduated coating bonded to the forward glass. The sixteen heights
+// run port to starboard in the player's view. Use the same curve for the
+// visible pane, sun rays and reflected light from nearby worlds.
+const horizonFilm=new Float32Array(20)
+const horizonShader=`
+ uniform highp vec4 horizonFilm[5];
+ float filmHeight(int n){return horizonFilm[n/4][n%4];}
+ float shadeAt(vec2 point,float spread){
+  float x=clamp((point.x/4.76+.5)*15.,0.,15.);
+  int i=min(14,int(x));
+  float h=mix(filmHeight(i),filmHeight(i+1),smoothstep(0.,1.,x-float(i)));
+  float r=horizonFilm[4].y+spread;
+  return horizonFilm[4].x*smoothstep(h-r,h+r,point.y);
+ }
+`
+function horizonStyle(v){
+ return {
+  skyline:Array.from({length:16},(_,i)=>clamp(Math.round(Number(v?.skyline?.[i])||0),0,100)),
+  smoke:clamp(v?.smoke??0,0,95),softEdge:clamp(v?.softEdge??10,1,80)
+ }
+}
+function horizonY(x){
+ const t=clamp((x/4.76+.5)*15,0,15),k=Math.min(14,Math.floor(t))
+ return T.MathUtils.lerp(horizonFilm[k],horizonFilm[k+1],easeStep(t-k))
+}
+function horizonLight(x,y){
+ const h=horizonY(x),r=horizonFilm[17]
+ return 1-horizonFilm[16]*T.MathUtils.smoothstep(y,h-r,h+r)
+}
+function fitHorizon(style){
+ const {skyline,smoke,softEdge}=horizonStyle(style?.[cabinEvening()?'evening':'day'])
+ for(let i=0;i<16;i++)horizonFilm[i]=2.892-.0208*skyline[i]
+ horizonFilm[16]=smoke*.01
+ horizonFilm[17]=softEdge*.01
+ // Integrate over the effective opening left by the blind. The direct
+ // beam is already filtered at each world point, so do not dim it twice.
+ let mean=1
+ if(smoke){
+  let sum=0
+  for(let j=0;j<32;j++)for(let i=0;i<60;i++){
+   sum+=horizonLight((i-29.5)*4.76/60,portBlind.centre+(j-15.5)*portBlind.halfHeight/16)
+  }
+  mean=sum/1920
+ }
+ portBlind.shadeMean=mean
+ portBlind.strength=portBlind.plainStrength*mean
+ portBlind.transmission=portBlind.sunTransmission*mean
+ portSample.key=null
+}
+function skylinePlan(){
+ return horizonStyle(refit.parts.blind?.[cabinEvening()?'evening':'day'])
+}
+function drawShadePlan(){
+ const el=$('#skylinePlan')
+ if(!el)return
+ const c=el.getContext('2d'),{smoke,skyline}=skylinePlan()
+ const w=el.width,h=el.height
+ const {pixels,version}=portSample
+ c.fillStyle='#152436';c.fillRect(0,0,w,h)
+ if(version){
+  // The same forward sky as the light meter. Its rows start at the bottom.
+  const src=el.sky??=canvas(192,92)
+  if(el.skyVersion!==version){
+   const im=src.createImageData(192,92)
+   for(let y=0;y<92;y++)im.data.set(pixels.subarray(768*y,768*(y+1)),768*(91-y))
+   src.putImageData(im,0,0)
+   el.skyVersion=version
+  }
+  c.drawImage(src.canvas,4,5,184,82,0,0,w,h)
+ }
+ for(let x=0;x<w;x+=2){
+  const y=(2.892-horizonY((x/w-.5)*4.76))*h/2.08
+  const r=h*horizonFilm[17]/2.08
+  const fade=c.createLinearGradient(0,y-r,0,y+r)
+  fade.addColorStop(0,'rgba(5,17,30,'+(smoke*.009)+')')
+  fade.addColorStop(1,'rgba(5,17,30,0)')
+  c.fillStyle=fade;c.fillRect(x,0,2,h)
+ }
+ c.beginPath()
+ for(let x=0;x<=w;x++)c.lineTo(x,(2.892-horizonY((x/w-.5)*4.76))*h/2.08)
+ c.lineWidth=6;c.strokeStyle='#051826b3';c.stroke()
+ c.lineWidth=2.5;c.strokeStyle='#8cf0df';c.stroke()
+ for(let i=0;i<16;i++){
+  const x=i*w/15,y=skyline[i]*h/100
+  c.beginPath();c.arc(x,y,refit.shadePoint===i?8:4.3,0,tau)
+  c.fillStyle=refit.shadePoint===i?'#ffd691':'#e6fffa'
+  c.strokeStyle='#09222c';c.lineWidth=2;c.fill();c.stroke()
+ }
+ const selected=refit.shadePoint??7
+ el.setAttribute('aria-valuenow',skyline[selected])
+ el.setAttribute('aria-valuetext','Point '+(selected+1)+' of 16, '+skyline[selected]+'% down')
+ $('#fitNote').textContent='Estimated light through shade · '+Math.round(portBlind.shadeMean*100)+'%'
+}
+function shadePanel(btn){
+ const {smoke,softEdge}=skylinePlan()
+ const nav=(cmd,label,on)=>btn(cmd,label,'sub','aria-pressed="'+on+'"')
+ card('Skyline shade',
+  '<div class="refitNav">'+btn('guideBack','‹ Blind')+nav('day','Day',!cabinEvening())+nav('evening','Evening',cabinEvening())+'</div>'+
+  '<div class="refitBody"><div class="refitNav periods">'+[['shadeWindow','Window'],['lookDesk','Desk'],['lookSofa','Sofa']].map(([cmd,label])=>nav(cmd,label,refit.lightView===cmd)).join('')+'</div>'+
+  '<small>Draw across the sky to tint the glass above your line. Use the arrow keys for fine adjustments.</small>'+
+  '<canvas id="skylinePlan" tabindex="0" role="slider" aria-label="Shade edge. Left or right selects a point, up or down moves it." aria-valuemin="0" aria-valuemax="100" width="552" height="240"></canvas>'+
+  finishDial('smoke','Strength',0,95,1,smoke,1,'%')+finishDial('softEdge','Soft edge',1,80,1,softEdge,1,' cm')+
+  '<small id="fitNote" role="status"></small>'+
+  '<div class="refitNav">'+btn('undo','Undo','sub','id="undoFinish" '+(refit.past.length?'':'disabled'))+btn('clearShade','Clear shade')+'</div></div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design'+oilCost(refit.parts),'primary')+'</div>','bespoke guideLight')
+ wireFinishInputs($('#shop'))
+ const canvas=$('#skylinePlan')
+ refit.shadePoint??=7
+ let stroke=null
+ const put=(i,y,prev)=>{
+  const {skyline,smoke}=skylinePlan()
+  if(prev&&i!==prev.i){
+   for(let j=prev.i;j!==i;j+=Math.sign(i-prev.i))
+    skyline[j]=Math.round(T.MathUtils.lerp(prev.y,y,(j-prev.i)/(i-prev.i)))
+  }
+  skyline[i]=y;refit.shadePoint=i
+  if(!smoke){
+   const dial=$('#shop [data-prop=smoke]')
+   dial.value=72;dial.previousElementSibling.value='72%'
+  }
+  changeFinish({skyline,smoke:smoke||72})
+  drawShadePlan()
+ }
+ const move=e=>{
+  if(e.pointerId!==stroke?.id)return
+  const rect=canvas.getBoundingClientRect()
+  const i=clamp(Math.round((e.clientX-rect.left)*15/rect.width),0,15)
+  const y=clamp(Math.round((e.clientY-rect.top)*100/rect.height),0,100)
+  if(i===stroke.i&&y===stroke.y)return
+  put(i,y,stroke.i==null?null:stroke)
+  Object.assign(stroke,{i,y})
+ }
+ canvas.onpointerdown=e=>{
+  if(stroke||e.button!==0)return
+  canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId)
+  recordFinish();stroke={id:e.pointerId};move(e)
+ }
+ canvas.onpointermove=move
+ canvas.onpointerup=e=>{if(stroke?.id===e.pointerId){move(e);stroke=null}}
+ canvas.onpointercancel=e=>{
+  if(stroke?.id!==e.pointerId)return
+  stroke=null;$('#undoFinish')?.click()
+ }
+ canvas.onlostpointercapture=e=>{if(stroke?.id===e.pointerId)stroke=null}
+ canvas.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key))return
+  e.preventDefault();e.stopPropagation()
+  const i=refit.shadePoint??7
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+   refit.shadePoint=clamp(i+(e.key==='ArrowLeft'?-1:1),0,15)
+   return drawShadePlan()
+  }
+  if(!e.repeat)recordFinish()
+  put(i,clamp(skylinePlan().skyline[i]+(e.key==='ArrowUp'?-1:1)*(e.shiftKey?5:1),0,100))
+ }
+ drawShadePlan()
+}
+function skylinePrize(){
+ if(life.jobs.includes('skyline'))return ''
+ const v=save.interiors?.blind
+ const plans=['day','evening'].map(period=>horizonStyle(v?.[period]))
+ if(!plans.every(p=>p.smoke&&p.skyline.some(x=>x>0))||plans[0].skyline.every((x,i)=>x===plans[1].skyline[i]))return ''
+ life.jobs.push('skyline');save.seeds+=2
+ return 'Two horizons · +2 seeds'
 }
 
 // One continuous rail along the inside header. The centre and diameter
@@ -168995,7 +169219,7 @@ function paneGlass(root,x,y,z,w,h,id){
  // entire mip block on the pane. The main cabin keeps its HDR target.
  reflected??=wideGlass=paneTarget(448,224)
  const m=cabinShader({
-  uniforms:{...(id==='kitchen'?{dewLens:{value:new T.Vector4(0,0,1,0)},dewTint:{value:new T.Color()},heated:{value:null},beads:{value:null}}:{}),frit:{value:new T.Vector4()},ink:{value:new T.Color()},printMap:{value:null},art:{value:new T.Vector3()},
+  uniforms:{horizonFilm:{value:horizonFilm},...(id==='kitchen'?{dewLens:{value:new T.Vector4(0,0,1,0)},dewTint:{value:new T.Color()},heated:{value:null},beads:{value:null}}:{}),frit:{value:new T.Vector4()},ink:{value:new T.Color()},printMap:{value:null},art:{value:new T.Vector3()},
    portrait:{value:null},portraitDepth:{value:null},returnRange:{value:12},opposite:{value:new T.Vector4()},farMetal:{value:new T.Vector4()},hasSprig:{value:0},
    silver:{value:new T.Vector4(0,0,0,0)},foil:{value:new T.Color()},sprig:{value:null},
    roomDepth:{value:reflected.depthTexture},paneScale:{value:1},parallax:{value:new T.Vector3()},depthRange:{value:new T.Vector2()},
@@ -169005,6 +169229,7 @@ function paneGlass(root,x,y,z,w,h,id){
    void main(){st=uv;vec4 p=modelMatrix*vec4(position,1.);
    ray=cameraPosition-p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
   fragmentShader:`varying vec2 st;varying vec3 ray;
+   ${horizonShader}
    uniform sampler2D printMap;
    uniform sampler2D portrait,portraitDepth;
    uniform float returnRange;
@@ -169109,8 +169334,14 @@ function paneGlass(root,x,y,z,w,h,id){
     float edge=smoothstep(.43,.51,max(abs(st.x-.5),abs(st.y-.5)));
     // At grazing incidence even coated panes still catch the rim lights.
     float shine=(.075+.32*f+.056*edge)*(1.-.96*coating*(1.-.71*f));
-    float alpha=mix(shine,1.,absorption);
+    float tint=absorption;
+    if(flip>.5&&horizonFilm[4].x>0.)
+     tint=mix(tint,1.,shadeAt((st-.5)*vec2(4.96,2.36)+vec2(0.,1.858),.002));
+    float alpha=mix(shine,1.,tint);
+    // A dim interior leaves deep sky dark. Roll off the narrow lamp
+    // strips more than midtones on the unsilvered command pane.
     vec3 reflection=vec3(.028,.057,.079)+room*weight;
+    if(flip>.5)reflection=vec3(.004,.008,.012)+weight*room*1.12/(1.+room*.85);
     if(frit.y>0.)reflection=vec3(.0003,.00065,.0011)+(room/(.82+room))*weight*mix(.76,0.25,distant);
     vec3 rgb=mix(vec3(.006,.014,.021),reflection,shine/alpha);
     if(flip>.5){
@@ -169649,7 +169880,9 @@ function reflectPort(){
  // 12 m range ended just behind the second jamb, cutting off that room.
  const facing=i&&!across&&wingAt(b.x,b.sign>0?foreDoor:aftDoor)
  const paired=facing&&facing<=save.rooms.length+(staging?1:0)
- const reach=paired?2*Math.abs(c.z-b.z)+aftDoor-foreDoor+.48:12
+ // The forward sight line crosses the gallery and terminates on
+ // the aft wall. A 12 m clip used to leave black sky in the doorway.
+ const reach=!id?aftDoor-c.z+.48:paired?2*Math.abs(c.z-b.z)+aftDoor-foreDoor+.48:12
  if(film.returnRange.value!==reach){
   film.returnRange.value=reach
   lastGlint=-Infinity
@@ -169694,7 +169927,13 @@ function reflectPort(){
   // steps more tightly because the reflected wearer moves too.
   const relaxed=quality===0,fine=quality===2
   const forward=relaxed?Math.min(.58,d*.117):fine?Math.min(.215,d*.048):Math.min(.47,d*.095)
-  if(!id&&d>(relaxed?1.4:fine?3.2:2.4)&&explorer.gait&&explorer.pace>.08&&walking&&
+  // Reprojection moves fixed fittings, but the wearer's reflected
+  // head follows the eye. Limit uncorrected motion on the pane to a
+  // contrast-weighted fraction of a pixel, relative to the capture.
+  const displacement=Math.hypot(cam.position.x-q.x,cam.position.y-q.y,.18*(d-side*(cam.position.z-c.z)))
+  const contrast=.075*film.weight.value*(1-.96*film.coating.value)
+  const lag=contrast*displacement*innerHeight*cabinEye.projectionMatrix.elements[5]/(4*d)
+  if(!id&&lag<(fine?.19:relaxed?.85:.38)&&d>(relaxed?1.4:fine?3.2:2.4)&&explorer.gait&&explorer.pace>.08&&walking&&
      t-lastGlint<(relaxed?290:fine?153:242)&&travel<forward*forward&&
      Math.abs(cam.position.x-q.x)<(fine?.05:.096)&&(alignment>.99994||glance)){
    stepReflection(pane,q,c,d,side)
@@ -170042,7 +170281,7 @@ function daylightAnchor(){
   roomCover.position.copy(roomCover.target.position).addScaledVector(portBlind.incoming,10.23)
   // The soft PCF path leaves the radius uniform free for angular spread.
   roomCover.shadow.radius=.0038+.014*portBlind.scatter
-  roomCover.intensity*=portBlind.transmission*(1-.85*portBlind.scatter)*(1-T.MathUtils.smoothstep(p.z,3.7,5.64))
+  roomCover.intensity*=portBlind.sunTransmission*(1-.85*portBlind.scatter)*(1-T.MathUtils.smoothstep(p.z,3.7,5.64))
  }
 }
 
