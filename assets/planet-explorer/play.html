@@ -667,6 +667,8 @@ nav svg{width:21px;height:21px}
 #shop.pets .furStudio .dyeRow{margin-top:9px;align-items:flex-end}
 #shop.pets .marking input{flex:1;min-width:60px;min-height:0;height:17px;accent-color:var(--mint);padding:0}
 .marking output{width:34px;text-align:right}
+#location #sofaBlink{position:absolute;top:calc(100% + 9px);left:0;max-width:min(75vw,300px);min-height:35px;border-radius:19px;background:#091925dc;border:1px solid #86c4bc82;color:var(--mint);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#location #sofaBlink:disabled{opacity:.88;color:#efcf94}
 .helloStudio .marking output{width:44px;font-variant-numeric:tabular-nums}
 #shop.pets #blinkBack{flex:1.4}
 #shop.pets .helloStudio .row button{min-height:37px}
@@ -83879,6 +83881,7 @@ function drawCabin(dt){
  if(brushing||gesture?.phase==='coat'){cabinEye.updateMatrixWorld();guideBrush(brushing||gesture)}
  if(draft?.guide)draft.guide.project()
  if(refit?.view==='sorrel')showSorrelPin()
+ blinkOffer()
  if(galleyRig?.cookRail)resolveSieve(cabinEye)
  curlSteam()
  solarMotion()
@@ -87567,10 +87570,35 @@ function tabbyTail(group,curves){
   }
  }
  const weights=[0,0,0,0,0],dir=V()
- let lastSit,lastFold,lastFlick,lastSweep,lastSeat,lastCouch
- return (sit,fold,sweep,flick,seat,turning,sofa=0,tip=0)=>{
-  if(!sofa&&!lastCouch&&sit===lastSit&&fold===lastFold&&sweep===lastSweep&&flick===lastFlick&&lastSeat===seat&&!turning)return
-  lastSeat=seat;lastCouch=sofa
+ // In a deep curl the chin pins the upper surface. Compress each
+ // cross section from below where the upholstery meets the coat.
+ function supportCurl(weight){
+  group.updateWorldMatrix(true,false)
+  const seat=sofaSeats[2],world=group.matrixWorld,skin=layers[0].local
+  for(let i=45;i<=124;i++){
+   const m=frames[i]
+   let low=1
+   for(let j=3;j<=7;j++){
+    point.fromArray(skin,3*(i*21+j)).applyMatrix4(m)
+    if(j===5)height[i]=Math.max(.012,m.elements[13]-point.y)
+    point.applyMatrix4(world)
+    const y=seatSurface(seat,point.x,point.z)
+    if(y!=null)low=Math.min(low,point.y-y)
+   }
+   gaps[i]=clamp(-low-.00045,0,.22*height[i])
+  }
+  for(let i=46;i<124;i++){
+   const lift=weight*T.MathUtils.smootherstep(i,46,57)*(1-T.MathUtils.smootherstep(i,120,124))*
+    (gaps[i-1]+2*gaps[i]+gaps[i+1])*.25
+   if(!lift)continue
+   const m=frames[i].elements,ratio=1-.5*lift/height[i]
+   m[1]*=ratio;m[5]*=ratio;m[9]*=ratio;m[13]+=.5*lift
+  }
+ }
+ let lastSit,lastFold,lastFlick,lastSweep,lastSeat,lastCouch,lastUnfurl,lastLoad
+ return (sit,fold,sweep,flick,seat,turning,sofa=0,tip=0,unfurl=0,loaded=false)=>{
+  if(!loaded&&!lastLoad&&!sofa&&!lastCouch&&!unfurl&&!lastUnfurl&&sit===lastSit&&fold===lastFold&&sweep===lastSweep&&flick===lastFlick&&lastSeat===seat&&!turning)return
+  lastSeat=seat;lastCouch=sofa;lastUnfurl=unfurl;lastLoad=loaded
   lastSit=sit;lastFold=fold;lastSweep=sweep;lastFlick=flick
   const loose=(1-fold)*(1-sweep)
   weights[0]=loose*(1-sit)*(1-flick)
@@ -87592,6 +87620,13 @@ function tabbyTail(group,curves){
     a+=sofa*(roundYaw[i]+T.MathUtils.smootherstep(u,.56,1)*(-.095+tip*.155))
     b+=sofa*roundPitch[i]
    }
+   if(unfurl){
+    const u=i/rows,release=T.MathUtils.smootherstep(u,.55,.835)
+    // Free the tucked paw without stretching the stripe spacing. The
+    // last bend trails the base and comes to rest outside the wrist.
+    a-=unfurl*release*(.668+.27*T.MathUtils.smootherstep(u,.83,1)+.103*tip)
+    b+=unfurl*.007*release
+   }
    const h=Math.cos(b)
    dir.set(-h*Math.sin(a),Math.sin(b),-h*Math.cos(a))
    if(guide)guide(posed[i],dir)
@@ -87608,6 +87643,7 @@ function tabbyTail(group,curves){
    mat.scale(side.set(taper*(1+fold*(.126*roll+.16*end)),taper,1))
    mat.elements[13]-=fold*(.0032*roll+.0025*end+.0038*ease(t,.952,1))
   }
+  if(loaded)supportCurl(T.MathUtils.smootherstep(fold,.55,.9))
   if(seat)restOnKnit(seat,group,layers[0],frames,fold)
   for(const {position,normal,row,local,slope,hair} of layers){
    const p=position.array,n=normal.array
@@ -88328,13 +88364,13 @@ function advanceChime(dt){
 // Frame the space where the caller and companion will meet. Yield as
 // soon as another action changes the view. Never pull the explorer along.
 let callView=null
-function frameReunion(pt){
+function frameReunion(pt,height=.385){
  callView=null
  if(resting||gesture||finder||petTrial||panel)return
  const {yaw,pitch}=cabinPose,{x,y,z}=cabinEye.position
  const dx=x-pt.x,dz=z-pt.z
  const endYaw=blendAngle(yaw,Math.atan2(dx,dz),1)
- const endPitch=clamp(Math.atan2(.385-y,Math.hypot(dx,dz)),-1.06,-.28)
+ const endPitch=clamp(Math.atan2(height-y,Math.hypot(dx,dz)),-1.06,-.28)
  callView={yaw,pitch,endYaw,endPitch,x,z,elapsed:0,lastYaw:yaw,lastPitch:pitch,
   duration:.92+Math.abs(endYaw-yaw)*.66}
 }
@@ -88372,11 +88408,11 @@ function boardingSong(p){
 }
 function helloStyle(p){
  const val=(k,d,a,b)=>Number.isFinite(p[k])?clamp(p[k],a,b):d
- return {reach:val('helloReach',83,0,100),angle:val('helloLean',5,-15,15),hold:val('helloHold',0,0,5)}
+ return {reach:val('helloReach',83,0,100),follow:val('helloFollow',72,0,100),angle:val('helloLean',5,-15,15),hold:val('helloHold',0,0,5)}
 }
 function greetingPose(p,notes,k){
  const s=helloStyle(p)
- return {end:Math.max(3.74,notes?notes.length*callInterval(p)+1.22:0)+(k?0:s.hold),reach:s.reach,lean:s.angle*pi/180}
+ return {end:Math.max(3.74,notes?notes.length*callInterval(p)+1.22:0)+(k?0:s.hold),reach:s.reach,follow:s.follow,lean:s.angle*pi/180}
 }
 function setGreeting(h,t){
  const ease=T.MathUtils.smootherstep,rest=1-ease(t,h.end-1.04,h.end)
@@ -88388,6 +88424,12 @@ function setGreeting(h,t){
  const glide=ease(t,.51,1.13)*(1-ease(t,h.end-.96,h.end-.39))
  h.stretch=h.reach*.01*glide
  h.clearance=h.reach*.01*Math.sin(pi*glide)
+ // Shift the second paw while the reaching paw is planted. Retract
+ // in reverse order, leaving the chin a resting place on the last beat.
+ const follow=ease(t,1.24,1.76)*(1-ease(t,h.end-1.54,h.end-1.01))
+ h.second=(h.follow??72)*.01*follow
+ h.transfer=(h.follow??72)*.01*Math.sin(pi*follow)
+ h.unfurl=ease(t,.46,1.18)*(1-ease(t,h.end-1.01,h.end-.48))
 }
 function cabinWelcome(){
  const k=save.pet,p=companion(),notes=boardingSong(p)
@@ -88396,6 +88438,54 @@ function cabinWelcome(){
  if(w.state!=='seat'||w.quilt||w.bed!=null||w.pouf||w.bunk||w.route||w.goal||w.wait<=.85||w.kneadAt!=null)return
  homeSignal={walker:w,k,t:0,...greetingPose(p,notes,k)}
  setGreeting(homeSignal,0)
+}
+// Reply in the cabin, sharing the wardrobe's daily award. Keep the
+// boarding tune separate so a second blink never replays the whistle.
+function canExchangeBlink(){
+ const w=walker
+ return !save.pet&&mode==='cabin'&&!panel&&!gesture&&!petTrial&&!finder&&!staging&&!resting&&!scopeView&&!seatPose&&
+  w.state==='seat'&&!w.quilt&&w.bed==null&&!w.pouf&&!w.bunk&&!w.route&&!w.goal&&w.wait>.85&&w.kneadAt==null&&
+  !$('#shop')&&!!$('#location')&&Math.abs(cabinEye.position.x)<3&&cabinEye.position.distanceToSquared(petModels[0].root.position)<18
+}
+function blinkOffer(){
+ let el=$('#sofaBlink')
+ if(!canExchangeBlink()||homeSignal?.answered){el?.remove();return}
+ if(!el){
+  el=document.createElement('button')
+  el.id='sofaBlink';el.className='sub'
+  el.onclick=offerSlowBlink
+  $('#location').append(el)
+ }
+ const h=homeSignal
+ const waiting=!!(h?.answerAt||h?.again)
+ const label=waiting?'Watching '+companion().name+'…':(h?.blink>.36?'Blink back':'Slow blink')+(matchMedia('(pointer:coarse)').matches?'':' · B')
+ if(el.textContent!==label)el.textContent=label
+ el.disabled=waiting
+}
+function offerSlowBlink(){
+ if(!canExchangeBlink()||homeSignal?.answered||homeSignal?.answerAt||homeSignal?.again)return
+ if(!homeSignal){
+  homeSignal={walker,k:0,t:0,...greetingPose(companion(),null,0)}
+  setGreeting(homeSignal,0)
+ }
+ const h=homeSignal
+ // A portrait display may show only the window on entry. Let the
+ // player finish turning to the sofa before the answering blink.
+ const m=petModels[0],at=m.root.localToWorld(V(0,.18,.13))
+ frameReunion(at,at.y)
+ const turn=callView
+ if(turn){
+  const arc=Math.hypot(turn.endYaw-turn.yaw,turn.endPitch-turn.pitch)
+  turn.duration=matchMedia('(prefers-reduced-motion: reduce)').matches?.001:.18+.72*arc
+ }
+ const ready=h.t+(turn?.duration??0)
+ if(ready<1.94)h.answerAt=Math.max(1.86,ready)
+ else if(h.t<h.end-1.54){
+  h.answerAt=Math.max(h.t+.83,ready+.41)
+  h.end=Math.max(h.end,h.answerAt+1.83)
+  h.echo=true
+ }else h.again=true
+ blinkOffer()
 }
 function listenAtHome(dt){
  const h=homeSignal
@@ -88409,10 +88499,23 @@ function listenAtHome(dt){
  // pose until the standing rig takes its weight through the paws.
  if(w.route&&w.wait<=0)return
  h.t+=dt
- if(h.t>=h.end){homeSignal=null;return}
+ if(h.t>=h.end){
+  homeSignal=null
+  if(h.again)offerSlowBlink()
+  return
+ }
  // Pause only the natural wait on the sofa. Calling, petting and
  // opening a workstation take precedence over finishing the greeting.
  setGreeting(h,h.t)
+ if(h.echo){
+  const x=h.t-h.answerAt
+  h.blink=Math.max(h.blink,T.MathUtils.smootherstep(x,-.36,-.02)*(1-T.MathUtils.smootherstep(x,.11,.55)))
+ }
+ if(h.answerAt&&h.t>=h.answerAt&&!h.answered&&canExchangeBlink()){
+  h.answered=true
+  const msg=rewardGreeting(companion(),companion().name+' blinks back')
+  persist();companionSound(0);tell(msg)
+ }
 }
 function scoreOnBoard(p){
  const notes=boardingSong(p)
@@ -88475,7 +88578,7 @@ function helloJob(){
  return {id:'slowHello',name:'A slow hello',place:'Companions · Sofa',prize:'1 heart · 1 yarn',
   path:'M3 11V3L9 7Q12 6 15 7L21 3V12Q21 21 12 21T3 11M6 13Q8 15 10 13M14 13Q16 15 18 13M11 17H13',
   text:'Watch '+esc(cat.name)+' stretch. Blink back as the eyes close, then save. Your cat will greet you this way when you come aboard during a sofa nap.',
-  tip:cat.helloDay>=puzzleDay()?'Today’s yarn is at the loom. Come back tomorrow for another slow blink.':'Drag through the greeting to find the blink at your own pace.'+(save.pet?' Saving makes '+esc(cat.name)+' your travelling companion.':''),
+  tip:cat.helloDay>=puzzleDay()?'Today’s yarn is at the loom. Come back tomorrow for another slow blink.':'Try Slow blink in the cabin during a sofa nap, or drag through the greeting here.'+(save.pet?' Saving makes '+esc(cat.name)+' your travelling companion.':''),
   actions:[['Cat greeting',()=>{backHome('pets');if(petTrial.index)pets(0);editHello()}],['Hand loom',()=>loom()]]}
 }
 function editHello(){
@@ -88527,6 +88630,7 @@ function helloCard(p,actions){
   '<div class="row">'+button('slowHello','Back to coat','sub')+'<button class="sub" id="helloSide">'+(h.side?'Face view':'Side view')+'</button></div>'+
   '<div class="tiny">'+esc(p.name)+' · On boarding</div>'+
   slider('helloReach','Paw stretch',style.reach,0,100,'%')+
+  slider('helloFollow','Second paw',style.follow,0,100,'%')+
   slider('helloLean','Head tilt',style.angle,-15,15,'°')+
   slider('helloHold','Linger',style.hold,0,5,'s')+
   '<div class="tiny">Slow motion</div>'+
@@ -88551,10 +88655,10 @@ function helloCard(p,actions){
    moving=true
    const k=el.dataset.hello
    p[k]=+el.value
-   el.nextElementSibling.textContent=p[k]+(k==='helloReach'?'%':k==='helloLean'?'°':'s')
+   el.nextElementSibling.textContent=p[k]+(k==='helloReach'||k==='helloFollow'?'%':k==='helloLean'?'°':'s')
    Object.assign(h,greetingPose(p,boardingSong(p),0))
    bar.max=Math.round(h.end*100)
-   h.t=k==='helloHold'?2.55:1.3;h.playing=k==='helloHold';h.missed=false
+   h.t=k==='helloHold'?2.55:k==='helloFollow'?1.79:1.3;h.playing=k==='helloHold';h.missed=false
    refresh()
   }
   el.onchange=()=>{moving=false}
@@ -88563,11 +88667,14 @@ function helloCard(p,actions){
 }
 function saveGreeting(p){
  if(!wardrobe[0].hello?.answered)return
+ return rewardGreeting(p)
+}
+function rewardGreeting(p,label='A slow blink'){
  if(!life.jobs.includes('slowHello'))life.jobs.push('slowHello')
  const today=puzzleDay()
- if(p.helloDay>=today)return 'A slow blink · Yarn already collected today'
+ if(p.helloDay>=today)return label+' · Yarn already collected today'
  p.helloDay=today;p.bond++;save.loom.yarn++
- return 'A slow blink · 1 heart and 1 yarn'
+ return label+' · 1 heart and 1 yarn'
 }
 
 
@@ -99597,7 +99704,11 @@ function jointedLimb(leg,fur,geometry,k,foot,paw){
  leg.add(upper,lower)
  upper.position.y=lower.position.y=elbow
  const inverse=new T.Matrix4().makeTranslation(0,-elbow,0)
- const skeleton=new T.Skeleton([upper,lower,foot],[inverse,inverse.clone(),new T.Matrix4().makeTranslation(0,.186,0)])
+ // Give the foreleg coat a separate wrist pivot. Pressure can flatten
+ // the long fur above the palm without lifting the underlying pads.
+ const wrist=fore?(foot.userData.wrist=new T.Bone()):foot
+ if(fore)wrist.matrixAutoUpdate=false
+ const skeleton=new T.Skeleton([upper,lower,wrist],[inverse,inverse.clone(),new T.Matrix4().makeTranslation(0,.186,0)])
  const coat=fitCoat(leg,geometry.clone(),fur,k,paw%2?'arm':'hock',paw)
  // Each strand inherits its skin weights at its follicle. Bending
  // the leg then preserves the comb direction right through the elbow.
@@ -99637,6 +99748,7 @@ function rigPet(root,fur,k){
    // Only bare pads and claws sit outside the continuous furred skin.
    const pads=shape.padMaterial??=new T.MeshStandardMaterial({color:k?0x392c28:0x774d46,roughness:.68})
    part(node(foot),toes,pads,0,0,0)
+   if(foot.userData.wrist)foot.add(foot.userData.wrist)
    if(k===1){
     const horn=shape.clawMaterial??=new T.MeshStandardMaterial({color:0x594238,roughness:.49})
     part(foot,fore?shape.foreClaws:shape.hindClaws,horn,0,0,0)
@@ -100190,7 +100302,10 @@ function walkFriend(dt,k){
   }else if(w.state==='seat'){
    if(w.bed!=null)restInNest(w,k,dt)
    const turn=(w.quilt?.rest??(together&&!w.bunk?-.24:perchFor(w.bunk,w.bed,w.pouf,k).rest))-w.angle
-   w.angle+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-dt*3.3,dt*3.3)
+   // Ease small changes in resting direction while the paws carry
+   // weight. In particular, a cat can share the sofa facing the owner.
+   const limit=!k&&!w.bunk&&!w.quilt&&!w.pouf&&w.bed==null?1.15:3.3
+   w.angle+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-dt*limit,dt*limit)
   }else if(w.state==='walk'){
    if(w.firstStep){
     w.firstStep.age+=dt
@@ -100365,7 +100480,10 @@ function walkFriend(dt,k){
  // at the elbow allows the near wrist to clear the tail and roll forward.
  const brace=!k&&welcome?welcome.rise*fold:0
  const reachOut=brace?welcome.stretch*fold:0
- const breast=brace*.39
+ const secondPaw=brace?welcome.second*fold:0
+ const transfer=brace?welcome.transfer*fold:0
+ const uncurlTip=brace?welcome.unfurl*fold:0
+ const breast=brace*.186
  const greet=welcome?welcome.lift:nap?nap.lift:goodnight?smooth(gesture.t,.04,.93)*(1-smooth(gesture.t,2.66,3.48)):0
  const gaze=w.quilt?quiltGaze():0
  const quiet=tucked*(1-greet)*(1-.59*gaze)
@@ -100398,9 +100516,8 @@ function walkFriend(dt,k){
  torso.rotation.x=0
  head.position.x=sideCurl*quiet
  head.position.y=blend(head.position.y,blend(k===2?.216:k===1?.229:.21,[.1715,.196,.247][k],1-greet),tucked)
- head.position.y+=.0024*breath*quiet+.049*brace
- head.position.z+=.023*brace
- head.position.z=blend(k===1?.234:.209,blend(k===1?.321:.296,[.211,.299,.221][k],1-greet),tucked)
+ head.position.y+=.0024*breath*quiet+.031*brace
+ head.position.z=blend(k===1?.234:.209,blend(k===1?.321:.296,[.211,.299,.221][k],1-greet),tucked)+.028*brace
  if(k===2){
   head.position.z+=.024*gather
   head.position.y-=.019*gather
@@ -100437,7 +100554,8 @@ function walkFriend(dt,k){
    item.position.x+=.015*beat*knead
   }
  }else if(!k){
-  torso.rotation.z=.039*loadSide-.019*brace
+  torso.rotation.z=.039*loadSide+.028*brace-.076*transfer
+  head.position.x+=.018*transfer-.011*reachOut
   torso.rotation.y=.042*loadSide
   head.position.y-=walking*(.023+.006*Math.sin(2*w.phase))
   head.position.z+=.014*walking
@@ -100499,13 +100617,17 @@ function walkFriend(dt,k){
    if(brace){
     // Translate the upper arm with the shoulder, keeping the pad
     // in seat space. The outstretched paw takes the weight last.
-    leg.position.y+=.061*brace
-    const glide=(s>0?.032:.062)*brace
+    leg.position.y+=.021*brace+s*.008*(welcome.clearance*fold-transfer)
+    const glide=s>0?.035*brace+.014*reachOut:.04*brace+.036*secondPaw
     leg.position.z+=glide;foot.position.z-=glide
     if(s>0){
-     foot.position.x+=.027*reachOut
-     foot.position.z+=.058*reachOut
-     foot.rotation.y+=.21*reachOut
+     foot.position.x+=.035*reachOut
+     foot.position.z+=.038*reachOut
+     foot.rotation.y+=.28*reachOut
+    }else{
+     foot.position.x+=.034*secondPaw
+     foot.position.z+=.092*secondPaw
+     foot.rotation.y-=.127*secondPaw
     }
    }
   }
@@ -100622,8 +100744,9 @@ function walkFriend(dt,k){
   const push=fore?knead*smooth(s*beat,-.26,.93):0
   const raised=fore?knead*smooth(-s*beat,.035,1):0
   const over=brace&&fore&&s>0?welcome.clearance*fold:0
-  const stretch=uncurl*(fore?.032:.019)+.036*raised+.019*over
-  foot.userData.pressure=push+(fore?brace*(s<0?.71:.5*(1-over)):0)
+  const other=fore&&s<0?transfer:0
+  const stretch=uncurl*(fore?.032:.019)+.036*raised+.019*over+.024*other
+  foot.userData.pressure=push+(fore?brace*(s<0?.71*(1-other):.5*(1-over)+.32*transfer):0)
   if(fore&&knead){
    leg.position.y+=.014*raised-.016*push
    leg.position.z+=.024*knead
@@ -100688,8 +100811,8 @@ function walkFriend(dt,k){
    turnLift=(fore?.036:.028)*Math.sin(pi*move)**1.28
   }else if(air&&t<.416){
    const launching=w.state==='down'&&!w.quilt&&!w.pouf&&!w.bunk&&w.bed==null
-   const start=fore?s<0?.005:.081:s>0?.009:launching?.123:.134
-   const end=fore?s<0?.132:.222:s>0?.167:.282
+   const start=fore?s<0?.005:sofaDescent?.074:.081:s>0?.009:sofaDescent?.126:launching?.123:.134
+   const end=fore?s<0?(sofaDescent?.147:.132):.222:s>0?.167:.282
    const move=clamp((t-start)/(end-start),0,1)
    const progress=smooth(move,0,1)
    // The back pair drives the jump. Release the horizontal anchor
@@ -100702,13 +100825,16 @@ function walkFriend(dt,k){
    const basis=(heading,x,z)=>V(x,0,z).applyAxisAngle(V(0,1,0),heading-w.angle)
    const x0=s*(fore?.088+(k===1?.009:k===0?-.006:0):k===2?.108:.088)
    const z0=fore?k===2?.181:.192:k===0?-.002:k===1?-.024:-.181
-   const src=basis(a,x0,z0)
-   const dest=basis(b,s*(fore?.088:.108),fore?.216:-.124)
+   // Start from the actual splayed toes on the sofa. Keep the
+   // leading wrist clear until the shoulders have turned over it.
+   const fan=sofaDescent&&!fore
+   const src=basis(a,x0+(fan?s*.025:0),z0+(fan?(s<0?.039:.026):0))
+   const dest=basis(b,s*(fore?.088:.108),fore?(sofaDescent&&s<0?.175:.216):-.124)
    const wrist=src.lerp(dest,progress).add(basis(0,perch.x-w.x,perch.z-w.z))
    foot.position.x=clamp(wrist.x-leg.position.x,-.087,.087)*out
-   foot.position.z=blend(foot.position.z,clamp(wrist.z-leg.position.z,-.137,.163),out)
-   const yaw=a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*progress-w.angle
-   foot.rotation.y=clamp(Math.atan2(Math.sin(yaw),Math.cos(yaw)),-.47,.47)*out
+   foot.position.z=blend(foot.position.z,clamp(wrist.z-leg.position.z,-.137,fan?.204:.163),out)
+   const yaw=a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*progress-w.angle+(fan?s*.163*(1-progress):0)
+   foot.rotation.y=clamp(Math.atan2(Math.sin(yaw),Math.cos(yaw)),sofaDescent&&fore?-.73:-.47,.47)*out
    // Start and end with zero vertical speed as the foam unloads.
    turnLift=(fore?.043:.036)*Math.sin(pi*move)**1.28
    if(fore)turnLift+=.042*smooth(t,.194,.241)
@@ -100891,7 +101017,7 @@ function walkFriend(dt,k){
    if(support)loadPouf(support,k,1,tucked)
    const sway=clamp((petTrial?.index===0?petTrial:save.pets[0]).tipSway??65,0,100)*.01
    const tip=sway*((1-.62*pleased)*Math.sin(1.66*time-.77)+.35*pleased*Math.sin(6.38*sincePass))
-   tail.userData.bend(parked,tucked,sweep,tail.userData.hook,support,w.pouf?.room&&(turning||air)?w.pouf:null,sofaWrap,tip)
+   tail.userData.bend(parked,tucked,sweep,tail.userData.hook,support,w.pouf?.room&&(turning||air)?w.pouf:null,sofaWrap,tip,uncurlTip,!!tailDrop&&tucked>.55)
    if(support)head.position.y-=((support.jawDrop||0)+.001*T.MathUtils.smootherstep(tucked,.85,1))*(1-greet)
   }
   else for(const layer of tail.children[0].children){
@@ -101049,7 +101175,7 @@ function walkFriend(dt,k){
   }
   // The tucked elbow bears the chest. The reaching elbow settles
   // slightly higher on the shoulder of the cushion.
-  const elbowDrop=fore?(k===1?.043:k===0?(s>0?(overSeat?.0816:.079):.085):0)*(tucked-.51*brace):0
+  const elbowDrop=fore?(k===1?.043:k===0?(s>0?(overSeat?.0816:.079):.085):0)*(tucked-.006*brace):0
   if(k===2&&!fore){
    // Carry the lower haunch with the returning ankle. The planted
    // foot is already solved against the deck. Do not drive it from
@@ -101070,6 +101196,12 @@ function walkFriend(dt,k){
    for(const layer of hip.children)layer.morphTargetInfluences[2]=flex
   }
   bendLeg(upper,lower,foot,fore,fold,leap,perched,elbowDrop,breath,extension)
+  if(foot.userData.wrist){
+   // Roll the cuff towards the elbow about a line through the sole.
+   const d=.39*brace,shear=.29*brace,wrist=foot.userData.wrist
+   wrist.matrix.set(1,0,0,0, 0,1-d,0,-.061*d, 0,-shear,1,-.061*shear, 0,0,0,1)
+   wrist.matrixWorldNeedsUpdate=true
+  }
   // Rotate about the elbow. On the wider sleeping dog, bring the
   // humerus under the shoulder blade without rotating the planted paw.
   if(fore){
@@ -101078,7 +101210,7 @@ function walkFriend(dt,k){
    // The near scapula slides in towards the spine as the chest
    // settles. The planted elbow stays beside the flank.
    const folded=k===1?s*.424:k===0&&s<0?-.365:reach
-   upper.rotation.z=blend(slope+reach+(k===0?s*.052*perched:0),folded,tucked)
+   upper.rotation.z=blend(slope+reach+(k===0?s*.052*perched:0),folded,tucked)+s*.144*brace
    if(!k&&(w.quilt||sun)&&!petTrial){
     // Slide the proximal humerus back into the shoulder as the
     // forearm takes the weight. Leave the elbow and wrist on target.
@@ -189718,6 +189850,7 @@ window.addEventListener('keydown',e=>{
   if(pressDeskPage(k==='pageup'?-1:1))e.preventDefault()
   return
  }
+ if(k==='b'&&!e.repeat&&mode==='cabin'&&$('#sofaBlink'))return offerSlowBlink()
  if(k==='h'&&mode==='cabin'&&$('#labelBtn'))flipLabels()
  if(k==='e'&&mode==='cabin'){
   if(jovSession)return leaveActivity()
