@@ -870,6 +870,19 @@ nav svg{width:21px;height:21px}
  #shop.quietBook button{min-height:44px;padding:7px 9px}
 }
 .fieldBook .flipLeaf{display:none}
+#shop.albumDesk{max-width:min(96vw,760px)}
+#shop.albumDesk label{display:inline-flex;gap:8px;align-items:center}
+#sealGrid{position:relative;display:grid;grid-template-columns:repeat(8,1fr);width:min(340px,100%);aspect-ratio:1;margin:10px auto;border:1px solid #d1b781;border-radius:12px;overflow:hidden}
+#sealGrid canvas{position:absolute;inset:0;width:100%;height:100%;margin:0;max-height:none;pointer-events:none;border-radius:0}
+#sealGrid button{position:relative;min-height:0;background:transparent;border:none;padding:0;border-radius:50%}
+#sealGrid button:hover,#sealGrid button:focus-visible{box-shadow:inset 0 0 0 2px #ffe1ad99}
+#sealGrid button[aria-pressed=false]::before{content:"";position:absolute;width:5px;height:5px;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff9dd;border-radius:50%}
+#albumLine{width:min(42vw,300px);font:17px Georgia,serif;padding:6px 8px}
+#albumInk{width:44px;height:34px;padding:1px}
+.printDetail{text-align:center}
+.life .printDetail img,.life #albumDetail{width:min(100%,540px);max-height:none;object-fit:contain;height:auto;margin:0 auto;border-radius:2px;cursor:default;touch-action:auto}
+.life .printDetail p{max-width:49ch;margin:14px auto;overflow-wrap:anywhere}
+.life .printDetail .written{text-align:left;white-space:pre-wrap}
 @media(max-aspect-ratio:84/100){.fieldBook .flipLeaf{display:inline-flex}}
 #shop.bookbind #imprint{height:33px;padding:5px 9px;margin-top:3px}
 #shop.piece [data-piece][aria-pressed=true]{background:#7ae8d223;border-color:#8de4ce87;color:#a6f6e7}
@@ -3200,7 +3213,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">45.2 MB</small>
+ <small id="launchSize">45.3 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -3236,7 +3249,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 45.2 MB'
+   size.textContent=pc+'% of 45.3 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -104255,7 +104268,7 @@ function seatMenu(a){
   home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
   return
  }
- home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+button('bookLight','Lamp')+button('bindBooks','Bookbinding'):a==='privateBed'?button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
+ home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+button('bookLight','Lamp')+button('bindBooks','Bookbinding'):a==='privateBed'?button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
 }
 function standUp(){
  seatPose=null
@@ -104273,6 +104286,7 @@ function activity(a,el){
   viewBefore=snapshot();openRefit(nightStandID)
   if(a==='letterReader'){letterLightEye();refitPanel()}
   break
+ case 'readAlbum':visitPrintAlbum();break
  case 'bunkPrints':bunkPrints(el.userData?.finish);break
  case 'paperLamp':
   if(resting)standUp()
@@ -105135,6 +105149,7 @@ function homeProjects(){
    text:'Survey a world. Use Sketch on page in the field journal. Draw your subject in two or more strokes. Keep the sketch, write an observation, log it and pin it to the board.',
    tip:'The faint illustration is a tracing guide. Only your ink appears on the finished page. Each further surveyed subject you draw and pin earns a seed.',
    actions:[['Field journal',()=>{closePanel();useObject(deskJournal.root.userData.use)}],['Survey lamp',edit(draftLightID)],['Field board',edit('fieldBoard')]]},
+  albumProject(),
   {id:'pagePrint',name:'A page from orbit',place:'Field journal · Aft bunk',prize:'1 dye + 1 seed',
    path:'M3 3h18v18H3zM6 15h12M6 18h8M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 12l13-6',
    text:'Survey a world, log an observation in the field journal and choose Frame this page. Save the print over your bunk.',
@@ -131236,6 +131251,429 @@ function duskJob(edit){
   actions:[['Style lamps',edit(crossIDs[1])],['Visit starboard',()=>visitGrowLamp(crossIDs[1])],['Visit port',()=>visitGrowLamp(crossIDs[0])],['Window garden',()=>backHome('garden')]]}
 }
 
+// All three panes travel along one rail. Their image is a single off-axis
+// view, addressed by world position so a sliding print moves under the light.
+let printMirror
+function printGlazing(g){
+ const reflection={value:null},strength={value:.03},haze={value:.68}
+ const layer=cabinShader({
+  transparent:true,depthWrite:false,
+  uniforms:{reflection,strength,haze},
+  vertexShader:`
+   varying vec3 sight;
+   varying vec2 address,gap;
+   void main(){
+    vec4 p=modelMatrix*vec4(position,1.);
+    sight=cameraPosition-p.xyz;
+    address=vec2(.5+p.x/4.4,(p.y-1.2)/1.26);
+    gap=position.xy;
+    gl_Position=projectionMatrix*viewMatrix*p;
+   }`,
+  fragmentShader:`
+   varying vec3 sight;
+   varying vec2 address,gap;
+   uniform sampler2D reflection;
+   uniform float strength,haze;
+   void main(){
+    vec3 v=normalize(sight);
+    float mu=abs(v.z);
+    vec2 edge=vec2(.422,.487)-abs(gap);
+    float d=min(edge.x,edge.y);
+    float rim=1.-smoothstep(.001,.008,d);
+    float bevel=1.-smoothstep(.0003,.0016,abs(d-.004));
+    // A second, softer return through 3 mm of crown glass.
+    vec2 offset=-v.xy*.006/sqrt(1.51*1.51-1.+mu*mu)/vec2(4.4,1.26);
+    vec3 front=texture2D(reflection,address,haze).rgb;
+    vec3 back=texture2D(reflection,address+offset,haze+.57).rgb;
+    float fresnel=strength+(1.-strength)*min(1.,strength*30.)*pow(1.-mu,5.);
+    vec3 tint=vec3(.81,.96,.91);
+    vec3 light=fresnel*mix(front,back*mix(vec3(1.),tint,.54+rim*.44),.44)+.012*rim*tint+.067*bevel*tint;
+    float opacity=min(.97,fresnel+.34*rim+.015);
+    gl_FragColor=vec4(light/opacity,opacity);
+   }`
+ })
+ const pane=part(g,new T.PlaneGeometry(.844,.974),layer,0,0,.039)
+ pane.renderOrder=8;pane.userData.noShadow=true
+ // The spacer separates the emulsion from the glass. A narrow gold
+ // sightline protects the cut edge along the inside of the wood.
+ const seal=new T.MeshStandardMaterial({color:0x352b22,roughness:.8})
+ const metal=new T.MeshStandardMaterial({color:0xb98954,roughness:.44,metalness:.61})
+ for(const s of [-1,1]){
+  box(g,seal,0,.485*s,.036,.844,.004,.006)
+  box(g,seal,.42*s,0,.036,.004,.966,.006)
+  box(g,metal,0,.486*s,.04,.844,.0016,.0013)
+  box(g,metal,.421*s,0,.04,.0016,.97,.0013)
+ }
+ return pane
+}
+function reflectPrintRail(){
+ if(!fieldFrames.size)return
+ const p=cabinEye.position,z=berth.position.z+4.201,d=z-p.z
+ if(d<.055||d>6.45||Math.abs(p.x)>4.35)return
+ const s=printMirror??={cam:new T.PerspectiveCamera(),vp:new T.Matrix4(),frustum:new T.Frustum(),pos:V(),last:-Infinity}
+ const {cam,vp,frustum}=s
+ cabinEye.updateMatrixWorld()
+ frustum.setFromProjectionMatrix(vp.multiplyMatrices(cabinEye.projectionMatrix,cabinEye.matrixWorldInverse))
+ let seen=false
+ for(const {pane} of fieldFrames.values()){
+  pane.updateWorldMatrix(true,false)
+  if(pane.material.uniforms.strength.value&&frustum.intersectsObject(pane))seen=true
+ }
+ if(!seen)return
+ const now=performance.now(),night=cabinEvening(),move=p.distanceToSquared(s.pos)
+ const lamp=alcove.lamp.light.intensity
+ if(s.target&&s.night===night&&s.lamp===lamp&&now-s.last<(move<.000001?415:78)&&move<.006)return
+ const target=s.target??=paneTarget(576,166)
+ const near=d+.002,k=near/d
+ cam.position.set(p.x,p.y,z+d)
+ cam.near=near;cam.far=d+22
+ cam.projectionMatrix.makePerspective((-2.2-p.x)*k,(2.2-p.x)*k,(2.46-p.y)*k,(1.2-p.y)*k,near,cam.far)
+ cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+ cam.updateMatrixWorld()
+ const original=renderer.getRenderTarget(),auto=renderer.shadowMap.autoUpdate
+ const dress=explorer.root.visible&&!explorer.kit?.helmet.visible
+ try{
+  for(const {pane} of fieldFrames.values())pane.visible=false
+  if(roomCover.shadow.map)renderer.shadowMap.autoUpdate=false
+  if(dress){
+   showSurveyKit(true)
+   explorer.kit.helmet.rotation.set(clamp(cabinPose.pitch,-.84,.67),cabinPose.yaw,0,'YXZ')
+  }
+  renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear()
+  beyondEye.quaternion.copy(rot).multiply(portRotation)
+  beyondEye.projectionMatrix.copy(cam.projectionMatrix)
+  for(const i of [10,14])beyondEye.projectionMatrix.elements[i]=eye.projectionMatrix.elements[i]
+  beyondEye.projectionMatrixInverse.copy(beyondEye.projectionMatrix).invert()
+  renderer.render(sky,beyondEye);renderer.clearDepth()
+  renderer.render(space,beyondEye);renderer.clearDepth()
+  drawFittings(cam,null,null,target)
+ }finally{
+  for(const {pane} of fieldFrames.values()){
+   pane.visible=true;pane.material.uniforms.reflection.value=target.texture
+  }
+  if(dress)showSurveyKit(false)
+  renderer.setRenderTarget(original);renderer.shadowMap.autoUpdate=auto
+ }
+ s.pos.copy(p);s.last=now;s.night=night;s.lamp=lamp
+}
+
+function albumPin(g){
+ const {rails}=g.userData.moulding
+ const brass=new T.MeshStandardMaterial({color:0xe6b666,metalness:.55,roughness:.315})
+ const mould=rails[0].geometry
+ if(!mould.boundingBox)mould.computeBoundingBox()
+ const clip=node(g,0,.497,mould.boundingBox.max.z+.001)
+ const ink=new T.MeshStandardMaterial({color:0x365354,metalness:.14,roughness:.29})
+ mill(clip,brass,0,.011,-.006,.106,.034,.017,.0035)
+ mill(clip,brass,0,-.001,.003,.076,.059,.005,.002)
+ mill(clip,ink,0,-.001,.005,.071,.054,.003,.0013)
+ const wire=node(clip,0,-.001,.0069)
+ for(const s of [-1,1]){
+  const screw=tube(clip,graphite,.045*s,.011,.003,.0036,.002)
+  screw.rotation.x=pi/2
+  box(clip,brass,.045*s,.011,.004,.005,.0007,.0007).rotation.z=.47*s
+ }
+ clip.visible=false
+ return {clip,ink,wire,brass}
+}
+// The badge uses the same points as the ink impression. Build its
+// raised wire and rivets only for the selected print.
+function setAlbumWire(pin,dots){
+ const key=dots.join()
+ if(pin.key===key)return
+ pin.key=key
+ const {wire,brass}=pin
+ wire.clear()
+ let last
+ for(const [i,dot] of dots.entries()){
+  const x=(dot%8-3.5)*.0062,y=(3.5-(dot>>3))*.0062
+  const r=i?.00215:.0031
+  oval(wire,brass,x,y,.0008,r,r,.0015)
+  if(last){
+   const dx=x-last.x,dy=y-last.y
+   box(wire,brass,x-dx/2,y-dy/2,0,Math.hypot(dx,dy),.00155,.0009).rotation.z=Math.atan2(dy,dx)
+  }
+  last={x,y}
+ }
+}
+function albumSeal(book){
+ const {trial,index}=book.album,history=[]
+ let dots=[...trial.dots]
+ const apply=()=>{
+  trial.dots=dots
+  closePanel();albumSpread(book,index,false)
+ }
+ ui(()=>page('Constellation seal','<p>Tap stars in order to join them. Tap again to remove one. Use 3 to 16 stars. The same design goes on your favourite frame.</p>'+
+  '<div id="sealGrid"><canvas width="640" height="640" aria-hidden="true"></canvas>'+
+  Array.from({length:64},(_,i)=>'<button aria-label="Star '+(i%8+1)+', '+(1+(i>>3))+'" data-peg="'+i+'"></button>').join('')+
+  '</div><p id="sealCount" role="status"></p>'+
+  row(tap('Undo',()=>{dots=history.pop();show()},'sub','id="sealUndo"'),
+   tap('Clear',()=>set([])),tap('Copy desk stamp',()=>set((save.interiors?.blotter?.dots??padStars).slice(0,16))))+
+  row(tap('Cancel',closePanel),tap('Use seal',apply,'primary','id="keepSeal"')),null,'Print album  /  Personal mark'))
+ const grid=$('#sealGrid'),c=grid.querySelector('canvas').getContext('2d')
+ function show(){
+  c.fillStyle=trial.ink;c.fillRect(0,0,640,640)
+  c.fillStyle='#0e151c88';c.fillRect(0,0,640,640)
+  for(const b of grid.querySelectorAll('button'))b.setAttribute('aria-pressed',String(dots.includes(+b.dataset.peg)))
+  c.fillStyle=c.strokeStyle='#ffd994'
+  punchStars(c,dots,40,40,80,15)
+  $('#sealCount').textContent=dots.length+' / 16 stars'+(dots.length<3?' · Add '+(3-dots.length)+' more':dots.length===16?' · Remove one to add another':'')
+  $('#sealUndo').disabled=!history.length
+  $('#keepSeal').disabled=dots.length<3
+ }
+ function set(next){
+  if(next.length>16)return
+  history.push(dots);dots=next;show()
+ }
+ grid.onclick=e=>{
+  const b=e.target.closest('button')
+  if(!b)return
+  const i=+b.dataset.peg
+  set(dots.includes(i)?dots.filter(x=>x!==i):[...dots,i])
+ }
+ show()
+}
+
+function showAlbumPin(){
+ for(const [id,{pin}] of fieldFrames){
+  pin.clip.visible=life.albumSign?.id===id
+  if(pin.clip.visible){
+   pin.ink.color.set(life.albumSign.ink)
+   setAlbumWire(pin,life.albumSign.dots||padStars)
+  }
+ }
+}
+// A proof album for the three prints actually hung above the bunk.
+// Keep references to the slots, never copies of private notes or photos.
+function albumItem(index){
+ const id=fieldIDs[index],v=save.interiors?.[id]||{},frame=fieldFrames.get(id)
+ const o=fieldSubject(id,v),photo=!v.hidePhoto&&life.frames[index]
+ const data=photo&&getPhoto(photo)
+ const meta=data&&life.photos.find(item=>item.id===photo)
+ const note=!data&&framedEntry(o,v)
+ const excerpt=note&&excerptLines(frame.c,note,v)
+ const title=data?meta?.title||'Album photo':o.name
+ const caption=data?'Photo studio':v.caption?.trim()||'Aster observatory collection'
+ const copy=data?[meta?.date,meta?.meta].filter(Boolean).join(' · '):note?excerpt.lines.join('\n'):o.lesson
+ const source=data?'Photograph':note?note.date+' TDB · Page '+(excerpt.page+1)+' of '+excerpt.total:o.kind+' · '+fieldMetric(o)
+ return {index,id,frame,o,title,caption,copy,source,note,data}
+}
+function albumProject(){
+ const signed=life.albumSign
+ return {id:'lastLight',name:'Last light',place:'Aft bunk · Print album',prize:'1 dye + daily seed',
+  path:'M2 5Q7 3 12 6Q17 3 22 5V20Q17 18 12 21Q7 18 2 20ZM12 6V21M17 8V15M14 11.5H20',
+  text:'Settle on the bunk with your three prints. Choose a favourite frame and sign the album. Switch to evening lights and stamp a star on its page.',
+  tip:life.albumDay===puzzleDay()?'Today’s star is in the album. Return tomorrow to add another.':signed?'Your album opens at frame 0'+(fieldIDs.indexOf(signed.id)+1)+'. The first star earns a dye, and each day’s star earns a seed.':'Use Field prints to hang a journal page or swap a photograph. The album follows your wall.',
+  actions:[['Read in bed',()=>visitPrintAlbum()],['Field prints',()=>bunkPrints()]]}
+}
+function visitPrintAlbum(id){
+ if(travel)finishTravel(true)
+ if(mode!=='cabin'||$('#shop')||resting&&seatPose?.a!=='sleep')enterCabin()
+ closePanel()
+ const index=Math.max(0,fieldIDs.indexOf(id||life.albumSign?.id))
+ if(seatPose?.a==='sleep')return openPrintAlbum(index)
+ takeSeat('sleep')
+ if(gesture)gesture.albumIndex=index
+}
+function openPrintAlbum(index){
+ const item=albumItem(index),mesh=prepareGuide(item.o)
+ const lift=matchMedia('(prefers-reduced-motion: reduce)').matches?1:0
+ const album={index,images:new Map()}
+ folio={...mesh,album,o:item.o,lift,opening:lift?null:{grasp:1},startPitch:seatPose.pitch,showPlate:false}
+ // The cloth and bookmark come from the binding of the opening subject.
+ ledgerMesh.leaf??=makeLeaf(folio)
+ folio.leaf=ledgerMesh.leaf
+ albumSpread(folio,index,false)
+ resetLeaf(folio)
+ holdGuide(folio.root)
+ albumBar(folio)
+}
+function albumPhoto(book,item){
+ if(!item.data)return item.frame.c.canvas
+ const images=book.album.images
+ if(!images.has(item.index)){
+  const image=new Image()
+  images.set(item.index,image)
+  image.onload=()=>{
+   if(folio!==book)return
+   if(!book.turn&&book.album.index===item.index)albumSpread(book,item.index,false)
+  }
+  image.src=item.data
+ }
+ const photo=images.get(item.index)
+ return photo.naturalWidth?photo:null
+}
+function albumStars(c,sign){
+ const count=life.albumStars||0
+ c.save()
+ c.strokeStyle=sign.ink;c.fillStyle=sign.ink;c.lineWidth=1.8
+ c.translate(100,811)
+ const arc=[8,-6,-22,-27,-21,-6,8]
+ for(let i=0;i<7;i++){
+  c.save();c.translate(64*i,arc[i])
+  c.beginPath()
+  for(let j=0;j<16;j++){
+   const a=j*pi/8,r=j%2?5:j%4?12:21
+   c.lineTo(r*Math.cos(a),r*Math.sin(a))
+  }
+  c.closePath()
+  if(i<(count?1+(count-1)%7:0))c.fill()
+  else{c.globalAlpha=.39;c.stroke()}
+  c.restore()
+ }
+ c.restore()
+}
+function albumSpread(book,index,extra){
+ const item=albumItem(index),{title,caption,copy,source,note}=item
+ const sign=book.album.trial||life.albumSign,marked=sign?.id===item.id
+ for(const page of book.pages){
+  const c=extra?page.print:page.c
+  c.save()
+  guidePaper(c,'0'+(index+1)+'    /    '+(page.right?note?'OBSERVATION':'FIELD NOTES':'BUNK COLLECTION'))
+  if(!page.right){
+   const image=albumPhoto(book,item)
+   c.fillStyle='#523b2266';c.shadowColor='#382313aa';c.shadowBlur=17;c.shadowOffsetY=10
+   c.fillRect(79,151,610,712)
+   c.shadowColor='transparent'
+   c.fillStyle='#fff8e6';c.fillRect(79,151,610,712)
+   if(image){
+    const k=Math.min(592/image.width,692/image.height)
+    c.drawImage(image,384-image.width*k/2,507-image.height*k/2,image.width*k,image.height*k)
+   }
+   // Four folded photograph corners, with a fine turned edge.
+   for(let j=0;j<4;j++){
+    c.save();c.translate(j===1||j===2?690:78,j>1?865:150)
+    c.rotate(j*pi/2)
+    c.beginPath();c.moveTo(0,0);c.lineTo(65,0);c.lineTo(0,65);c.closePath()
+    c.fillStyle=marked?sign.ink:'#4a3831';c.fill()
+    c.strokeStyle='#d8ad65';c.lineWidth=3;c.beginPath();c.moveTo(52,0);c.lineTo(0,52);c.stroke()
+    c.restore()
+   }
+   c.fillStyle='#503523';c.font='italic 29px Georgia,serif';c.textAlign='center'
+   c.fillText(caption,384,902,595)
+  }else{
+   c.fillStyle='#272623';c.font='64px Georgia,serif';c.fillText(title,73,205,607)
+   c.font='bold 23px monospace';c.fillStyle='#8a4b32';c.fillText(source,75,253,604)
+   c.fillStyle=note?.ink||'#273944'
+   let size=note?38:41,lines
+   do{
+    c.font=(note?'italic ':'')+size+'px Georgia,serif'
+    lines=note?copy.split('\n'):journalLines(c,copy||caption,597).lines
+    if(lines.length*size*1.18<=470||size<=17)break
+    size--
+   }while(true)
+   lines.forEach((line,i)=>c.fillText(line,78,306+i*size*1.18,603))
+   if(marked){
+    albumStars(c,sign)
+    c.save()
+    c.fillStyle=c.strokeStyle=sign.ink
+    punchStars(c,sign.dots||padStars,534,751,17,6.5)
+    c.restore()
+    c.fillStyle=sign.ink;c.font='italic 39px Georgia,serif';c.fillText(sign.line||'Last light',77,884,598)
+   }
+  }
+  c.font='bold 21px monospace';c.fillStyle='#79523f';c.textAlign=page.right?'left':'right'
+  c.fillText(marked?'✦   FAVOURITE':'A S T E R   /   PRINTS',page.right?76:692,962,345)
+  c.restore()
+  const map=extra?page.extra:page.map
+  map.needsUpdate=true
+ }
+}
+// The existing animated leaf has a front and a back spread. Rebase
+// these two buffers at the end of each turn, without allocating new maps.
+function loadAlbumTurn(book,forward){
+ const a=book.album,index=a.index
+ a.next=(index+(forward?1:2))%3
+ a.forward=forward
+ if(!forward)albumSpread(book,index,true)
+ albumSpread(book,a.next,forward)
+ book.comparing=!forward
+}
+function landAlbum(book){
+ const a=book.album
+ if(a.next!=null&&a.forward===book.comparing)a.index=a.next
+ a.next=null
+ book.comparing=false
+ albumSpread(book,a.index,false)
+ resetLeaf(book)
+ book.o=albumItem(a.index).o
+}
+function turnAlbum(book,forward){
+ if(book.pull||book.album.trial)return
+ if(book.turn)finishLeaf(book)
+ loadAlbumTurn(book,forward)
+ book.comparing=forward;book.showPlate=false
+ book.turn={progress:forward?0:1}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)finishLeaf(book)
+ albumBar(book)
+}
+function albumBar(book){
+ const a=book.album
+ const idx=book.turn?.progress!=null&&a.forward===book.comparing?a.next:a.index
+ const item=albumItem(idx),picked=life.albumSign?.id===item.id
+ const btn=(key,label,cl='sub',attrs='')=>button('guideCmd',label,cl,'data-guide="'+key+'" '+attrs)
+ if(a.trial){
+  home.innerHTML='<div id="shop" class="fieldBook albumDesk"><div class="row">'+
+   '<label>Inscription <input id="albumLine" maxlength="36" autocomplete="off" value="'+esc(a.trial.line)+'"></label>'+
+   '<label>Ink <input id="albumInk" type="color" value="'+esc(a.trial.ink)+'"></label></div>'+
+   '<div class="row">'+btn('back','Cancel')+btn('seal','Design seal')+(picked?btn('clear','Remove favourite'):'')+btn('save','Save favourite','primary')+'</div></div>'
+  $('#albumLine').oninput=$('#albumInk').oninput=()=>{
+   a.trial.line=$('#albumLine').value;a.trial.ink=$('#albumInk').value
+   albumSpread(book,a.index,false)
+  }
+  return
+ }
+ const evening=save.dim,today=life.albumDay===puzzleDay()
+ const status=picked?(today?'Today’s star is stamped':evening?'Stamp a star for a seed':'Choose Evening to stamp a star'):'Choose a favourite to sign this page'
+ home.innerHTML='<div id="shop" class="fieldBook albumDesk"><div id="bookAnswer" role="status">0'+(idx+1)+' / 03 · '+esc(item.title)+' · '+status+'</div><div class="row">'+
+  btn('prev','Previous')+btn('next','Next')+btn('face',book.showPlate?'Notes':'Print','sub flipLeaf')+
+  btn('read','Enlarge')+btn('sign',picked?'Edit favourite':'Favourite')+
+  btn('light',evening?'Day':'Evening')+
+  (picked&&evening&&!today?btn('star','Stamp star','primary'):'')+
+  btn('close','Close')+'</div></div>'
+}
+function albumDetail(item,back=null){
+ const {data,title,caption,source,copy,frame,id}=item
+ const dedication=life.albumSign?.id===id?life.albumSign.line:''
+ const picture=data?'<img src="'+esc(data)+'" alt="'+esc(title)+'">':'<canvas id="albumDetail" width="844" height="974" aria-label="'+esc(title)+'"></canvas>'
+ ui(()=>page(esc(title),'<div class="printDetail">'+picture+'<p>'+esc(caption)+'</p><small>'+esc(source)+'</small>'+
+  '<p class="largeType written">'+esc(copy||'')+'</p>'+(dedication?'<p class="largeType"><em>'+esc(dedication)+'</em></p>':'')+
+  (back?row(tap('Read in bed',()=>visitPrintAlbum(id))):'')+'</div>',back,'Aft bunk  /  Print 0'+(item.index+1)))
+ if(!data)$('#albumDetail').getContext('2d').drawImage(frame.c.canvas,0,0)
+}
+function albumCommand(book,key){
+ const a=book.album
+ if(key==='close')return closeGuide()
+ if(book.pull)return
+ if(book.turn)finishLeaf(book)
+ const item=albumItem(a.index)
+ if(key==='prev'||key==='next')return turnAlbum(book,key==='next')
+ if(key==='read')return albumDetail(item)
+ if(key==='face')book.showPlate=!book.showPlate
+ if(key==='light')changeLight()
+ if(key==='sign'){
+  a.wasPlate=book.showPlate;book.showPlate=false
+  a.trial={line:'',ink:'#365354',dots:padStars,...life.albumSign,id:item.id}
+ }
+ if(key==='seal'&&a.trial)return albumSeal(book)
+ if(a.trial&&['save','clear','back'].includes(key)){
+  if(key==='save')life.albumSign={...a.trial,line:a.trial.line.trim()}
+  if(key==='clear')delete life.albumSign
+  if(key!=='back'){showAlbumPin();persist()}
+  a.trial=null;book.showPlate=a.wasPlate
+ }
+ if(key==='star'&&save.dim&&life.albumSign?.id===item.id&&life.albumDay!==puzzleDay()){
+  life.albumDay=puzzleDay()
+  life.albumStars=(life.albumStars||0)+1
+  const first=!life.jobs.includes('lastLight')
+  if(first){life.jobs.push('lastLight');save.loom.dye++}
+  save.seeds++;persist();book.showPlate=false
+  tell('Last light · '+life.albumStars+' '+(life.albumStars===1?'star':'stars')+' · 1 seed'+(first?' + 1 dye':''))
+ }
+ albumSpread(book,a.index,false)
+ albumBar(book)
+}
+
 // Album slots keep their original order, increasing in ship x.
 const fieldIDs=['fieldSaturn','fieldEuropa','fieldMars']
 const fieldFrames=new Map(),fieldImages=new Map()
@@ -131245,7 +131683,6 @@ function fitFieldPrints(){
  const shade=canvas(320,356)
  shade.shadowBlur=14;shade.shadowColor='#000';shade.fillRect(32,32,256,292)
  const contact=new T.MeshBasicMaterial({map:texture(shade),transparent:true,opacity:.65,depthWrite:false})
- const glass=new T.MeshStandardMaterial({metalness:1,roughness:.216,transparent:true,opacity:.03,depthWrite:false})
  for(const y of [1.51,2.05]){
   mill(berth,graphite,0,y,4.302,4.2,.036,.03,.006)
   box(berth,alcove.brass,0,y+.009,4.286,4.18,.003,.003)
@@ -131262,13 +131699,12 @@ function fitFieldPrints(){
   rails.forEach(m=>{m.name=id;m.userData.portrait=true})
   const back=part(g,new T.PlaneGeometry(1.1375,1.265),contact,0,-.026,-.075)
   back.raycast=()=>{}
-  const pane=part(g,new T.PlaneGeometry(.844,.974),i?glass.clone():glass,0,0,.038)
-  pane.userData.noShadow=true
+  const pane=printGlazing(g)
   const c=canvas(844,974),map=texture(c)
   map.anisotropy=4
   const plate=part(g,new T.PlaneGeometry(.844,.974),new T.MeshStandardMaterial({map}),0,0,.033)
   finishPaper(plate,.844,.974,{toner:0,tooth:64,gloss:14})
-  fieldFrames.set(id,{i,x,g,f,c,plate,pane,stock:[699,502,499][i]})
+  fieldFrames.set(id,{i,x,g,f,c,plate,pane,pin:albumPin(g),stock:[699,502,499][i]})
  })
 }
 function fieldSubject(id,v){
@@ -131413,10 +131849,13 @@ function drawFieldPrint(frame,o,v){
  plate.material.map.needsUpdate=true
 }
 function syncFieldPrints(d){
+ showAlbumPin()
  for(const [id,frame] of fieldFrames){
   const v=d[id]||{}
   frame.f.position.y=1.78+clamp(v.raise||0,-.02,.095)
-  frame.pane.material.opacity=(v.reflection??3)/100
+  const u=frame.pane.material.uniforms
+  u.strength.value=(v.reflection??3)/100
+  u.haze.value=(v.printHaze??17)*.04
   shapeRails(frame.g,v)
   drawFieldPrint(frame,fieldSubject(id,v),v)
  }
@@ -131464,6 +131903,7 @@ function fieldPrintControls(id,v,select,btn){
   finishDial('ribbonWidth','Inlay width',0,6,.5,v.ribbonWidth??3,1,' mm')+
   finishDial('ribbonAt','Inlay centre',16,22,1,v.ribbonAt??19,1,' mm')+
   finishDial('reflection','Glass reflection',0,16,1,v.reflection??3,1,'%')+
+  finishDial('printHaze','Glass diffusion',0,100,1,v.printHaze??17,1,'%')+
   '</div><div class="tiny">Frame finish</div>'
 }
 function wireFieldPrint(){
@@ -131518,7 +131958,7 @@ function frameDiscovery(o,note=null,page=0){
 function bunkPrints(selected){
  const d=save.interiors||{}
  const ids=fieldFrames.has(selected)?[selected]:fieldIDs
- ui(()=>page('Field prints',ids.map(id=>{
+ ui(()=>page('Field prints',row(tap('Read in bed',()=>visitPrintAlbum(fieldFrames.has(selected)?selected:null),'primary'))+ids.map(id=>{
   const {i}=fieldFrames.get(id),v=d[id]||{},o=fieldSubject(id,v)
   const photo=!v.hidePhoto&&life.frames[i]&&getPhoto(life.frames[i])
   const name=photo?life.photos.find(p=>p.id===life.frames[i])?.title||'Album photo':o.name
@@ -131526,7 +131966,8 @@ function bunkPrints(selected){
   return '<div class="fieldEntry">'+(photo?'<img alt="" src="'+photo+'">':'<canvas id="plate'+i+'" width="216" height="250"></canvas>')+
    '<div><h3>0'+(i+1)+' · '+esc(name)+'</h3><p>'+esc(label)+'</p>'+
    (photo?'':'<small>'+esc(o.kind)+' · '+esc(fieldMetric(o))+'</small>')+
-   row(photo?tap('Album',studio):found(o)?tap('Read survey',()=>record(o)):button('journal','Open Atlas'),
+   row(tap('Enlarge 0'+(i+1),()=>albumDetail(albumItem(i),()=>bunkPrints(selected))),
+    photo?tap('Album',studio):found(o)?tap('Read survey',()=>record(o)):button('journal','Open Atlas'),
     tap('Edit frame 0'+(i+1),()=>{
      closePanel();if(resting)standUp()
      viewBefore=snapshot();openRefit(id)
@@ -172819,6 +173260,7 @@ function drawThroughHatch(){
  if(asleep)shadow.autoUpdate=false
  let pane
  try{
+  reflectPrintRail()
   pane=reflectPicture()
   if(pane)pane.visible=true
   drawFittings(cabinEye,hidden,screened)
@@ -186274,6 +186716,7 @@ function closeGuide(immediate=false,after){
  if(seatPose){cabinPose.pitch=seatPose.pitch;seatMenu(seatPose.a)}
 }
 function readerBar(){
+ if(folio.album)return albumBar(folio)
  const {o,choices,done}=folio
  const cmd=(key,name,cls='sub')=>button('guideCmd',name,cls,'data-guide="'+key+'"')
  if(folio.comparing)return comparisonBar(folio,cmd)
@@ -186296,6 +186739,7 @@ function guidePicker(){
  $('#findGuide').oninput=filter;filter()
 }
 function guideCommand(key){
+ if(folio.album)return albumCommand(folio,key)
  const {o}=folio
  if(key==='compare'||key==='notes')return turnPage(folio,key==='compare')
  if(key==='sizeText')return page('Relative size',[o,folio.peer].map((world,i)=>
@@ -186582,9 +187026,11 @@ function setSpread(book,comparison,turning=false){
 function resetLeaf(book){setSpread(book,false)}
 function finishLeaf(book){
  book.turn=null
+ if(book.album)return landAlbum(book)
  setSpread(book,book.comparing)
 }
 function prepareLeaf(book,forward){
+ if(book.album)return loadAlbumTurn(book,forward)
  if(!ledgerMesh.leaf)ledgerMesh.leaf=makeLeaf(book)
  book.leaf=ledgerMesh.leaf
  if(forward){
@@ -186597,7 +187043,7 @@ function prepareLeaf(book,forward){
 // Pick the paper itself, including the offset lens used to read one
 // page at phone width. Drag distance is measured in projected page widths.
 function takeLeaf(book,e){
- if(!e.isPrimary||e.button!==0||book.visit||book.opening||book.waiting||book.turn||book.pull||!(book.o.r>0))return
+ if(!e.isPrimary||e.button!==0||book.visit||book.opening||book.waiting||book.turn||book.pull||book.album?.trial||!book.album&&!(book.o.r>0))return
  const ray=new T.Raycaster()
  ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
  const sheets=['recto','verso'].map(name=>book.root.getObjectByName(name))
@@ -186613,6 +187059,7 @@ function takeLeaf(book,e){
 function pullLeaf(book,e,end=false,cancel=false){
  const drag=book.pull
  if(!drag||drag.id!==e.pointerId)return
+ if(book.album&&!drag.started)drag.forward=e.clientX<drag.start
  const d=(drag.start-e.clientX)*(drag.forward?1:-1)
  if(!cancel){
   if(d>7&&d>Math.abs(e.clientY-drag.y)*.72&&!drag.started){
@@ -186640,6 +187087,7 @@ function pullLeaf(book,e,end=false,cancel=false){
  // The timed animation takes over at the exact angle the hand released.
 }
 function turnPage(book,forward){
+ if(book.album)return turnAlbum(book,forward)
  if(book.visit)return
  if(book.pull){book.pull=null;if(book.turn)finishLeaf(book)}
  if(!!book.comparing===forward)return
@@ -196659,6 +197107,7 @@ function updateUse(dt){
   if(t>=(s.windowSet?2.58:1.31)){
    if(up){resting=null;seatPose=null;snuggle=null;finish(j.afterRise)}
    else{seatPose=s;snuggle=s.a;resting={p:s.aisle.clone(),yaw:s.yaw,pitch:-.19};finish(()=>{
+    if(j.albumIndex!=null)return openPrintAlbum(j.albumIndex)
     if(j.edition!==undefined)return readGuide(j.edition)
     seatMenu(s.a)
     if(s.windowSet)nookReward(s)
@@ -198443,6 +198892,7 @@ window.addEventListener('keydown',e=>{
  if(!panel&&(mode!=='cabin'||!$('#shop'))&&!scopeView&&k==='p'&&!e.repeat)return cameraMode(mode==='cabin')
  if(k==='escape'){
   if(panel)closePanel()
+  else if(folio?.album?.trial)albumCommand(folio,'back')
   else if(folio)closeGuide()
   else if(markTrial)inkCommand('discard')
   else if(refit?.handTies)tieAction('tiesCancel')
