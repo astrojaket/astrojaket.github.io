@@ -699,6 +699,8 @@ nav svg{width:21px;height:21px}
 @media(max-width:700px){
  #shop.pets:has(.lensStudio){max-height:51dvh}
  #shop.pets:has(.lensStudio)~#turnPet{bottom:calc(51dvh + 10px)}
+ #shop.pets:has(#fleckHint)~#turnPet{display:none}
+ #shop.pets:has(#fleckHint) button:not(.close){min-height:34px}
  #shop.pets .inkTabs{margin:3px 0 5px}
  .inkRead{margin:4px 0}
 }
@@ -83951,7 +83953,7 @@ function drawCabin(dt){
   const width=Math.max(220,mobile?innerWidth:innerWidth-361)
   cabinEye.fov=360/pi*Math.atan(Math.max(mobile?.95:.651,.668*innerHeight/width))
  }
- if(petTrial&&irisClose())cabinEye.fov=innerWidth<=700?56:32
+ if(petTrial&&irisClose())cabinEye.fov=fleckStudio()?360/pi*Math.atan((innerWidth<=700?.136:.147)/Math.min(1,eye.aspect)):innerWidth<=700?56:32
  if(gesture?.kind==='duet'&&!gesture.walking){
   const available=clamp(1-206/innerHeight,.46,.77)
   const target=360/pi*Math.atan(Math.max(gesture.station.span/available,(gesture.unit && gesture.unit===comparator ? .792 : .677)/eye.aspect))
@@ -87637,9 +87639,11 @@ function animalEye(head,s,k,fur){
  // Each eye has its own radial patch. Store a unit direction in
  // eye space so the sector can cross the angle seam without a split.
  const accent=iris.clone(),sector=new T.Vector3(0,1,0)
+ const marks=Array.from({length:10},()=>new T.Vector3()),paint=marks.map(()=>new T.Color())
  const optics=eyeLighting(),cornea=new T.MeshStandardMaterial({roughness:.284,metalness:0})
  cornea.customProgramCacheKey=()=>['feline-pupil','canine-pupil','round-pupil'][k]
  cornea.onBeforeCompile=shader=>{
+  shader.uniforms.irisMarks={value:marks};shader.uniforms.irisPaint={value:paint}
   shader.uniforms.irisAccent={value:accent};shader.uniforms.irisSector={value:sector}
   shader.uniforms.collarTint={value:inner};shader.uniforms.collarSize=blend
   shader.uniforms.tint={value:iris};shader.uniforms.dilation=pupil;shader.uniforms.gaze={value:look}
@@ -87654,10 +87658,12 @@ function animalEye(head,s,k,fur){
    // Resolve the convex dome separately from the socket mesh, which
    // flattens against the skull as the lids close.
    vec2 curve=optical*vec2(${k===0?'1.16,1.54':'1.03,1.13'});
+   ${k===1?'curve=curve*vec2(1.14,1.36)+vec2(.0,.158);':''}
    capNormal=mat3(modelMatrix)*vec3(curve,sqrt(max(.05,1.-dot(curve,curve))));
    eyePoint=(modelMatrix*vec4(position,1.)).xyz;
   `)
   shader.fragmentShader=shared+`uniform vec3 tint,collarTint,irisAccent,irisSector,paneCentre,lightRGB[4];
+   uniform vec3 irisMarks[10],irisPaint[10];
    uniform float collarSize,dilation,paneFlux;
    // A repeatable, interpolated pigment field in iris space. Sampling
    // along rays keeps the strands on the eye during turns and blinks.
@@ -87729,6 +87735,24 @@ function animalEye(head,s,k,fur){
    float softness=.022+min(.12,length(fwidth(direction))*.62);
    float sectorWeight=step(.0001,irisSector.z)*(1.-smoothstep(irisSector.z-softness,irisSector.z+softness,spread));
    vec3 pigment=mix(base,irisAccent,sectorWeight);
+   // Flecks follow the iris as the gaze turns. Work in radial and
+   // tangential coordinates so the edges break along the fibres. The
+   // pupil, limbus, wet surface and lids all occlude this layer.
+   for(int j=0;j<10;j++){
+    vec3 spot=irisMarks[j];
+    if(spot.z==0.)break;
+    vec2 axis=normalize(spot.xy),delta=d-spot.xy;
+    vec2 footprint=vec2(.83*dot(delta,axis),1.27*dot(delta,vec2(-axis.y,axis.x)));
+    // Scatter the rim along the short radial fibres, leaving a
+    // compact core and a few longer, broken pigment streaks.
+    footprint.x*=1.+.33*sharp*sin(theta*123.+spot.x*54.);
+    float dist=length(footprint)+spot.z*(.53*fibres+.38*(lace-.5)+.13);
+    float edge=max(.31*spot.z,.39*detail);
+    float coverage=1.-smoothstep(spot.z-edge,spot.z+edge,dist);
+    float fade=min(1.,spot.z*spot.z/max(.000001,edge*edge));
+    pigment=mix(pigment,irisPaint[j],coverage*fade*.94);
+    band*=1.-coverage*fade;
+   }
    vec3 colour=mix(pigment,collarTint,band*.91)*(.86+.41*gold+.6*lower);
    // Darken the limbal boundary and the narrow pigment rim at the pupil.
    float ruff=1.-smoothstep(1.,1.085+abs(fibres)*.196,pupilR);
@@ -87853,6 +87877,25 @@ function animalEye(head,s,k,fur){
    vec3 glimmer=portTint*paneFlux*.26;
    for(int j=0;j<4;j++)glimmer+=min(vec3(.15),.048*lightRGB[j]);
    sheen+=glimmer*water*(.21+1.31*bead*bead)*smoothstep(.23,.71,visibilityLid);
+   ${k===1?`
+   // The brow shelters a retriever's recessed eye. Reflect the soft
+   // room around the small bright sources, even when the window falls
+   // outside the visible slit. Use the live cabin probe in this room.
+   #ifdef USE_ENVMAP
+    vec3 reflected=bounce;
+    if(roomSign!=0.)reflected.xz*=roomSign;
+    vec3 roomLight=textureCubeUV(envMap,envMapRotation*reflected,.17+blur*.72).rgb;
+    sheen+=.117*roomLight/(1.+roomLight);
+   #endif
+   // Light transmitted across the cornea catches the opposite lower
+   // iris. Keep the pupil dark and the limb of the iris in shade.
+   vec3 incident=portTint*paneFlux*.28;
+   for(int j=0;j<4;j++)incident+=.078*min(vec3(1.9),lightRGB[j]);
+   float arc=smoothstep(.19,.53,radius)*(1.-smoothstep(.61,.86,radius));
+   vec3 scatter=mix(vec3(.114,.098,.082),vec3(.27,.219,.148),lower);
+   totalEmissiveRadiance+=colour*opening*arc*max(.2,irisGrain)*sqrt(visibilityLid)*
+    (.56*scatter+incident*(.11+.33*lower));
+   `:''}
    float gleam=1.-smoothstep(0.,.048,abs(radius-.688));
    ${k===0?`
    // The fibrous iris rolls into shade near the limbus.
@@ -87865,7 +87908,7 @@ function animalEye(head,s,k,fur){
    // The upper lid shelters the corneal dome. Keep the edge of a
    // bright port legible without losing the brown iris beneath it.
    sheen*=${k!==2?'(.74-.41*smoothstep(.12,.64,optical.y))/(1.+.81*dot(sheen,vec3(.21,.72,.07)))':'1.'};
-   totalEmissiveRadiance+=visibilityLid*(sheen*(1.+graze*2.)+vec3(.034,.046,.057)*gleam*lower)
+   totalEmissiveRadiance+=${k===1?'sqrt(visibilityLid)*1.26':'visibilityLid'}*(sheen*(1.+graze*2.)+vec3(.034,.046,.057)*gleam*lower)
      +diffuseColor.rgb*.089;
   `)
   if(k!==2){
@@ -88088,7 +88131,7 @@ function animalEye(head,s,k,fur){
   }
   uv.needsUpdate=shade.needsUpdate=true
  }
- eye.userData={blink,iris,inner,blend,pupil,look,accent,sector}
+ eye.userData={blink,iris,inner,blend,pupil,look,accent,sector,marks,paint}
  blink(0)
  return eye
 }
@@ -89631,6 +89674,59 @@ function tailPattern(p,k){
  return {ringPaint:k===0&&Array.isArray(p.ringPaint)?p.ringPaint:null,fullness:read('fullness',100,30,165),feathering:read('feathering',100,0,200),rings:read('rings',7,2,12),bandWidth:read('bandWidth',k?0:42),
   tipLength:read('tipLength',k?19:11),tipDye:p.tipDye??(k?'#ffefdb':'#633526')}
 }
+// Fleck coordinates are relative to the moving iris. Positive X
+// always means towards the animal's temple, on either side.
+function fleckStudio(){
+ return petTrial&&irisClose()&&wardrobe[petTrial.index].fleckTool!=null
+}
+function irisFlecks(p,side){
+ const list=p['flecks'+side]
+ if(!Array.isArray(list))return []
+ return list.slice(0,10).filter(d=>d&&[d.x,d.y,d.r].every(Number.isFinite)&&
+  Math.hypot(d.x,d.y)>.18&&Math.hypot(d.x,d.y)<.78&&d.r>0&&d.r<.14&&/^#[a-f0-9]{6}$/i.test(d.ink))
+}
+function openFlecks(){
+ if(!irisClose()){eyeDetail='Left';pose('pet')}
+ const w=wardrobe[petTrial.index]
+ w.windowDyes=false;w.fleckTool=0;w.blink=0
+ petAngle=irisAngle()
+ petCard();$('#petOptions').scrollTop=0
+}
+function paintIris(e){
+ if(e.button!==0||!e.isPrimary)return
+ const p=petTrial,flip=eyeDetail==='Right'?-1:1
+ const side=p.splitEyes?eyeDetail:'Left',list=irisFlecks(p,side)
+ const eye=petModels[p.index].eyes[flip<0?1:0],film=eye.children[0]
+ picker.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+ const hit=picker.intersectObject(eye,true)[0]
+ const hint=message=>{$('#fleckHint').textContent=message}
+ if(!film.visible||hit?.object!==film)return hint('Tap the coloured part of the eye, inside the lids.')
+ const {look,pupil}=eye.userData
+ const x=(hit.uv.x-look.x)*flip,y=hit.uv.y-look.y
+ const radius=Math.hypot(x,y),size=pupil.value
+ const aperture=p.index?radius/size:Math.hypot(Math.abs(x)/size+(.64-size)*.93*(Math.abs(y)*1.51)**2,y/.669)
+ const erase=wardrobe[p.index].fleckTool===1
+ if(erase){
+  let index=-1,near=Infinity
+  list.forEach((d,i)=>{
+   const gap=Math.hypot(d.x-x,d.y-y)-d.r
+   if(gap<.067&&gap<near){index=i;near=gap}
+  })
+  if(index<0)return hint('Tap closer to the fleck to erase it.')
+  list.splice(index,1)
+ }else{
+  if(aperture<1.08||radius>.716)return hint('Choose a spot between the pupil and the outer rim.')
+  if(list.length===10)return hint('Erase a fleck to make room for another.')
+  const d=coatDyes(p,p.index),r=.027+.00079*d.fleckSize
+  if(list.some(dot=>Math.hypot(x-dot.x,y-dot.y)<.62*(dot.r+r)))return hint('Leave a small gap between flecks.')
+  list.push({x,y,r,ink:d.fleckInk})
+ }
+ rememberLook()
+ p['flecks'+side]=list
+ dyePet(petModels[p.index],p,p.index)
+ $('#fleckCount').textContent=list.length+' / 10'
+ hint(list.length>=3?'Save to use this pattern at the hand loom.':'Place three flecks on one iris to make a loom pattern.')
+}
 function irisPatch(p,right){
  const side=right?'Right':'Left'
  const degrees=(name,initial,max)=>Number.isFinite(p[name+side])?clamp(Math.round(p[name+side]),0,max):initial
@@ -89720,6 +89816,7 @@ function coatDyes(p,k){
   strapWidth:clamp(p.strapWidth??80,52,115),tagSize:clamp(p.tagSize??94,68,132),
   ...faceDyes(p),...naturalCoat(p),...(k===2?rabbitDetails(p):k===0?{noseRound:Number.isFinite(p.noseRound)?clamp(p.noseRound,0,100):85,dotInk:p.dotInk??'#512922',dotSize:clamp(p.dotSize??42,0,100),...tabbyEars(p),...guardDyes(p),...tabbyLines(p,base)}:{}),...tailPattern(p,k),base:p.base??'#'+base[1].toString(16).padStart(6,'0'),mark:p.mark??'#'+base[2].toString(16).padStart(6,'0'),
   ...irisPatch(p,false),...irisPatch(p,true),
+  fleckSize:clamp(p.fleckSize??38,0,100),fleckInk:p.fleckInk??'#efbd69',
   whiskerRoot:p.whiskerRoot??'#b59a7c',whiskerTip:p.whiskerTip??'#eee2c9',
   nose:p.nose??['#bc7267','#302621','#b07266'][k],vest:p.vest??'#ffefdb',iris:p.iris??irisDefaults[k],
   irisRight:p.irisRight??p.iris??irisDefaults[k],innerIris:p.innerIris??'#ba873b',ring:p.ring??0,trim:p.trim??'#256665',definition:p.definition??100}
@@ -89787,6 +89884,13 @@ function dyePet(m,p,k){
  m.eyes.forEach((eye,i)=>{
   const {iris,inner,blend,accent,sector}=eye.userData
   const side=i&&p.splitEyes?'Right':'Left',theta=d['direction'+side]*pi/180
+  const list=irisFlecks(p,side)
+  eye.userData.marks.forEach((spot,j)=>{
+   const a=list[j]
+   if(!a){spot.z=0;return}
+   spot.set(i?-a.x:a.x,a.y,a.r)
+   eye.userData.paint[j].set(a.ink)
+  })
   accent.set(d['accent'+side])
   sector.set((i?-1:1)*Math.sin(theta),Math.cos(theta),d['arc'+side]*pi/360)
   iris.set(i&&p.splitEyes?d.irisRight:d.iris)
@@ -90819,12 +90923,23 @@ function petCard(){
   const side=p.splitEyes?eyeDetail:'Left',arc='arc'+side,dir='direction'+side
   const angle=(key,label,max)=>'<label class="marking"><span>'+label+'</span><input aria-label="'+label+'" type="range" data-dye="'+key+'" data-degrees min="0" max="'+max+'" value="'+d[key]+'"><output>'+d[key]+'°</output></label>'
   const choose=(which,n)=>button('irisDetail',which+' eye',eyeDetail===which?'chosen':'sub','data-n="'+n+'" aria-pressed="'+(eyeDetail===which)+'"')
-  if(windowDyes())skyPortrait(p,side,actions)
+  if(fleckStudio()){
+   const w=wardrobe[p.index],list=irisFlecks(p,side)
+   const tool=(i,label)=>button('fleckTool',label,w.fleckTool===i?'chosen':'sub','data-n="'+i+'" aria-pressed="'+(w.fleckTool===i)+'"')
+   card('Iris flecks','<div id="petOptions" class="furStudio tailStudio lensStudio">'+
+    '<div class="row filters">'+choose('Right',1)+choose('Left',0)+'</div>'+
+    '<div class="row between tiny"><span>'+(p.splitEyes?eyeDetail+' eye':'Both eyes · mirrored')+'</span><output id="fleckCount">'+list.length+' / 10</output></div>'+
+    '<div class="row">'+tool(0,'Place')+tool(1,'Erase')+'</div>'+
+    '<div class="dyeRow">'+picker('fleckInk','Next fleck')+button('fleckAccent','Use accent','sub')+'</div>'+
+    range('fleckSize','Size')+
+    '<small id="fleckHint" role="status">Tap the coloured iris. Save three flecks on one eye to make a loom pattern.</small>'+
+    '<div class="row">'+button('pairEyes',p.splitEyes?'Match both eyes':'Colour separately','sub')+button('fleckBack','Iris detail','sub')+'</div></div>'+actions,'pets')
+  }else if(windowDyes())skyPortrait(p,side,actions)
   else card('Iris detail','<div id="petOptions" class="furStudio tailStudio lensStudio">'+
    '<div class="row filters">'+choose('Right',1)+choose('Left',0)+'</div>'+
    '<div class="tiny">'+(p.splitEyes?eyeDetail+' iris':'Both irises · mirrored')+'</div>'+
    '<div class="dyeRow">'+picker(side==='Right'?'irisRight':'iris','Iris')+picker('accent'+side,'Accent')+'</div>'+
-   '<div class="row">'+button('inkSky','Window colours','sub')+'</div>'+
+   '<div class="row">'+button('inkSky','Window colours','sub')+button('fleckOpen','Flecks','sub')+'</div>'+ 
    angle(arc,'Accent width',300)+angle(dir,'Direction',359)+
    blinkSlider()+'<small>0° hides the accent. Blinks are preview only.</small>'+
    '<div class="row">'+button('pairEyes',p.splitEyes?'Match both eyes':'Colour separately','sub')+button('irisBack','Back to face','sub')+'</div>'+
@@ -91365,6 +91480,15 @@ function homeAction(a,el){
   petCard();$('#petOptions').scrollTop=0;break
  case 'clearFace':
   rememberLook();Object.assign(petTrial,faceDefaults);petCard();break
+ case 'fleckOpen':openFlecks();break
+ case 'fleckTool':wardrobe[petTrial.index].fleckTool=n;petCard();break
+ case 'fleckAccent':{
+  const p=petTrial
+  rememberLook()
+  p.fleckInk=coatDyes(p,p.index)['accent'+(p.splitEyes?eyeDetail:'Left')]
+  petCard();break
+ }
+ case 'fleckBack':delete wardrobe[petTrial.index].fleckTool;petCard();break
  case 'inkSky':openWindowDyes();break
  case 'irisDetail':
   eyeDetail=n?'Right':'Left'
@@ -91378,6 +91502,7 @@ function homeAction(a,el){
   if(petTrial.splitEyes){
    const d=coatDyes(petTrial,petTrial.index)
    petTrial.irisRight=d.iris
+   if(petTrial.flecksLeft||petTrial.flecksRight)petTrial.flecksRight=irisFlecks(petTrial,'Left')
    for(const key of ['accent','direction','arc'])petTrial[key+'Right']=d[key+'Left']
   }
   petCard();break
@@ -103628,6 +103753,14 @@ function walkFriend(dt,k){
   blink=blend(blink,close,nap.lift)
  }
  if(calling&&finder.crew&&time<finder.until-4.6)blink=blend(blink,[.144,.092,.02][k],poised)
+ // Follow the visitor's face as the hand approaches. A slow blink
+ // coincides with pressure, easing open while the fingers lift.
+ const canine=meeting&&k===1?smooth(gesture.t,.08,.61)*(1-smooth(gesture.t,3.07,3.71)):0
+ if(canine){
+  const contact=smooth(gesture.t,.77,1.23)*(1-smooth(gesture.t,2.62,3.22))
+  const release=Math.max(0,-Math.sin(6.24*(gesture.t-1.03)))
+  blink=blend(blink,.124+contact*(.876-.634*release*release),canine)
+ }
  if(greeting){
   const close=smooth(gesture.t,.78,1.14)*(1-smooth(gesture.t,2.69,3.31))
   blink=Math.max(fold,.15+close*(.786+.064*press))
@@ -103682,7 +103815,7 @@ function walkFriend(dt,k){
  const ambient=night?1:clamp(1-open,0,1)*.72
  const adapted=typeof roomAdaptation==='function'?roomAdaptation(root.position,night,ambient):ambient
  const exposure=adapted&&typeof lampAdaptation==='function'?lampAdaptation(head.getWorldPosition(V()),adapted):adapted
- const lightSize=blend([.216,.564,.477][k],[.619,.643,.584][k],exposure)
+ const lightSize=blend([.216,.455,.477][k],[.619,.573,.584][k],exposure)
  const size=blend(lightSize,.42,gaze)
  for(const eye of m.eyes){
   const {blink:close,look,pupil}=eye.userData
@@ -103695,6 +103828,16 @@ function walkFriend(dt,k){
   if(bound){
    look.x=blend(look.x,.22*bound.turn-(k===1?.097:.057)*Math.sign(eye.position.x),bound.weight)
    look.y=blend(look.y,bound.down?-.124+.118*bound.brake:.117,bound.weight)
+  }
+  if(petTrial&&typeof fleckStudio==='function'&&fleckStudio()){
+   // A steady fitting pose keeps touch picks on the same pigment.
+   look.set(0,0)
+   pupil.value=[.222,.425,.439][k]
+  }
+  if(canine){
+   const aim=eye.worldToLocal(cabinEye.position.clone()).normalize()
+   look.x=blend(look.x,clamp(.36*aim.x,-.245,.245),canine)
+   look.y=blend(look.y,clamp(.42*aim.y,-.12,.188),canine)
   }
   if(lookUp||gaze||nap?.lift||rising){
    const aim=eye.worldToLocal(cabinEye.position.clone()).normalize()
@@ -104645,6 +104788,7 @@ function homeProjects(){
    text:'Draw a repeating inlay for a leather collar. Make three marks with the tip and save your companion’s look.',
    tip:'Try a crescent with a star on either side. Turn your companion to see how the pattern meets the buckle.',
    actions:[['Tool leather',()=>{backHome('pets');openLeather()}],['Hand loom',()=>loom()]]},
+  fleckJob(),
   {id:'starlitEyes',name:'Starlit eyes',place:'Companions · Window colours',prize:'2 dyes',
    path:'M2 12Q12 0 22 12Q12 24 2 12ZM12 8a4 4 0 1 0 4 4M17 2v6m-3-3h6',
    text:'Pick two different colours from the forward view. Try a planet for the iris and a ring for the accent. Save your companion’s look.',
@@ -113382,6 +113526,43 @@ function pourRepeat(recipe,strokes){
  const swatches=[...new Set(['#eee0bf','#633822',mug.base,mug.upper,mug.handle,mug.rim,'#b76c3b'])]
  return {name:coffeeMenu[recipe][0]+' · milk art',pour:recipe,trace,crossings,swatches}
 }
+// Project the player's marks across an eight-by-eight repeat. The
+// nearest crossings form the flecks, then the surrounding fibres fill
+// in as the player increases the thread count. Never alter an old roll.
+function fleckSamples(){
+ const samples=[]
+ save.pets.forEach((p,k)=>{
+  for(const side of p.splitEyes?['Left','Right']:['Left']){
+   const dots=irisFlecks(p,side)
+   if(dots.length<3)continue
+   const dye=coatDyes(p,k)
+   const colour=side==='Right'?dye.irisRight:dye.iris
+   const swatches=[...new Set([colour,...dots.map(d=>d.ink),'#342225','#eed8b0'])]
+   const cells=Array.from({length:64},(_,i)=>i)
+   const score=cells.map(i=>{
+    const x=((i%8)-3.5)*.21*(side==='Right'?-1:1),y=(3.5-(i>>3))*.21
+    let total=0
+    for(const d of dots){
+     const width=.079+1.16*d.r
+     total+=Math.exp(-.5*((x-d.x)**2+(y-d.y)**2)/(width*width))
+    }
+    return total
+   })
+   const trace=cells.sort((a,b)=>score[b]-score[a])
+   const crossings=clamp(score.filter(v=>v>.24).length,6,46)
+   samples.push({name:p.name+' · Iris flecks'+(p.splitEyes?' · '+side:''),fleck:k,trace,crossings,swatches})
+  }
+ })
+ return samples
+}
+function fleckJob(){
+ const all=fleckSamples(),sample=all.find(v=>v.fleck===save.pet)||all[0]
+ return {id:'irisFlecks',name:'Flecks of light',place:'Companions · Hand loom',prize:'1 yarn + dye',
+  path:'M2 12Q12 1 22 12Q12 23 2 12ZM12 9a3 3 0 1 0 3 3M16 7v5m-2-3h5M7 13h1M15 15h1',
+  text:'Place at least three flecks on one iris and save. Open Iris cloth, choose Use pattern and weave the design.',
+  tip:sample?'Your pattern is ready. Rotate it or change the thread colours, then try it on a cushion.':'Tap the colour around the pupil. To make each eye different, choose Colour separately.',
+  actions:[['Iris flecks',()=>{backHome('pets');openFlecks()}],...(sample?[['Iris cloth',()=>loom({fleck:sample.fleck})]]:[])]}
+}
 function loom(print){
  const roll=save.textiles[print?.shelf?.bolt]
  if(roll?.damask)return openDamask(roll)
@@ -113435,12 +113616,14 @@ function loom(print){
  }
  if(daily)palettes.push(daily)
  const rabbit=save.pets[2],hops=rabbit.hopSample
+ const flecks=fleckSamples()
+ palettes.push(...flecks)
  const plume=cat.plumeSample
  if(plume)palettes.push({...plume,name:cat.name+' · Plume cloth',plume:true})
  const winter=cat.winterTwill
  if(winter)palettes.push({...winter,name:cat.name+' · Herringbone',winterTwill:true})
  if(hops)palettes.push({...hops,name:rabbit.name+' · Hopscotch',hopscotch:true})
- const chosen=print?.plume&&plume?palettes.findIndex(p=>p.plume):print?.winterTwill&&winter?palettes.findIndex(p=>p.winterTwill):print?.hopscotch&&hops?palettes.length-1:print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
+ const chosen=print?.fleck!=null?Math.max(0,palettes.findIndex(p=>p.fleck===print.fleck)):print?.plume&&plume?palettes.findIndex(p=>p.plume):print?.winterTwill&&winter?palettes.findIndex(p=>p.winterTwill):print?.hopscotch&&hops?palettes.length-1:print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
  const samples=palettes.length>1?'<label class="skeins">Swatches<select id="skeins">'+palettes.map((group,i)=>'<option value="'+i+'">'+esc(group.name)+'</option>').join('')+'</select></label>':''
  const day=puzzleDay(),request=day%3,done=w.last===day
  const orders=['a mirror pattern from left to right','two identical four-row bands','a pattern with 32 weft crossings']
@@ -113554,6 +113737,10 @@ function loom(print){
     design.stripes?.some(row=>cat.tailBands.every((hex,i)=>hex===row[i]))){
    life.jobs.push('catRings');w.yarn++;w.dye++;persist()
    tell('Ring by ring · +1 yarn · +1 dye')
+  }
+  if(!life.jobs.includes('irisFlecks')&&flecks.some(sample=>brushedMatch(sample,design.rows))){
+   life.jobs.push('irisFlecks');w.yarn++;w.dye++;persist()
+   tell('Flecks of light · +1 yarn and 1 dye')
   }
   rememberWoundCloth(index,design)
   if(brushedMatch(plume,design.rows)){
@@ -113906,7 +114093,7 @@ function loom(print){
   const palette=palettes[+group.value]
   trace.hidden=palette.trace?.length!==64
   if(trace.hidden)return
-  const title=palette.plume?'Plume cloth':palette.winterTwill?'Herringbone':palette.hopscotch?'Hopscotch · '+hops.socks.join(' / '):palette.paw?palette.paw:palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
+  const title=palette.fleck!=null?'Iris flecks':palette.plume?'Plume cloth':palette.winterTwill?'Herringbone':palette.hopscotch?'Hopscotch · '+hops.socks.join(' / '):palette.paw?palette.paw:palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
   trace.querySelector('.tiny').textContent=title
   $('#traceCloth').setAttribute('aria-label',title)
   const ctx=$('#traceCloth').getContext('2d')
@@ -197260,6 +197447,7 @@ $('#view').onpointerup=e=>{
  if(reefView){pickReef(e);drag=pressStart=null;return}
  if(quiltDraft){pickBlock(e);drag=pressStart=null;return}
  if(petTrial){
+  if(fleckStudio()&&drag&&pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6)paintIris(e)
   if(eyeDetail==='nose'&&drag&&pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6)dotNose(e)
   drag=pressStart=null;return
  }
@@ -197404,7 +197592,7 @@ $('#view').onpointermove=e=>{
  if(markTrial&&markTrial.mode!=='turn'&&!panel)return moveInk(e)
  if(!drag||panel||travel)return
  if(petTrial){
-  if(eyeDetail==='nose'&&pressStart){
+  if((eyeDetail==='nose'||fleckStudio())&&pressStart){
    if(Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6)return
    pressStart=null
   }
