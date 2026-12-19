@@ -124016,6 +124016,130 @@ function weltAction(cmd,el){
  refitPanel()
 }
 
+// Diffuse light at the command window is much wider than the solar beam.
+// Look through the opening at the *posed* throw pillows and companion.
+// The red channel records projected coverage, green its first depth moment.
+// Blue separates the moving visitor from stationary linen during lift-off.
+const windowShade={
+ seatProjection:{value:new T.Matrix4()},seatBlockers:{value:null},
+ seatSky:{value:new T.Vector4()}
+}
+let sofaAperture
+function cushionAperture(){
+ const eye=new T.PerspectiveCamera(51,1.5,.12,10)
+ const target=new T.WebGLRenderTarget(768,512,{
+  generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+ const source={value:0}
+ const shell=new T.MeshBasicMaterial({side:T.DoubleSide})
+ shell.onBeforeCompile=shader=>{
+  shader.uniforms.movingCover=source
+  shader.fragmentShader='uniform float movingCover;\n'+shader.fragmentShader.replace('#include <dithering_fragment>',`
+   gl_FragColor=vec4(1.,(.1/gl_FragCoord.w),movingCover,1.);
+  `)
+ }
+ const pads=new T.Scene()
+ const covers=[]
+ for(const pad of scatters.values())for(const m of pad.faces){
+  const proxy=new T.Mesh(m.geometry,shell)
+  proxy.matrixAutoUpdate=false
+  pads.add(proxy)
+  covers.push({pad,m,proxy})
+ }
+ windowShade.seatBlockers.value=target.texture
+ return {eye,target,pads,covers,shell,source}
+}
+function projectSofaLight(animal,materials,shade){
+ const u=windowShade
+ const gain=portBlind.transmission*portBlind.halfHeight/1.04
+ const visible=cabinEye.position.distanceToSquared(sofaSeats[2].position)<46
+ u.seatSky.value.set(visible?gain*(cabinEvening()?.218:.59):0,shade,portBlind.halfHeight,portBlind.scatter)
+ if(u.seatSky.value.x<.001)return
+ const field=sofaAperture??=cushionAperture()
+ const {eye,target,pads,covers,shell,source}=field
+ const stamp=underPads.userData.key+'@'+portBlind.centre
+ if(!animal&&stamp===field.stamp)return
+ field.stamp=animal?null:stamp
+ eye.position.set(.32,portBlind.centre,-4.43)
+ eye.lookAt(2.12,.712,-1.263)
+ eye.updateMatrixWorld()
+ u.seatProjection.value.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse)
+ for(const {pad,m,proxy} of covers){
+  proxy.visible=pad.frame.visible&&m.visible
+  if(!proxy.visible)continue
+  m.updateWorldMatrix(true,false)
+  proxy.geometry=m.geometry
+  proxy.matrix.copy(m.matrixWorld)
+  proxy.matrixWorldNeedsUpdate=true
+ }
+ const old=renderer.getRenderTarget(),auto=renderer.autoClear,shadows=renderer.shadowMap.autoUpdate
+ const clear=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
+ try{
+  renderer.shadowMap.autoUpdate=false
+  renderer.autoClear=false
+  renderer.setRenderTarget(target)
+  renderer.setClearColor(0,0);renderer.clear()
+  source.value=0
+  target.texture.generateMipmaps=!animal
+  renderer.render(pads,eye)
+  if(animal){
+   for(const [m] of materials)m.material=shell
+   source.value=1
+   target.texture.generateMipmaps=true
+   renderer.render(animal.root,eye)
+  }
+ }finally{
+  target.texture.generateMipmaps=true
+  renderer.autoClear=auto;renderer.shadowMap.autoUpdate=shadows
+  renderer.setClearColor(clear,alpha);renderer.setRenderTarget(old)
+ }
+}
+const sofaWindowGLSL=`
+ uniform sampler2D seatBlockers;
+ uniform mat4 seatProjection;
+ uniform vec4 seatSky;
+ // Filter visibility and depth together so the penumbra expands as
+ // the blocker moves away from the cloth. Ignore empty sky in the mean.
+ vec3 seatMoment(vec2 coord,float level){
+  vec2 d=vec2(.294/768.,.211/512.)*exp2(level);
+  vec2 f=vec2(-d.y*.666667,d.x*1.5);
+  return .25*(textureLod(seatBlockers,coord+d,level).rgb+
+              textureLod(seatBlockers,coord-d,level).rgb+
+              textureLod(seatBlockers,coord+f,level).rgb+
+              textureLod(seatBlockers,coord-f,level).rgb);
+ }
+ float inFront(vec3 sampleAt,float depth){
+  float separation=depth-10.*sampleAt.g/max(.003,sampleAt.r);
+  float coverage=sampleAt.r-(1.-seatSky.y)*sampleAt.b;
+  return coverage*smoothstep(.008,.081,separation);
+ }
+ vec3 seatDaylight(vec3 p){
+  if(seatSky.x<=.001)return vec3(1.);
+  vec4 q=seatProjection*vec4(p,1.);
+  vec2 at=q.xy/q.w;
+  float edge=1.-smoothstep(.83,1.,max(abs(at.x),abs(at.y)));
+  if(edge<=0.)return vec3(1.);
+  vec2 uv=at*.5+.5;
+  vec3 local=seatMoment(uv,2.4);
+  vec3 wide=seatMoment(uv,4.75);
+  float depth=max(.0,q.w-10.*wide.g/max(.004,wide.r));
+  float radius=clamp(190.*depth/max(.2,q.w*q.w),.75,31.);
+  float blur=clamp(log2(radius)+.47*seatSky.w,1.1,5.);
+  float shadow=.18*inFront(local,q.w)+.57*inFront(seatMoment(uv,blur),q.w)+.25*inFront(wide,q.w);
+  return vec3(1.)-vec3(.87,.95,1.)*shadow*seatSky.x*edge;
+ }
+`
+function receiveSeatLight(shader,point){
+ Object.assign(shader.uniforms,windowShade)
+ shader.fragmentShader=sofaWindowGLSL+shader.fragmentShader.replace('#include <aomap_fragment>',`
+  #include <aomap_fragment>
+  vec3 receivedSky=seatDaylight(${point});
+  reflectedLight.directDiffuse*=receivedSky;
+  reflectedLight.indirectDiffuse*=mix(vec3(1.),receivedSky,.68);
+  reflectedLight.directSpecular*=receivedSky;
+  reflectedLight.indirectSpecular*=mix(vec3(1.),receivedSky,.7);
+ `)
+}
+
 // Each removable back has a boxed side band and a gridded cover. All
 // dimensions in metres. Leave the pan and its loaded seat surface intact.
 const sofaBacks=new Map()
@@ -124449,6 +124573,7 @@ function stitchedBack(shader){
  `)
  if(this.normalMap)mappedShader(shader)
  shadeNap(shader,this)
+ receiveSeatLight(shader,'cameraPosition-vViewPosition*mat3(viewMatrix)')
 }
 let tuckDepths
 function needleRelief(panel,layout,seams,studs){
@@ -125213,9 +125338,9 @@ function seatShadow(){
  const field=lapLight.lapField.value
  field.w=0;lapAnimal=null
  const seat=sofaSeats[2],visitor=seat?.userData.visitor
- if(!visitor||!seat.visible)return
+ if(!visitor||!seat.visible)return projectSofaLight(null,null,0)
  const animal=petModels[visitor.k]
- if(!animal?.root.visible||animal.root.position.distanceToSquared(cabinEye.position)>45)return
+ if(!animal?.root.visible||animal.root.position.distanceToSquared(cabinEye.position)>45)return projectSofaLight(null,null,0)
  if(!lapTarget){
   lapTarget=new T.WebGLRenderTarget(384,384,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   lapLight.undercoat.value=lapTarget.texture
@@ -125251,6 +125376,7 @@ function seatShadow(){
   renderer.setRenderTarget(lapTarget)
   renderer.setClearColor(0,0);renderer.clear()
   renderer.render(root,lapCamera)
+  projectSofaLight(animal,materials,visitor.shade)
  }finally{
   for(const [o,m] of materials)o.material=m
   for(const o of hidden)o.visible=true
@@ -126364,6 +126490,8 @@ function landingPanel(){
   finishDial('spread','Padding spread',25,96,1,v.spread??48,1,' mm')+
   finishDial('give','Give on landing',3,16,1,v.give??9,1,' mm')+
   finishDial('rebound','Rebound',80,520,10,v.rebound??260,1,' ms')+
+  finishDial('coverEase','Cover slack',0,26,1,v.coverEase??11,1,' mm')+
+  finishDial('foldBias','Fold direction',-90,90,1,v.foldBias??26,1,'°')+
   '<div class="refitNav">'+btn('quiltSeat',v.quilted?'Unpick quilt':'Quilt seat',pressed(v.quilted))+
   '<label>Thread <input type="color" aria-label="Thread" data-seam="twine" value="'+esc(v.twine??'#c2a887')+'"></label></div>'+
   (threads?'<div class="stampTray"><span>Yarn &amp; dyes</span><div>'+threads+'</div></div>':'')+
@@ -126391,6 +126519,9 @@ function landingPanel(){
  }
  for(const dial of shop.querySelectorAll('[data-prop=settle],[data-prop=spread]')){
   dial.addEventListener('input',()=>seek(t.at>=260&&t.at<=670?t.at:260))
+ }
+ for(const dial of shop.querySelectorAll('[data-prop=coverEase],[data-prop=foldBias]')){
+  dial.addEventListener('input',()=>seek(480))
  }
  bar.oninput=()=>seek(+bar.value)
  bar.onchange=null
@@ -127075,6 +127206,7 @@ function badgeDisk(seat,shared){
     '#include <project_vertex>\npanPoint=(modelMatrix*vec4(transformed,1.)).xyz;')
    shader.fragmentShader=lapShader+shader.fragmentShader.replace('#include <color_fragment>',
     '#include <color_fragment>\nfloat strain,shift;diffuseColor.rgb*=sofaOcclusion(strain,shift);')
+   receiveSeatLight(shader,'panPoint')
   }
  }
  const mesh=part(seat,g,material,0,0,0)
@@ -128607,6 +128739,8 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
  const yaw=m.root.rotation.y
  const style=typeof refitDefaults==='function'?refitDefaults():save.interiors
  const insert=style?.seatCover2
+ const ease=clamp(insert?.coverEase??11,0,26)*.001
+ const grain=clamp(insert?.foldBias??26,-90,90)*pi/180
  const depth=clamp(insert?.give??9,3,16)*.001
  const settle=clamp(insert?.settle??6,2,14)*.001
  const span=clamp(insert?.spread??48,25,96)*.001
@@ -128618,7 +128752,8 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
  const residual=takeoff?T.MathUtils.smootherstep(phase,.275,.312)*
   (1-T.MathUtils.smoothstep((phase-.312)/1.22,0,recovery))**2:0
  const active=m.legs.some(({foot})=>foot.userData.pressure>0)
- if(foam.residual===residual&&foam.jump===jump&&!active&&!foam.knead&&foam.depth===depth&&foam.settle===settle&&foam.span===span&&foam.pressure===occupied&&(!occupied||foam.pet===k&&foam.yaw===yaw&&foam.phase===phase&&foam.rest===rest))return
+ if(foam.ease===ease&&foam.grain===grain&&foam.residual===residual&&foam.jump===jump&&!active&&!foam.knead&&foam.depth===depth&&foam.settle===settle&&foam.span===span&&foam.pressure===occupied&&(!occupied||foam.pet===k&&foam.yaw===yaw&&foam.phase===phase&&foam.rest===rest))return
+ foam.ease=ease;foam.grain=grain
  foam.knead=active;foam.depth=depth;foam.settle=settle;foam.span=span;foam.jump=jump;foam.residual=residual
  foam.pet=k;foam.pressure=occupied;foam.yaw=yaw;foam.rest=rest;foam.phase=phase
  const pose=perchFor(false),a=Math.cos(yaw),b=Math.sin(yaw)
@@ -128659,7 +128794,11 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
   const across=a*x-b*z,along=b*x+a*z
   const core=(across/.213)**2+((along+.014)/spread)**2
   const cover=k===2?0:Math.exp(-(((across+.213)/.061)**2+((along+.015)/.232)**4))
-  const edge=T.MathUtils.smoothstep(h,.055,.118)*(1-T.MathUtils.smoothstep(x*x+z*z,.245,.38))
+  // The crown and the side band have distinct vertices at the same
+  // sewn edge. Bring displacement and its slope to zero at that join.
+  const column=(j-start)%(w+1),row=Math.floor((j-start)/(w+1))
+  const hem=T.MathUtils.smoothstep(Math.min(column,w-column,row,d-row),0,5)
+  const edge=hem*T.MathUtils.smoothstep(h,.055,.118)*(1-T.MathUtils.smoothstep(x*x+z*z,.245,.38))
   let sink=weight*(.018*Math.exp(-.77*core)+.004*cover)
   let local=0,press=0,print=0,bed=0,roll=0
   for(const load of loads){
@@ -128700,7 +128839,25 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
   // footprint to that support instead of stacking the two hollows.
   const free=T.MathUtils.smoothstep(along,k===2?-.18:-.085,k===2?-.075:.024)
   sink+=press*depth+free*bed*(settle-.002)
-  const shade=1-edge*Math.min(.16,.045*local+3*sink)
+  // As the core sinks, free cloth gathers on its shoulders. The two
+  // bias directions resist stretching differently. Break long creases up
+  // into gullies and short raised lips that die out at the sewn edge.
+  let fold=0
+  if(ease&&weight&&core>.34&&core<4.9){
+   const radius=Math.sqrt(core)
+   const angle=Math.atan2(along/spread,across/.213)
+   const axis=Math.atan2(z,x)-grain
+   const slack=weight*ease*(.41+.59*rest)*(.41+.59*Math.cos(axis)**2)
+   const tension=T.MathUtils.smoothstep(radius,.68,1.04)*(1-T.MathUtils.smoothstep(radius,1.18,2.18))
+   const flow=angle+.067*Math.sin(5*angle+2.8*radius)+.16*(radius-1)*Math.sin(2*axis)
+   const d=18*flow+1.4*Math.sin(7*flow)+2*grain
+   const crest=.5+.5*Math.cos(d)
+   const width=.44+.56*Math.sin(3*flow+radius*2.4)**2
+   const ridge=width*(.51*crest**3-.28*(.5+.5*Math.cos(d-1.29))**4)
+   const rim=.086*Math.sin(20*radius+1.3*Math.cos(6*angle))
+   fold=slack*tension*(ridge+rim)*(1-Math.min(1,local*2.7))
+  }
+  const shade=1-edge*Math.min(.24,.045*local+3*sink+Math.max(0,-fold)*37)
   const dye=foam.tint.getX(j)*shade
   c.setXYZ(j,dye,dye,dye)
   // The animal compresses the loose fibres first. Leave a short
@@ -128708,7 +128865,7 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
   const rise=wad?.rise[j]||0
   const compression=rise*clamp(Math.max(local*2.3,sink*97,weight*(1.94-core*.56)),0,1)
   const rim=.00165*press*(1-local)*4+free*roll*(settle-.002)*.47
-  p.setY(j,h-edge*(sink+local*.0021+compression-rim))
+  p.setY(j,h-edge*(sink+local*.0021+compression-rim-fold))
  }
  p.needsUpdate=true;c.needsUpdate=true;panNormals(g,seat.userData.joins,true)
  for(const pet of petModels)if(pet)for(const {foot} of pet.legs)foot.userData.contact=null
@@ -130299,8 +130456,10 @@ function gatherSeam(pad,sign,own,mate,strength,limit){
    const fold=across-.062-.018*Math.sin(y*21+pad.j)
    const ridge=.011*Math.exp(-((fold/.032)**2))-.006*Math.exp(-(((fold-.049)/.018)**2))
    let dx=turn*curl+(side?1:-1)*press*ridge*T.MathUtils.smoothstep(across,0,.041)*T.MathUtils.smoothstep(1-Math.floor(i/(n+1))/n,0,.09)
-   const room=backDepth(y,origin.z+sign*span+dz)-origin.x-depth-.005
-   dx=Math.min(dx,Math.max(0,room))
+   // The sideways shift can take a lining over a button or a raised
+   // tuft. Move it forward there, even when it started in contact.
+   const room=backDepth(y,origin.z+sign*span+dz)-origin.x-depth
+   dx=Math.min(dx,Math.max(0,room-.005),room-.001)
    p.setXYZ(i,x+c*dx-s*dz,p.getY(i),z+s*dx+c*dz)
   }
  }
@@ -131040,6 +131199,7 @@ function shadeCushions(shader){
   }
   #include <lights_physical_fragment>
  `)
+ receiveSeatLight(shader,'coverPoint')
 }
 function throwShade(shader){
  if(this.normalMap)mappedShader(shader)
@@ -164293,7 +164453,7 @@ function railLimits(s){
  return [from,to]
 }
 function changeFinish(patch){
- if(refit.view==='landing'&&('give' in patch||'rebound' in patch||'settle' in patch||'spread' in patch)){
+ if(refit.view==='landing'&&('give' in patch||'rebound' in patch||'settle' in patch||'spread' in patch||'coverEase' in patch||'foldBias' in patch)){
   Object.assign(refit.parts[refit.id]??={},patch)
   return
  }
