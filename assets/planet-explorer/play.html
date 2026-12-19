@@ -3871,6 +3871,21 @@ body:has(#doing.passage) header{display:none}
  #shop.bayFit #buy{padding-top:5px;margin-top:5px}
  #shop.bayFit fieldset{margin-top:4px}
 }
+
+/* Six pitched keys within thumb reach, leaving the companion in view. */
+#songBar{position:absolute;bottom:clamp(9px,3vh,35px);left:50%;transform:translateX(-50%);padding:14px 18px;width:min(420px,96vw);border:1px solid #bba68178;background:linear-gradient(145deg,#182931f7,#091521fa);box-shadow:0 9px 40px #0008,inset 0 0 0 4px #13212a;border-radius:19px;pointer-events:auto;text-align:center;font-size:14px}
+#songBar .duetHead,#duetKeys,#duetScore,.duetActions{display:flex;align-items:center;justify-content:center;gap:7px}
+#songBar .duetHead{justify-content:space-between;margin-bottom:3px}
+#songBar strong{font:italic 21px Georgia,serif;color:#ffdfab;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#songBar button{min-height:35px;font-size:14px;padding:0 12px}
+#songBar .duetHead button{background:none;border:none;color:#b9cdd8}
+#duetScore{margin:6px 0 9px;font-variant-numeric:tabular-nums}
+#duetScore span{min-width:25px;color:#9daeb2;padding:4px;border-bottom:2px solid #788f9959}
+#duetScore .sung{color:var(--mint)}#duetScore .cue{border-color:var(--gold);color:var(--gold)}
+#duetKeys{margin-bottom:11px}
+#duetKeys button{font:600 21px Georgia,serif;flex:1;min-height:50px;background:linear-gradient(104deg,#c7a875,#f9eccb 48%,#d2b17c);color:#2c2419;border:1px solid #ddc79e;box-shadow:inset 0 -5px #a78a5e,0 3px 5px #0009;padding:0;justify-content:center;border-radius:6px}
+#songBar .resonate,#duetKeys button:active{color:#133134;background:#80ede1;box-shadow:inset 0 -3px #4d998d}
+@media(max-height:560px){#songBar{width:315px;left:auto;right:9px;transform:none;padding:8px}#songBar button{padding:0 6px}}
 </style></head>
 <body>
 <div id="launch">
@@ -92694,6 +92709,8 @@ function homeAction(a,el){
  case 'jovSofa':readJovian(sofaWatch());break
  case 'editPiece':editPiece(el);break
  case 'cornerCup':liftCorner();break
+ case 'inviteDuet':inviteDuet();break
+ case 'duetKey':playDuetKey(n);break
  case 'favouriteGuide':if(seatPose?.a==='ottoman')readGuide(seatCopy()?.favourite);break
  case 'readingList':guidePicker();break
  case 'openGuide':{
@@ -104905,9 +104922,9 @@ function bendLeg(upper,lower,foot,fore,fold,air,perched,drop=0,breath=0,extensio
  upper.scale.y=Math.hypot(pivotY-kneeY,kneeZ-pivotZ)/.171
  lower.scale.y=(articulated?Math.hypot(.62*x,reach):reach)/.109
 }
-function summon(bowl=false){
+function summon(bowl=false,meeting=null){
  if(typeof hiddenFriend!=='undefined')hiddenFriend=false
- const pt=bowl?deckPoint(save.rooms.indexOf('kitchen')+1,-1.11,0,1.16):petStop(cabinEye.position)
+ const pt=bowl?deckPoint(save.rooms.indexOf('kitchen')+1,-1.11,0,1.16):meeting||petStop(cabinEye.position)
  if(typeof petPortion!=='undefined'&&petPortion)petPortion.visible=bowl
  if(bowl&&typeof serveMorsels==='function')serveMorsels()
  walker.eating=0;walker.sipping=null
@@ -104925,7 +104942,7 @@ function summon(bowl=false){
  const notes=bowl?[]:callScore(companion())
  if(notes.length)playCall(companion(),save.pet,false,notes)
  walker.route={x:pt.x,z:pt.z,bowl,recall:!bowl,visit,phrase:callLearned(notes)?notes.join(','):null};walker.wait=0
- if(!bowl)frameReunion(pt)
+ if(!bowl&&!meeting)frameReunion(pt)
  else callView=null
  if(walker.state==='walk'){
   pickStop()
@@ -105253,6 +105270,7 @@ function stepPet(dt){
  }
  if(petModels[0])restHeadwear(petModels[0],lead)
  if(typeof quiltMesh!=='undefined'&&quiltMesh&&(!petModels[0].root.visible||petTrial))pressNightQuilt(0)
+ if(typeof tickDuet==='function')tickDuet()
  if(save.life)friendTick(dt)
 }
 function fitHeadwear(cat,item){
@@ -108519,6 +108537,11 @@ function homeProjects(){
    text:'Place a reading seat. Sit down, choose Field guides and answer the question. Choose Bookmark here to keep a favourite on that seat.',
    tip:'Use Move to turn any upholstered stool into a reading seat. Bookmark a finished guide each day for yarn.',
    actions:[['Make seat',()=>readingProject()],['Sit & read',()=>readingProject(true)],['Furniture',arrange]]},
+  {id:'duet',name:'Under the same stars',place:'Reading seat · Companion',prize:'1 dye + daily heart and seed',
+   path:'M3 4h18M3 10h18M3 16h18M10 17V7l9-3v10M10 17a3 2 0 1 1-6 0 3 2 0 1 1 6 0M19 14a3 2 0 1 1-6 0 3 2 0 1 1 6 0',
+   text:'Bookmark a finished field guide on a reading seat. Close the book and choose Duet. Echo four notes with your companion, then compose an answer and sign the guide.',
+   tip:'Try Saturn first. The gold underline shows the next note. A saved tune travels with its guide. Each friend can earn a heart and seed once a day.',
+   actions:[['Sit & read',()=>readingProject(true)],['Make seat',()=>readingProject()]]},
   {id:'deepButtons',name:'Deep buttons',place:'Furniture · Footstool',prize:'1 yarn + 1 dye',
    path:'M3 6q9-5 18 0v10q-9 4-18 0zM4 17v4h3v-3m10 0v3h3v-4M3 12q9 4 18 0M8 8h1m6 0h1m-5 3h2',
    text:'Weave a cover or try a saved cloth on a new footstool. Open Tufting and change the button layout. Confirm a fit with at least three buttons.',
@@ -149992,7 +150015,7 @@ function seatCopy(){
 function readingBar(){
  const book=byId.get(seatCopy()?.favourite)
  home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+
-  (book?button('favouriteGuide','Read '+esc(book.name)):'')+button('readingList','Field guides')+cornerButton()+
+  (book?button('favouriteGuide','Read '+esc(book.name))+button('inviteDuet','Duet','chosen'):'')+button('readingList','Field guides')+cornerButton()+
   button('lights','Lighting')+button('app','Music','sub','data-app="radio"')+'</div>'
 }
 function markSeatBook(o){
@@ -150124,6 +150147,159 @@ function pressSeat(pose,amount){
   }
   m.instanceMatrix.needsUpdate=true
  }
+}
+
+// A seated call uses the ordinary floor route and the companion's
+// whistle. Keep the draft on the visit until the reader signs the plate.
+let readingDuet=null
+function inviteDuet(){
+ const seat=seatCopy(),book=byId.get(seat?.favourite)
+ if(!resting||seatPose?.a!=='ottoman'||!book||folio||gesture||readingDuet)return
+ if(walker.carry||walker.eating>time||walker.goal?.bowl||walker.route?.bowl)
+  return tell('Let '+companion().name+' finish first')
+ const side=Math.sign(seat.x)
+ const pt=deckPoint(seat.room,side*.39,0,clamp(seat.z-.37,seat.room?.95:-2.5,seat.room?5.34:4.26))
+ const p=companion(),score=callScore(p)
+ // A playful motif for a book, never presented as astronomical data.
+ const roll=seed(Math.abs(book.id)+327*save.pet)
+ const motif=callLearned(score)?score:[0,2,3].map(n=>(Math.floor(roll()*3)+n)%6)
+ const echo=motif.concat(Math.floor(roll()*6)).slice(0,4)
+ readingDuet={seat:seatPose,k:save.pet,pet:walker,pt,book,echo,reply:[],count:0,stage:'walk',look:{...cabinPose}}
+ summon(false,pt)
+ frameReunion(pt,[.237,.337,.173][save.pet],seatPose)
+ songBar()
+}
+function endDuet(restore=false){
+ const d=readingDuet
+ if(!d)return
+ readingDuet=null
+ if(d.play&&d.play===callChime)callChime=null
+ if(callView?.seat===d.seat)callView=null
+ if(!restore||seatPose!==d.seat)return
+ cabinPose.pitch=d.look.pitch;cabinPose.yaw=d.look.yaw
+ readingBar()
+}
+function rehearseDuet(d,notes){
+ playCall(companion(),d.k,false,notes)
+ d.play=callChime
+ d.play.interval=Math.max(.46,d.play.interval)
+ d.beat=-2
+}
+function tickDuet(){
+ const d=readingDuet
+ if(!d){
+  const s=folio?.song
+  if(s){
+   const b=$('[data-guide="duet"]')
+   if(s!==callChime){
+    if(b)b.textContent='Play tune'
+    folio.song=null
+   }else if(b)b.textContent=callScale[s.notes[s.step]]+' · '+(s.step+1)+' / '+s.notes.length
+  }
+  return
+ }
+ if(seatPose!==d.seat||!resting||walker!==d.pet||save.pet!==d.k||gesture||folio||!$('#songBar'))return endDuet()
+ if(panel)return
+ const here=walker.state==='walk'&&!walker.goal&&!walker.route&&Math.hypot(walker.x-d.pt.x,walker.z-d.pt.z)<.035
+ if(!here){
+  if(d.stage!=='walk')endDuet(true)
+  return
+ }
+ walker.wait=Math.max(walker.wait,1.3)
+ if(d.stage==='walk'){
+  if(walker.greetTurn)return
+  d.stage='echo'
+  rehearseDuet(d,d.echo)
+  songBar()
+ }
+ if(d.play){
+  const beat=d.play===callChime&&callChime.elapsed<callChime.interval?callChime.step:-1
+  if(beat!==d.beat){
+   d.beat=beat
+   const n=d.play.notes[beat]
+   for(const key of $('#duetKeys').children)key.classList.toggle('resonate',+key.dataset.n===n)
+   for(const [i,note] of [...$('#duetScore').children].entries())note.classList.toggle('resonate',beat>=0&&i===beat-(d.stage==='reply'?d.echo.length:0))
+  }
+  if(callChime!==d.play)d.play=null
+ }
+}
+function songBar(message=''){
+ const d=readingDuet,walking=d.stage==='walk',echo=d.stage==='echo'
+ const key=(n,label,cls='sub',disabled=false)=>button('duetKey',label,cls,'data-n="'+n+'"'+(disabled?' disabled':''))
+ const name=esc(companion().name),notes=echo?d.echo:d.reply
+ home.innerHTML='<section id="songBar"><div class="duetHead"><strong>'+esc(d.book.name)+' · '+name+'</strong>'+
+ key(-1,'Cancel')+'</div><div role="status">'+(walking?'Coming over…':message||(echo?'Echo the four notes in order':'Write your reply · 3 to 8 notes'))+'</div>'+
+ (walking?'':'<div id="duetScore">'+Array.from({length:echo?4:8},(_,i)=>
+  '<span class="'+(echo?(i<d.count?'sung':i===d.count?'cue':''):'sung')+'">'+(callScale[notes[i]]??'·')+'</span>').join('')+'</div>'+
+ '<div id="duetKeys">'+callScale.map((note,i)=>key(i,note,'sub',notes.length===8)).join('')+'</div>'+
+ '<div class="duetActions">'+key(-2,echo?'Listen':'Play both','sub',!notes.length)+
+ (echo?'':key(-3,'Undo','sub',!notes.length)+key(-4,life.duets?.[d.book.id]?'Replace tune':'Sign guide','primary',notes.length<3))+'</div>')+'</section>'
+}
+function playDuetKey(n){
+ const d=readingDuet
+ if(!d||d.seat!==seatPose||d.k!==save.pet||panel)return
+ if(n===-1)return endDuet(true)
+ if(d.stage==='walk')return
+ const echo=d.stage==='echo'
+ if(n===-2){
+  rehearseDuet(d,echo?d.echo:[...d.echo,...d.reply])
+  return
+ }
+ if(d.play===callChime)callChime=null
+ d.play=null
+ if(n===-3&&!echo){d.reply.pop();return songBar()}
+ if(n===-4&&!echo&&d.reply.length>=3){
+  const p=companion(),id=d.book.id
+  life.duets??={}
+  life.duets[id]={name:p.name,echo:d.echo,reply:d.reply}
+  const first=!life.jobs.includes('duet')
+  if(first){life.jobs.push('duet');save.loom.dye++}
+  const note='Signed in '+d.book.name+(first?' · +1 dye':'')
+  if(p.duetDay!==puzzleDay()){p.duetDay=puzzleDay();bondPoint(note)}
+  else{persist();tell(note)}
+  endDuet(true)
+  return readGuide(id)
+ }
+ if(n<0||n>=callScale.length||d.reply.length>=8)return
+ playCall(companion(),d.k,false,[n])
+ if(echo){
+  if(n!==d.echo[d.count])return songBar('Try '+callScale[d.echo[d.count]]+' next · Keep your place')
+  if(++d.count===4){companionSound(d.k);d.stage='reply'}
+ }else d.reply.push(n)
+ songBar()
+}
+
+// Keep the plate, cut edges and guide text intact. Engrave a short
+// graphic score below the plate in two colours, one for each part.
+function printDuet(c,o,song){
+ c.save()
+ c.textAlign='left';c.fillStyle='#382f2a'
+ c.font='italic 29px Georgia,serif';c.fillText(o.kind,74,859,218)
+ c.fillStyle='#913f2c';c.font='bold italic 31px Georgia,serif'
+ c.fillText('For '+song.name,74,896,218)
+ c.translate(322,889)
+ c.fillStyle='#9c784e'
+ for(let i=0;i<3;i++)c.fillRect(0,-24*i,370,1.5)
+ const dx=365/(song.echo.length+song.reply.length+1)
+ for(const [j,notes] of [song.echo,song.reply].entries()){
+  c.strokeStyle=c.fillStyle=j?'#913f2c':'#23494b'
+  c.lineWidth=3;c.beginPath()
+  notes.forEach((n,i)=>c.lineTo((i+.5)*dx,-10*n))
+  c.stroke()
+  for(const n of notes){
+   c.beginPath();c.ellipse(dx*.5,-10*n,10,7,-.39,0,tau);c.fill()
+   c.translate(dx,0)
+  }
+  c.translate(dx,0)
+ }
+ c.restore()
+}
+function replayDuet(o){
+ const song=life.duets?.[o.id]
+ if(!song)return
+ if(folio.song&&callChime===folio.song){callChime=null;return}
+ playCall(companion(),save.pet,false,[...song.echo,...song.reply])
+ folio.song=callChime
 }
 
 // Keep a lift tied to the actual tray, saucer and seat. The clear
@@ -205376,8 +205552,13 @@ function guidePaper(c,title){
 function printGuide(c,o,right){
  guidePaper(c,right?'02    /    FIELD NOTES':'01    /    ILLUSTRATION')
  if(!right){
-  c.save();c.beginPath();c.rect(55,166,658,673);c.clip();plate(c,o);c.restore()
-  c.textAlign='center';c.font='italic 38px Georgia,serif';c.fillStyle='#352c29';c.fillText(o.kind,384,893,600)
+  const song=life?.duets?.[o.id]
+  c.save()
+  if(song){c.translate(41,18);c.scale(.895,.895)}
+  c.beginPath();c.rect(55,166,658,673);c.clip();plate(c,o);c.restore()
+  if(song)printDuet(c,o,song)
+  else{
+  c.textAlign='center';c.font='italic 38px Georgia,serif';c.fillStyle='#352c29';c.fillText(o.kind,384,893,600)}
  }else{
   const binding=bookStyle(readingList(),o.id)
   if(binding.bloom)printPressing(c,binding,650,69,.31)
@@ -205600,6 +205781,7 @@ function closeGuide(immediate=false,after){
  if(!folio)return
  if(!immediate&&folio.visit){folio.visit.back=true;return}
  if(folio.turn)finishLeaf(folio)
+ if(folio.song&&folio.song===callChime)callChime=null
  if(folio.night){
   const job=folio.night
   if(!immediate)return sendBookBack(job,after)
@@ -205615,6 +205797,7 @@ function readerBar(){
  if(folio.comparing)return comparisonBar(folio,cmd)
  home.innerHTML='<div id="shop" class="fieldBook"><div id="bookAnswer" role="status">'+
  (done?'Finished · '+esc(o.name)+' · Binding available':esc(o.question))+'</div><div class="row">'+
+ (life.duets?.[o.id]?cmd('duet','Play tune'):'')+
  (done&&seatPose.a==='readSeat'?cmd('bookCoffee','Coffee & print','chosen'):'')+
  (done&&seatPose.a==='ottoman'?cmd('saveSeat',seatCopy()?.favourite===o.id?life.seatDay===puzzleDay()?'Bookmarked':'Bookmark again':'Bookmark here','chosen'):'')+
  (done?cmd('bind','Bind this guide','primary'):choices.map((q,i)=>cmd(i,esc(q),'chosen')).join(''))+
@@ -205636,6 +205819,7 @@ function guidePicker(){
 function guideCommand(key){
  if(folio.album)return albumCommand(folio,key)
  const {o}=folio
+ if(key==='duet')return replayDuet(o)
  if(key==='bookCoffee'&&folio.done&&seatPose.a==='readSeat'){closeGuide(true);return startBookCoffee(o.id)}
  if(key==='compare'||key==='notes')return turnPage(folio,key==='compare')
  if(key==='sizeText')return page('Relative size',[o,folio.peer].map((world,i)=>
@@ -222326,7 +222510,7 @@ function dispatch(a,el){
  if(a==='watchPanel')return openWatch()
  if(a==='computer')return openApp('desktop')
  if(a==='camera')return cameraMode(mode==='cabin')
- if(!['audio','callKey','callListen'].includes(a)&&!(a==='call'&&callScore(companion()).length))ping(410,.085)
+ if(!['audio','callKey','callListen','duetKey'].includes(a)&&el?.dataset?.guide!=='duet'&&!(a==='call'&&callScore(companion()).length))ping(410,.085)
  switch(a){
  case 'missions':missions();break
  case 'programme':programme();break
@@ -222579,6 +222763,11 @@ window.addEventListener('keydown',e=>{
  if(quiet&&['w','s','a','d','arrowleft','arrowright','arrowup','arrowdown'].includes(k)){keys.add(k);return}
  if(quiet){wake();return}
  if(finder){if(k==='escape')endCamera();if(k===' '&&!e.repeat)shutter();return}
+ if(!panel&&readingDuet&&$('#songBar')&&(k==='escape'||/^[1-6]$/.test(k))){
+  e.preventDefault()
+  if(!e.repeat)playDuetKey(k==='escape'?-1:Number(k)-1)
+  return
+ }
  if(k!=='escape'&&(e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT'))return
  if(!panel&&(mode!=='cabin'||!$('#shop'))&&!scopeView&&k==='p'&&!e.repeat)return cameraMode(mode==='cabin')
  if(k==='escape'){
