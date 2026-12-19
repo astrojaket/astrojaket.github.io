@@ -3254,6 +3254,16 @@ body:has(#doing.passage) header{display:none}
 #seriesInks label input{width:34px;min-width:32px;min-height:32px;padding:1px}
 #shop.actionBench #burstPhases{text-align:center;color:#ffd697;letter-spacing:.07em;font-size:11px;line-height:14px}
 .exposures{display:flex;gap:7px;margin:12px auto;max-width:440px}
+.dinnerTools{padding-bottom:12px;border-bottom:1px solid var(--edge)}
+.dinnerTools #sequenceMode{width:100%}
+.dinnerTools #seriesInks:not([hidden]){display:grid;grid-template-columns:1fr 1fr;width:100%}
+.dinnerTools #seriesInks>input:first-child{grid-column:1/-1;width:100%}
+.dinnerTools #seriesInks label{display:flex;justify-content:space-between}
+@media(min-width:761px){
+ .developGrid:has(.dinnerTools) .exposures{max-width:min(440px,58vh)}
+ .developGrid:has(.dinnerTools) .exposures canvas{max-height:10vh}
+ .developGrid:has(.dinnerTools) .inkSettings{min-width:0}
+}
 .exposures button.sub{flex:1;min-width:0;position:relative;display:block;padding:4px 4px 6px;border:1px solid #8eabbd5c;font:12px monospace;white-space:nowrap}
 .exposures button[aria-pressed=true]{border-color:#91ede0;background:#205351;color:white;box-shadow:0 0 0 1px #91ede0}
 .life .exposures canvas{border-radius:6px;margin:0 0 6px;pointer-events:none;max-height:13vh}
@@ -84929,7 +84939,7 @@ function drawCabin(dt){
   try{flatQuilt(pass)}finally{cat.visible=visible}
  }else pass()
  cabinEye.position.copy(still)
- if(!finder&&!quiet){supperView();updateInteraction()}
+ if(!finder&&!quiet){supperView();updateInteraction();if(dishEdit?.watching)dinnerFrames()}
 }
 
 // The studio and WebGL coat use the same pigment map. Only the edited
@@ -85356,7 +85366,14 @@ function bowlReach({body:g,face},k){
    -withers*(hare?.035:dog?.042:.009)
   const length=back*(hare?.056:.026)+nape*(dog?.085:hare?.064:.115)
   const width=1-.069*blade-.143*bib-.062*nape+.064*arch
-  p.setXYZ(i,x*width,y+height+(hare?-.014:.016)*bib,z+length+(hare?.017:-.017)*bib)
+  // At full reach the shoulder wraps the loaded upper arm. Move
+  // the pectoral skin with the blade, retaining a hollow at the elbow.
+  const bridge=k?0:Math.exp(-(((z-.143)/.077)**2+((y-.26)/.096)**2))
+  const breast=bridge*smooth(Math.abs(x),.022,.091)
+  const keel=k?0:smooth(z,.115,.22)*(1-smooth(y,.225,.337))
+  p.setXYZ(i,x*(width+.098*breast+.108*keel),
+   y+height+(hare?-.014:.016)*bib-.022*breast-.008*keel,
+   z+length+(hare?.017:-.017)*bib+.011*breast+.015*keel)
  }
  append(g,p)
  if(!k)return
@@ -105503,7 +105520,11 @@ function walkFriend(dt,k){
  const atBowl=!seated&&!air&&(w.eating||restingAtBowl)&&!gestureForPet(k)&&!!room
  const mealAge=span-left,bowlTime=Math.min(mealAge,left)
  const braceTime=restingAtBowl?w.bowlStand-time:mealAge
- const swallow=w.sipping?smooth(mealAge,1.92,2.32)*(1-smooth(mealAge,2.57,2.98)):0
+ // The middle two bites fall at .41 and .61 of the meal. Raise
+ // the chin between them, including during the longer booth visit.
+ const pause=w.eating&&!w.sipping?mealAge/span:0
+ const swallow=w.sipping?smooth(mealAge,1.92,2.32)*(1-smooth(mealAge,2.57,2.98)):
+  smooth(pause,.413,.507)*(1-smooth(pause,.526,.61))
  if(k)for(const layer of head.children[0].children)layer.morphTargetInfluences[0]=0
  const dip=courseStep?.fold*.57||w.muzzleDip||(!seated&&w.eating&&!gestureForPet(k)?smooth(bowlTime,0,.54):0)
  for(const {leg,foot,side:s,offset,fore} of legs){
@@ -105894,6 +105915,12 @@ function walkFriend(dt,k){
     foot.position.x+=s*(.016*dip+(k===1?.019:.007)*u)
     foot.position.z+=((k===2?-.019:k===1?-.015:-.003)+s*.006)*u
     leg.position.y+=dip*(k===2?.047:k===1?.072:.052)
+    if(!k){
+     // Let the elbow glide towards the breastbone without sliding
+     // the loaded toes. Both skin and guard hairs use this skeleton.
+     const inward=s*.012*dip
+     leg.position.x-=inward;foot.position.x+=inward
+    }
     turnLift+=.024*load
    }else{
     // Sample the installed runner in world space. Choose an ankle
@@ -105902,7 +105929,11 @@ function walkFriend(dt,k){
     const x=w.x+.108*s*c-.181*d,z=w.z-.108*s*d-.181*c
     const edge=runnerGap(room,x,z)
     const travel=k===2?.08:k===1?.052:.045
-    const advance=edge>-.044&&edge<.045?Math.max(travel,.056+edge):travel
+    // Near a cut corner the nearest edge may run across the toes.
+    // Check heel clearance along the direction of travel as well.
+    const cross=runnerGap(room,x+travel*d,z+travel*c)
+    const advance=!k?travel+clamp(.07+cross,0,.057):
+     edge>-.044&&edge<.045?Math.max(travel,.056+edge):travel
     foot.position.z+=(advance-.009*s)*u
     foot.position.x-=s*(k===2?.007:.018)*u
     turnLift+=.037*load
@@ -106250,8 +106281,8 @@ function walkFriend(dt,k){
    if(atBowl){
     // Roll the humerus inside the shoulder as the neck extends.
     // Rotate around the elbow and keep the loaded wrist in place.
-    upper.rotation.x-=(k===2?.259:k===1?.127:.193)*dip
-    upper.rotation.z+=s*(k===2?.144:k===1?.091:.112)*dip
+    upper.rotation.x-=(k===2?.259:k===1?.127:.118)*dip
+    upper.rotation.z+=s*(k===2?.144:k===1?.091:.164)*dip
    }
    if(onSofa){
     // Sink the shoulder cap into the coat as the elbow flexes.
@@ -106524,8 +106555,11 @@ function walkFriend(dt,k){
   const bob=.5+.5*Math.cos(tau*phase)
   if(!w.sipping&&k===save.pet&&typeof takeBite==='function')takeBite(phase)
   if(dip>0){
-   const target=.808+.056*bob-(k===1?.393:.492)*swallow
-   head.rotation.set(T.MathUtils.lerp(head.rotation.x,target,dip),head.rotation.y*(1-dip)-.607*swallow,head.rotation.z*(1-dip)+.059*swallow)
+   const target=.808+.056*bob-(w.sipping?(k===1?.393:.492):k===1?.553:.702)*swallow
+   // Limit the turn towards the viewer so the jaw stays above the bowl.
+   const glance=w.sipping?-.607:clamp(turn,-.7,.7)
+   if(!w.sipping)blink=blend(blink,.112,swallow)
+   head.rotation.set(T.MathUtils.lerp(head.rotation.x,target,dip),head.rotation.y*(1-dip)+glance*swallow,head.rotation.z*(1-dip)+.059*swallow)
    const muzzle=head.userData.nose.position.clone().multiply(head.scale).applyQuaternion(head.quaternion)
    // The dog's jaw sits lower than the nose. Extend it past the rim.
    // A second biscuit layer clears on the first bite. Leaves settle
@@ -106534,10 +106568,10 @@ function walkFriend(dt,k){
    const biteHeight=w.sipping?.05+fountain.base.position.y+fountain.pool.position.y+[.035,.055,.033][k]:k===1?.198+.006*crown:k===2?.191-.022*clamp((phase-.5)/3,0,1):.182+.02*crown
    head.position.y=T.MathUtils.lerp(head.position.y,biteHeight+.012*bob-root.position.y-muzzle.y+.112*swallow,dip)
    head.position.z=T.MathUtils.lerp(head.position.z,(k===1?.523:k===2&&w.sipping?.475:.501)-muzzle.z-.039*swallow,dip)
-   head.position.x+=(.011*Math.sin(phase*pi)-.026*swallow)*dip
+   head.position.x+=(.011*Math.sin(phase*pi)+.043*glance*swallow)*dip
    if(k)for(const layer of head.children[0].children)layer.morphTargetInfluences[0]=dip*(1-.63*swallow)
    for(const layer of torso.children)layer.morphTargetInfluences[k===0?3:k===1?2:1]=dip*(1-.316*swallow)
-   torso.rotation.z+=.027*dip*Math.sin(phase*pi)
+   torso.rotation.z+=(k?.027:.017)*dip*Math.sin(phase*pi)
    torso.position.y-=dip*(.003+.003*bob)
    for(const item of [collar,m.scarf]){
     item.rotation.x+=dip*(.85-.23*swallow);item.position.z+=.059*dip;item.position.y-=(k===1?.102:.125)*dip-.037*swallow
@@ -106582,6 +106616,11 @@ function walkFriend(dt,k){
    const aim=eye.worldToLocal(cabinEye.position.clone()).normalize()
    look.x=blend(look.x,clamp(.36*aim.x,-.245,.245),canine)
    look.y=blend(look.y,clamp(.42*aim.y,-.12,.188),canine)
+  }
+  if(swallow&&!w.sipping){
+   const eyeLine=eye.worldToLocal(cabinEye.position.clone()).normalize()
+   look.x=blend(look.x,clamp(.34*eyeLine.x,-.26,.26),swallow)
+   look.y=blend(look.y,clamp(.5*eyeLine.y,-.17,.22),swallow)
   }
   if(lookUp||gaze||nap?.lift||rising){
    const aim=eye.worldToLocal(cabinEye.position.clone()).normalize()
@@ -108456,7 +108495,7 @@ function homeProjects(){
    text:'Harvest a window planter. Arrange two different cuttings at the table. Choose Print my cup and save the pair.',
    tip:!galleyBuilt?'Install a galley. The first room is free.':!save.pressings?.length?'Plant a seed and light the nine cells.':centreNote(tableFlowers(save.interiors?.[bowlID])),
    actions:[['Window garden',()=>backHome('garden')],galleyBuilt?['Table flowers',edit(bowlID)]:['Rooms +',()=>backHome('rooms')]]},
-  oatJob(galleyBuilt),hemJob(galleyBuilt),trolleyJob(galleyBuilt),springJob(galleyBuilt),dispenserJob(galleyBuilt),coveJob(galleyBuilt),
+  oatJob(galleyBuilt),hemJob(galleyBuilt),trolleyJob(galleyBuilt),springJob(galleyBuilt),dispenserJob(galleyBuilt),coveJob(galleyBuilt),dinnerPrintJob(galleyBuilt),
   {id:'slowMorning',name:'Slow morning',place:'Galley · Breakfast table',prize:'1 yarn + 1 dye',
    path:'M3 9h14v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM17 10h2a3 3 0 0 1 0 6h-2M2 21h19M7 6l1-3M11 6l1-3',
    text:'Save an inscription on your cup. Sit down for a meal and a sip of coffee at the table on the same day.',
@@ -115945,7 +115984,7 @@ function renderFinder(dt){
 function develop(){
  const d=developing
  page('Darkroom',proofControls(d,row(slider('black','Contrast',70,170,105),slider('sat','Colour',0,200,105),slider('lift','Light',50,160,100))+
- row(tap('Keep print',()=>keepPrint(d,$('#proof')),'primary'),d.guided?tap('Keep & hang',()=>keepPrint(d,$('#proof'),true)):d.closeLens||d.self||d.tripod||d.flight?tap('Keep & frame',()=>keepPrint(d,$('#proof'),true)):'',d.flight?tap('Retake',()=>{developing=null;actionCamera(d.flight)}):'',tap('Discard',studio))),studio)
+ row(tap('Keep print',()=>keepPrint(d,$('#proof')),'primary'),d.guided?tap('Keep & hang',()=>keepPrint(d,$('#proof'),true)):d.closeLens||d.self||d.tripod||d.flight||d.meal&&!dishEdit?.history.length?tap('Keep & frame',()=>keepPrint(d,$('#proof'),true)):'',d.flight?tap('Retake',()=>{developing=null;actionCamera(d.flight)}):'',tap('Discard',d.meal?closePanel:studio))),d.meal?closePanel:studio)
  const el=$('#proof'),c=el.getContext('2d')
  el.width=d.image.width;el.height=d.image.height
  el.parentElement.style.width='min(100%, '+(42*el.width/el.height)+'vh)'
@@ -115989,7 +116028,13 @@ function keepPrint(d,el,frame=false){
  }
  life.photos.unshift(print)
  const commission=(d.awake?alertJob:napJob)(d.portrait)
- if(d.series){
+ if(d.meal){
+  if(d.burst.sequence&&!life.jobs.includes('dinnerPrint')){
+   life.jobs.push('dinnerPrint');save.loom.dye++
+   tell('At supper · +1 dye')
+  }else tell('Saved to album')
+  persist()
+ }else if(d.series){
   if(d.series.complete&&!life.jobs.includes('threeBeats')){
    life.jobs.push('threeBeats');save.loom.yarn++;save.loom.flax++
    tell('Three beats · +1 yarn and 1 flax')
@@ -116025,12 +116070,15 @@ function keepPrint(d,el,frame=false){
  }
  else if(d.meta==='Painting'&&!life.jobs.includes('art')){life.jobs.push('art');reward(40,'First canvas')}
  else persist()
- if(d.art)leaveActivity()
+ if(d.meal&&dishEdit?.history.length){
+  syncArtwork();closePanel();return
+ }
+ if(d.art||d.meal)leaveActivity()
  syncArtwork()
  developing=null
  if(frame&&print.guided)previewPlate(print)
  else if(frame)tryLandscape(print)
- else if(d.art||d.cast||d.flight)albumPage(print)
+ else if(d.art||d.cast||d.flight||d.meal)albumPage(print)
  else studio()
 }
 function studio(){
@@ -127785,11 +127833,11 @@ function mountBurst(d,process){
  caption.setAttribute('aria-live','polite')
  const paper=$('#proof').parentElement
  paper.after(strip)
- const choose=sequenceControls(d,strip,caption,process)
+ const choose=(d.meal?dinnerSheet:sequenceControls)(d,strip,caption,process)
  frames.forEach((shot,i)=>{
   const button=document.createElement('button'),thumb=canvas(246,164)
-  const ms=Math.round((shot.flight.at-frames[pick].flight.at)/sofaTicks*1000)
-  const label=ms===0?'Shutter':(ms>0?'+':'−')+Math.abs(ms)+' ms'
+  const ms=d.meal?0:Math.round((shot.flight.at-frames[pick].flight.at)/sofaTicks*1000)
+  const label=d.meal?shot.stage:ms===0?'Shutter':(ms>0?'+':'−')+Math.abs(ms)+' ms'
   button.type='button'
   button.className='sub'
   button.setAttribute('aria-pressed',String(i===pick))
@@ -127797,7 +127845,7 @@ function mountBurst(d,process){
   thumb.drawImage(shot.image,0,0,246,164)
   thumb.canvas.setAttribute('aria-hidden','true')
   button.append(thumb.canvas,label)
-  if(shot.flight.ready){
+  if(shot.flight?.ready){
    const mark=document.createElement('span')
    mark.textContent='✓';mark.setAttribute('aria-hidden','true');button.append(mark)
   }
@@ -168938,6 +168986,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(dishEdit?.watching&&!gesture&&$('#shop')&&!panel)return dinnerLens(camera)
  if(refit?.view==='reedwork')return reedLens(camera)
  if(refit?.view==='watchlight')return watchlightLens(camera)
  if(refit?.view==='marline')return marlineLens(camera)
@@ -181790,7 +181839,15 @@ function dishView(){
   const [x,y,z]=measureHome,dx=above?.128:.598,dy=above?.76:.292,dz=above?.056:.46
   return faceRoom(save.rooms.indexOf('kitchen')+1,x+dx,y+dy,z+dz,Math.atan2(dx,dz),Math.atan2(-dy-(above?.025:.066),Math.hypot(dx,dz)))
  }
- const [x,y,z,tx,ty]=watching?[-1.89,.643,2.256,-1.167,.31]:
+ if(watching){
+  // Keep the front lens outside the near pad when another item
+  // occupies it. The tank and the scoop stay to either side.
+  const occupied=life.furniture.some(o=>o.room===springRoom()&&o.z<2.2)
+  const [x,y,z,tx,ty]=!dishEdit.front?[-1.78,.532,2.241,-1.139,.343]:
+   occupied?[-2.013,.486,2.143,-1.24,.367]:[-2.441,.435,1.926,-1.3,.363]
+  return faceRoom(springRoom(),x,y,z,Math.atan2(x-tx,z-1.16),Math.atan2(ty-y,Math.hypot(x-tx,z-1.16)))
+ }
+ const [x,y,z,tx,ty]=
   above?[-1.63,.913,1.25,-1.63,.111]:[-1.31,.384,1.81,-1.63,.117]
  faceRoom(save.rooms.indexOf('kitchen')+1,x,y,z,Math.atan2(x-tx,z-1.16),Math.atan2(ty-y,Math.hypot(x-tx,z-1.16)))
 }
@@ -181811,7 +181868,11 @@ function dishPanel(){
  const title=esc(companion().name)+' · '+companion().bond+' ♥'
  const meal=favourite[save.pet]+' · '+life.snacks+' left'
  if(state.watching){
-  card(title,'<small>'+favourite[save.pet]+(state.reward?' · '+state.reward+' unlocked':'')+'</small><div class="refitFoot">'+btn('back','Dish studio')+(state.history.length?btn('save','Save design','primary'):btn('done','Done','primary'))+'</div>','bespoke')
+  const n=state.frames?.length||0
+  card(title,'<small>'+favourite[save.pet]+(state.reward?' · '+state.reward+' unlocked':'')+'</small>'+
+   '<div class="refitNav">'+btn('angle',state.front?'Side view':'Front view')+btn('photos',state.missed?'Next meal for photos':n===3?'Develop photos':'Photos · '+n+' / 3',n===3?'primary':'sub')+'</div>'+
+   '<div class="refitFoot">'+btn('back','Dish studio')+(state.history.length?btn('save','Save design','primary'):btn('done','Done','primary'))+'</div>','bespoke binPanel')
+  $('[data-dish=photos]').disabled=n<3
  }else{
   const bin=state.dispenser
   const buttons=btn('view',bin?state.above?'Full view':'Key view':state.above?'Side view':'Top view')+
@@ -181876,6 +181937,8 @@ function dishPanel(){
    case 'view':state.above=!state.above;break
    case 'undo':if(state.history.length)state.draft=state.history.pop();break
    case 'plain':state.history.push({...v});v.marks=[];break
+   case 'angle':state.front=!state.front;return dishPanel()
+   case 'photos':return dinnerProof()
    case 'back':state.watching=false;break
    case 'save':companion().dish=v;persist();leaveActivity();tell('Dish saved for '+companion().name);return
    case 'serve':
@@ -182025,6 +182088,7 @@ function finishMeasure(j){
  if(j.paid)summon(true)
  else petPortion.visible=false
  stockMeasure()
+ if(j.paid){dishEdit.end=null;dishEdit.frames=[];dishEdit.missed=false}
  dishEdit.watching=j.paid
  dishPanel()
 }
@@ -182677,6 +182741,115 @@ function coveJob(galley){
   text:'Slide the lamp along its rail and aim the light at your companion’s bowl. Save it with the lamp on.',
   tip:!galley?'Install a galley first.':'Use the aim readout or tap the mat. Try Bowl view while adjusting the light under Finish.',
   actions:galley?[['Galley lamp',openCove]]:[['Rooms +',()=>backHome('rooms')]]}
+}
+
+// A contact sheet from the actual visit. Capture only the unobscured
+// galley viewport, after the cabin pass and before the WebGL buffer clears.
+// Drafts belong to this visit. Only Keep print writes a picture to storage.
+function dinnerLens(camera){
+ const d=dishEdit,small=innerWidth<=700
+ const box=$('#shop').getBoundingClientRect()
+ const w=small?innerWidth:box.left,h=Math.max(90,(small?box.top:innerHeight)-88)
+ const width=Math.max(60,Math.floor(Math.min(w-12,(h-12)*1.5)/3)*3),height=width*2/3
+ const x=Math.round((w-width)*.5),y=Math.round(88+(h-height)*.5)
+ d.crop={x,y,width,height}
+ const half=(d.front?[.636,.668,.646]:[.665,.695,.704])[save.pet]
+ camera.fov=360/pi*Math.atan(half*innerHeight/width)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-width)/2-x,(innerHeight-height)/2-y,innerWidth,innerHeight)
+}
+function dinnerFrames(){
+ const d=dishEdit,w=walker
+ if(!d?.watching||!d.crop||panel||gesture||finder||w.sipping)return
+ const frames=d.frames??=[]
+ if(frames.length===3||d.missed)return
+ const miss=()=>{
+  d.missed=true
+  const el=$('[data-dish="photos"]')
+  if(el)el.textContent='Next meal for photos'
+ }
+ if(!d.end){
+  if(!w.eating){if(!dishBusy())miss();return}
+  d.end=w.eating;d.span=w.supperSpan
+ }
+ const progress=1+(time-d.end)/d.span
+ if(progress<[.18,.507,1.066][frames.length])return
+ if((w.eating!==d.end&&w.bowlStand!==d.end+.837)||progress>[.38,.6,1.22][frames.length])return miss()
+ const {x,y,width,height}=d.crop
+ const source=renderer.domElement,rx=source.width/innerWidth,ry=source.height/innerHeight
+ const sheet=canvas(960,640)
+ sheet.imageSmoothingQuality='high'
+ sheet.drawImage(source,x*rx,y*ry,width*rx,height*ry,0,0,960,640)
+ const stage=['First bite','Looking up','All done'][frames.length]
+ frames.push({image:sheet.canvas,stage,title:companion().name+' · '+stage,date:when(save.t),
+  meta:favourite[save.pet]+' · Galley',age:time-d.end+d.span})
+ const el=$('[data-dish="photos"]')
+ if(el){
+  el.disabled=frames.length<3
+  el.textContent=el.disabled?'Photos · '+frames.length+' / 3':'Develop photos'
+ }
+}
+function dinnerProof(){
+ const frames=dishEdit?.frames
+ if(frames?.length!==3||panel)return
+ developing={...frames[1],meal:true,burst:{frames,pick:1,sequence:true}}
+ ui(develop)
+}
+function dinnerSheet(d,strip,caption,process){
+ const b=d.burst,tools=document.createElement('div')
+ tools.className='sequenceTools dinnerTools'
+ tools.innerHTML='<button class="sub" id="sequenceMode"></button>'+
+  '<div id="seriesInks"><input aria-label="Print title" maxlength="26" placeholder="Print title">'+
+  '<label>Paper<input type="color" aria-label="Paper colour" value="#eee1c9"></label>'+
+  '<label>Ink<input type="color" aria-label="Ink colour" value="#314a46"></label></div>'
+ $('.developGrid .inkSettings').prepend(tools)
+ const toggle=$('#sequenceMode'),settings=$('#seriesInks'),[name,paper,ink]=settings.querySelectorAll('input')
+ name.value=(companion().name+' at supper').slice(0,26)
+ const ctx=canvas(960,640)
+ let pick=b.pick
+ function choose(i){
+  pick=i
+  const shot=b.frames[i]
+  toggle.textContent=b.sequence?'Just this photo':'Three on one print'
+  toggle.setAttribute('aria-pressed',String(b.sequence));settings.hidden=!b.sequence
+  Object.assign(d,shot)
+  if(b.sequence){
+   d.title=name.value.trim()||'At supper'
+   d.meta='Galley · Three photographs'
+   ctx.fillStyle=paper.value;ctx.fillRect(0,0,960,640)
+   ctx.fillStyle=ink.value;ctx.textAlign='left'
+   ctx.font='italic 48px Georgia, serif';ctx.fillText(d.title,28,63,625)
+   ctx.font='bold 18px monospace';ctx.textAlign='right';ctx.fillText('ASTER    /    GALLEY',932,41)
+   ctx.font='17px monospace';ctx.fillText(shot.date,932,67,243)
+   ctx.fillRect(28,86,904,2)
+   const small=[0,1,2].filter(j=>j!==i)
+   for(const [j,x,y,w] of [[i,28,108,573],[small[0],620,108,312],[small[1],620,370,312]]){
+    const frame=b.frames[j],h=w*2/3
+    ctx.drawImage(frame.image,x,y,w,h)
+    ctx.font='bold 17px monospace';ctx.textAlign='left'
+    ctx.fillText('0'+(j+1)+'   '+frame.stage.toUpperCase(),x,y+h+26)
+    ctx.textAlign='right';ctx.font='17px monospace'
+    ctx.fillText('+'+frame.age.toFixed(1)+' s',x+w,y+h+26)
+   }
+   ctx.textAlign='left';ctx.fillRect(28,544,573,1)
+   ctx.font='italic 29px Georgia, serif';ctx.fillText(favourite[save.pet],28,599,440)
+   ctx.beginPath();ctx.ellipse(556,588,26,10,-.436,0,tau);ctx.strokeStyle=ink.value;ctx.lineWidth=2;ctx.stroke()
+   ctx.beginPath();ctx.arc(556,588,17,0,tau);ctx.fill()
+   d.image=ctx.canvas
+  }
+  caption.textContent=d.title+' · '+(b.sequence&&!life.jobs.includes('dinnerPrint')?'Keep all three for 1 dye':'Tap a photo to feature it')
+  process()
+ }
+ toggle.onclick=()=>{b.sequence=!b.sequence;choose(pick)}
+ for(const el of [name,paper,ink])el.oninput=()=>choose(pick)
+ choose(pick)
+ return choose
+}
+function dinnerPrintJob(galley){
+ return {id:'dinnerPrint',name:'At supper',place:'Galley · Companion corner',prize:'1 dye',
+  path:'M3 5h18v14H3zM14 5v14M14 12h7M5 15l3-4 4 5M10 8h1',
+  text:'Serve a portion and stay to watch. Develop the three photos together, choose your favourite to lead and keep the print.',
+  tip:!galley?'Install the galley first.':life.snacks?'Choose Serve, then Pour. Keep the meal view open until Develop photos appears.':'Choose Cook treats at the dish to prepare a portion.',
+  actions:galley?[['Meal view',()=>{if(benchReady()&&dishRig)openDish()}],['Album',studio]]:[['Rooms +',()=>backHome('rooms')]]}
 }
 
 // A recipe is a string of eighteen fruit indices. The physical dessert, the
