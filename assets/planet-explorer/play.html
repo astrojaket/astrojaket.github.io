@@ -3385,6 +3385,18 @@ body:has(#doing.passage) header{display:none}
  #shop.deckJoin .wallTools .dial input{height:28px}
  #shop.deckJoin .refitFoot{padding-top:5px}
 }
+
+#shop.cutShop .refitNav button{flex:1;padding-inline:3px;white-space:nowrap}
+#shop.cutShop{gap:7px}
+#shop.cutShop .dial{margin:5px 0}
+#shop.cutShop .refitBody{scrollbar-gutter:stable}
+.cutTints{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:6px 4px 10px}
+.cutTints label{display:flex;align-items:center;gap:8px;margin:0}
+.cutTints input{width:40px;height:33px;padding:2px}
+#shop.cutShop .cutTints button{border:1px solid #fff5;padding:0;border-radius:50%;width:28px;min-height:28px}
+.cutTints button[aria-pressed=true]{outline:2px solid #8defde;outline-offset:2px}
+#shop.cutShop small{display:block;line-height:1.45;margin:4px 0}
+#shop.cutShop #cutInfo{color:var(--mint);margin:0}
 </style></head>
 <body>
 <div id="launch">
@@ -92584,7 +92596,7 @@ function gardenStock(){
   return m
  })
  const bark=husks.pop()
- return {shapes,greens,silk,clay,mat,milling,badge,bark,husks,down:mat(0xffffff,.88),foot:mat(0x795039),stem:new T.MeshStandardMaterial({color:0x61843c,roughness:.72}),
+ return {shapes,greens,silk,clay,mat,milling,badge,bark,husks,down:mat(0xffffff,.88),foot:firedDish(shapes.saucer,mat),stem:new T.MeshStandardMaterial({color:0x61843c,roughness:.72}),
   centres:[0,1,2].map(()=>mat(0xffffff,.82))}
 }
 function stemLimit(){return Math.min(7,2+save.blooms)}
@@ -94287,7 +94299,7 @@ function leafSlipBonus(){
  return ''
 }
 function potSlip(v,original){
- return {impression:v.impression,silverInk:v.silverInk,printInk:v.printInk||(v.impression?.silver?'#254235':'#eed6a2'),printCount:v.printCount??8,printAngle:v.printAngle??17,
+ return {craze:v.craze,cuts:v.cuts,impression:v.impression,silverInk:v.silverInk,printInk:v.printInk||(v.impression?.silver?'#254235':'#eed6a2'),printCount:v.printCount??8,printAngle:v.printAngle??17,
   printSize:v.printSize??102,printHeight:v.printHeight??-9,
   height:227,base:v.color||'#'+original.color.getHexString(),upper:v.upper||'#356b68',
   rim:v.rim||'#b48b60',line:v.line??62,marks:v.marks||[],sheen:100*(v.rough??.27)}
@@ -94297,14 +94309,15 @@ function applyPlanterGlaze(m,original,style){
   if(m.map&&m.map!==original.map)m.map.dispose()
   if(m.bumpMap&&m.bumpMap!==original.bumpMap)m.bumpMap.dispose()
   slipGrain??=stonewarePaint()
-  m.map=texture(canvas(1024,512));m.map.wrapS=T.RepeatWrapping;m.map.anisotropy=4
-  m.bumpMap=original.bumpMap.clone();m.bumpScale=original.bumpScale
+  m.map=texture(canvas(2048,768));m.map.wrapS=T.RepeatWrapping;m.map.anisotropy=4
+  m.bumpMap=texture(canvas(2048,768));m.bumpMap.wrapS=T.RepeatWrapping
+  m.bumpMap.colorSpace=T.NoColorSpace;m.bumpMap.anisotropy=4
   m.color.set(0xffffff);m.metalness=.025;m.needsUpdate=true
   surfaceIndex.set(m,'glazed');delete m.userData.slip
  }
  const slip=potSlip(style,original),key=JSON.stringify(slip)
- if(m.userData.slip!==key){paintSlip(m,slip);m.userData.slip=key}
- m.map.offset.x=(style.turn||0)/360
+ if(m.userData.slip!==key){paintSlip(m,slip);cutSurface(m,slip);m.userData.slip=key}
+ m.bumpMap.offset.x=m.map.offset.x=(style.turn||0)/360
 }
 // Key finishes live with the hardware on that planter. A bench test
 // lights the diagonal on a temporary display, without touching the crop.
@@ -94410,13 +94423,14 @@ function planterControls(v,btn,select){
   const options={'':'Copy a fired glaze…'}
   for(const o of life.furniture)if(o.vessel)options[o.id]=esc(pieceName(o))+' · '+o.id
   const slip=potSlip(v,fittingsByName.get(refit.id).copies.keys().next().value)
+  if(/^pot[012]$/.test(refit.id))html+='<div class="refitNav">'+btn('inciseOpen','Carve glaze','sub',v.away?'disabled':'')+'</div>'
   html+=(Object.keys(options).length>1?'<div class="finishLine">'+select('potSource',options,'','Fired pottery')+'</div>':
    '<small>Fire a piece at the wheel to transfer the brushwork here.</small>')+
    '<div class="glazeColours"><label>Dip<input type="color" data-seam="upper" aria-label="Dip colour" value="'+esc(slip.upper)+'"></label>'+
    '<label>Lip<input type="color" data-seam="rim" aria-label="Lip colour" value="'+esc(slip.rim)+'"></label></div>'+
    finishDial('line','Dip height',12,94,1,slip.line,1,'%')+
    leafSlipControls(slip,btn)+
-   (slip.marks.length||v.impression?finishDial('turn','Turn artwork',-180,180,1,v.turn??0,1,'°'):'')+
+   (slip.marks.length||v.impression||v.cuts?.length?finishDial('turn','Turn artwork',-180,180,1,v.turn??0,1,'°'):'')+
    (life.jobs.includes('petalGlaze')?'<small>Window garden pigments</small>':'<small>Save a pot dipped in a harvested colour for one seed and one dye.</small>')+
    (save.petalDyes?.length?'<div class="refitSwatches harvestInks">'+save.petalDyes.map((c,i)=>btn('potTint','','sub','aria-label="Dip in '+c+'" aria-pressed="'+(slip.upper===c)+'" data-n="'+i+'" style="background:'+c+'"')).join('')+'</div>':'')
  }
@@ -106109,6 +106123,11 @@ function homeProjects(){
    text:'In Arrange stems, choose Train leaves. Shape a leaf, select Press at harvest and save. Harvest that pot. Apply the print under Shape & glaze and save the planter.',
    tip:save.leafPrints?'Each pot keeps its latest print. Finished pottery keeps its own copy.':'Light all nine cells on the same pot to collect the print.',
    actions:[['Window garden',()=>backHome('garden')],...(save.leafPrints?[['Print a pot',edit('pot0','potGlaze')]]:[])]},
+  {id:'inlaidClay',name:'Bloom inlay',place:'Window garden · Pottery',prize:'1 seed + 1 flax',
+   path:'M3 8h18l-3 13H6ZM4 11h16M12 20v-4l-3-2m3 3 3-3M12 8V4m0 3Q6 8 6 3q5 0 6 4m0 0q1-4 6-4 0 5-6 4',
+   text:'Harvest flowers at the window. Carve a pattern into one of the three nursery pots using a flower pigment, then save it.',
+   tip:inks?'Flower pigments follow the three clay colours. Try six repeats, draw a curved stem and tap to add buds.':'Plant a seed. Each tap changes a cell and its neighbours. Light all nine to collect pigments.',
+   actions:[['Window garden',()=>backHome('garden')],['Glaze a pot',edit('pot1','potGlaze')]]},
   {id:'petalGlaze',name:'Petal glaze',place:'Window garden · Pottery',prize:'1 seed + 1 dye',
    path:'M4 11h16l-2 10H6zM5 15h14M12 11V7M12 8Q4 9 4 3q7-1 8 5Zm0 0q8 1 8-5-7-1-8 5Z',
    text:'Plant a seed and light all nine cells. Dip a window pot or the trailing planter by the books in a harvested colour and save.',
@@ -160427,6 +160446,10 @@ function refitPanel(){
  if(refit.view==='gardenKeys'&&refit.id==='clockCase')return gardenKeysPanel()
  if(refit.view==='sundial'&&refit.id===sundialID)return sundialPanel()
  if(refit.view==='mercer'&&mercerIndex(refit.id)>=0)return mercerPanel()
+ if(refit.view==='slipCut'){
+  if(refit.etch&&refit.parts[refit.id]?.finish==='glazed'&&!refit.parts[refit.id].away)return incisionPanel()
+  refit.etch=null;refitView(fittingsByName.get(refit.id).view)
+ }
  if(refit.view==='sorrel'&&/^pot[012]$/.test(refit.id))return sorrelPanel()
  if(refit.view==='postRail'&&refit.id==='ledge')return postPanel()
  if(refit.damask)return damaskPanel()
@@ -160750,6 +160773,7 @@ function refitCommand(el){
  }
  if(cmd==='sundialOpen')return openSundial()
  if(cmd==='mercerOpen')return openMercer(id)
+ if(/^pot[0-2]$/.test(id)&&cmd==='inciseOpen')return openSlipCut()
  if(/^pot[0-2]$/.test(id)&&cmd==='sorrelOpen')return startSorrel(+id.at(-1))
  if(id==='ledge'&&cmd==='postOpen')return openPosts()
  if(id===stepID&&cmd.startsWith('punch'))return deckPattern(cmd,el.dataset.n)
@@ -161121,7 +161145,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[clipHanging(r.parts.blind),pawReward,gardenBandPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[clipHanging(r.parts.blind),pawReward,gardenBandPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
@@ -161232,6 +161256,7 @@ function refitCommand(el){
   const locked=keepLightView(key)
   if(!locked)r.lightView=null
   const reshaping=r.needle?.plump&&scatters.has(key)&&!old?.away?r.needle:null
+  if(r.view==='slipCut'&&r.id!==key){r.etch=null;refitView(fittingsByName.get(key).view)}
   const switchRoom=fittingsByName.get(r.id).room!==fittingsByName.get(key).room
   if(r.id!==key){
    if(r.view==='gardenKeys'||r.view==='sundial'||r.view==='mercer'&&mercerIndex(key)<0||r.view==='washEdit'||r.view==='cast'||r.view==='seedTag'||r.view==='handrest')refitView(fittingsByName.get(key).view)
@@ -161671,7 +161696,7 @@ function refitLens(camera){
   return
  }
  if(ivyEdit||orbitDesk||globeEdit)return globeOffset(camera)
- if(refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.decal||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
+ if(refit?.view==='slipCut'||refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.decal||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
   const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
   camera.setViewOffset(innerWidth,innerHeight,mobile?0:(innerWidth-box.left)/2,mobile?(innerHeight-box.top-92)/2:-32,innerWidth,innerHeight)
   return
@@ -194620,6 +194645,265 @@ function sorrelTouch(e,phase){
  sorrelInfo(gardenSeats[drag.root.userData.slot]+' · '+pos+' mm')
 }
 
+// The Blender dish has a 78 mm seat, a flat well and a turned lip.
+// Project the compression ring in XZ so it stays concentric on the fan
+// triangles at the centre, even when the player spins the pot.
+function firedDish(shape,mat){
+ const {position:p,uv}=shape.attributes
+ for(let i=0;i<p.count;i++)uv.setXY(i,.5+p.getX(i)/.28,.5-p.getZ(i)/.28)
+ const c=canvas(512),r=seed(8721)
+ c.translate(256,256);c.scale(512/280,512/280)
+ const pool=c.createRadialGradient(0,0,0,0,0,140)
+ for(const [d,v] of [[0,'#160f0c'],[78,'#1d1410'],[82,'#46302b'],[85,'#725752'],[93,'#b89f8e'],[108,'#e5dbd2'],[118,'#decec2'],[126,'#f5ebe1'],[131,'#fffdf4'],[136,'#e5d4ca']])pool.addColorStop(d/140,v)
+ c.fillStyle=pool;c.fillRect(-140,-140,280,280)
+ for(let j=0;j<150;j++){
+  c.lineWidth=.12+r()*.58;c.strokeStyle=j%3?'#37231d12':'#fff5d620'
+  const a=r()*tau
+  c.beginPath();c.arc(.13,-.27,85+r()*49,a,a+tau*r());c.stroke()
+ }
+ for(let j=0;j<2100;j++){
+  const a=r()*tau,h=86+r()*49
+  c.fillStyle=j%4?'#34181250':'#fce9cd56'
+  c.beginPath();c.arc(h*Math.sin(a),h*Math.cos(a),.09+r()**4*.51,0,tau);c.fill()
+ }
+ const m=mat(0x99644b,.47)
+ m.map=texture(c);m.map.anisotropy=4
+ return finishSurface(m,m.map,.00023)
+}
+
+// A periodic network in the glass, sampled once for all pots. Warp
+// the cooled fronts before measuring their separation. Partial runs
+// of fine cracks and deeper stained ones break up the regular cells.
+let crazeMap
+function crazedSlip(){
+ const w=1536,h=704,c=canvas(w,h),pixels=c.createImageData(w,h)
+ const r=seed(36484),cols=48,rows=16
+ const cells=Array.from({length:cols*rows},()=>[.04+.92*r(),.04+.92*r(),r()])
+ for(let j=0;j<h;j++){
+  const y=j*rows/h,fy=.066*Math.sin(y*7)+.06*Math.sin(y*2.26)
+  for(let i=0;i<w;i++){
+   const x=i*cols/w,u=x+fy+.017*Math.sin(tau*193*i/w+y*13)
+   const v=y+.078*Math.sin(tau*53*i/w+y)+.02*Math.sin(tau*247*i/w+y*8)
+   const cx=Math.floor(u),cy=Math.floor(v)
+   let first=9,next=9,density=0
+   for(let b=cy-1;b<=cy+1;b++)for(let a=cx-1;a<=cx+1;a++){
+    const cell=cells[(a+cols)%cols+(b+rows)%rows*cols]
+    const dx=u-a-cell[0],dy=v-b-cell[1],dist=dx*dx+dy*dy
+    if(dist<first){next=first;first=dist;density=cell[2]}
+    else if(dist<next)next=dist
+   }
+   const d=Math.sqrt(next)-Math.sqrt(first)
+   const edge=Math.exp(-d*38),halo=Math.exp(-d*9)
+   const value=236+density*13+10*r()-halo*38-edge*(101+75*density)
+   const k=(i+w*j)*4
+   pixels.data[k]=value;pixels.data[k+1]=value+3;pixels.data[k+2]=value+6;pixels.data[k+3]=255
+  }
+ }
+ c.putImageData(pixels,0,0)
+ return c.canvas
+}
+
+// Use the nominal arc and wall height for the tool footprint. Each
+// polyline lives in material space, not screen pixels. Carry U beyond
+// the seam until release, then tile on both sides of the texture.
+const slipArc=704,slipWall=227
+function cutPath(s){
+ const q=s.points,path=new Path2D()
+ const x=i=>q[i]*slipArc/4096,y=i=>q[i+1]*slipWall/2048
+ path.moveTo(x(0),y(0))
+ for(let i=2;i<q.length-2;i+=2)path.quadraticCurveTo(x(i),y(i),(x(i)+x(i+2))/2,(y(i)+y(i+2))/2)
+ const end=q.length-2
+ path.lineTo(x(end)+.001,y(end))
+ return path
+}
+function cutSurface(m,v){
+ const ink=m.map.image.getContext('2d'),height=m.bumpMap.image.getContext('2d')
+ // Burnished wheel marks and a pooled edge at the dip. Keep relief in
+ // a linear, separate height map so light and dark cuts read the same.
+ for(const c of [ink,height]){
+  c.save();c.scale(c.canvas.width/1024,c.canvas.height/512)
+ }
+ height.fillStyle='#c5c5c5';height.fillRect(0,0,1024,512)
+ height.save();height.globalAlpha=.31; height.drawImage(slipGrain.image,0,0,1024,512);height.restore()
+ if(v.craze){
+  crazeMap??=crazedSlip()
+  for(const c of [ink,height]){
+   c.save()
+   c.globalAlpha=(c===ink?1:.25)*v.craze*.01
+   c.globalCompositeOperation='multiply'
+   c.drawImage(crazeMap,0,0,1024,512)
+   c.restore()
+  }
+ }
+ const line=(100-v.line)*5.12
+ for(const c of [ink,height]){
+  const gradient=c.createLinearGradient(0,line-12,0,line+1)
+  gradient.addColorStop(0,'#00000000')
+  gradient.addColorStop(.85,c===ink?'#140e135a':'#fafafa')
+  gradient.addColorStop(1,'#00000000')
+  c.fillStyle=gradient;c.fillRect(0,line-12,1024,14)
+  c.scale(1024/slipArc,512/slipWall)
+  c.beginPath();c.rect(0,30,slipArc,166);c.clip()
+  c.lineCap=c.lineJoin='round'
+ }
+ for(const s of v.cuts||[]){
+  const path=cutPath(s)
+  for(const c of [ink,height]){
+   c.save()
+   let lo=4096,hi=0
+   for(let j=0;j<s.points.length;j+=2){lo=Math.min(lo,s.points[j]);hi=Math.max(hi,s.points[j])}
+   const start=Math.ceil((-hi/4096-.012)*s.repeat)
+   c.translate(start*slipArc/s.repeat,0)
+   for(let n=start;n<=(1.012-lo/4096)*s.repeat;n++){
+    const stroke=(w,color)=>{c.lineWidth=w;c.strokeStyle=color;c.stroke(path)}
+    if(c===ink){
+     stroke(s.size+1.4,'#fff3d260')
+     stroke(s.size+.6,'#2e1814')
+     stroke(s.size-.55,s.ink)
+    }else{
+     stroke(s.size+1.6,'#f8f8f8')
+     stroke(s.size+.7,'#979797')
+     stroke(s.size-.2,'#595959')
+     stroke(s.size*.55,'#191919')
+    }
+    c.translate(slipArc/s.repeat,0)
+   }
+   c.restore()
+  }
+ }
+ ink.restore();height.restore()
+ m.bumpScale=.00098
+ m.bumpMap.needsUpdate=true
+}
+function incisedPrize(){
+ if(life.jobs.includes('inlaidClay'))return ''
+ for(const id of ['pot0','pot1','pot2']){
+  const v=save.interiors[id]
+  if(v?.finish==='glazed'&&!v.away&&v.cuts?.some(s=>save.petalDyes?.includes(s.ink))){
+   life.jobs.push('inlaidClay');save.seeds++;save.loom.flax++
+   return 'Bloom inlay · +1 seed and +1 flax'
+  }
+ }
+ return ''
+}
+function inciseDraft(v){
+ const {id}=refit,s=fittingsByName.get(id)
+ const [original,m]=s.copies.entries().next().value
+ applyPlanterGlaze(m,original,v)
+ if(cabinProbe)cabinProbe.dirty=true
+}
+function slipCutEye(){
+ const p=fittingsByName.get(refit.id).root.position
+ const side=refit.etch.side,angle=side?.55:0,tilt=side?.51:.31
+ const back=(innerWidth<=700?.546:.372)*(side?1.12:1)
+ standAt(p.x+back*Math.sin(angle),p.y+.108+back*Math.tan(tilt),p.z+back*Math.cos(angle),angle,-tilt)
+}
+function openSlipCut(){
+ const r=refit,v=r.parts[r.id]
+ if(v?.finish!=='glazed'||v.away)return
+ r.etch={size:4,repeat:6,ink:save.petalDyes?.[0]||'#f8dda5'}
+ r.view='slipCut'
+ slipCutEye();incisionPanel()
+}
+function incisionStatus(note){
+ const r=refit,n=r.parts[r.id].cuts?.length||0
+ $('#cutInfo').textContent=note||(n>=40?'All 40 strokes used. Undo or clear to keep drawing.':'Drag across the pot or tap to dot · '+n+' / 40')
+ $('#undoFinish').disabled=!r.past.length
+ $('[data-incise="clear"]').disabled=!n
+}
+function incisionPanel(){
+ const r=refit,v=r.parts[r.id],t=r.etch
+ const btn=(k,title)=>'<button class="sub" data-incise="'+k+'">'+title+'</button>'
+ const inks=save.petalDyes||[]
+ const act=(cmd,title,extra='')=>button('refit',title,cmd==='save'?'primary':'sub','data-cmd="'+cmd+'" '+extra)
+ card('Slip carving','<div class="refitNav">'+btn('back','‹ Finish')+btn('side',t.side?'Front':'Side view')+btn('clear','Clear')+'</div>'+
+  '<small id="cutInfo" role="status"></small><div class="refitBody">'+
+  '<div class="cutTints"><label>Inlay <input type="color" id="cutInk" value="'+esc(t.ink)+'"></label>'+
+  ['#f7e4bf','#173236','#b27044',...inks].map((c,i)=>'<button data-ink="'+esc(c)+'" aria-label="'+(i>2?'Flower pigment ':'Clay slip ')+esc(c)+'" style="background:'+esc(c)+'"></button>').join('')+'</div>'+
+  finishDial('gouge','Cut width',2,10,1,t.size,1,' mm')+
+  finishDial('copies','Repeats',1,12,1,t.repeat)+
+  finishDial('craze','Glaze crackle',0,100,1,v.craze??0,1,'%')+
+  finishDial('orbitSlip','Turn artwork',-180,180,1,v.turn??0,1,'°')+
+  '<small>Width, colour and repeats apply to the next stroke. Turn to reach the back.</small>'+
+  (life.jobs.includes('inlaidClay')?'':'<small>'+(inks.length?'Use a flower pigment and save':'Harvest a flower, then inlay its pigment')+' for one seed and one flax.</small>')+
+  '</div><div class="refitFoot">'+act('cancel','Cancel')+act('undo','Undo','id="undoFinish"')+act('save','Save'+oilCost(r.parts))+'</div>','bespoke galleryClips cutShop')
+ const tint=color=>{
+  t.ink=color;$('#cutInk').value=color
+  for(const b of document.querySelectorAll('.cutTints button'))b.setAttribute('aria-pressed',b.dataset.ink===color)
+ }
+ tint(t.ink)
+ $('#cutInk').oninput=e=>tint(e.target.value)
+ for(const b of document.querySelectorAll('.cutTints button'))b.onclick=()=>tint(b.dataset.ink)
+ $('[data-incise="side"]').onclick=e=>{
+  t.side=!t.side;slipCutEye();e.currentTarget.textContent=t.side?'Front':'Side view'
+ }
+ $('[data-incise="back"]').onclick=()=>{r.etch=null;fitSelection(r.id,true)}
+ $('[data-incise="clear"]').onclick=()=>{
+  recordFinish();delete v.cuts
+  inciseDraft(v);incisionStatus()
+ }
+ for(const slider of document.querySelectorAll('.cutShop input[type=range]')){
+  let sliding=false
+  slider.oninput=()=>{
+   const k=slider.dataset.prop,n=+slider.value
+   slider.previousElementSibling.value=n+slider.dataset.unit
+   if(k==='gouge')t.size=n
+   if(k==='copies')t.repeat=n
+   if(k==='orbitSlip'||k==='craze'){
+    if(!sliding)recordFinish()
+    sliding=true;v[k==='craze'?'craze':'turn']=n;inciseDraft(v);incisionStatus()
+   }
+  }
+  slider.onchange=()=>sliding=false
+ }
+ incisionStatus()
+}
+function incisionHit(e){
+ aimRefit(e)
+ const pot=planters[+refit.id.at(-1)],post=pot.pod.marker.post
+ const hit=picker.intersectObject(pot.bed.bowl,false)[0]
+ if(!hit||hit.uv.y<.16||hit.uv.y>.85)return
+ if(post.visible&&picker.intersectObject(post,true)[0]?.distance<hit.distance)return
+ return hit
+}
+function slipCutTouch(e,phase){
+ const r=refit,t=r.etch,v=r.parts[r.id],el=$('#view')
+ if(!t||!v||e.isPrimary===false)return
+ let hit
+ if(phase==='down'){
+  if(t.pen||e.button!==0||v.cuts?.length>=40)return
+  hit=incisionHit(e)
+  if(!hit)return incisionStatus('Start below the rim and above the nameplate.')
+  t.pen={key:e.pointerId,stroke:{size:t.size,repeat:t.repeat,ink:t.ink,points:[]}}
+  el.setPointerCapture(e.pointerId)
+ }
+ const pen=t.pen
+ if(!pen||e.pointerId!==pen.key)return
+ const s=pen.stroke,q=s.points
+ if(phase==='lost'){
+  t.pen=null;inciseDraft(v);incisionStatus('Interrupted stroke lifted. Try again.')
+  return
+ }
+ if(q.length<420){
+  hit??=incisionHit(e)
+  if(hit){
+   let u=hit.uv.x+(v.turn||0)/360
+   u+=q.length?Math.round(q.at(-2)/4096-u):-Math.floor(u)
+   const x=Math.round(4096*u),y=Math.round(2048*(1-hit.uv.y))
+   if(!q.length||Math.hypot(x-q.at(-2),y-q.at(-1))>=5)q.push(x,y)
+  }else phase='up'
+ }
+ if(phase==='up'||q.length>=420){
+  t.pen=null
+  if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId)
+  if(!q.length)return
+  recordFinish()
+  v.cuts??=[]
+  v.cuts.push(s)
+  inciseDraft(v);incisionStatus()
+ }else inciseDraft({...v,cuts:[...v.cuts||[],s]})
+}
+
 // The cylinder and polished rod keep their actual lengths as the door moves.
 // Work in the locker frame. +Z faces the player, Y is up.
 function caseStays(inside,lid,d,stock,body,trim){
@@ -204595,6 +204879,7 @@ $('#view').onpointerdown=e=>{
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'down')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'down')
  if(refit?.view==='mercer'&&!panel)return mercerTouch(e,'down')
+ if(refit?.view==='slipCut'&&!panel)return slipCutTouch(e,'down')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'down')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'down')
  if(brushEdit?.view==='lace'&&!panel)return touchGrip(e)
@@ -204712,6 +204997,7 @@ $('#view').onpointerup=e=>{
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'up')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'up')
  if(refit?.view==='mercer'&&!panel)return mercerTouch(e,'up')
+ if(refit?.view==='slipCut'&&!panel)return slipCutTouch(e,'up')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'up')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'up')
  if(refit?.damask&&!panel)return damaskDrag(e,'up')
@@ -204798,6 +205084,7 @@ $('#view').onlostpointercapture=e=>{
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'lost')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'lost')
  if(refit?.view==='mercer'&&!panel)return mercerTouch(e,'lost')
+ if(refit?.view==='slipCut'&&!panel)return slipCutTouch(e,'lost')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'lost')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'lost')
  if(refit?.damask&&!panel)return damaskDrag(e,'lost')
@@ -204860,6 +205147,7 @@ $('#view').onpointermove=e=>{
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'move')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'move')
  if(refit?.view==='mercer'&&!panel)return mercerTouch(e,'move')
+ if(refit?.view==='slipCut'&&!panel)return slipCutTouch(e,'move')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'move')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'move')
  if(refit?.damask&&!panel)return damaskDrag(e,'move')
