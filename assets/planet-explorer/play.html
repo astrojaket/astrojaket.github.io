@@ -534,6 +534,17 @@ nav svg{width:21px;height:21px}
 #shop.bespoke .close{width:28px;height:28px}
 .refitNav,.refitFoot,.finishLine,.refitSwatches{display:flex;align-items:center;gap:6px}
 .refitBody{overflow:auto;padding-right:3px;scrollbar-width:thin}
+#shop.hem .hemDyes{display:flex;gap:8px}
+#shop.hem .hemDyes label{display:grid;gap:4px;flex:1;font-size:12px}
+#shop.hem .hemDyes input{width:100%;height:29px;border:none;background:none;padding:0;cursor:pointer}
+#shop.hem #hemName{font-size:16px;width:60px;padding:4px 7px;border:1px solid var(--edge);border-radius:6px;background:#0003;color:var(--gold)}
+#shop.hem #hemStage{color:#ffe0a4;font-size:13px}
+#shop.hem [data-hem]{font-size:11px}
+#shop.bespoke.hem .refitBody{gap:6px}
+#shop.bespoke.hem .refitNav{align-items:center}
+#shop.bespoke.hem .refitNav .sub{min-height:30px;padding:4px 2px}
+#shop.hem #hemSave{flex:1.65;font-size:12px;padding:4px}
+#shop.hem #hemSave:disabled{opacity:.45}
 #shop.oatBake .refitBody{display:grid;gap:9px}
 #shop.oatBake #oatStage{font-size:14px;color:#ffe3b6;font-weight:600}
 #shop.oatBake .refitNav .chosen{background:#17383b;color:#ace8dc;border-color:#528e88}
@@ -84413,6 +84424,7 @@ function cancelPreview(){
  if(ribbonEdit){dressBadge(ribbonEdit.k,badgeDyes(ribbonEdit.k));ribbonEdit=null}
  if(courseEdit)closeAgility()
  if(brushEdit){brushEdit=null;dressBrush(groomingDesign());rackBrush()}
+ if(hemEdit)hemEdit=null
  if(oatEdit){oatEdit=null;showTart()}
  if(supperEdit){supperEdit=null;dressSupper(supperDesign());moveSupper(0,0)}
  if(toyEdit){toyEdit=null;dressToys(fetchKit())}
@@ -84540,6 +84552,7 @@ function drawCabin(dt){
  if(refit?.view==='postRail')postAim()
  if(refit?.view==='sundial')sundialAim()
  if(refit?.id==='receiver')receiverEye()
+ if(hemEdit)hemCamera()
  if(oatEdit){oatCamera();oatTick(dt)}
  if(refit?.view==='moss')mossAim()
  if(refit?.view==='velvet')velvetEye()
@@ -84727,6 +84740,7 @@ function drawCabin(dt){
  if(brushEdit)cabinEye.fov=groomingLens()
  if(gesture?.kind==='coatCare'&&eye.aspect<1)cabinEye.fov=Math.min(105,Math.max(86,360/pi*Math.atan(.485/eye.aspect)))
  if(supperEdit)cabinEye.fov=supperLens()
+ if(hemEdit)cabinEye.fov=napkinLens()
  if(oatEdit)cabinEye.fov=oatLens()
  if(gesture?.kind==='supperLift'&&eye.aspect<1)cabinEye.fov=Math.min(104,Math.max(87,360/pi*Math.atan(.516/eye.aspect)))
  if(toyEdit)cabinEye.fov=toyLens()
@@ -84837,7 +84851,7 @@ function drawCabin(dt){
  curlSteam()
  solarMotion()
  eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(gesture?.guided)eye.setViewOffset(innerWidth,innerHeight,cabinEye.view.offsetX,cabinEye.view.offsetY,innerWidth,innerHeight)
- else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||oatEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
+ else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||oatEdit||hemEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
  if(finder?.tripod&&finder.remaining){
   try{tripodExposure(finder)}finally{cabinEye.position.copy(still)}
   return
@@ -108276,7 +108290,7 @@ function homeProjects(){
    text:'Harvest a window planter. Arrange two different cuttings at the table. Choose Print my cup and save the pair.',
    tip:!galleyBuilt?'Install a galley. The first room is free.':!save.pressings?.length?'Plant a seed and light the nine cells.':centreNote(tableFlowers(save.interiors?.[bowlID])),
    actions:[['Window garden',()=>backHome('garden')],galleyBuilt?['Table flowers',edit(bowlID)]:['Rooms +',()=>backHome('rooms')]]},
-  oatJob(galleyBuilt),
+  oatJob(galleyBuilt),hemJob(galleyBuilt),
   {id:'slowMorning',name:'Slow morning',place:'Galley · Breakfast table',prize:'1 yarn + 1 dye',
    path:'M3 9h14v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM17 10h2a3 3 0 0 1 0 6h-2M2 21h19M7 6l1-3M11 6l1-3',
    text:'Save an inscription on your cup. Sit down for a meal and a sip of coffee at the table on the same day.',
@@ -122284,7 +122298,7 @@ function cook(initialRecipe,after){
   }))),cook)
  }
  if(Number.isInteger(initialRecipe)&&recipes[initialRecipe])return prepare(recipes[initialRecipe])
- page('Kitchen','<p>'+life.fruit+' fruit · '+save.mint+' mint · '+(life.snacks||0)+' pet portions · '+voyage.meals+' meals. Recipes make one meal, plus an extra with mint, and a portion for each pet.</p>'+(save.rooms.includes('kitchen')?row(tap('Make crumble',()=>openApp('oatBake'),'primary'),tap('Whip orchard cream',startWhisk,'primary')):'')+(berryStock()?row(tap('Wild strawberries · '+berryStock(),berryRoute,'primary')):'')+grid(recipes.map(r=>tile(r[0],r[1]+' fruit · '+r[2]+' mint',()=>prepare(r),'garden')))+row(tap(save.rooms.includes('kitchen')?'Bake a fruit tart':'Build a galley to bake',bakery,'primary'),tap('Supplies',stores),tap('Grow fruit',growFruit),tap('Window garden',()=>backHome('garden')),tap('Reef care',reef),tap('Coffee',()=>coffee())),hobbies)
+ page('Kitchen','<p>'+life.fruit+' fruit · '+save.mint+' mint · '+(life.snacks||0)+' pet portions · '+voyage.meals+' meals. Recipes make one meal, plus an extra with mint, and a portion for each pet.</p>'+(save.rooms.includes('kitchen')?row(tap('Make crumble',()=>openApp('oatBake'),'primary'),tap('Table linen',()=>openApp('hem')),tap('Whip orchard cream',startWhisk,'primary')):'')+(berryStock()?row(tap('Wild strawberries · '+berryStock(),berryRoute,'primary')):'')+grid(recipes.map(r=>tile(r[0],r[1]+' fruit · '+r[2]+' mint',()=>prepare(r),'garden')))+row(tap(save.rooms.includes('kitchen')?'Bake a fruit tart':'Build a galley to bake',bakery,'primary'),tap('Supplies',stores),tap('Grow fruit',growFruit),tap('Window garden',()=>backHome('garden')),tap('Reef care',reef),tap('Coffee',()=>coffee())),hobbies)
 }
 function saveFlowerHue(hue){
  if(!life.flowers.includes(hue)){if(life.flowers.length>=14)life.flowers.splice(3,1);life.flowers.push(hue)}
@@ -140986,6 +141000,332 @@ function tableLightFrame(r){
  const put=(uniform,z,offset)=>uniform.value.set([b[12]+z*b[8],b[14]+z*b[10],b[13]+z*b[9],offset])
  put(u.spoonTip,-.15,v.x);put(u.spoonGrip,.082,v.z)
 }
+// All coordinates on the cut cloth are in mm. Sample the triangles of
+// the actual folded cover, including the raised tuck across its face.
+// Binning keeps a long satin-stitch run independent of triangle count.
+let hemEdit
+const hemPart='kitchen:napkin'
+function hemSurface(g){
+ const p=g.attributes.position,idx=g.index,bins=new Map()
+ const bin=t=>Math.floor(t/8)
+ const point=i=>V().fromBufferAttribute(p,idx.getX(i)).multiplyScalar(1000)
+ for(let i=0;i<idx.count;i+=3){
+  const a=point(i),b=point(i+1),c=point(i+2)
+  const x0=bin(Math.min(a.x,b.x,c.x)),x1=bin(Math.max(a.x,b.x,c.x))
+  const z0=bin(Math.min(a.z,b.z,c.z)),z1=bin(Math.max(a.z,b.z,c.z))
+  b.sub(a);c.sub(a)
+  const det=b.x*c.z-b.z*c.x
+  if(Math.abs(det)<1e-6)continue
+  const face={a,b,c,det}
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const k=x+64*z
+   if(!bins.has(k))bins.set(k,[])
+   bins.get(k).push(face)
+  }
+ }
+ return (x,z)=>{
+  for(const {a,b,c,det} of bins.get(bin(x)+64*bin(z))||[]){
+   const u=((x-a.x)*c.z-(z-a.z)*c.x)/det,v=(b.x*(z-a.z)-b.z*(x-a.x))/det
+   if(u>=-1e-6&&v>=-1e-6&&u+v<=1.000001)return a.y+u*b.y+v*c.y
+  }
+  throw Error('Stitch outside folded linen')
+ }
+}
+// The lower returns curl under the open end of the folded linen.
+// Their edges catch the pendant light, with a narrow occluded gap
+// between layers. Match the cover's metric grain and dye.
+function turnLinen(cloth){
+ const geo=new T.BufferGeometry(),pos=[],uv=[],grain=[],col=[],indices=[]
+ for(let layer=0;layer<2;layer++){
+  const base=pos.length/3
+  for(let i=0;i<=144;i++){
+   const t=i/144,x=(t-.5)*.168
+   const y=.00083+.00163*layer+.00021*Math.sin(132*x+layer)+.00008*Math.sin(371*x)
+   const z=.1391+.00044*Math.cos(x*69+layer)+.00033*layer-.003*Math.abs(t*2-1)**13
+   for(let j=0;j<=8;j++){
+    const a=pi*(j/8-.5),r=.00091+.000066*Math.sin(i*6.12+j)
+    const b=z+r*Math.cos(a)-(j===0||j===8?.0046:0)
+    pos.push(x,y+r*Math.sin(a),b)
+    uv.push(t,j/8);grain.push(x+.088,.276+.002*j/8)
+    const light=.28+.72*Math.cos(a)**.65
+    col.push(light,light,light)
+    const k=base+9*i+j
+    if(i&&j)indices.push(k-10,k-1,k,k-10,k,k-9)
+   }
+  }
+ }
+ for(const [key,data,n] of [['position',pos,3],['color',col,3],['uv',uv,2],['uv1',grain,2]])geo.setAttribute(key,new T.Float32BufferAttribute(data,n))
+ geo.setIndex(indices);geo.computeVertexNormals()
+ part(cloth,geo,cloth.material,0,0,0)
+}
+function hemStock(cloth){
+ turnLinen(cloth)
+ const profiles=crewelLevels(crewelThread())
+ const silk=new T.MeshStandardMaterial({roughness:.49,vertexColors:true,side:T.DoubleSide})
+ // Each stitch has a darker buried foot and a narrow highlight that
+ // crosses the direction of the plied strands.
+ silk.onBeforeCompile=s=>{
+  s.vertexShader='varying vec2 twist;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    twist=vec2(uv.x*length(instanceMatrix[0].xyz)*1000.,uv.y);`)
+  s.fragmentShader='varying vec2 twist;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float phase=twist.x*10.5+twist.y*9.42;
+    diffuseColor.rgb*=.94+.18*sin(phase)*(1.-smoothstep(.75,3.,fwidth(phase)));`)
+ }
+ const thread=new T.InstancedMesh(profiles[0],silk,4400)
+ thread.count=0
+ cloth.add(thread)
+ return {thread,profiles,height:hemSurface(cloth.geometry)}
+}
+// Diagonal satin courses through the player's initials. Preserve the
+// counters of letters such as O and B and never join separate letters.
+function hemLetters(label,side,z,size,stitch){
+ if(!label)return
+ const c=canvas(224,192)
+ c.fillStyle='white';c.font='bold 92px Georgia,serif'
+ c.translate(112,96);c.transform(1,-.29,0,1,0,0)
+ c.textAlign='center';c.fillText(label,0,31,184)
+ const mask=c.getImageData(0,0,224,192).data
+ const scale=Math.min(size/64,44/Math.min(184,c.measureText(label).width))
+ for(let row=0;row<192;row+=Math.max(1,Math.round(.54/scale))){
+  let start=-1
+  for(let x=0;x<=224;x++){
+   if(x<224&&mask[(row*224+x)*4+3]>68){if(start<0)start=x}
+   else if(start>=0){
+    const a=(start-112)*scale,b=(x-112)*scale,y=(row-96)*scale
+    const n=Math.ceil((b-a)/6)
+    for(let i=0;i<n;i++){
+     const lo=a+(b-a)*i/n,hi=a+(b-a)*(i+1)/n
+     stitch(side*43+lo,z+y+.29*lo,side*43+hi,z+y+.29*hi,.7,1)
+    }
+    start=-1
+   }
+  }
+ }
+}
+function sewHem(v,draw){
+ // Staggered pearl pick-stitches through the rolled edge remain on
+ // unembroidered linen too. The two long runs follow the warp.
+ for(const side of [-1,1]){
+  for(let z=-125;z<126;z+=4)draw(side*81,z,side*81,z+2.83,.52,2)
+  for(let x=-78;x<78;x+=4)if(side>0||Math.abs(x)>24)draw(x,side*132,x+2.88,side*132,.52,2)
+ }
+ if(!v||!v.show)return
+ function path(x,z,dx,dz,count){
+  const line=(a,b,c,d,r,t)=>draw(x+a*dx-b*dz,z+b*dx+a*dz,x+c*dx-d*dz,z+d*dx+c*dz,r,t)
+  const n=Math.round(count/v.pitch),gap=count/n
+  for(let j=0;j<n;j++){
+   const s=j*gap,h=s+gap/2,e=s+gap
+   if(v.border==='sprig'){
+    line(s,0,h,.52,.99,0);line(h,.52,e,0,.99,0)
+    // Alternating leaf pairs. Every leaf has a seam down its middle.
+    for(const sign of [-1,1])for(let k=0;k<8;k++){
+     const t=(k+.5)/8,l=Math.sin(t*pi)**.73*1.64
+     const u=s+(sign<0?.34:.08)*gap+gap*.48*t,w=sign*(.25+4.3*t)
+     line(u-.65*l,w+sign*l*.66,u+.65*l,w-sign*l*.66,.87,sign<0?1:0)
+    }
+   }else if(v.border==='stars'){
+    for(const sign of [-1,1]){
+     line(s,0,h,sign*4.3,1,0);line(h,sign*4.3,e,0,1,0)
+    }
+    line(h-1.85,0,h+1.85,0,1.06,1);line(h,-2,h,2,1.06,1,.2)
+   }else if(v.border==='rail'){
+    line(s,-2,e-.85,-2,1,0);line(s,2,e-.85,2,1,1)
+    line(s,-3,s,3,.78,1)
+   }
+  }
+ }
+ for(const side of [-1,1]){
+  path(72*side,-120*side,0,side,240)
+  // Leave a notch in the far border beneath the bowl of the spoon.
+  path(68*side,-120,-side,0,33)
+ }
+ path(-68,120,1,0,136)
+ hemLetters(v.label,v.side,v.offset,v.size,draw)
+ for(const [key,ink] of Object.entries(v.crosses)){
+  const x=(key%25-12)*5,z=(Math.floor(key/25)-21)*5
+  draw(x-1.96,z-1.96,x+1.96,z+1.96,1.12,ink)
+  draw(x-1.96,z+1.96,x+1.96,z-1.96,1.12,ink,.38)
+ }
+}
+function dressHem(v=life.needleHem){
+ const cloth=galleyRig?.linen
+ if(!cloth)return
+ const kit=galleyRig.embroidery??=hemStock(cloth)
+ const {thread,height,profiles}=kit
+ thread.geometry=profiles[hemEdit&&!hemEdit.table?2:0]
+ const stamp=JSON.stringify(v||null)
+ if(stamp===kit.stamp)return
+ const colours=[new T.Color(v?.warp??'#24514a'),new T.Color(v?.weft??'#a32a11'),new T.Color(0xd8b989)]
+ const matrix=new T.Matrix4(),colour=new T.Color(),rng=seed(614)
+ thread.count=0
+ sewHem(v,(x,z,u,w,d,i,rise=0)=>{
+  const dx=u-x,dz=w-z,len=Math.hypot(dx,dz)
+  if(len<.14)return
+  const y=height(x,z),end=height(u,w),sx=dx/len,sz=dz/len
+  // The instance X axis runs from hole to hole, Y is arch height.
+  matrix.set(dx,0,-sz*d,(x+u)/2,end-y,d,0,(end+y)/2+rise,dz,0,sx*d,(z+w)/2,0,0,0,1000)
+  matrix.multiplyScalar(.001)
+  thread.setMatrixAt(thread.count,matrix)
+  thread.setColorAt(thread.count++,colour.copy(colours[i]).multiplyScalar(.8+.36*rng()))
+ })
+ thread.instanceMatrix.needsUpdate=true
+ thread.instanceColor.needsUpdate=true
+ thread.computeBoundingSphere()
+ kit.stamp=stamp
+}
+
+function hemCamera(){
+ const d=hemEdit
+ if(d.table)return faceBreakfast(save.rooms.indexOf('kitchen')+1,-2.21,1.401,5.16,-.14,-.458)
+ const p=d.low?.52:1.465
+ const middle=galleyRig.linen.localToWorld(V(0,.009,0))
+ const eyeAt=galleyRig.linen.localToWorld(V(0,.009+.36*Math.sin(p),.36*Math.cos(p)))
+ standAt(eyeAt.x,eyeAt.y,eyeAt.z,Math.atan2(eyeAt.x-middle.x,eyeAt.z-middle.z),-p)
+}
+function napkinLens(){
+ const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
+ const w=mobile?innerWidth:box.left,h=Math.max(120,(mobile?box.top:innerHeight)-110)
+ const fit=hemEdit.table?Math.max(.64*innerHeight/w,.54*innerHeight/h):
+  Math.max(.328*innerHeight/w,(hemEdit.low?.31:.451)*innerHeight/h)
+ return 360/pi*Math.atan(fit)
+}
+function rememberHem(){
+ const d=hemEdit
+ d.undo.push(structuredClone(d.v))
+ if(d.undo.length>36)d.undo.shift()
+ $('#hemUndo').disabled=false
+}
+function hemDraw(e,down){
+ const d=hemEdit,v=d.v
+ if(d.table||!v.show||!down&&d.pen?.id!==e.pointerId)return
+ aimRefit(e)
+ const cloth=galleyRig.linen,hit=picker.intersectObject(cloth,false)[0]
+ if(!hit){d.pen=null;return}
+ const p=cloth.worldToLocal(hit.point)
+ const x=Math.round(200*p.x),z=Math.round(200*p.z)
+ if(down)d.pen={id:e.pointerId,x,z}
+ const pen=d.pen
+ const n=Math.max(1,Math.abs(x-pen.x),Math.abs(z-pen.z))
+ let changed=false,note=''
+ for(let k=1;k<=n;k++){
+  const a=Math.round(pen.x+(x-pen.x)*k/n),b=Math.round(pen.z+(z-pen.z)*k/n)
+  if(Math.abs(a)>12||Math.abs(b)>21){note='Keep inside the stitched border';continue}
+  if(Math.abs(a)<(b<=-2?11:4)){note='Leave space for the spoon and rest';continue}
+  const key=(b+21)*25+a+12
+  if(d.ink<0?v.crosses[key]===undefined:v.crosses[key]===d.ink)continue
+  if(d.ink>=0&&v.label&&Math.abs(5*a-43*v.side)<24&&Math.abs(5*b-v.offset)<v.size*.58+2){
+   note='Move the initials to stitch here';continue
+  }
+  if(!pen.touched){rememberHem();pen.touched=true}
+  if(d.ink<0)delete v.crosses[key]
+  else v.crosses[key]=d.ink
+  changed=true
+ }
+ pen.x=x;pen.z=z
+ if(changed)dressHem(v)
+ hemReadout(note)
+}
+function hemReady(){
+ return !!life.needleHem||save.loom.yarn>=1&&save.loom.dye>=2
+}
+function hemReadout(note){
+ const v=hemEdit.v,count=Object.keys(v.crosses).length
+ const active=v.show&&(count||v.label||v.border!=='none')
+ const enough=hemReady()
+ const overlap=v.show&&v.label&&Object.keys(v.crosses).some(k=>Math.abs((k%25-12)*5-43*v.side)<24&&Math.abs((Math.floor(k/25)-21)*5-v.offset)<v.size*.58+2)
+ const msg=overlap?'Move the initials off the crosses':!active&&!life.needleHem?'Add a border, initials or crosses':!enough?'Earn 1 yarn + 2 dye in A warm bowl':
+   !v.show?'Thread stored for later':count+' crosses · '+galleyRig.embroidery.thread.count+' stitches'
+ $('#hemStage').textContent=note||msg
+ $('#hemSave').disabled=!!overlap||!enough||!active&&!life.needleHem
+}
+function tryHem(){
+ const d=hemEdit
+ dressTableware({...(save.interiors?.[cupID]||{}),window:d.v.window})
+ galleyRig.linen.material.color.set(d.v.cloth)
+ dressHem(d.v)
+ hemCamera()
+ hemReadout()
+}
+apps.hem=()=>{
+ if(!save.rooms.includes('kitchen'))return backHome('rooms')
+ if(!benchReady())return
+ viewBefore=snapshot()
+ const v={label:'',side:-1,size:22,offset:76,warp:'#184844',weft:'#9e3722',border:'sprig',pitch:14,show:true,crosses:{},
+  ...structuredClone(life.needleHem),window:!!save.interiors?.[cupID]?.window,cloth:'#'+galleyRig.linen.material.color.getHexString()}
+ hemEdit={v,undo:[],ink:0}
+ hemTools()
+}
+function saveNapkin(d){
+ if(d!==hemEdit||!hemReady()||$('#hemSave').disabled)return
+ const {window:windowSide,cloth,...thread}=d.v
+ const parts=save.interiors??={}
+ if(!life.needleHem){save.loom.yarn--;save.loom.dye-=2}
+ life.needleHem=thread
+ ;(parts[cupID]??={}).window=windowSide
+ ;(parts[hemPart]??={}).color=cloth
+ const reward=thread.show&&thread.label&&Object.keys(thread.crosses).length>=4&&!life.jobs.includes('hem')
+ if(reward){life.jobs.push('hem');life.fruit++}
+ persist();leaveActivity()
+ tell(!storage?'Linen applied for this session':reward?'A personal touch · 1 fruit':'Table linen saved')
+}
+function hemTools(){
+ const d=hemEdit,v=d.v
+ const btn=(id,t,on=false)=>'<button class="sub'+(on?' chosen':'')+'" data-hem="'+id+'" aria-pressed="'+on+'">'+t+'</button>'
+ const colour=(id,t)=>'<label>'+t+'<input type="color" aria-label="'+t+'" data-sew="'+id+'" value="'+v[id]+'"></label>'
+ const dial=(key,t,a,b)=>'<label class="dial">'+t+'<output>'+v[key]+' mm</output><input type="range" data-sew="'+key+'" aria-label="'+t+'" min="'+a+'" max="'+b+'" value="'+v[key]+'"></label>'
+ card('Table linen',
+  '<div class="refitNav"><button class="sub" id="hemUndo" '+(d.undo.length?'':'disabled')+'>Undo</button>'+btn('view',d.table?'Close up':d.low?'Overhead':'Low angle')+btn('table','At table',d.table)+btn('seat',v.window?'Face aisle':'Face window')+'</div>'+
+  '<small id="hemStage"></small><div class="refitBody"><div class="refitNav">'+btn('show',v.show?'Unpick':'Restitch')+btn('clear','Clear crosses')+'</div>'+
+  (v.show?'<div class="hemDyes">'+colour('cloth','Linen')+colour('warp','Thread A')+colour('weft','Thread B')+'</div>'+
+  '<div class="refitNav">'+[['sprig','Sprigs'],['stars','Stars'],['rail','Ladder'],['none','Plain']].map(([k,t])=>btn(k,t,v.border===k)).join('')+'</div>'+
+  dial('pitch','Spacing',9,23)+
+  '<div class="refitNav"><label for="hemName">Initials</label><input id="hemName" type="text" maxlength="2" placeholder="AB" data-sew="label" value="'+esc(v.label)+'">'+btn('side',v.side===1?'Move left':'Move right')+'</div>'+
+  dial('size','Letter size',14,28)+dial('offset','Position',20,92)+
+  '<small>Drag on the linen to cross-stitch. Add initials and four crosses for one fruit.</small><div class="refitNav">'+['A','B','Erase'].map((t,i)=>btn('ink'+i,t,d.ink===[0,1,-1][i])).join('')+'</div>':'')+
+  '<small>In stock · '+save.loom.yarn+' yarn · '+save.loom.dye+' dye'+(life.needleHem?' · Rework freely':'')+'</small></div>'+
+  '<div class="refitFoot"><button class="sub" id="hemCancel">Cancel</button><button class="primary" id="hemSave">'+(life.needleHem?'Save linen':'Save · 1 yarn + 2 dye')+'</button></div>','bespoke oatBake hem')
+ $('#hemCancel').onclick=()=>leaveActivity()
+ $('#hemSave').onclick=()=>saveNapkin(d)
+ $('#hemUndo').onclick=()=>{d.v=d.undo.pop();hemTools()}
+ for(const el of home.querySelectorAll('[data-sew]')){
+  const key=el.dataset.sew
+  let editing=false
+  el.oninput=()=>{
+   if(!editing){rememberHem();editing=true}
+   v[key]=el.type==='range'?+el.value:el.value
+   if(key==='label')el.value=v.label=el.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,2)
+   if(el.type==='range')el.previousElementSibling.textContent=v[key]+' mm'
+   tryHem()
+  }
+  el.onchange=el.onblur=()=>editing=false
+ }
+ for(const el of home.querySelectorAll('[data-hem]'))el.onclick=()=>{
+  const k=el.dataset.hem
+  if(k==='view'){d.low=!d.table&&!d.low;d.table=false}
+  else if(k==='table')d.table=!d.table
+  else if(k.startsWith('ink')){d.ink=[0,1,-1][+k.at(-1)];d.table=false}
+  else{
+   rememberHem()
+   if(k==='seat'){v.window=!v.window;d.table=true}
+   else if(k==='show')v.show=!v.show
+   else if(k==='side')v.side*=-1
+   else if(k==='clear')v.crosses={}
+   else v.border=k
+  }
+  hemTools()
+ }
+ tryHem()
+}
+function hemJob(galley){
+ return {id:'hem',name:'A personal touch',place:'Galley · Table linen',prize:'1 fruit',
+  path:'M3 3h18v18H3zM6 6h12v12H6zM9 9l6 6m0-6-6 6',
+  text:'Embroider your folded napkin. Add initials and at least four crosses by hand, then save. The fruit goes back into your pantry.',
+  tip:life.needleHem?'Keep changing the same threads for free.':hemReady()?'Your threads are ready.':'A warm bowl earns the first set of threads. You can preview any time.',
+  actions:galley?[['Embroider',()=>openApp('hem')],['Make crumble',()=>openApp('oatBake')],['Take a seat',()=>backHome('dine')]]:[['Rooms +',()=>backHome('rooms')]]}
+}
+
 // In the dish, one texel of the saved stencil spans 5 mm before
 // the bowl's scale. Only the mask and recipe travel with the meal.
 let oatEdit
@@ -167690,7 +168030,7 @@ function refitLens(camera){
  if(ivyEdit||orbitDesk||globeEdit)return globeOffset(camera)
  if(refit?.view==='pressRow')return camera.setViewOffset(innerWidth,innerHeight,...refit.pressOffset,innerWidth,innerHeight)
  if(refit?.view==='wingback')return wingChairLens(camera)
- if(refit?.view==='slipCut'||refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.decal||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||oatEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
+ if(refit?.view==='slipCut'||refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.decal||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||oatEdit||hemEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
   const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
   camera.setViewOffset(innerWidth,innerHeight,mobile?0:(innerWidth-box.left)/2,mobile?(innerHeight-box.top-92)/2:-32,innerWidth,innerHeight)
   return
@@ -168582,12 +168922,15 @@ function diningBooth(root,bronze,dark,porcelain){
   }else{
    const folded=boothCover(nook,breakfast.stock.foldedLinen,0xbea07c,'napkin')
    folded.position.set(.253,.877,.562)
+   galleyRig.linen=folded
    // A turned-up handle leaves room for gloved fingertips. The
    // ceramic rest spans the linen and the bowl sits on the low hem.
    mill(nook,porcelain,.253,.899,.532,.09,.029,.028,.009,'dishes')
    for(const s of [-1,1])mill(nook,bronze,.253+s*.031,.913,.532,.003,.002,.019,.001)
-   dessertSpoon=node(nook,.253,.932,.591)
-   dessertSpoon.restTilt=-.245
+   // The forged bowl touches the raised far hem while the stem
+   // bears on the back radius of the ceramic rest.
+   dessertSpoon=node(nook,.253,.933,.591)
+   dessertSpoon.restTilt=-.229
    dessertSpoon.rotation.x=dessertSpoon.restTilt
    breakfastSpoon(dessertSpoon)
    const bite=node(dessertSpoon,0,.014,-.15)
@@ -179348,7 +179691,7 @@ function dressGalley(d){
  if(r.feed){r.feed.optics.dirty=true;etchGlass(r.feed,d['kitchen:couplings'])}
  if(r.brew){brewerPlate(r.brew,d['kitchen:coffee']||{});dressRegulators(r.brew,d)}
  if(r.centre)dressCentre(d[bowlID])
- if(r.cups){dressTableware(d[cupID]);dressCharger(d[chargerID])}
+ if(r.cups){dressTableware(d[cupID]);dressCharger(d[chargerID]);dressHem()}
  if(r.preserve)dressPreserve(d[preserveID])
  if(r.block)paintBlock(d['kitchen:block'])
  tableCompote(life.bakery.served>=0)
@@ -217190,6 +217533,7 @@ function approachProp(item){
 function seatDestination(a){
  const side=save.rooms.indexOf(a==='readSeat'?'library':a==='reefSeat'?'aquarium':a==='privateBed'?'bedroom':a==='window'?'lounge':a==='dine'?'kitchen':'dome')
  const z=0
+ const linen=life.needleHem?.show
  const [x,y,end,yaw,pitch,ax,az]={
   // Face the aisle so both legs load the cushion clear of the centre seam.
   sit:[1.823,1.304,.822,1.468,-.39,1.076,.822],
@@ -217197,7 +217541,7 @@ function seatDestination(a){
   reefSeat:[-1.826,1.31,2.55,-pi/2,.071,-1.036,2.55],
   privateBed:[1.524,1.436,2.719,pi/2,-.276,1.054,2.719],
   sleep:[.54,1.36,berth.position.z+3.039,0,-.31,.54,berth.position.z+2.364],
-  dine:save.interiors?.['kitchen:cups']?.window?[-2.35,1.401,2.78,pi,-.227,-1.05,2.77]:[-2.21,1.401,5.16,0,-.296,-1.05,5.17],
+  dine:save.interiors?.['kitchen:cups']?.window?[-2.35,1.401,2.78,pi,linen?-.427:-.227,-1.05,2.77]:[-2.21,1.401,5.16,0,linen?-.427:-.296,-1.05,5.17],
   lampSeat:[-1.826,1.279,2.655,-pi/2,-.23,-1.036,2.655],
   starsSeat:[-1.826,1.279,3.57,-pi/2,.071,-1.036,3.57],
   window:[-1.826,1.31,2.55,-pi/2,-.088,-1.036,2.55]
@@ -219531,6 +219875,7 @@ $('#view').onpointerdown=e=>{
  if(nestEdit?.lighting&&!panel)return slideShade(e,true)
  if(gesture?.kind==='firefly'&&!panel)return chaseAim(gesture,e)
  if(courseEdit&&!panel)return dragGate(e,true)
+ if(hemEdit&&!panel)return hemDraw(e,true)
  if(oatEdit&&!panel)return pointOats(e,true)
  if(supperEdit&&!panel)return pointSupper(e,true)
  if(toyEdit&&!panel)return pickToy(e)
@@ -219661,6 +220006,7 @@ $('#view').onpointerup=e=>{
  if(rollDraft?.detail)return sampleTouch(rollDraft,e,'end')
  if(nestEdit?.drag?.id===e.pointerId){nestEdit.drag=null;return}
  if(courseEdit){courseEdit.drag=null;return}
+ if(hemEdit){hemEdit.pen=null;return}
  if(oatEdit){oatEdit.stroke=null;return}
  if(supperEdit){supperEdit.stroke=null;return}
  if(refit?.hanging&&!panel)return slideHanging(e,'end')
@@ -219846,6 +220192,7 @@ $('#view').onpointermove=e=>{
  if(nestEdit?.stars&&!panel)return moveStar(e,false)
  if(nestEdit?.lighting&&!panel)return slideShade(e,false)
  if(courseEdit&&!panel)return dragGate(e,false)
+ if(hemEdit&&!panel)return hemDraw(e,false)
  if(oatEdit&&!panel)return pointOats(e,false)
  if(supperEdit&&!panel)return pointSupper(e,false)
  if(gesture?.cutting&&!panel)return chooseBud(gesture,e,false)
