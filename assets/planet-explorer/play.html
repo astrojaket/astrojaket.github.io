@@ -3491,6 +3491,24 @@ body:has(#doing.passage) header{display:none}
  #shop.pets .skyStitches small{font-size:12px;line-height:15px;margin:0}
  #shop.pets #scarfChart button{width:min(10vw,38px);min-height:30px}
 }
+#doing.guided{pointer-events:auto;bottom:3%;gap:9px;flex-direction:column;max-width:96vw;padding:10px;border-radius:18px;color:#f0ede3}
+#doing.guided small{font-size:13px;color:#e9dcc0;white-space:normal;text-align:center}
+.pawNav,.pawTools,.pawTools label{display:flex;align-items:center;justify-content:center;gap:7px}
+.pawTools{width:min(620px,90vw);flex-wrap:wrap;font-size:13px}
+.pawTools label{gap:5px}
+.pawTools input{touch-action:none;accent-color:var(--mint)}
+.pawTools input[type=range]{width:80px;height:32px}
+.pawTools input[type=color]{width:40px;height:32px;padding:2px}
+.pawTools output{width:45px;color:#bfddd4;font-size:12px}
+#doing.guided button{min-height:38px;padding:7px 12px;font-size:13px}
+@media(max-width:650px){
+ #doing.guided{bottom:1.6%;padding:8px 6px}
+ .pawTools{gap:4px;font-size:12px}
+ .pawTools label:has(output){width:100%;justify-content:space-between}
+ .pawTools input[type=range]{width:52vw}
+ #doing.guided button{font-size:12px;padding:6px 8px}
+ .pawNav{gap:4px}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -84523,7 +84541,8 @@ function drawCabin(dt){
  if(galleyRig?.cookRail)resolveSieve(cabinEye)
  curlSteam()
  solarMotion()
- eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
+ eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(gesture?.guided)eye.setViewOffset(innerWidth,innerHeight,cabinEye.view.offsetX,cabinEye.view.offsetY,innerWidth,innerHeight)
+ else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
  if(finder?.tripod&&finder.remaining){
   try{tripodExposure(finder)}finally{cabinEye.position.copy(still)}
   return
@@ -105032,14 +105051,16 @@ function walkFriend(dt,k){
  const meeting=typeof gesture!=='undefined'&&gesture?.kind==='company'&&gesture?.pet===k
  const greeting=meeting&&!gesture.left&&k===0
  const lookUp=greeting?smooth(gesture.t,.045,.57)*(1-smooth(gesture.t,3.18,3.74)):0
- const press=greeting?Math.sin(6.24*(gesture.t-1.03)):0
+ const guide=greeting&&gesture.guided
+ const guiding=guide?.turn||0,leanIntoPalm=guiding*(guide?.x||0)
+ const press=greeting?T.MathUtils.lerp(Math.sin(6.24*(gesture.t-1.03)),(guide?.y||0)*.85,guiding):0
  const comfort=meeting?T.MathUtils.smootherstep(gesture.t,greeting?.59:.22,greeting?1.14:1.12)*(1-T.MathUtils.smootherstep(gesture.t,2.58,3.4)):0
  if(greeting){
   // Uncurl before the hand arrives. Look up at the visitor, then
   // tip a few degrees into each pass instead of freezing the head.
-  head.rotation.y=blend(head.rotation.y,.425-.127*comfort+.029*press*comfort,lookUp)
+  head.rotation.y=blend(head.rotation.y,.425-.127*comfort+.029*press*comfort+.072*leanIntoPalm,lookUp)
   head.rotation.x=blend(head.rotation.x,-.455+.231*comfort-.036*press*comfort,lookUp)
-  head.rotation.z=blend(head.rotation.z,(.065+.027*press)*comfort,lookUp)
+  head.rotation.z=blend(head.rotation.z,(.065+.027*press-.092*leanIntoPalm)*comfort,lookUp)
  }else if(meeting){
   head.rotation.y*=.32
   head.rotation.z=.16*comfort
@@ -105161,7 +105182,12 @@ function walkFriend(dt,k){
  }
  if(greeting){
   const close=smooth(gesture.t,.78,1.14)*(1-smooth(gesture.t,2.69,3.31))
-  blink=Math.max(fold,.15+close*(.786+.064*press))
+  const calm=guide?guide.press:1
+  const drift=.5+.5*Math.cos(time*1.32)
+  // Lift the eyelids between passes. A light touch closes them again,
+  // even if the player rests for several minutes in the fitting view.
+  const lids=blend(.786+.064*press,.086+.163*drift+.62*calm+.085*press*calm,guiding)
+  blink=Math.max(fold,.15+close*lids)
  }
  if(gaze){
   const t=folio.visit.blink
@@ -105255,10 +105281,11 @@ function walkFriend(dt,k){
   if(meeting&&!k){
    // The pinnae relax a little further as the pads travel towards
    // their roots. Keep free twitches clear of the returning hand.
-   const back=.5-.5*Math.cos(6.24*(gesture.t-1.03))
+   const back=blend(.5-.5*Math.cos(6.24*(gesture.t-1.03)),.5-.4*press,guiding)
    ear.rotation.x=blend(ear.rotation.x,-.57-.13*back,comfort)
    const near=gesture.left?i:!i
-   ear.rotation.z+=(i?1:-1)*(near?.33:.19)*comfort
+   const nudge=guiding*(guide?.press||0)*Math.max(0,(i?1:-1)*leanIntoPalm)
+   ear.rotation.z+=(i?1:-1)*((near?.33:.19)+.16*nudge)*comfort
   }
   if(k===1){
    // The leather hangs from the ear root. Let the tips lag behind
@@ -105615,7 +105642,7 @@ function seatMenu(a){
   home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
   return
  }
- home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
+ home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
 }
 function standUp(){
  unloadRest()
@@ -105679,6 +105706,7 @@ function activity(a,el){
  case 'reefSeat':case 'privateBed':case 'sit':case 'dine':case 'sleep':case 'starsSeat':restAt(a);break
  case 'stand':rise();break
  case 'company':startCompany();break
+ case 'guidePet':startCompany(true);break
  case 'headwear':startHandoff();break
  case 'starBlink':case 'moonNap':case 'pawPair':{
   if(save.pet!==0||a==='moonNap'&&!companion().moonNap)break
@@ -106237,7 +106265,7 @@ function homeProjects(){
   iceJob(),
   ownPlaceJob(),
   softNestJob(),
-  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
+  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),gentleJob(),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -122122,6 +122150,8 @@ function friendTick(dt){
    const label=hiddenFriend?'Playing hide & seek':ok?'Stroke '+companion().name:companion().name+' · on the way'
    if(b.textContent!==label)b.textContent=label
    b.disabled=!ok
+   const guide=$('[data-a=guidePet]')
+   if(guide)guide.disabled=!ok
    const gear=$('[data-a=headwear]')
    if(gear){
     const item=headwearVisit()
@@ -122156,10 +122186,10 @@ function companyReady(){
  return !hiddenFriend&&!walker.quilt&&!walker.pouf&&walker.bed==null&&walker.state==='seat'&&!!walker.bunk===(snuggle==='sleep')&&
   !walker.route&&!walker.carry&&['sit','sleep'].includes(snuggle)
 }
-function startCompany(){
+function startCompany(manual=false){
  if(!resting||gesture||!companyReady())return
  const item=headwearVisit()
- if(item&&item.parent!==deck)return startHandoff('company')
+ if(item&&item.parent!==deck)return startHandoff(manual?'guidePet':'company')
  delete walker.kneadAt
  const j=approach({a:'company',label:'With '+companion().name},seatPose.p,seatPose.yaw,seatPose.pitch)
  j.from=snapshot();j.walking=false;j.sit=1;j.pet=save.pet
@@ -122186,7 +122216,10 @@ function startCompany(){
  }
  // Ease back upright but keep the paws in sight. Once the stroke
  // ends the player has full look control again, even mid-knead.
- if(!j.left&&j.pet===0)j.after={...j.from,yaw:seatPose.yaw-1.53,pitch:-.593}
+ if(!j.left&&j.pet===0){
+  j.after={...j.from,yaw:seatPose.yaw-1.53,pitch:-.593}
+  if(manual)leadStroke(j)
+ }
 }
 // In head space the crown is stationary even while the animal nods.
 // Cache its upper surface and the underside of each pad. Close the
@@ -122238,6 +122271,7 @@ function drapeGlove(l,goal){
 // Loop inside the fully supported part of the reach. A whole period
 // keeps the hand, nod and lift continuous. Ease back to speed on exit.
 function visitTime(j,dt){
+ if(j.guided)return guideClock(j,dt)
  if(j.linger&&j.t>=1.03){
   const speed=j.leaving?1:j.visit.pace.valueAsNumber/100
   j.rate=speed+((j.rate??1)-speed)*Math.exp(-5*dt)
@@ -122259,18 +122293,20 @@ function seatedStroke(j,t,curve,pulse){
  cabinPose.pitch=T.MathUtils.lerp(upright.pitch,Math.atan2(-delta.y,Math.hypot(delta.x,delta.z))-.04,facing)
  // Lead with the pads. Stay in front of the ear roots on the
  // rabbit, with a longer sweep down the retriever's broad forehead.
- const phase=(t-1.03)*6.24,sweep=.5+.5*Math.cos(phase)
- const lift=Math.max(0,-Math.sin(phase))**2
+ const phase=(t-1.03)*6.24,g=j.guided
+ const follow=g?.turn||0,across=(g?.x||0)*follow
+ const sweep=T.MathUtils.lerp(.5+.5*Math.cos(phase),.5+.49*(g?.y||0),follow)
+ const lift=T.MathUtils.lerp(Math.max(0,-Math.sin(phase))**2,.47*(1-(g?.press||0)),follow)
  const side=j.left?-1:1,rabbit=j.pet===2
  const crown=head.children[0].children[0]
  crown.updateWorldMatrix(true,false)
  const z=rabbit?.056+.018*sweep:j.pet===1?.021+.055*sweep:j.left?.037+.033*sweep:.027+.038*sweep
- const origin=head.localToWorld(V(side*(-.013+.012*sweep),.14,z))
+ const origin=head.localToWorld(V(side*(-.013+.012*sweep)+across*.029,.14,z))
  const ray=new T.Raycaster(origin.clone().add(V(0,.14,0)),V(0,-1,0))
  const target=ray.intersectObject(crown,false)[0]?.point||origin
  target.y+=.0073+.00965*lift
  j.goal={point:target,side,amount:pulse(j.left?.055:.23,1.02,2.63,j.left?3.67:3.56),gentle:true,
-  q:new T.Quaternion().setFromEuler(new T.Euler(-.072,j.left?1.22:.37,side*(rabbit?(j.left?.157:.37):j.pet===1?(j.left?.018:.126):.005),'YXZ')),
+  q:new T.Quaternion().setFromEuler(new T.Euler(-.072,j.left?1.22:.37-.077*across,-.14*across+side*(rabbit?(j.left?.157:.37):j.pet===1?(j.left?.018:.126):.005),'YXZ')),
   crown,lift,curls:[0,0,0,0],anchor:V(0,-.023,-.149),curl:.115+.019*(1-sweep)-.03*lift}
  if(t>1&&!j.pressed){j.pressed=true;petTime=time;companionSound(j.pet)}
  if(t>=3.76)endCompany(j,true)
@@ -122288,6 +122324,7 @@ function sharedCloth(p){
  return {covers,match,ready:match&&!!p.skein?.includes(suit.wristYarn)}
 }
 function endCompany(j,finished){
+ const mark=keepArmPatch(j,finished)
  const pair=finished&&j.pet===0&&!j.left&&!companion().kneadPrint
  if(pair)companion().kneadPrint=true
  returnTo(finished&&j.after?j.after:j.from);gesture=null;keys.clear();seatMenu(snuggle)
@@ -122311,7 +122348,7 @@ function endCompany(j,finished){
  const knit=!j.left&&!life.jobs.includes('closeKnit')&&sharedCloth(p).ready
  if(knit){life.jobs.push('closeKnit');save.loom.dye++;save.loom.flax++}
  const tied=j.left?tiedGift(day):''
- const message=reaction+tied+(knit?' · Close knit · +1 dye and 1 flax':'')+(cuffs?' · A familiar thread · Tassel cuffs unlocked':'')+(throwGift?' · Throw +1 yarn':'')+(quilt?' · +1 yarn':'')+(study?' · Sun stripes at the loom':'')+(pair?' · Stitch paws':'')
+ const message=reaction+mark+tied+(knit?' · Close knit · +1 dye and 1 flax':'')+(cuffs?' · A familiar thread · Tassel cuffs unlocked':'')+(throwGift?' · Throw +1 yarn':'')+(quilt?' · +1 yarn':'')+(study?' · Sun stripes at the loom':'')+(pair?' · Stitch paws':'')
  if(p.companyDay===day){
   if(tied||quilt||study||pair||throwGift||cuffs||knit)persist()
   return tell(message)
@@ -122377,7 +122414,7 @@ function finishHandoff(j){
   item.quaternion.copy(j.restQ).multiply(j.mount)
  }
  gesture=null;keys.clear();returnTo(j.from)
- if(next==='company')return startCompany()
+ if(next==='company'||next==='guidePet')return startCompany(next==='guidePet')
  if(next==='rise'){rise();gesture.afterRise=j.afterRise;return}
  seatMenu('sit')
 }
@@ -122432,6 +122469,231 @@ function passGrip(j,s,p,q,amount,close){
  wrist.applyQuaternion(q).add(p)
  if(!j.cap&&s===1)wrist.x+=.028*(1-close)
  return {amount,close,point:wrist,anchor:V(),q:aim,curl:.77+.21*close}
+}
+
+// A hand-led visit uses the same seated reach, fitted digits and scalp
+// contact as the short automatic stroke. Only the input target changes.
+function gentleJob(){
+ return {id:'gentle',name:'A gentle touch',place:'Window sofa · Cat',prize:'Sleeve patch · 1 yarn',
+  path:'M5 15Q6 11 12 10Q18 11 19 15Q21 21 12 19Q3 21 5 15ZM4 6a2 3 0 1 0 .1 0M9 2a2 3 0 1 0 .1 0M15 2a2 3 0 1 0 .1 0M20 6a2 3 0 1 0 .1 0',
+  text:'Sit with '+esc(save.pets[0].name)+' and choose By hand. Stroke the forehead three times. Fit an embroidered paw on your sleeve and finish the visit.',
+  tip:save.pet?'Choose your cat as your companion first.':'Drag from the forehead towards the ears, lift and repeat. You can also use the arrow keys. Change the embroidery whenever you sit together.',
+  actions:[save.pet?['Companions',()=>backHome('pets')]:['Sit together',()=>backHome('sit')]]}
+}
+function leadStroke(j){
+ const stored=save.pets[0].armPatch
+ const g=j.guided={x:0,y:0,zoom:0,press:0,aimX:0,aimY:0,hold:0,turn:0,passes:0,
+  ready:!!stored,edit:false,past:[],patch:{field:'#203640',thread:'#f1be76',size:53,place:132,roll:135,...stored}}
+ j.linger=false
+ j.visit=null
+ guidedPanel(j)
+}
+function guidedPanel(j){
+ const g=j.guided,bar=$('#doing')
+ bar.className='guided'
+ const control=(id,label,tone='sub')=>'<button id="'+id+'" class="'+tone+'">'+label+'</button>'
+ const nav=control('pawSew',g.edit?'Back':'Sleeve patch')+control('pawDone',g.ready?'Wear & finish':'Finish','primary')+button('stopUse','Cancel','sub')
+ const dye=(key,label)=>'<label>'+label+' <input type="color" data-patch="'+key+'" value="'+g.patch[key]+'"></label>'
+ const dial=(key,label,min,max,unit)=>'<label>'+label+' <input aria-label="'+label+'" type="range" data-patch="'+key+'" min="'+min+'" max="'+max+'" value="'+g.patch[key]+'"><output>'+g.patch[key]+unit+'</output></label>'
+ bar.innerHTML=(g.edit?'<div class="pawTools">'+dye('field','Twill')+dye('thread','Thread')+
+  control('pawUndo','Undo')+control('pawAway',g.patch.off?'Show':'Remove')+
+  dial('size','Diameter',32,66,' mm')+dial('place','Position',111,174,' mm')+dial('roll','Turn',90,176,'°')+'</div>':
+  '<small id="pawHint" role="status"></small>')+'<div class="pawNav">'+nav+'</div>'
+ const sew=$('#pawSew')
+ sew.hidden=!g.ready
+ function refresh(){
+  showArmPatch(g.patch)
+  if($('#pawUndo'))$('#pawUndo').disabled=!g.past.length
+ }
+ if(g.ready)refresh()
+ else showArmPatch(null)
+ sew.onclick=()=>{g.edit=!g.edit;g.drag=null;guidedPanel(j)}
+ $('#pawDone').onclick=()=>{
+  if(j.leaving)return
+  g.drag=null;j.leaving=true
+  bar.innerHTML='<small>Settling in…</small>'+button('stopUse','Cancel','sub')
+ }
+ if(!g.edit){guideHint(j);return}
+ $('#pawAway').onclick=()=>{
+  g.past.push({...g.patch});g.patch.off=!g.patch.off
+  guidedPanel(j)
+ }
+ $('#pawUndo').onclick=()=>{if(g.past.length){g.patch=g.past.pop();guidedPanel(j)}}
+ for(const el of bar.querySelectorAll('[data-patch]')){
+  const key=el.dataset.patch
+  let before
+  el.oninput=()=>{
+   if(!before){
+    before={...g.patch};g.past.push(before)
+    if(g.past.length>32)g.past.shift()
+   }
+   g.patch.off=false;$('#pawAway').textContent='Remove'
+   g.patch[key]=el.type==='color'?el.value:+el.value
+   if(el.type==='range')el.nextElementSibling.textContent=el.value+(key==='roll'?'°':' mm')
+   refresh()
+  }
+  el.onchange=()=>{before=null}
+ }
+}
+function guideHint(j,hint){
+ const g=j.guided,el=$('#pawHint')
+ if(!el)return
+ const msg=hint||(j.t<1.04?'Reaching over…':g.ready?'Drag to stroke · Fit your sleeve patch':g.passes+' / 3   ·   Drag across the forehead, then lift')
+ if(el.textContent!==msg)el.textContent=msg
+}
+function guideClock(j,dt){
+ const g=j.guided
+ if(!j.leaving)j.t=Math.min(1.34,j.t+dt)
+ else j.t+=dt
+ if(j.t>=1.04&&!g.started){g.started=true;guideHint(j)}
+ g.zoom=clamp(g.zoom+(g.edit&&!j.leaving?1:-1)*dt*2.6,0,1)
+ const active=g.drag||g.hold>0
+ g.hold=Math.max(0,g.hold-dt)
+ const move=1-Math.exp(-dt*13)
+ g.press+=((active?1:0)-g.press)*move
+ g.x+=((active?g.aimX:0)-g.x)*move
+ g.y+=((active?g.aimY:0)-g.y)*move
+ // Blend into and out of the manual path through the same wrist arc.
+ g.turn=easeStep((j.t-.69)/.52)*(1-easeStep((j.t-2.44)/.71))
+}
+// Use a fixed composition rather than following every head movement.
+// Portrait screens need more space on the arm side of the image.
+function guidedLens(camera,g){
+ const w=innerWidth,h=innerHeight,mix=T.MathUtils.lerp
+ const natural=h/(2*Math.tan(camera.fov*pi/360)),wide=Math.min(natural,.795*w)
+ const inspect=easeStep(g.zoom),close=Math.min(1.36*w,1.23*h)
+ const f=mix(natural,mix(wide,close,inspect),g.turn)
+ const margin=clamp((.82-w/h)*3.4,0,1)
+ const x=mix(.148*w*margin,close*mix(.292,.496,margin),inspect)
+ camera.fov=360/pi*Math.atan(.5*h/f)
+ camera.setViewOffset(w,h,g.turn*x,g.turn*mix(21*margin,close*.023,inspect),w,h)
+}
+function guidedPass(j){
+ const g=j.guided
+ g.passes++
+ if(g.passes===3&&!g.ready){
+  g.ready=true;guidedPanel(j)
+  guideHint(j,'Patch ready · Try it on your sleeve')
+ }else guideHint(j)
+ if(time-(g.sounded??-5)>1.35){companionSound(0);g.sounded=time}
+}
+function guideArrow(j,key){
+ const g=j.guided
+ if(!g.started||g.edit||j.leaving||g.drag)return
+ g.aimX=key==='arrowleft'?-1:key==='arrowright'?1:0
+ g.aimY=key==='arrowup'?-1:key==='arrowdown'?1:0
+ g.hold=.46
+ guidedPass(j)
+}
+function guidePet(e,op){
+ const j=gesture,g=j.guided
+ if(g.edit||j.leaving||!g.started)return
+ if(op==='down'){
+  if(g.drag||e.button!==0||!e.isPrimary)return
+  const head=petModels[0].head,p=head.localToWorld(V(0,.048,.036))
+  const rim=p.clone().addScaledVector(V(1,0,0).applyQuaternion(cabinEye.quaternion),.142).project(cabinEye)
+  p.project(cabinEye)
+  const x=(p.x+1)*.5*innerWidth,y=(1-p.y)*.5*innerHeight,r=Math.max(50,Math.abs(rim.x-p.x)*innerWidth*.5)
+  if(Math.hypot(e.clientX-x,e.clientY-y)>1.28*r)return guideHint(j,'Start between the ears or on the forehead.')
+  g.drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:x,cy:y,r}
+  $('#view').setPointerCapture(e.pointerId)
+  guideHint(j,'Follow the fur · Lift to finish the stroke')
+ }
+ const d=g.drag
+ if(!d||d.id!==e.pointerId)return
+ const x=(e.clientX-d.cx)/d.r,y=(e.clientY-d.cy)/d.r
+ if(op==='lost'||Math.hypot(x,y)>1.72){
+  g.drag=null;guideHint(j);return
+ }
+ g.aimX=clamp(x*1.5,-1,1);g.aimY=clamp(y*1.5,-1,1)
+ if(op==='up'){
+  g.drag=null
+  if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<.38*d.r)return guideHint(j,'Try a longer stroke across the forehead.')
+  g.hold=.175
+  guidedPass(j)
+ }
+}
+function keepArmPatch(j,finished){
+ if(!j.guided)return ''
+ const g=j.guided,p=save.pets[0]
+ if(!finished||!g.ready){showArmPatch(p.armPatch);return ''}
+ p.armPatch={...g.patch}
+ const earned=!life.jobs.includes('gentle')
+ if(earned){life.jobs.push('gentle');save.loom.yarn++}
+ persist()
+ return earned?' · A gentle touch · +1 yarn':' · Sleeve saved'
+}
+
+// The embroidery shares the bending right sleeve. Project from the
+// original cylindrical cut so neither the twill nor the stitches slide
+// when an elbow flexes. All sewing distances are millimetres.
+function showArmPatch(v){
+ const panel=explorer.limbs[1].panels[1]
+ if(!v||v.off){if(panel.patch)panel.patch.visible=false;return}
+ if(!panel.patch){
+  const {object,rest}=panel,cloth=new T.MeshStandardMaterial({roughness:.78,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})
+  panel.sewing={patchCut:{value:new T.Vector4()},threadTint:{value:new T.Color()}}
+  object.geometry.setAttribute('uncut',rest.position)
+  cloth.onBeforeCompile=shader=>{
+   Object.assign(shader.uniforms,panel.sewing)
+   shader.vertexShader='attribute vec3 uncut;varying vec3 markCut;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    markCut=uncut*1000.;
+   `)
+   shader.fragmentShader=`
+   varying vec3 markCut;
+   uniform vec4 patchCut;
+   uniform vec3 threadTint;
+   float toeStitch(vec2 p,float x,float y,float lean){
+    p-=vec2(x,y);
+    p=mat2(cos(lean),sin(lean),-sin(lean),cos(lean))*p;
+    return length(p*vec2(1.,.70))-2.57;
+   }
+   `+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float a=atan(markCut.z,markCut.x)-patchCut.z;
+    vec2 q=vec2(-markCut.y-patchCut.y,-61.*atan(sin(a),cos(a)));
+    float size=patchCut.x;
+    float r=length(q);
+    float turn=atan(q.y,q.x);
+    float aa=clamp(max(length(dFdx(q)),length(dFdy(q))),.08,2.);
+    vec2 p=q*26./size;
+    float paw=min(toeStitch(p,-10.,4.,.51),toeStitch(p,10.,4.,-.51));
+    paw=min(paw,min(toeStitch(p,-3.62,9.,.21),toeStitch(p,3.62,9.,-.21)));
+    float pad=length((p+vec2(0.,5.))*vec2(.82,1.))-6.6;
+    pad+=1.46*cos(.46*p.x)*smoothstep(5.,11.,-p.y);
+    pad-=1.82*exp(-.093*p.x*p.x)*smoothstep(-5.,1.,p.y);
+    paw=min(paw,pad)*size/26.;
+    float bind=abs(r-size+1.3)-1.02;
+    float needle=length(vec2(r-size+4.,(fract(turn*patchCut.w/6.283185+.5)-.5)*4.8* .35))-.51;
+    float dist=min(paw,min(bind,needle));
+    float satin=1.-smoothstep(-aa*.6,aa*.6,dist);
+    float canvasGrain=sin(9.*q.x+5.*q.y)*sin(11.*q.y);
+    float fibre=mix(sin(9.7*q.x+2.5*q.y),sin(turn*floor(7.3*size)),step(size-2.7,r));
+    float fine=1.-smoothstep(.24,1.07,aa);
+    float height=.49*(1.-smoothstep(-1.8,.3,r-size));
+    height+=(.63+.078*fine*fibre)*(1.-smoothstep(-1.05,.53,dist));
+    float edge=1.-smoothstep(-.24,1.34,dist);
+    diffuseColor.rgb*=1.-.49*edge+.14*fine*canvasGrain;
+    diffuseColor.rgb=mix(diffuseColor.rgb,threadTint*(.91+.16*fine*fibre),satin);
+    diffuseColor.rgb*=1.-.44*smoothstep(size-.66,size+.4,r);
+    float lip=smoothstep(size-.15,size+.32,r);
+   `).replace('#include <normal_fragment_maps>',`
+    #include <normal_fragment_maps>
+    vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
+    vec3 dx=cross(sy,normal),dy=cross(normal,sx);
+    float det=dot(sx,dx);
+    normal=normalize(normal-sign(det)*.001*(dx*dFdx(height)+dy*dFdy(height))/max(abs(det),1e-10));
+    if(lip>.62)discard;
+   `)
+  }
+  panel.patch=new T.Mesh(object.geometry,cloth)
+  object.add(panel.patch)
+ }
+ panel.patch.visible=true
+ panel.patch.material.color.set(v.field)
+ panel.sewing.threadTint.value.set(v.thread)
+ panel.sewing.patchCut.value.set(v.size/2,v.place,v.roll*pi/180,Math.round(pi*(v.size-8)/4.8))
 }
 
 // A boxed seat is made of two side strips sewn around a covered cord.
@@ -162462,6 +162724,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(gesture?.guided)return guidedLens(camera,gesture.guided)
  if(vitrineEdit)return camera.setViewOffset(innerWidth,innerHeight,...vitrineEdit.offset,innerWidth,innerHeight)
  if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp')return starLampLens(camera,gesture)
  if(gesture?.bookTray&&gesture.zoom){
@@ -206268,6 +206531,7 @@ function makeExplorer(){
  const waist=fieldTrousers(work,limbs,chest,lining)
  shadeParts(root)
  explorer={root,work,waist,suit,uniform,dark,tape,leather,gloves,limbs,chest,lining,chain,yoke,capThread,cap,phase:0,pace:0,previous:V(),stepDir:V(0,0,-1)}
+ showArmPatch(save.pets[0].armPatch)
 }
 // Two rigid links, with a pole vector selecting the bend side of the joint.
 function twoBone(start,end,a,b,pole,first,last){
@@ -206960,7 +207224,9 @@ function poseExplorer(milling=null){
   else if(l.penLeather)restWritingGlove(l)
   if(milling&&s>0)millDigits(l,milling.press)
   if(free||pointing||fittingFree)easeDigits(l,pointing?.38:curl,pointing?goal.amount:0,!!fitting)
-  restOnQuilt(l,watching?(1-watching.release)*lap:!job&&!reading&&!lounge&&!trying&&!reaching?lap:0,e.work)
+  // The other glove stays supported when the torso turns for a visit.
+  const handRest=job?.kind==='company'&&sitting==='sit'&&!reaching?lap:0
+  restOnQuilt(l,watching?(1-watching.release)*lap:!job&&!reading&&!lounge&&!trying&&!reaching?lap:handRest,e.work)
   if(l.pad.visible)fitThumb(l)
  }
  e.waist(seated)
@@ -209411,6 +209677,11 @@ window.addEventListener('keydown',e=>{
     return pressAction(gesture,cutSizes[(slot+(k==='arrowleft'?2:1))%3])
    }
   }
+  if(gesture.guided&&!panel&&k.startsWith('arrow')){
+   e.preventDefault()
+   if(!e.repeat)guideArrow(gesture,k)
+   return
+  }
   if(gesture.kind==='washstand'&&!panel&&k==='e'&&!e.repeat)return scrubSpot(gesture)
   if(gesture.nap&&!panel&&k==='e'&&!e.repeat)return sunAgain(gesture)
   if(gesture.kind==='teaRun'&&!panel&&k==='e'&&!e.repeat)return trayAction(gesture)
@@ -209504,7 +209775,7 @@ window.addEventListener('keydown',e=>{
  if(k===' '&&travel)finishTravel(true)
 })
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
-window.addEventListener('blur',()=>{keys.clear();drag=earStroke=null;if(refit?.view==='velvet')dropComb()})
+window.addEventListener('blur',()=>{keys.clear();drag=earStroke=null;if(gesture?.guided)gesture.guided.drag=null;if(refit?.view==='velvet')dropComb()})
 window.addEventListener('pagehide',persist)
 for(let b of document.querySelectorAll('[data-key]')){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)}
@@ -209516,6 +209787,7 @@ $('#view').addEventListener('pointerleave',()=>{
 $('#view').onpointerdown=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'down')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'down')
+ if(gesture?.guided&&!panel)return guidePet(e,'down')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'down')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'down')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'down')
@@ -209643,6 +209915,7 @@ $('#view').onpointerup=e=>{
  if(earStroke?.id===e.pointerId){earStroke=null;return}
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'up')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'up')
+ if(gesture?.guided&&!panel)return guidePet(e,'up')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'up')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'up')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'up')
@@ -209737,6 +210010,7 @@ $('#view').onlostpointercapture=e=>{
  if(earStroke?.id===e.pointerId){earStroke=null;return}
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'lost')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'lost')
+ if(gesture?.guided&&!panel)return guidePet(e,'lost')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'lost')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'lost')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'lost')
@@ -209807,6 +210081,7 @@ $('#view').onpointerleave=()=>{cursor=null;if(refit?.needle?.rub)guidePad(scatte
 $('#view').onpointermove=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'move')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'move')
+ if(gesture?.guided&&!panel)return guidePet(e,'move')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'move')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'move')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'move')
