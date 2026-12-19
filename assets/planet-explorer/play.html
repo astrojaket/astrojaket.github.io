@@ -3637,7 +3637,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">49.0 MB</small>
+ <small id="launchSize">49.1 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -3673,7 +3673,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 49.0 MB'
+   size.textContent=pc+'% of 49.1 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -98964,6 +98964,10 @@ function arriveSill(slot){
  sillRig={x,bend:0,look:0,zoom:0,entry:0,side:false,walkIn:true}
 }
 function sillClose(){
+ if(typeof draft!=='undefined'&&draft?.pump?.walk){
+  if(draft.pump.depart)return draft.pump.depart()
+  return benchReturn(leaveActivity,'Changes discarded')
+ }
  if(fieldRead?.sketch)return closeFieldSketch(false)
  if(typeof pantryEdit!=='undefined'&&pantryEdit)return closePantry(false)
  if(rollDraft)return returnRack(false)
@@ -112152,7 +112156,7 @@ function furnishInspector(o,price,commit,back){
  }
  function revert(from,to){
   if(!from.length)return
-  if(bench)stopPump()
+  if(bench)stopPump(true)
   to.push({...o})
   for(const k in o)delete o[k]
   Object.assign(o,from.pop())
@@ -114531,6 +114535,16 @@ function planner(o,direct=false){
   if(old)life.furniture[life.furniture.indexOf(old)]={...o}
   else acquireFurniture(o,price)
   const prize=store?'':benchPrize+rulePrize(o)+wovenShadePrize(o)+samplerAward(o)+tuftAward(o)+relicRewards(o)+shelfAward(o)+moonAward(o)+standPrize(o.still?.needlework)
+  if(draft?.pump?.walk){
+   const {start,end}=draft.pump.walk
+   persist()
+   const result=(storage?'Saved':'Applied for this session')+prize
+   return benchReturn(()=>{
+    clearDraft();closePanel();visitBay(o.room)
+    standAt(start.x,1.61,start.z,Math.atan2(start.x-end.x,start.z-end.z),-.46)
+    tell(result)
+   },result,true)
+  }
   clearDraft();persist();refreshDecor();closePanel()
   if(store)return arrange()
   visitBay(o.room)
@@ -168529,6 +168543,9 @@ function benchEditor(g,o,remember,paint,refresh){
   if(b.done)return 'Rooted. Harvest at the window for fresh cuttings.'
   if(b.over)return 'Too wet. Undo the last pour or drain the tray.'
   if(b.ready)return 'Balanced. Confirm to keep your flowers and collect a seed.'
+  if(draft.pump?.waiting)return 'Giving your companion room. You can still queue a pour.'
+  const walk=draft.pump?.walk
+  if(walk&&walk.clock<benchStride)return 'Walking to the pots. Choose At the keys to skip the walk.'
   if(draft.pump)return 'Tap a brass key or pot. Confirm saves even a partly watered tray.'
   return 'Choose Water to root cuttings. Tap a pot or card to select it.'
  }
@@ -168564,7 +168581,10 @@ function benchEditor(g,o,remember,paint,refresh){
   for(const el of home.querySelectorAll('[data-wick]'))el.onclick=()=>{
    const k=el.dataset.wick
    if(k==='look'){
-    if(page==='irrigate')keys=!keys
+    if(page==='irrigate'){
+     keys=!keys
+     if(keys&&draft.pump?.walk)draft.pump.walk.clock=benchStride
+    }
     else close=!close
    }
    else if(k.startsWith('cup'))i=+k.slice(3)
@@ -168576,7 +168596,7 @@ function benchEditor(g,o,remember,paint,refresh){
     }else{
      if(b.done||!b.round||b.over&&k!=='drain')return
      remember()
-     if(k==='drain')stopPump()
+     if(k==='drain')stopPump(true)
      else if(draft.pump&&!quietMotion.matches)draft.pump.queue.push({...b,i:+k.at(-1)})
      o.wickRound=b.round
      o.wickWater=k==='drain'?[0,0,0]:b.water.map((x,n)=>x+wickLines[+k.at(-1)][n])
@@ -168604,8 +168624,14 @@ function benchEditor(g,o,remember,paint,refresh){
  function camera(page){
   const side=Math.sign(o.x),wet=page==='irrigate',detail=wet?keys:close&&page!=='finish'
   if(wet&&!obstruction(o)&&!wickBatch(o).done){
-   draft.pump??={t:0,queue:[],waiters:new Map()}
-   draft.pump.side=!detail
+   if(!draft.pump){
+    const placed=life.furniture.some(p=>p.id===o.id&&p.room>=0)
+    const walk=placed&&!quietMotion.matches?benchWalk(g,o):null
+    draft.pump={t:0,queue:[],waiters:new Map(),walk,refresh}
+    if(walk)keys=false
+   }
+   draft.pump.side=!keys
+   if(!keys&&draft.pump.walk)return benchAisle(g,o,draft.pump)
    const yaw=o.angle*pi/2
    const focus=detail?V(0,.993,.048):V(0,.846,.358)
    const eye=detail?V(0,1.614,.407):V(-1.59*side,1.343,1.292)
@@ -168694,12 +168720,111 @@ function pumpPose(g,i,t){
  return {kind:'pump',progress,push,i,yaw,hips,origin,side:false,bend:.36+.51*progress,
   look:-.84-.1*progress,gaze:yaw-.28*(i-1)*progress}
 }
+// Planted steps in deck coordinates. The aisle is parallel to the walls,
+// even if the worktop has been turned. Only the last pair square up to it.
+const benchStride=1.86
+function benchWalk(g,o){
+ const side=Math.sign(o.x),bay=o.room?berthFor(o.room):{yaw:0,x:0,sign:1}
+ const yaw=g.rotation.y,end=g.position.clone().addScaledVector(V(Math.sin(yaw),0,Math.cos(yaw)),.653)
+ const start=end.clone()
+ start.x=bay.x+side*bay.sign*clamp(Math.abs(end.x-bay.x)-.948,.08,1.02)
+ // Keep the first footfalls off the window sill and inside the bulkheads.
+ const z=o.room?clamp(o.z,.92,5.37):o.z
+ start.z=deckPoint(o.room,0,0,z).z
+ if(!walkable(start.x,start.z)||start.distanceTo(end)>1.22)return
+ const heading=Math.atan2(start.x-end.x,start.z-end.z)
+ const turn=Math.atan2(Math.sin(heading-yaw),Math.cos(heading-yaw))
+ return {start,end,yaw,turn,clock:0}
+}
+function benchStridePose(g,path){
+ const j=pumpPose(g,1,0),{start,end,yaw,turn}=path
+ const u=4*clamp(path.clock/benchStride,0,1)
+ const settle=easeStep((u-2.76)/1.24),step=u/4-.041*Math.sin(pi*u*.5)
+ const mid=start.clone().lerp(end,step)
+ j.shoes=[-1,1].map((s,k)=>{
+  const swing=clamp((u-k-.06)/.88,0,1),finish=clamp((u-2-k-.06)/.88,0,1)
+  const phase=(swing+finish)%1,angle=yaw+turn*(1-easeStep(finish))
+  const dist=T.MathUtils.lerp((k?.62:.245)*easeStep(swing),1,easeStep(finish))
+  const p=start.clone().lerp(end,dist)
+  p.addScaledVector(V(Math.cos(angle),0,-Math.sin(angle)),.13*s)
+  return {p,lift:.79*Math.sin(pi*phase)**2,yaw:angle,swing:.19*Math.cos(pi*phase)}
+ })
+ const sway=.022*Math.sin(pi*u),heading=yaw+turn*(1-easeStep((u-1)/2.86))
+ const swing=j.shoes[1].p.clone().sub(j.shoes[0].p).dot(V(-Math.sin(heading),0,-Math.cos(heading)))
+ j.yaw=heading
+ j.hips.copy(mid).addScaledVector(V(Math.cos(heading),0,-Math.sin(heading)),sway)
+ j.hips.addScaledVector(V(Math.sin(heading),0,Math.cos(heading)),.051)
+ j.hips.y+=.914+.009*(1-settle)+.015*Math.sin(pi*u)**2
+ j.swing=swing;j.stroll=1-settle
+ j.bend=.36-.24*j.stroll
+ j.look+=.49*j.stroll;j.gaze=yaw+turn*(1-easeStep(u/2.5))
+ j.side=true
+ return j
+}
+// Choose the clearest view of the aisle and the keys once per visit.
+// Include neighbouring furniture, fitted seats and partitions in the rays.
+function benchView(g,o,m){
+ const walk=m.walk
+ if(walk.view)return walk.view
+ const centre=walk.start.clone().lerp(g.position,.69)
+ centre.y=.865
+ const targets=[walk.start,walk.end].flatMap(v=>[.2,.99,1.62].map(y=>v.clone().setY(y)))
+ targets.push(g.position.clone().setY(1.07))
+ const ray=new T.Raycaster()
+ deck.updateMatrixWorld(true)
+ const sign=Math.sign(o.x)*(o.room?berthFor(o.room).sign:1)
+ let best=Infinity
+ for(const [along,high,back] of [[-1.92,1.32,.61],[1.92,1.32,.61],[-1.74,1.96,1.03],[1.74,1.96,1.03]]){
+  const pos=centre.clone().add(V(-sign*back,0,along)).setY(high)
+  const v=pos.clone().sub(centre)
+  let score=0
+  for(const target of targets){
+   ray.set(pos,target.clone().sub(pos).normalize())
+   ray.far=pos.distanceTo(target)-.09
+   if(firstCabinSurface(ray,false,g))score++
+   if(score>=best)break
+  }
+  if(score<best){
+   best=score
+   walk.view={pos,yaw:Math.atan2(v.x,v.z),pitch:-Math.atan2(v.y,Math.hypot(v.x,v.z))}
+  }
+  if(!score)break
+ }
+ return walk.view
+}
+function benchAisle(g,o,m){
+ const view=benchView(g,o,m)
+ draft.needleZoom=1.43
+ standAt(...view.pos.toArray(),view.yaw,view.pitch)
+}
+function benchReturn(done,message,keep=false){
+ const m=draft.pump
+ if(m.depart)return
+ if(quietMotion.matches||!m.job||!m.walk.clock)return done()
+ m.depart=done
+ m.side=true
+ draft.pickBloom=null
+ if(!keep){
+  m.release=m.job.progress;m.last=m.job.i
+  stopPump(true)
+ }
+ draft.resize=()=>benchAisle(draft.g,draft.o,m)
+ draft.resize()
+ card(esc(draft.o.shopName||'Potting bench'),'<p>'+esc(message)+'</p><button class="primary" id="benchSkip">Back to cabin</button>','bespoke piece')
+ $('#benchSkip').onclick=done
+}
 function pumpWrist(j,l,w,q,pole){
  const {yaw,i,progress:a,push}=j,s=l.s
  w.copy(V(.243*s,.917,.466).applyAxisAngle(upAxis,yaw)).add(j.origin)
  q.setFromEuler(new T.Euler(-1.04,yaw+.11*s,-s*.89,'YXZ'))
  pole.set(.84*s,-.28,.76).applyAxisAngle(upAxis,yaw)
- if(s!==(i===0?-1:1))return
+ if(j.stroll){
+  const offset=V(.269*s,-.067+.17*j.swing*j.swing,-.105+.31*s*j.swing).applyAxisAngle(upAxis,yaw)
+  w.lerp(offset.add(j.hips),j.stroll)
+  const free=new T.Quaternion().setFromEuler(new T.Euler(-1.22-.42*s*j.swing,yaw,-1.1*s,'YXZ'))
+  q.slerp(free,j.stroll)
+ }
+ if(!a||s!==(i===0?-1:1))return
  const down=new T.Quaternion().setFromEuler(new T.Euler(-.82,yaw+(i===1?.43:.14*s),.16*s,'YXZ'))
  const pad=indexContact(down,upAxis,s).applyQuaternion(down)
  const point=V((i-1)*.182,keyHeight-pumpStroke*push,.15).applyAxisAngle(upAxis,yaw).add(j.origin)
@@ -168711,9 +168836,10 @@ function pumpDigits(j,l){
  const a=l.s===(j.i===0?-1:1)?j.progress:0
  l.fingers.forEach((f,i)=>flexFinger(f,l.s,i,T.MathUtils.lerp(.39,[pressCurl,1.03,1,.94][i],a)))
 }
-function stopPump(){
+function stopPump(stay=false){
  if(!draft?.pump)return
- draft.pump=null
+ if(stay){draft.pump.queue.length=0;draft.pump.t=0}
+ else draft.pump=null
  const b=draft.g.userData.bench
  for(const p of b.pots){p.keycap.position.y=keyHeight;p.stream.root.visible=false}
  dressBench(draft.g,draft.o)
@@ -168724,6 +168850,19 @@ function pumpLane(w,k){
  const m=draft.pump
  if(m.waiters.has(w))return m.waiters.get(w)
  const g=draft.g,yaw=g.rotation.y,p=V(0,0,.65).applyAxisAngle(upAxis,yaw).add(g.position)
+ if(m.walk){
+  const {start,end}=m.walk
+  const point=new T.Line3(start,end).closestPointToPoint(V(w.x,p.y,w.z),true,V())
+  if(Math.hypot(point.x-w.x,point.z-w.z)>1.07)return
+  const away=w.z<point.z?-1:1
+  for(const dist of [.94,1.15,.78]){
+   const target={x:w.x,z:point.z+away*(dist+.1*k)}
+   if(clearPetLine(w,target.x,target.z)){
+    m.waiters.set(w,target)
+    return target
+   }
+  }
+ }
  if(Math.hypot(p.x-w.x,p.z-w.z)>1.14)return
  const x=Math.sin(yaw),z=Math.cos(yaw)
  const u=(w.x-p.x)*z-(w.z-p.z)*x
@@ -168741,11 +168880,38 @@ function pumpLane(w,k){
 function stepPump(dt){
  const m=draft.pump,g=draft.g,b=g.userData.bench
  const feet=V(0,0,.65).applyAxisAngle(upAxis,g.rotation.y).add(g.position)
- if(petModels.some(p=>p?.root.visible&&Math.hypot(p.root.position.x-feet.x,p.root.position.z-feet.z)<.54)){
+ const lane=m.walk&&new T.Line3(m.walk.start,m.walk.end)
+ if(petModels.some(p=>{
+  if(!p?.root.visible)return false
+  const pos=p.root.position,near=lane?lane.closestPointToPoint(pos,true,V()):feet
+  return Math.hypot(pos.x-near.x,pos.z-near.z)<.54
+ })){
+  if(m.depart){m.depart();return null}
+  if(!m.waiting){m.waiting=true;m.refresh()}
   m.job=null
   return null
  }
- m.t=m.queue.length?m.t+dt:0
+ if(m.waiting){m.waiting=false;m.refresh()}
+ if(m.walk){
+  const path=m.walk
+  if(m.depart&&!m.queue.length){
+   if(m.release>0&&!quietMotion.matches){
+    m.release=Math.max(0,m.release-dt/.42)
+    const j=pumpPose(g,m.last,m.release*.44)
+    j.side=true
+    return m.job=j
+   }
+   path.clock=quietMotion.matches?0:Math.max(0,path.clock-dt)
+   if(!path.clock){m.depart();return null}
+   return m.job=benchStridePose(g,path)
+  }
+  if(path.clock<benchStride){
+   path.clock=quietMotion.matches?benchStride:Math.min(benchStride,path.clock+dt)
+   if(path.clock<benchStride)return m.job=benchStridePose(g,path)
+   if(!m.depart)m.refresh()
+  }
+ }
+ m.t=m.queue.length?m.t+dt*(m.depart&&m.queue.length>1?1.32:1):0
  if(quietMotion.matches&&m.queue.length)m.t=(m.queue.length+.01)*pumpTime
  while(m.queue.length&&m.t>=pumpTime){
   m.queue.shift();m.t-=pumpTime
@@ -210808,7 +210974,7 @@ function poseExplorer(milling=null,dryer=null){
   // A carrier pickup has a standing approach and its own six footfalls.
   const planted=sitting==='sit'&&!turning&&(job?.kind!=='collect'||job.t>=5.12)
   const aligning=(turning&&job.plants)||(planted&&job?.kind==='rise')
-  const shoe=job?.kind==='packet'?job.shoes?.[s>0?1:0]:(sitting==='ottoman'||sitting==='readSeat')&&job?.shoes?job.shoes[s>0?1:0]:trying?fittingShoe(s):job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
+  const shoe=job?.kind==='packet'||job?.kind==='pump'?job.shoes?.[s>0?1:0]:(sitting==='ottoman'||sitting==='readSeat')&&job?.shoes?job.shoes[s>0?1:0]:trying?fittingShoe(s):job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
    ((!job&&!seat&&!operating&&!grooming&&!reading)||turning||job?.kind==='curtainPull'&&job.phase==='back'||['teaSwitch','lampPull'].includes(job?.kind)&&!job.hips)&&e.gait?.steps[s>0?1:0]
   const stride=e.pace*s*Math.sin(e.phase),lift=shoe?shoe.lift:e.pace*Math.max(0,s*Math.cos(e.phase))
   const hip=local(hips,s*.093,0,0),foot=local(base,s*.13,0,.054+.407*seated+.104*hipBend)
