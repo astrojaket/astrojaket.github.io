@@ -103221,10 +103221,32 @@ function flightEars(ear,i,motion){
   pair[0]=Math.max(0,flex);pair[1]=Math.max(0,-flex)
  }
 }
+// Distance to the destination drops by exactly one span per cycle.
+// Adding back the distance travelled since touchdown gives a fixed
+// world anchor even while the body slows down. Shorten only the last
+// swing of each individual leg, then leave that pad at its rest width.
+function arrivalPaw(d,phase,span,duty,swing){
+ const reach=span*duty/2
+ const left=d+phase*span-reach
+ const anchor=x=>x*T.MathUtils.smoothstep(x,0,.065)
+ const from=anchor(left),to=anchor(left-span)
+ if(left<=span){
+  // Stagger the final steps in braking time. An anchor very close
+  // to the destination needs only a small adjustment of the toes.
+  const scale=clamp(left/span,0,1)**1.4
+  const up=(span-reach)*scale,down=reach*scale
+  swing=scale?clamp((up-d)/(up-down),0,1):0
+ }
+ const progress=T.MathUtils.smoothstep(swing,0,1)
+ const width=x=>T.MathUtils.smoothstep(x,0,.165)
+ return {swing,stride:from-to,z:d-T.MathUtils.lerp(from,to,progress),
+  track:T.MathUtils.lerp(width(from),width(to),progress),
+  weight:Math.sqrt((from-to)/span)}
+}
 function walkFriend(dt,k){
  const w=walker,m=petModels[k]
  const {root,head,tail,legs}=m,pet=time-petTime<2.8&&k===(petTrial?.index??save.pet)
- let velocity=w.sampleSpeed??0,pivot=w.sampleSeat?w.sampleTurn:null
+ let arrival=null,velocity=w.sampleSpeed??0,pivot=w.sampleSeat?w.sampleTurn:null
  const jumping=w.state==='up'||w.state==='down'
  const calling=typeof finder!=='undefined'&&finder?.inside&&(finder.attention===k||finder.crew&&w.posed)&&time<finder.until
  const sun=sunRest(w,k,dt,calling),sit=T.MathUtils.smootherstep(sun,0,.47)
@@ -103324,12 +103346,18 @@ function walkFriend(dt,k){
        if(g.visit&&typeof welcomePet==='function'&&save.rooms[bayAt(w.z,w.x)-1]===g.visit)welcomePet(g.visit,k)
        const arc=Math.atan2(Math.sin(face-w.angle),Math.cos(face-w.angle))
        const beats=Math.max(2,Math.ceil(Math.abs(arc)/.362))
-       w.greetTurn={start:w.angle,arc,beats,u:0}
+       w.greetTurn={start:w.angle,arc,beats,u:0,watch:!k}
        w.firstStep=null
       }else w.angle=face
      }
      else if(!w.route)w.wait=(k===1?.8:2)+Math.random()*(k===0?5:2.4)
-    }else velocity=speed
+    }else{
+     velocity=speed
+     if(!k&&speed&&!side&&g.recall&&g.called&&!w.firstStep){
+      const d=Math.hypot(g.x-w.x,g.z-w.z)
+      if(d<.92)arrival=d
+     }
+    }
    }else if(w.greetTurn&&!side){
     // Turn on diagonal support pairs rather than swivelling the
     // planted feet together when called from behind the player.
@@ -103348,8 +103376,19 @@ function walkFriend(dt,k){
      // behind a raised paw. Looking round the animal only turns its head.
      const arriving=!next&&typeof lesson!=='undefined'&&lesson?.pet===k&&lesson.phase==='coming'
      const a=(arriving?lesson.yaw:Math.atan2(dx,dz))-w.angle
-     const maxTurn=dt*(next?3.3:1.8)
-     w.angle+=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-maxTurn,maxTurn)
+     const arc=Math.atan2(Math.sin(a),Math.cos(a))
+     if(!k&&!side&&!next&&!arriving&&!w.goal&&!welcome){
+      // Small changes are tracked with the head alone. Commit to one
+      // sweep so a moving player cannot drag the supporting paws.
+      if(dt>0&&Math.abs(arc)>.42){
+       const beats=Math.max(2,Math.ceil(Math.abs(arc)/.273))
+       w.greetTurn={start:w.angle,arc,beats,u:0,watch:true}
+       w.wait=Math.max(w.wait,.153*beats+.05)
+      }
+     }else{
+      const maxTurn=dt*(next?3.3:1.8)
+      w.angle+=clamp(arc,-maxTurn,maxTurn)
+     }
     }
    }
   }
@@ -103483,7 +103522,8 @@ function walkFriend(dt,k){
  // A walking cat shifts weight between diagonals. Its head stays
  // steadier than the shoulder line, with the pelvis counter-rotating.
  const walking=!k&&!seated&&!air&&!courseStep&&!chase&&!trick&&!sun?velocity*(1-upright)*(1-tucked):0
- const loadSide=-Math.cos(w.phase-.60)*walking
+ const rock=pivot?.watch?Math.sin(pi*pivot.u*pivot.beats)*smooth(Math.abs(pivot.arc),0,.57):0
+ const loadSide=-Math.cos(w.phase-.60)*walking-.71*rock
  for(const layer of torso.children){
   layer.morphTargetInfluences[0]=tucked-shoulders
   if(k!==2)layer.morphTargetInfluences[1]=upright*(1-tucked)
@@ -103549,20 +103589,23 @@ function walkFriend(dt,k){
   // rate the root moves forward. Swing clears the floor before return.
   const phase=(cycle+(k===2?(fore?.121:0):(offset>0?.5:0)+(fore?(k?.093:.205):0)))%1
   const duty=k===2?.398:k?.562:.601,span=[.397,.461,.486][k]
-  const swing=clamp((phase-duty)/(1-duty),0,1)
+  const normal=clamp((phase-duty)/(1-duty),0,1)
+  const stop=arrival!=null?arrivalPaw(arrival,phase,span,duty,normal):null
+  const swing=stop?.swing??normal
   // Match the backward velocity of a planted foot at both ends of
   // the swing. In world space the step starts and ends at rest.
   const sweep=T.MathUtils.smoothstep(swing,0,1)
   const step=phase<duty?duty/2-phase:duty*(sweep-.5)+(k?0:(1-duty)*(sweep-swing))
+  const reach=stop?.z??span*step*velocity
   const arc=Math.sin(pi*swing)
   const height=k?1:.66+.61*m.stepHeight
-  const far=(fore?.049:.064)*velocity*height*(k?arc:arc*arc*(1.13-.26*swing))
+  const far=(fore?.049:.064)*(stop?.weight??velocity)*height*(k?arc:arc*arc*(1.13-.26*swing))
   // Keep anatomical side even when a sleeping paw crosses the midline.
   const paw=restPaws[k][(fore?0:2)+(s>0?1:0)]
   // The scapula slides forward as the forefoot swings through.
   // Recalculate the foot relative to this sliding origin so the
   // weight-bearing pad stays in the same world position.
-  const protract=fore&&k!==2?(k?.16:.245)*span*step*velocity:0
+  const protract=fore&&k!==2?(k?.16:.245)*reach:0
   const rise=fore&&k!==2?.228*far:0
   leg.position.y=blend(.247+lift+rise-(fore?.116*dip:0),fore?.119:.105,tucked)
   // Fold opposing pairs in sequence, leaving two paws loaded when
@@ -103575,8 +103618,8 @@ function walkFriend(dt,k){
   foot.rotation.set(0,0,0,'YXZ')
   // Narrow the track beneath the chest. Both hind paws follow the
   // tracks of the front pair, swinging slightly wide of the belly.
-  foot.position.x=s*walking*((fore?-.023:-.036)+.013*arc*arc)
-  foot.position.z=span*step*velocity-protract+.011*perched+(k===1?.098:.077)*pelvis
+  foot.position.x=s*((stop?.track??walking)*(fore?-.023:-.036)+.013*arc*arc*(stop?.weight??walking))
+  foot.position.z=reach-protract+.011*perched+(k===1?.098:.077)*pelvis
   if((seated||sun)&&tucked){
    const alertX=s*(fore?.088+(k===1?.009:k===0?-.006:0):k===2?.108:.088)
    const alertZ=fore?k===2?.181:.192:k===0?-.002:k===1?-.024:-.181
@@ -103661,6 +103704,11 @@ function walkFriend(dt,k){
    }
    hip.rotation.z=s*(k===0?.269:k===2?.182:.073)*stride
    hip.position.x-=s*(k===1?.004:.016)*stride
+   if(rock){
+    hip.position.x+=.009*rock
+    hip.position.y+=.009*Math.max(0,-s*rock)
+    hip.rotation.z+=.043*rock
+   }
    hip.scale.y=blend(k!==2?1-.134*upright:1,k===2?.948:.876,tucked)
    // Let the cat fold its flanks down around the hocks on the sofa.
    // Lower the bottom of each thigh while retaining its upper overlap.
@@ -103862,7 +103910,7 @@ function walkFriend(dt,k){
   }
   // Locate every wrist before loading the foam. A lifted pad should
   // leave no dent as its partner accepts the weight.
-  if(pivot)turnLift=turnPaw(leg,foot,s,fore,pivot.u,pivot.arc,pivot.beats)
+  if(pivot)turnLift=turnPaw(leg,foot,s,fore,pivot.u,pivot.arc,pivot.beats,pivot.watch)
   else if(turning&&k!==2)turnLift=tuckOnKnit(leg,foot,s,fore,k,settling)
   if(trick?.turn!=null)turnLift=turnPaw(leg,foot,s,fore,trick.turn)
   if(trick){
@@ -103889,7 +103937,7 @@ function walkFriend(dt,k){
    foot.position.z+=(fore?-.056:.071)*fold
   }
   foot.userData.lift=stretch+turnLift
-  foot.userData.solve={stretch,turnLift,release,caught,arch,lead,far,perched,pitch,swing,duty,span}
+  foot.userData.solve={stretch,turnLift,release,caught,arch,lead,far,perched,pitch,swing,duty,span,stride:stop?.stride??span*velocity}
  }
  if(!k){
   // The blades slide along the ribs. Derive both sides from the solved
@@ -104038,12 +104086,11 @@ function walkFriend(dt,k){
    const yaw=w.angle+foot.rotation.y
    if(typeof deckPaw==='function'){
     support=deckPaw(wx,wz,yaw,k,fore)
-    const {swing,duty,span}=foot.userData.solve
+    const {swing,duty,span,stride}=foot.userData.solve
     if(!air&&swing>0&&velocity>0){
      // A swinging paw describes one arc from the last plant to the
      // next. Reconstruct those positions from the same stride as the
      // wrist, so crossing a raised edge never adds a step in midair.
-     const stride=span*velocity
      const progress=T.MathUtils.smoothstep(swing,0,1)
      const advance=k?span*((1-duty)*swing+duty*velocity*progress):stride*progress
      const back=deckPaw(wx-sin*advance,wz-cos*advance,yaw,k,fore)
@@ -104237,7 +104284,8 @@ function walkFriend(dt,k){
  }
  // Between movements follow the player with the head, then the eyes.
  // Don't steer the head out from under the glove or away from the dish.
- const idle=!air&&!velocity&&!petTrial&&!w.eating&&!gestureForPet(k)&&!pet
+ const watching=!k&&w.state==='walk'&&!w.goal&&w.wait>0&&!w.posed&&!w.atStation&&!sun
+ const idle=!air&&!velocity&&!petTrial&&!w.eating&&!gestureForPet(k)&&(!pet||watching)
  const dx=cabinEye.position.x-w.x,dz=cabinEye.position.z-w.z
  const az=Math.atan2(dx,dz)-w.angle
  const turn=Math.atan2(Math.sin(az),Math.cos(az)),range=Math.hypot(dx,dz)
@@ -104248,8 +104296,14 @@ function walkFriend(dt,k){
  const poised=calling?smooth(time,finder.until-7,finder.until-6.28)*(1-smooth(time,finder.until-.54,finder.until)):0
  const engaged=trick?1-smooth(Math.abs(turn),.65,1.57):idle?Math.max(Math.min(1-fold,m.attention),poised):0
  const tilt=Math.atan2(cabinEye.position.y-y-head.position.y,Math.max(.1,range-.18))
- head.rotation.y=T.MathUtils.lerp(head.rotation.y,clamp(turn*.74,-.66,.66),engaged)
- head.rotation.x=T.MathUtils.lerp(head.rotation.x,clamp(-tilt*.81,-.55,.22),engaged)
+ // Eyes and ears acquire the visitor before the neck catches up.
+ const track=watching&&idle&&!trick&&!calling
+ const neck=track?1-Math.exp(-dt*12):1
+ m.noseYaw=blend(m.noseYaw??0,clamp(turn*.74,-.66,.66),neck)
+ m.nosePitch=blend(m.nosePitch??0,clamp(-tilt*.81,-.55,.22),neck)
+ head.rotation.y=blend(head.rotation.y,m.noseYaw,engaged)
+ head.rotation.x=blend(head.rotation.x,m.nosePitch,engaged)
+ if(track)head.rotation.z-=.116*m.noseYaw*engaged
  if(k===1)head.rotation.z+=engaged*.167*Math.sin(time*1.44)
  // Lead a turn with the nose. Look up to choose the landing spot,
  // then sight down over the reaching paws as the shoulders pitch up.
@@ -121218,17 +121272,21 @@ function coachPet(w,dt){
 }
 // Alternate diagonal support pairs on the spot. Return the supporting
 // paw to its world heading while the shoulder turns around it.
-function turnPaw(leg,foot,s,fore,t,arc=tau,beats=18){
+function turnPaw(leg,foot,s,fore,t,arc=tau,beats=18,watch=false){
  const phase=t*beats,off=s===(fore?1:-1)?0:1
  const beat=Math.floor((phase-off)/2)*2+off
  const u=clamp(phase-beat,0,1)
  const heading=b=>arc*easeStep(clamp(b/beats,0,1))
- const delta=T.MathUtils.lerp(heading(beat-.5),heading(beat+1.5),easeStep(u))-heading(phase)
+ // Both support pairs must start and end at the exact body heading.
+ const plant=b=>heading(watch&&b<2?0:watch&&b>=beats?beats:b-.5)
+ const start=plant(beat),finish=plant(beat+2)
+ const progress=watch?T.MathUtils.smootherstep(u,.045,.955):easeStep(u)
+ const delta=T.MathUtils.lerp(start,finish,progress)-heading(phase)
  const c=Math.cos(delta),sn=Math.sin(delta),{x,z}=leg.position
  foot.position.x=x*(c-1)+sn*z
  foot.position.z=z*(c-1)-sn*x
  foot.rotation.y=delta
- return .039*Math.sin(pi*u)**2
+ return .039*Math.sin(pi*u)**2*(watch?T.MathUtils.smoothstep(Math.abs(finish-start),0,.39):1)
 }
 function trainingPose(w,k){
  const l=lesson
