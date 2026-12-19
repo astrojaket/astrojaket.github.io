@@ -2146,6 +2146,21 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.foldStudio .pipingDyes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 #shop.foldStudio .pipingDyes button{min-height:27px;padding:0;border:1px solid #ffffff44;border-radius:5px}
 #shop.foldStudio>.sub{flex:none}
+#shop.pairStudio .refitBody{display:flex;flex-direction:column;gap:7px}
+#shop.pairStudio .refitBody>*{flex:none}
+#shop.pairStudio select{width:100%;min-height:34px;color:#e8eeee;background:#14232a;border:1px solid #678888;border-radius:8px;padding:5px}
+#shop.pairStudio .foldTones{display:flex;justify-content:space-between;align-items:center}
+#shop.pairStudio #cornerNote{color:#95e2c8;min-height:2.5em}
+#shop.pairStudio #cornerNote.bad{color:#ffab94}
+#shop.pairStudio .refitNav button{flex:1;min-height:34px;padding:5px 3px;border:1px solid #8fb5bc40;border-radius:7px;background:#1b2c35;font-size:13px}
+#shop.pairStudio .refitNav button:hover{border-color:#7edccb}
+#shop.pairStudio select{max-width:100%}
+#shop.pairStudio button[data-corner^=arrow]{font-size:18px}
+#shop.pairStudio .refitNav [aria-pressed=true]{background:#235854;color:#a6f3e4;border-color:#80d9c5}
+#shop.pairStudio .refitBody{gap:5px}
+#shop.pairStudio .pipingDyes button{min-height:34px}
+@media(max-width:700px){#shop.pairStudio .refitNav button{min-height:39px}#shop.pairStudio #cornerNote{font-size:12px}}
+#shop.pairStudio .refitFoot{display:flex;gap:7px}
 #shop.studStudio .refitNav small{align-self:center;white-space:nowrap}
 #shop.studStudio .foldTones input{width:40px;height:30px}
 #shop.studStudio #settingTip{min-height:2.84em;color:#f5daac}
@@ -107654,6 +107669,11 @@ function homeProjects(){
    text:'Tie three buttons into the leather headboard. Cover at least one with a shade from brushed yarn or a flower dye. Save to collect a seed and flax.',
    tip:'Tap the leather to place a button. Drag it or use Detail to shape the folds. Brush a companion to collect colours.',
    actions:[...(save.rooms.includes('bedroom')?[['Tuft headboard',edit(pressID,'pressOpen')]]:[['Rooms +',()=>backHome('rooms')]]),['Brush coat',groom]]},
+  {id:'roomPair',name:'A corner of our own',place:'Home catalogue · Arrange together',prize:'1 flax + 1 dye',
+   path:'M2 10V7h8v3H2zm12 0V7h8v3h-8zM3 10v6m6-6v6m6-6v6m6-6v6M6 19h12',
+   text:'Arrange two footstools on one mount. Dress one in a shade from a brushed coat or a flower dye and save the corner.',
+   tip:'Brush your companion for yarn colours. Add two free footstools, then tap a collected swatch. Link all to slide both together.',
+   actions:[['Arrange together',openRoomPair],['Brush coat',groom]]},
   {id:'pinLight',name:'A place for winter',place:'Private bedroom · Wardrobe drawers',prize:'1 yarn + 1 dye',
    path:'M2 6h20v13H2zM2 12h20M10 9h4m-4 6h4M6 4v4M4 6h4',
    text:'Make a throw, name its drawer and set at least three enamel studs in the wood. Save the drawer with the throw inside.',
@@ -108319,7 +108339,7 @@ function trayConflict(o,q,shape){
  const x=q.x-o.x,z=q.z-o.z
  return !separated(sweep,shape.points,x,z)&&!separated(shape.points,sweep,-x,-z)
 }
-function obstruction(o){
+function obstruction(o,pieces=life.furniture){
  if(o.kind==='potBench'&&-Math.sign(o.x)*Math.sin(o.angle*pi/2)<.86)return 'Turn the pots towards the aisle. Choose Face aisle in Move.'
  if(o.kind==='linenPress'&&pressIssue(o))return pressIssue(o)
  const f=shapeOf(o)
@@ -108333,7 +108353,7 @@ function obstruction(o){
  if(!areas.length)return 'This size and angle need more space. Rotate the piece or choose another room.'
  if(!areas.some(([a,b,c,d])=>o.x>=a&&o.x<=b&&o.z>=c&&o.z<=d))
   return 'Keep the whole outline on a teal mount, clear of the aisle and built-ins.'
- for(const q of life.furniture){
+ for(const q of pieces){
   if(q.room!==o.room||q.id===o.id)continue
   const g=shapeOf(q),x=q.x-o.x,z=q.z-o.z
   if(o.kind==='linenPress'&&pressConflict(o,q,g))return 'Move away from the '+pieceName(q)+'. Leave room to pull the drawer.'
@@ -108355,10 +108375,10 @@ function validPlace(o){return !obstruction(o)}
 function relocatedAngle(o){
  return o.kind==='potBench'||o.kind==='lunar'&&o.angle===(o.x>0?3:1)?undefined:o.angle
 }
-function findPlace(o,areas=pads(o.room),accept=null){
+function findPlace(o,areas=pads(o.room),accept=null,pieces=life.furniture){
  // Keep the aisle view of a collection clear when a second row is optional.
  const display=o.kind==='arcade'||typeof isRelic==='function'&&isRelic(o.kind)
- const neighbours=display?life.furniture.filter(q=>q.room===o.room&&q.id!==o.id).map(q=>{
+ const neighbours=display?pieces.filter(q=>q.room===o.room&&q.id!==o.id).map(q=>{
   const f=shapeOf(q)
   return [Math.sign(q.x),q.z+f.front,q.z+f.back]
  }):[]
@@ -108372,7 +108392,7 @@ function findPlace(o,areas=pads(o.room),accept=null){
   for(let i=0;i<=rows;i++)for(let j=0;j<=steps;j++){
    const col=o.kind==='arcade'&&a<0?steps-j:j
    o.x=col===steps?b:a+col*(b-a)/steps;o.z=i===rows?d:c+i*(d-c)/rows
-   if(!validPlace(o)||accept&&!accept(o))continue
+   if(obstruction(o,pieces)||accept&&!accept(o))continue
    if(!neighbours.some(([side,start,end])=>side*o.x>0&&o.z+f.front<end+.016&&o.z+f.back>start-.016))return true
    fallback??={x:o.x,z:o.z,angle:o.angle}
   }
@@ -112184,6 +112204,277 @@ function turnGrip(){
  }
 }
 
+// One transaction per mount. Keep the committed objects live (a plant can
+// keep growing during an edit), and only write back the placement fields.
+function openRoomPair(){
+ if(mode!=='cabin'){if(travel)finishTravel(true);enterCabin()}
+ if(resting)standUp()
+ closePanel()
+ if(draft)clearDraft()
+ const before=snapshot(),root=node(deck),history=[],future=[],shown=new Set()
+ const stock={stool:'#698783',plant:'#94a79b',table:'#86593e',lamp:'#ecd6b7'}
+ const raycast=new T.Raycaster(),floor=new T.Plane(V(0,1,0),-.06)
+ const panel=part(root,new T.PlaneGeometry(),new T.MeshBasicMaterial({color:0x78ffdf,transparent:true,opacity:.13,depthWrite:false,side:T.DoubleSide}),0,.056,0)
+ panel.rotation.x=-pi/2
+ const loops=[]
+ function outline(i,points,colour){
+  if(!loops[i]){
+   const l=new T.LineLoop(new T.BufferGeometry(),new T.LineBasicMaterial({depthTest:false,transparent:true,opacity:.87,depthWrite:false}))
+   l.renderOrder=80;root.add(l);loops.push(l)
+  }
+  const l=loops[i]
+  l.visible=true;l.material.color.setHex(colour)
+  if(l.geometry.attributes.position?.count!==points.length){
+   l.geometry.dispose();l.geometry=new T.BufferGeometry()
+   l.geometry.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(3*points.length),3))
+  }
+  const p=l.geometry.attributes.position
+  points.forEach(([x,z],j)=>p.setXYZ(j,x,.063,z));p.needsUpdate=true;l.frustumCulled=false
+ }
+ let room=bayAt(cabinEye.position.z),pad=0,items=[],index=0,linked=false,grip=null,wide=false,invalid='',distance,height,span
+ const samples=trimSamples(),mount=()=>pads(room)[pad],current=()=>items[index]
+ const onPad=o=>o.room===room&&padIndex(o)===pad
+ const mobile=()=>innerWidth<=700
+ const fresh=o=>typeof o.id==='string'&&o.id.startsWith('trialCorner')
+ const price=()=>items.reduce((s,o)=>s+(fresh(o)?designs[o.kind][1]:0),0)
+ const affected=()=>linked?items:[current()]
+ const scene=()=>life.furniture.filter(o=>!items.some(q=>q.id===o.id)).concat(items)
+ const saveStep=()=>structuredClone({items,index,linked})
+ function checkpoint(step=saveStep()){
+  history.push(step);if(history.length>60)history.shift()
+  future.length=0
+ }
+ function restore(s){
+  items=s.items;index=s.index;linked=s.linked;draw(true);menu()
+ }
+ function camera(){
+  const [a,b,c,d]=mount(),x=(a+b)/2,z=(c+d)/2,side=Math.sign(x)
+  const tall=items.some(o=>o.kind==='lamp')
+  const y=wide?1.43:2.24,focus=tall?.61:.27,dx=wide?1.84:1.52
+  faceRoom(room,x-dx*side,y,z,-side*pi/2,-Math.atan2(y-focus,dx))
+  distance=Math.hypot(y-focus,dx)
+  span=(d-c+.36)*(wide?1.25:1.27)
+  height=(b-a)*(wide?.62:.88)+(tall?1.49:.74)
+ }
+ function lens(cam){
+  const box=$('#shop')?.getBoundingClientRect()
+  if(!box)return
+  const w=mobile()?innerWidth:box.left,h=mobile()?box.top:innerHeight
+  cam.fov=360/pi*Math.atan(Math.max(span/Math.max(130,w-22),height/Math.max(120,h-104))*innerHeight/(2*distance))
+  cam.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h-64)/2,innerWidth,innerHeight)
+ }
+ function dispose(){
+  for(const g of shown)g.visible=false
+  root.removeFromParent()
+  for(const g of [panel,...loops]){g.geometry.dispose();g.material.dispose()}
+ }
+ function start(){
+  items=structuredClone(life.furniture.filter(o=>onPad(o)&&Object.hasOwn(stock,o.kind)))
+  index=0;linked=false;history.length=future.length=0
+  root.position.copy(deckPoint(room,0,0,0));root.rotation.y=room?berthFor(room).yaw:0
+  const [a,b,c,d]=mount()
+  panel.position.set((a+b)/2,.056,(c+d)/2);panel.scale.set(b-a,d-c,1)
+  refreshDecor();shown.clear();draw(true);menu()
+ }
+ function draw(materials=false){
+  const all=scene(),[a,b,c,d]=mount()
+  if(materials){
+   for(const g of shown)g.visible=false
+   shown.clear();camera()
+  }
+  for(const loop of loops)loop.visible=false
+  outline(0,[[a,c],[b,c],[b,d],[a,d]],0x89ffe4)
+  invalid=''
+  items.forEach((o,i)=>{
+   const g=fitting(o);g.visible=true
+   if(materials){shown.add(g);locate(g,o)}else placeMesh(g,o)
+   const issue=!onPad(o)?'Bring the piece back onto this mount.':obstruction(o,all)
+   if(issue&&!invalid)invalid=issue
+   outline(i+1,shapeOf(o).points.map(([x,z])=>[x+o.x,z+o.z]),issue?0xff7366:i===index?0xffdc8a:linked?0x98ffe1:0x91a5ab)
+  })
+  if(price()>save.credits)invalid='Need '+(price()-save.credits)+' more credits. Undo a purchase.'
+  status()
+ }
+ function status(msg){
+  const note=$('#cornerNote')
+  if(!note)return
+  const o=current()
+  note.textContent=msg||invalid||(o?(linked?'Linked · ':'')+Math.round(o.angle*90)+'° · '+Math.round(1000*o.x)+' / '+Math.round(1000*o.z)+' mm':'Start with two free footstools.')
+  note.classList.toggle('bad',!!(msg||invalid))
+  $('[data-corner=save]').disabled=!!invalid||!items.length||!!grip
+ }
+ // Start along the wall and spread pieces across the view. Leave the
+ // normal clearance search as a fallback for a crowded or narrow mount.
+ function fit(o,all){
+  const area=mount(),[a,b,c,d]=padBounds(shapeOf(o),area,o)
+  if(a>b||c>d)return false
+  const side=Math.sign(area[0])
+  const near=side>0?a:b,far=side>0?b:a
+  const left=side>0?c:d,right=side>0?d:c
+  const across=(c+d)/2
+  const row=o.kind==='stool'?[near,far]:[far,near]
+  const cols=o.kind==='plant'?[right,left,across]:o.kind==='lamp'?[left,right,across]:[across,left,right]
+  for(const x of row)for(const z of cols){
+   o.x=x;o.z=z
+   if(!obstruction(o,all))return true
+  }
+  return findPlace(o,[area],null,all)
+ }
+ function add(kind){
+  const o={kind,id:'trialCorner'+items.length,room,angle:kind==='table'?3:1,tint:0,color:stock[kind]}
+  if(kind==='table')o.still={cup:teaItem('cup')}
+  const all=scene()
+  let placed=false
+  for(const size of [1,.9,.8]){
+   o.size=size
+   if(fit(o,all)){placed=true;break}
+  }
+  if(!placed)return status('No clear spot. Move a piece towards an edge or try another mount.')
+  checkpoint();index=items.length;items.push(o);linked=false
+  draw(true);menu()
+ }
+ function change(fn,material=false){
+  if(!items.length||grip)return
+  checkpoint();fn(affected());draw(material);menu()
+ }
+ function centre(group){
+  const [a,b,c,d]=mount(),hulls=group.map(o=>{
+   const f=shapeOf(o)
+   return [o.x+f.left,o.x+f.right,o.z+f.front,o.z+f.back]
+  })
+  const dx=(a+b-Math.min(...hulls.map(v=>v[0]))-Math.max(...hulls.map(v=>v[1])))/2
+  const dz=(c+d-Math.min(...hulls.map(v=>v[2]))-Math.max(...hulls.map(v=>v[3])))/2
+  for(const o of group){o.x+=dx;o.z+=dz}
+ }
+ function rotate(step){
+  change(group=>{
+   const x=group.reduce((s,o)=>s+o.x,0)/group.length,z=group.reduce((s,o)=>s+o.z,0)/group.length
+   const c=Math.cos(step*pi/2),s=Math.sin(step*pi/2)
+   for(const o of group){
+    const u=o.x-x,v=o.z-z
+    o.x=x+c*u+s*v;o.z=z+c*v-s*u;o.angle=(o.angle+step+4)%4
+   }
+  })
+ }
+ function nudge(key){
+  const side=Math.sign(mount()[0]),dx=({arrowup:1,arrowdown:-1}[key]||0)*side*.02,dz=({arrowright:1,arrowleft:-1}[key]||0)*side*.02
+  change(group=>group.forEach(o=>{o.x+=dx;o.z+=dz}))
+ }
+ function pointer(e,phase){
+  if(phase==='down'){
+   if(grip||!items.length)return
+   raycast.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+   const hits=raycast.intersectObjects([...shown],true)
+   const hit=hits.find(h=>{
+    if(h.point.y<=.075)return false
+    for(let n=h.object;n;n=n.parent)if(!n.visible)return false
+    return true
+   })
+   if(!hit)return
+   let obj=hit.object
+   while(obj&&!shown.has(obj))obj=obj.parent
+   const start=raycast.ray.intersectPlane(floor,V())
+   if(!obj||!start)return
+   index=items.findIndex(o=>fitting(o)===obj)
+   grip={id:e.pointerId,start,step:saveStep()}
+   e.target.setPointerCapture(e.pointerId);draw();menu();return
+  }
+  if(!grip||grip.id!==e.pointerId)return
+  if(phase==='move'){
+   raycast.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+   const p=raycast.ray.intersectPlane(floor,V())
+   if(!p)return
+   const delta=p.sub(grip.start).multiplyScalar(room?berthFor(room).sign:1)
+   items.forEach((o,i)=>{
+    if(linked||i===index){
+     o.x=grip.step.items[i].x+delta.x;o.z=grip.step.items[i].z+delta.z
+    }
+   })
+   draw();return
+  }
+  const {step}=grip;grip=null
+  if(phase==='lost')return restore(step)
+  if(items.some((o,i)=>o.x!==step.items[i].x||o.z!==step.items[i].z))checkpoint(step)
+  menu()
+ }
+ function commit(){
+  draw()
+  if(grip||invalid||!items.length)return
+  for(const o of items){
+   if(fresh(o)){o.id=life.next;acquireFurniture(o,designs[o.kind][1])}
+   else{
+    const {x,z,angle,color}=o
+    Object.assign(life.furniture.find(q=>q.id===o.id),{x,z,angle,color})
+   }
+  }
+  const stools=items.filter(o=>o.kind==='stool')
+  const gift=!life.jobs.includes('roomPair')&&stools.length>=2&&stools.some(o=>samples.includes(o.color))
+  if(gift){life.jobs.push('roomPair');save.loom.flax++;save.loom.dye++}
+  clearDraft();persist();nav();cabinMenu()
+  tell(gift?'A corner of our own · +1 flax · +1 dye':'Corner saved')
+ }
+ function menu(){
+  const scroll=$('#shop.pairStudio .refitBody')?.scrollTop||0,o=current()
+  const btn=(cmd,label,no=false,extra='')=>'<button data-corner="'+cmd+'" '+(no?'disabled ':'')+extra+'>'+label+'</button>'
+  const row=(...cells)=>'<div class="refitNav">'+cells.join('')+'</div>'
+  const opts=[0,...save.rooms].flatMap((_,i)=>pads(i).map((p,j)=>
+   '<option value="'+i+'-'+j+'" '+(i===room&&j===pad?'selected':'')+'>'+esc(roomName(i))+' · '+(j+1)+'</option>')).join('')
+  const pieces=items.map((q,i)=>'<option value="'+i+'" '+(i===index?'selected':'')+'>'+esc(designs[q.kind][0])+' · '+(fresh(q)?'new '+(i+1):q.id)+'</option>').join('')
+  const color=o?.color||stains[o?.tint||0]
+  card('Arrange together','<div class="refitBody">'+
+   '<select aria-label="Mount" id="cornerPad" '+(history.length?'disabled':'')+'>'+opts+'</select>'+
+   '<small>'+(history.length?'Save or undo edits to change mount.':'Add a piece · '+save.credits+' CR')+'</small>'+
+   row(btn('stool','Footstool · free'),btn('plant','Pot · 30',price()+30>save.credits))+
+   row(btn('table','Table · 50',price()+50>save.credits),btn('lamp','Lamp · 60',price()+60>save.credits))+
+   (o?'<select aria-label="Selected furniture" id="cornerPiece">'+pieces+'</select>'+
+    row(btn('link',linked?'Unlink':'Link all',items.length<2,'aria-pressed="'+linked+'"'),btn('centre','Centre'),btn('view',wide?'Show guides':'In room'))+
+    '<small>Drag or shift 20 mm · '+(linked?'All pieces':'One piece')+'</small>'+
+    row(...['left','up','down','right'].map((k,i)=>btn('arrow'+k,['←','↑','↓','→'][i],false,'aria-label="Shift '+k+'"')))+
+    row(btn('back','−15°'),btn('turn','+15°'),btn('quarter','+90°'))+
+    '<label class="foldTones">Colour · '+(linked?'All pieces':'Selected')+' <input type="color" id="cornerTint" value="'+color+'"></label>'+
+    (samples.length?'<small>Pet yarn &amp; flower dyes</small><div class="pipingDyes">'+samples.map((c,i)=>btn('dye'+i,'',false,'style="background:'+c+'" aria-label="Use yarn or dye '+c+'"')).join('')+'</div>':'<small>Brush a companion to collect yarn colours.</small>'):
+    '<small>Move footstools, flower pots, tables and lamps here. Other fittings stay fixed.</small>')+
+   '</div><small id="cornerNote" role="status"></small>'+
+   row(btn('undo','Undo',!history.length),btn('redo','Redo',!future.length))+
+   '<div class="refitFoot">'+button('cancel','Cancel','sub')+btn('save',price()?'Save · '+price()+' CR':'Save corner',false,'class="primary"')+'</div>',
+   'bespoke foldStudio pairStudio')
+  const body=$('#shop .refitBody')
+  body.scrollTop=scroll
+  $('#cornerPad').onchange=e=>{if(!grip&&!history.length){[room,pad]=e.target.value.split('-').map(Number);start()}}
+  if(o){
+   $('#cornerPiece').onchange=e=>{if(!grip){index=Number(e.target.value);draw();menu()}}
+   let step
+   $('#cornerTint').oninput=e=>{
+    if(grip)return
+    if(!step){step=saveStep();checkpoint(step)}
+    affected().forEach(q=>q.color=e.target.value);draw(true)
+    $('#cornerPad').disabled=true;$('[data-corner=undo]').disabled=false;$('[data-corner=redo]').disabled=true
+   }
+   $('#cornerTint').onchange=()=>menu()
+  }
+  for(const b of home.querySelectorAll('[data-corner]'))b.onclick=()=>{
+   if(grip)return
+   const cmd=b.dataset.corner
+   if(cmd in stock)return add(cmd)
+   if(cmd==='undo'||cmd==='redo'){
+    const [to,from]=cmd==='undo'?[future,history]:[history,future]
+    if(from.length){to.push(saveStep());restore(from.pop())}
+    return
+   }
+   if(cmd==='centre')change(centre)
+   if(cmd==='link'){linked=!linked;draw();menu()}
+   if(cmd==='view'){wide=!wide;root.visible=!wide;camera();menu()}
+   if(cmd.startsWith('arrow'))nudge(cmd)
+   if(cmd.startsWith('dye'))change(group=>group.forEach(q=>q.color=samples[+cmd.slice(3)]),true)
+   if(cmd==='turn'||cmd==='back'||cmd==='quarter')rotate(cmd==='quarter'?1:cmd==='turn'?1/6:-1/6)
+   if(cmd==='save')commit()
+  }
+  status()
+ }
+ draft={before,g:root,o:{},pair:{dispose,lens,pointer,nudge}}
+ start()
+}
+
 // One inspector transaction across finish, lighting and room changes.
 // Keep the origin of a drag in room space, including in the rotated forward bays.
 function editPiece(root){
@@ -114655,7 +114946,7 @@ function refreshDecor(){
 function arrange(){
  if(mode!=='cabin')enterCabin()
  const items=life.furniture.map(o=>tap(esc(pieceName(o))+' · '+(o.room<0?'Stored':roomName(o.room)),()=>planner({...o,room:o.room<0?bayAt(cabinEye.position.z):o.room})))
- page('Home catalogue',row(tap('Folding rule',openRule),...(save.rooms.includes('bedroom')?[tap('Linen cabinet',placePress)]:[]),tap('Workshop',()=>backHome('custom')),tap('Hand loom',loom),tap('Textile locker',()=>{closePanel();lowerTextiles()}),tap('Keepsakes',()=>backHome('collection')),tap('Rooms +',()=>backHome('rooms')),tap('Prints',studio),...(save.rooms.includes('workshop')?[tap('Pottery studio',potteryShelf)]:[]))+
+ page('Home catalogue',row(tap('Arrange together',openRoomPair),tap('Folding rule',openRule),...(save.rooms.includes('bedroom')?[tap('Linen cabinet',placePress)]:[]),tap('Workshop',()=>backHome('custom')),tap('Hand loom',loom),tap('Textile locker',()=>{closePanel();lowerTextiles()}),tap('Keepsakes',()=>backHome('collection')),tap('Rooms +',()=>backHome('rooms')),tap('Prints',studio),...(save.rooms.includes('workshop')?[tap('Pottery studio',potteryShelf)]:[]))+
  (items.length?'<h3>Move or store</h3>'+row(...items):'')+'<h3>Make & place</h3><small>Surveys unlock new designs here and matching palettes under Finishes.</small>'+grid(Object.entries(designs).filter(([kind])=>kind!=='stoneware'&&kind!=='linenPress').map(([kind,[name,cost,limit]],i)=>{
   if(kind==='potBench')return tile(name,'Build · 1 dye',()=>planner(freshBench(bayAt(cabinEye.position.z)),true),'cabin',i)
   const need=unlockText(limit)
@@ -114665,6 +114956,7 @@ function arrange(){
 let draft=null
 function clearDraft(){
  if(!draft)return
+ if(draft.pair)draft.pair.dispose()
  if(draft.press)extendPress(draft.g.userData.press,0)
  if(draft.napTrial)stopKnitPreview()
  if(draft.pump)stopPump()
@@ -166502,6 +166794,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(draft?.pair)return draft.pair.lens(camera)
  if(refit?.view==='linenDetail'&&shamPart(refit.id))return throwLens(camera)
  if(refit?.view==='restArm'){
   // Leave room for the full arc between the parked and reading poses.
@@ -216655,6 +216948,9 @@ window.addEventListener('keydown',e=>{
   if(k!=='enter'&&e.target.tagName==='BUTTON')e.target.blur()
   arrowKiln(k);return
  }
+ if(draft?.pair&&!panel&&k.startsWith('arrow')&&!['INPUT','SELECT'].includes(e.target.tagName)){
+  e.preventDefault();draft.pair.nudge(k);return
+ }
  if((draft?.service||draft?.guide)&&!panel&&k.startsWith('arrow')&&!['INPUT','SELECT'].includes(e.target.tagName)){
   e.preventDefault();(draft.service||draft).nudge(k);return
  }
@@ -216838,6 +217134,7 @@ $('#view').onpointerdown=e=>{
  if(pressing)return playKeyAt(e)
  if(draft?.pickMoon)return draft.pickMoon(e)
  if(draft?.pickBloom)return draft.pickBloom(e)
+ if(draft?.pair)return draft.pair.pointer(e,'down')
  if(draft?.arranging)return sprayPointer(e,'down')
  if(draft?.artMove)return draft.artMove.pointer(e,'down')
  if(draft?.tufts)return draft.tufts.pointer(e,'down')
@@ -216912,6 +217209,7 @@ $('#view').onpointerup=e=>{
  if(groveView){if(groveView.drag?.id===e.pointerId)groveView.drag=null;return}
 
  if(polishing){polishing.drag=null;return}
+ if(draft?.pair)return draft.pair.pointer(e,'up')
  if(draft?.arranging)return sprayPointer(e,'up')
  if(draft?.artMove)return draft.artMove.pointer(e,'up')
  if(draft?.tufts)return draft.tufts.pointer(e,'up')
@@ -216997,6 +217295,7 @@ $('#view').onlostpointercapture=e=>{
  if(rollDraft?.detail)return sampleTouch(rollDraft,e,'lost')
  if(nestEdit?.drag?.id===e.pointerId)nestEdit.drag=null
  if(courseEdit)courseEdit.drag=null
+ if(draft?.pair)return draft.pair.pointer(e,'lost')
  if(draft?.arranging)return sprayPointer(e,'lost')
  if(draft?.artMove)return draft.artMove.pointer(e,'lost')
  if(draft?.grip?.turnBloom&&draft.grip.id===e.pointerId)draft.grip=null
@@ -217114,6 +217413,7 @@ $('#view').onpointermove=e=>{
  if(refit?.needle)return needlePointer(e,'move')
  if(polishing)return brushStone(e)
  if(mode==='cabin')cursor=!drag&&!$('#shop')&&e.pointerType==='mouse'?{x:e.clientX,y:e.clientY}:null
+ if(draft?.pair)return draft.pair.pointer(e,'move')
  if(draft?.arranging)return sprayPointer(e,'move')
  if(draft?.artMove)return draft.artMove.pointer(e,'move')
  if(draft?.grip?.turnBloom)return draft.grip.turnBloom(e)
