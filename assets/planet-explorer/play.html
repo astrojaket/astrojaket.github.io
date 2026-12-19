@@ -98401,9 +98401,40 @@ function caughtDust(screen,i){
   }
  }
 }
+// The upper legends sit behind the sill at the natural crouching height.
+// Numbers and a percentage travel with each thumb grip instead.
+function slideInstruments(s,i){
+ const scales=[]
+ for(const side of [-1,1]){
+  const face=node(s.bar,side*.049,.005,.006)
+  face.rotation.x=-.945
+  mill(face,graphite,0,0,0,.031,.021,.006,.002)
+  const c=canvas(336,200),map=texture(c)
+  map.anisotropy=4
+  part(face,new T.PlaneGeometry(.028,.018),new T.MeshBasicMaterial({map}),0,0,.0031)
+  scales.push({c,map})
+ }
+ s.readout=(mm)=>{
+  const value=Math.floor(100*mm/strokeMM)
+  if(value===s.shown)return
+  s.shown=value
+  scales.forEach(({c,map},k)=>{
+   c.fillStyle=value===100?'#103b32':'#112331';c.fillRect(0,0,336,200)
+   c.fillStyle=value===100?'#a5ffe3':k?'#a7edfa':'#ffd596'
+   c.font='bold '+(k?107:132)+'px monospace';c.textAlign='center'
+   c.fillText(k?value+'%':'0'+(i+1),168,k?128:145,318)
+   if(k){
+    c.fillStyle='#425664';c.fillRect(8,155,320,26)
+    c.fillStyle=value===100?'#9bffe3':'#ffc36d';c.fillRect(8,155,3.2*value,26)
+   }
+   map.needsUpdate=true
+  })
+ }
+}
 function slideScreen(i,mm){
  const s=intake.cells[i],u=mm/strokeMM
  s.bar.position.y=.094-mm*.001
+ s.readout(mm)
  const h=Math.round(352*u)
  if(s.top===h)return
  s.top=h
@@ -98490,6 +98521,7 @@ function makeIntake(){
   const bar=s.bar=node(mount,x,.094,-.05)
   part(bar,stock.slide,brass,0,0,0).name='filterBand'
   part(bar,stock.thumb,grip,0,0,0)
+  slideInstruments(s,i)
   intake.cells.push(s)
  }
  loadIntake()
@@ -98508,15 +98540,31 @@ function startFilter(item){
  const j=approach(item,V(0,1.61,-3.155),0,-.69,'filterCare')
  Object.assign(j,{progress:0,quick:matchMedia('(prefers-reduced-motion: reduce)').matches})
 }
+// All three carriages follow the same interpolation. Both endpoints meet
+// the 295 mm spacing rule, so ordering and clearance hold through the move.
+// Keep the personal rail positions out of the temporary service pose.
+function filterRails(j,t){
+ if(!j.railHome)j.railHome=planters.map(p=>p.root.position.x)
+ const left=Math.min(-.217,j.railHome[0]),mid=.449,right=Math.max(.759,j.railHome[2])
+ const target=[left,mid,right]
+ planters.forEach(({root},i)=>{root.position.x=T.MathUtils.lerp(j.railHome[i],target[i],t)})
+}
+function filterEye(j,t){
+ // The visor centre and look angle at the bottom of the squat.
+ standAt(0,1.61-.759*t,j.dest.z-.382*t,0,j.pitch-.396*t)
+}
 function filterCamera(j){
  if(j.side)standAt(-1.149,.646,-3.527,-1.679,-.141)
- else standAt(0,.761,-3.49,0,-.863)
+ else filterEye(j,1)
 }
 function filterPose(j){
  const t=easeStep(j.progress),d=j.dest
  j.hips=V(0,.938-.533*t,d.z+.121)
- j.bend=t*.973/.34
- standAt(0,d.y-.849*t,d.z-.335*t,0,j.pitch-.173*t)
+ // Keep the knees and boots planted. Fold 44.7 degrees at the hips
+ // while the grips part, leaving both arms free to sweep the screens.
+ j.bend=t*.78/.34
+ filterRails(j,easeStep(j.progress/.76))
+ filterEye(j,t)
  openShutters(easeStep((j.progress-.19)/.81))
 }
 // Keep unfinished travel on the physical guides. Only a complete pass of
@@ -98599,7 +98647,10 @@ function sweepFilter(j,dt){
   if(next>care.mm[i]){
    care.mm[i]=next;slideScreen(i,next)
    const text=$('#sweep'+i)
-   if(text)text.textContent=Math.floor(100*next/strokeMM)+'%'
+   if(text){
+    text.textContent=Math.floor(100*next/strokeMM)+'%'
+    if(next===strokeMM)text.parentElement.disabled=true
+   }
   }
   if(next===strokeMM||!a.drag&&next===limit){
    a.back=true;persist()
@@ -98617,6 +98668,7 @@ function stopFilter(j,immediate=false){
  if(j.pull)persist()
  if(immediate||j.walking){
   if(j.rewind)loadIntake()
+  if(j.railHome)filterRails(j,0)
   openShutters(0)
   if(!j.walking)standAt(0,1.61,j.dest.z,0,j.pitch)
   gesture=null;cursor=null;keys.clear();cabinMenu()
@@ -99167,7 +99219,8 @@ function showSurveyKit(visible){
  finishKit(e.kit)
  const t=sillRig?.crouch??1
  helmet.position.set(sillRig?.022*t:0,.671,-.043).applyQuaternion(e.chest.quaternion).add(e.chest.position)
- helmet.rotation.set(-.375-.485*t,0,0,'YXZ')
+ const gazeAngle=gesture?.kind==='filterCare'?-.375-.711*easeStep(gesture.progress):-.375-.485*t
+ helmet.rotation.set(gazeAngle,0,0,'YXZ')
  if(gesture?.kind==='transplant'){
   const gaze=(gesture.tip?.clone()||ivyRig.glass.group.getWorldPosition(V())).add(V(0,.14,0)).sub(helmet.position)
   helmet.rotation.set(clamp(Math.atan2(gaze.y,Math.hypot(gaze.x,gaze.z)),-.7,.32),clamp(Math.atan2(-gaze.x,-gaze.z),-.7,.7),0,'YXZ')
