@@ -2960,10 +2960,12 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
  #shop.piece #sampler .threadRack button{height:31px;aspect-ratio:auto;border-radius:8px}
 }
 #skylinePlan{width:100%;display:block;background:#122536;border-radius:8px;cursor:crosshair;touch-action:none;margin:9px 0}
+#shop.guideLight:has(#skylinePlan) .periods button{padding:3px;min-height:32px}
+#shop.guideLight:has(#skylinePlan) #fitNote{min-height:16px}
 #skylinePlan:focus-visible{outline:2px solid var(--mint)}
 #shop.guideLight:has(#skylinePlan) .dial{grid-template-columns:69px 45px minmax(0,1fr)}
-#shop.guideLight:has(#skylinePlan) .dial input{height:30px}
-@media(max-height:740px),(max-width:700px){#skylinePlan{max-height:105px}#shop.guideLight:has(#skylinePlan){gap:7px;padding:11px}}
+#shop.guideLight:has(#skylinePlan) .dial input{height:26px}
+@media(max-height:740px),(max-width:700px){#skylinePlan{max-height:82px}#shop.guideLight:has(#skylinePlan){gap:7px;padding:11px}}
 #planetMeter{width:100%;display:block;border:1px solid #849ca44a;border-radius:8px;margin:7px 0 10px;background:#111c27}
 #shop.guideLight:has(#planetMeter) .dial{grid-template-columns:69px 40px minmax(0,1fr)}
 #shop.guideLight:has(#planetMeter) .dial input{height:30px}
@@ -160085,6 +160087,7 @@ function refitView(view){
  if(view==='plateRow')return standAt(innerWidth<=700?1.14:1.72,1.63,1.2,-pi/2,.018)
  if(view==='ledge')return ledgeView()
  if(view?.startsWith('vine'))return vineView(view)
+ if(view==='shadeSelf')return standAt(-.54,1.61,-2.89,0,innerWidth<=700?-.19:-.035)
  if(view==='enamel')return standAt(-.61,1.61,-3.14,-.42,.035)
  if(view==='binding'){
   const y=2.88-blindState(refit.parts.blind).steps*bladePitch
@@ -161054,6 +161057,9 @@ function refitCommand(el){
   return refitPanel()
  }
  if(cmd==='day'||cmd==='evening'){r.evening=cmd==='evening';lighting();refitPanel();return}
+ if(id==='blind'&&cmd==='shadeSelf'){
+  r.lightView=cmd;refitView(cmd);return refitPanel()
+ }
  if(id==='blind'&&(cmd==='shadeOpen'||cmd==='shadeWindow')){
   r.guide='shade';r.lightView='shadeWindow'
   refitView('port');return refitPanel()
@@ -161062,7 +161068,7 @@ function refitCommand(el){
   const style=parts.blind?.[cabinEvening()?'evening':'day']
   if(!style)return
   recordFinish()
-  delete style.skyline;delete style.smoke;delete style.softEdge
+  delete style.skyline;delete style.smoke;delete style.softEdge;delete style.silvering
   lighting();return refitPanel()
  }
  if(id==='blind'&&cmd==='planetReset'){
@@ -161100,7 +161106,7 @@ function refitCommand(el){
   return refitPanel()
  }
  if(id==='blind'&&cmd==='guideBack'){
-  if(r.guide==='enamel')refitView('port')
+  if(r.guide==='enamel'||r.view==='shadeSelf'){r.lightView=null;refitView('port')}
   r.guide=false;return refitPanel()
  }
  if(id==='blind'&&cmd==='guideReset'){
@@ -176824,6 +176830,7 @@ const horizonShader=`
 function horizonStyle(v){
  return {
   skyline:Array.from({length:16},(_,i)=>clamp(Math.round(Number(v?.skyline?.[i])||0),0,100)),
+  silvering:clamp(v?.silvering??0,0,100),
   smoke:clamp(v?.smoke??0,0,95),softEdge:clamp(v?.softEdge??10,1,80)
  }
 }
@@ -176836,10 +176843,11 @@ function horizonLight(x,y){
  return 1-horizonFilm[16]*T.MathUtils.smoothstep(y,h-r,h+r)
 }
 function fitHorizon(style){
- const {skyline,smoke,softEdge}=horizonStyle(style?.[cabinEvening()?'evening':'day'])
+ const {skyline,smoke,softEdge,silvering}=horizonStyle(style?.[cabinEvening()?'evening':'day'])
  for(let i=0;i<16;i++)horizonFilm[i]=2.892-.0208*skyline[i]
  horizonFilm[16]=smoke*.01
  horizonFilm[17]=softEdge*.01
+ horizonFilm[18]=silvering*.01
  // Integrate over the effective opening left by the blind. The direct
  // beam is already filtered at each world point, so do not dim it twice.
  let mean=1
@@ -176897,17 +176905,18 @@ function drawShadePlan(){
  const selected=refit.shadePoint??7
  el.setAttribute('aria-valuenow',skyline[selected])
  el.setAttribute('aria-valuetext','Point '+(selected+1)+' of 16, '+skyline[selected]+'% down')
- $('#fitNote').textContent='Estimated light through shade · '+Math.round(portBlind.shadeMean*100)+'%'
+ $('#fitNote').textContent=(!smoke||!skyline.some(Boolean))&&horizonFilm[18]?'Draw down into the sky to place the mirror.':'Estimated light through shade · '+Math.round(portBlind.shadeMean*100)+'%'
 }
 function shadePanel(btn){
- const {smoke,softEdge}=skylinePlan()
+ const {smoke,softEdge,silvering}=skylinePlan()
  const nav=(cmd,label,on)=>btn(cmd,label,'sub','aria-pressed="'+on+'"')
  card('Skyline shade',
   '<div class="refitNav">'+btn('guideBack','‹ Blind')+nav('day','Day',!cabinEvening())+nav('evening','Evening',cabinEvening())+'</div>'+
-  '<div class="refitBody"><div class="refitNav periods">'+[['shadeWindow','Window'],['lookDesk','Desk'],['lookSofa','Sofa']].map(([cmd,label])=>nav(cmd,label,refit.lightView===cmd)).join('')+'</div>'+
-  '<small>Draw across the sky to tint the glass above your line. Use the arrow keys for fine adjustments.</small>'+
+  '<div class="refitBody"><div class="refitNav periods">'+[['shadeWindow','Window'],['shadeSelf','Suit'],['lookDesk','Desk'],['lookSofa','Sofa']].map(([cmd,label])=>nav(cmd,label,refit.lightView===cmd)).join('')+'</div>'+
+  '<small>Draw a shade, then raise Silvering to see your reflection. Arrow keys refine the line.</small>'+
   '<canvas id="skylinePlan" tabindex="0" role="slider" aria-label="Shade edge. Left or right selects a point, up or down moves it." aria-valuemin="0" aria-valuemax="100" width="552" height="240"></canvas>'+
   finishDial('smoke','Strength',0,95,1,smoke,1,'%')+finishDial('softEdge','Soft edge',1,80,1,softEdge,1,' cm')+
+  finishDial('silvering','Silvering',0,100,1,silvering,1,'%')+
   '<small id="fitNote" role="status"></small>'+
   '<div class="refitNav">'+btn('undo','Undo','sub','id="undoFinish" '+(refit.past.length?'':'disabled'))+btn('clearShade','Clear shade')+'</div></div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design'+oilCost(refit.parts),'primary')+'</div>','bespoke guideLight')
@@ -177305,6 +177314,9 @@ function paneGlass(root,x,y,z,w,h,id){
     // continuous across the two buffer sizes. Differentiating the
     // reprojected UV at a depth jump causes flashes during a step.
     vec3 room;
+    vec2 metresOnPane=(st-.5)*vec2(4.96,2.36)+vec2(0.,1.858);
+    float shade=flip>.5&&horizonFilm[4].x>0.?shadeAt(metresOnPane,.002):0.;
+    float silvering=shade*horizonFilm[4].z;
     float distant=smoothstep(1.25,2.19,abs(ray.z));
     if(frit.y>0.){
      float scale=float(textureSize(image,0).x)/448.;
@@ -177314,14 +177326,16 @@ function paneGlass(root,x,y,z,w,h,id){
      // Use the pane footprint even on a depth discontinuity.
      vec2 uv=vec2(1.-st.x,st.y);
      vec2 dx=dFdx(uv)*paneScale,dy=dFdy(uv)*paneScale;
-     room=textureGrad(image,p,dx*1.275,dy*1.275).rgb*.86+textureGrad(image,p-offset,dx*2.144,dy*2.144).rgb*.14;
+     // The silver sits on the cabin face. The weaker second return
+     // travels through the glass twice and falls away under the film.
+     float footprint=mix(1.275,.89,silvering);
+     room=mix(textureGrad(image,p,dx*footprint,dy*footprint).rgb,
+      textureGrad(image,p-offset,dx*2.144,dy*2.144).rgb,.14*(1.-silvering));
     }
     float edge=smoothstep(.43,.51,max(abs(st.x-.5),abs(st.y-.5)));
     // At grazing incidence even coated panes still catch the rim lights.
     float shine=(.075+.32*f+.056*edge)*(1.-.96*coating*(1.-.71*f));
-    float tint=absorption;
-    if(flip>.5&&horizonFilm[4].x>0.)
-     tint=mix(tint,1.,shadeAt((st-.5)*vec2(4.96,2.36)+vec2(0.,1.858),.002));
+    float tint=mix(absorption,1.,shade);
     float alpha=mix(shine,1.,tint);
     // A dim interior leaves deep sky dark. Roll off the narrow lamp
     // strips more than midtones on the unsilvered command pane.
@@ -177330,6 +177344,10 @@ function paneGlass(root,x,y,z,w,h,id){
     if(frit.y>0.)reflection=vec3(.0003,.00065,.0011)+(room/(.82+room))*weight*mix(.76,0.25,distant);
     vec3 rgb=mix(vec3(.006,.014,.021),reflection,shine/alpha);
     if(flip>.5){
+     // Replace an adjustable fraction of the *absorbed* light with
+     // a polished return. Transmission and the player's line stay put.
+     vec3 silverRoom=.86*room/(1.+.36*room);
+     rgb+=(silverRoom-vec3(.006,.014,.021))*silvering*(1.-shine)/alpha;
      // Shallow tint where the pane disappears into the rear seal.
      vec2 metres=(st-.5)*vec2(4.96,2.36)+vec2(0.,.006);
      float gap=.575-length(max(abs(metres)-vec2(1.787,.514),vec2(0.)));
@@ -177774,7 +177792,7 @@ function collectGlass(cam,across,patch,farGlass){
     portSphere.copy(m.boundingSphere).applyMatrix4(m.matrixWorld)
     const near=Math.max(cam.near,Math.abs(portSphere.center[axis]-q[axis])-portSphere.radius)
     const diameter=2*g.boundingSphere.radius*m.matrixWorld.getMaxScaleOnAxis()*instanceScale(m)
-    if(diameter*densityLimit<1.4*near)hideFromGlass(m)
+    if((!splitPort||near>cam.near+1.2)&&diameter*densityLimit<1.4*near)hideFromGlass(m)
    }
    return
   }
@@ -177784,7 +177802,7 @@ function collectGlass(cam,across,patch,farGlass){
   // Distant hardware loses contrast through the unsilvered port.
   // Keep lit strips, instruments and lamps even at subpixel size.
   const pixels=2*portSphere.radius*density
-  if(pixels<(farGlass?10:1.65)&&mat.isMeshStandardMaterial&&
+  if(pixels<(farGlass&&(!splitPort||depth>cam.near+1.2)?10:1.65)&&mat.isMeshStandardMaterial&&
      !mat.emissiveMap&&!mat.emissive.getHex()&&(pixels<1.65||!reflectedActor(m)))return hideFromGlass(m)
   // Group like finishes. A square edge suffices only when its entire
   // fillet falls inside one reflection pixel. Detailed replacement
@@ -177907,6 +177925,98 @@ function prepareDeckPrograms(){
   return renderer.compileAsync(visible,cabinEye,deck)
  }finally{renderer.setRenderTarget(target)}
 }
+// A short lateral step by the sill moves the reflected wearer much
+// further across the glass than a forward stride. Keep the room and
+// its depth together, then draw the moving subjects at this step's
+// virtual eye. The room is always sampled from its original capture.
+let splitPort=false,walkingMirror
+function makeWalkingMirror(){
+ const target=paneTarget(reflected.width,reflected.height)
+ const eye=new T.PerspectiveCamera(),quadEye=new T.OrthographicCamera(-1,1,1,-1,0,1)
+ eye.layers.set(2)
+ const uniforms={
+  room:{value:null},surface:{value:null},shift:{value:new T.Vector3()},
+  previous:{value:new T.Vector2()},clip:{value:new T.Vector4()}
+ }
+ const copy=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+  uniforms,depthFunc:T.AlwaysDepth,
+  vertexShader:`varying vec2 st;
+   void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+  fragmentShader:`varying vec2 st;
+   uniform sampler2D room,surface;
+   uniform vec3 shift;
+   uniform vec2 previous;
+   uniform vec4 clip;
+   void main(){
+    vec2 travel=shift.xy+(st-.5)*shift.z;
+    vec2 p=st;
+    for(int i=0;i<2;i++){
+     float depth=textureLod(surface,p,0.).r;
+     p=st+travel*(previous.x+previous.y*depth);
+    }
+    gl_FragColor=textureLod(room,p,0.);
+    // Invert the original perspective depth, translate along the
+    // port normal and encode it in the live camera's clip range.
+    float z=textureLod(surface,p,0.).r;
+    float range=clip.x/(1.-z*clip.y)+clip.z;
+    gl_FragDepth=z==1.?1.:clamp(clip.w*(1.-(clip.x+clip.z)/range),0.,1.);
+   }`
+ }))
+ copy.frustumCulled=false
+ return {target,eye,quadEye,copy,uniforms,active:[]}
+}
+function portLens(cam,q,c,d,side,across,pane,reach){
+ cam.position.copy(q);cam.rotation.y=across?side*pi/2:side<0?pi:0
+ const width=pane.geometry.parameters.width/pane.material.uniforms.paneScale.value
+ const height=pane.geometry.parameters.height/pane.material.uniforms.paneScale.value
+ const x=(across?q.z-c.z:c.x-q.x)*side,y=c.y-q.y,k=(d+.016)/d
+ cam.near=d+.016;cam.far=d+reach
+ cam.projectionMatrix.makePerspective((x-width/2)*k,(x+width/2)*k,(y+height/2)*k,(y-height/2)*k,cam.near,cam.far)
+ cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+}
+function walkReflection(pane,q,c,d,reach){
+ const {target,eye,quadEye,copy,uniforms:u,active}=walkingMirror??=makeWalkingMirror()
+ const film=pane.material.uniforms,cam=reflectionEye
+ target.setSize(reflected.width,reflected.height)
+ portLens(eye,q,c,d,-1,false,pane,reach)
+ eye.updateMatrixWorld()
+ stepReflection(pane,q,c,d,-1)
+ u.room.value=reflected.texture;u.surface.value=reflected.depthTexture
+ u.shift.value.copy(film.parallax.value)
+ u.shift.value.x*=film.paneScale.value;u.shift.value.y*=film.paneScale.value
+ u.previous.value.copy(film.depthRange.value)
+ u.clip.value.set(cam.near,1-cam.near/cam.far,eye.near-cam.near,eye.far/(eye.far-eye.near))
+ film.depthRange.value.set(0,0)
+ film.image.value=target.texture;film.roomDepth.value=target.depthTexture
+ const auto=renderer.shadowMap.autoUpdate
+ const body=explorer.root,dress=body.visible&&!explorer.kit?.helmet.visible
+ const include=m=>{
+  if(m.layers.isEnabled(0)&&!m.layers.isEnabled(2)){active.push(m);m.layers.enable(2)}
+ }
+ try{
+  if(dress){
+   showSurveyKit(true)
+   explorer.kit.helmet.rotation.set(clamp(cabinPose.pitch,-.84,.67),cabinPose.yaw,0,'YXZ')
+  }
+  if(roomCover.shadow.map)renderer.shadowMap.autoUpdate=false
+  // Preserve the physical lights, their ordering and all first-person
+  // visibility rules. The new layer lives for this pass alone.
+  deck.traverseVisible(m=>{if(m.isLight)include(m)})
+  body.traverseVisible(include)
+  for(const pet of petModels)pet?.root.traverseVisible(include)
+  // A depth discontinuity behind a slender stem can sample the wall
+  // instead of a petal. Resolve all three crowns in the live depth pass.
+  for(const bed of planters)if(bed.root.visible)bed.crown.traverseVisible(include)
+  renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear()
+  renderer.render(copy,quadEye)
+  drawFittings(eye,null,null,target)
+ }finally{
+  for(const m of active)m.layers.disable(2)
+  active.length=0
+  renderer.shadowMap.autoUpdate=auto
+  if(dress)showSurveyKit(false)
+ }
+}
 function reflectPort(){
  const p=cabinEye.position
  const lateral=inGallery(p)&&Math.abs(p.x)>3.44
@@ -177947,8 +178057,10 @@ function reflectPort(){
  // forward window. Nine eighths preserves 28 texels beyond each edge
  // at the regular horizontal sampling rate.
  const quality=!id?cabinDisplay().glass:1
+ const mirror=!id&&horizonFilm[16]*horizonFilm[18]>.001
  if(!id){
-  const width=quality===2?1008:quality===0?360:504
+  const inspect=refit?.view==='shadeSelf'&&quality!==0
+  const width=inspect?1792:quality===2?1008:quality===0?360:mirror?864:504
   commandGlass??=paneTarget(width,width/2)
   if(commandGlass.width!==width){
    commandGlass.setSize(width,width/2)
@@ -177957,25 +178069,44 @@ function reflectPort(){
   reflected=commandGlass
   film.paneScale.value=8/9
  }else reflected=close?(nearGlass??=paneTarget(1280,448)):wideGlass
- if(film.image.value!==reflected.texture){
+ const walking=(!gesture||gesture.kind==='roomWalk')&&!finder&&!refit&&!draft&&!brushing&&!sillRig
+ // The existing single-image warp is cheaper on the long approach.
+ // Split only for lateral travel or inside its minimum working range.
+ const cam=reflectionEye,t=performance.now()
+ const q=across?V(2*c.x-p.x,p.y,p.z):V(p.x,p.y,2*c.z-p.z)
+ const lateralStep=Math.abs(q.x-cam.position.x),advance=Math.abs(q.z-cam.position.z)
+ const crossing=lateralStep>.5*advance||splitPort&&advance<.01
+ const live=!!(!id&&!mirror&&film.coating.value>=.42&&quality!==2&&walking&&freeView()&&explorer.gait&&explorer.pace>.095&&
+  d>1&&d<3.75&&(d<=(quality===0?1.4:2.4)||crossing)&&!cabinEye.view?.enabled&&roomCover.shadow.map)
+ if(live!==splitPort){
+  lastGlint=-Infinity
+  splitPort=live
+ }
+ if(!live&&film.image.value!==reflected.texture){
   film.image.value=reflected.texture
   film.roomDepth.value=reflected.depthTexture
   lastGlint=-Infinity
  }
- const cam=reflectionEye,t=performance.now()
- const walking=(!gesture||gesture.kind==='roomWalk')&&!finder&&!refit&&!draft&&!brushing&&!sillRig
- const turn=portTurn(id,d,quality,walking)
- const q=across?V(2*c.x-p.x,p.y,p.z):V(p.x,p.y,2*c.z-p.z)
+ const turn=live?.045:portTurn(id,d,quality,walking)
  pane.material.uniforms.depthRange.value.set(0,0)
  if(lastPane===pane&&lastGlassLens.equals(cabinEye.projectionMatrix)){
   const travel=cam.position.distanceToSquared(q),alignment=Math.abs(lastGlassGaze.dot(cabinEye.quaternion))
   // A fingertip alters only the heater mask. Reuse the stationary
   // glass behind it at the same cadence as an untouched window.
-  const still=silver?50:id?150:quality===2?100:quality===0?260:184
+  const still=mirror?50:silver?50:id?150:quality===2?100:quality===0?260:184
   // Limit every turn against the original capture, never the last
   // displayed frame. A hand, zoom, or new view needs its own capture.
   const glance=turn>0&&lastGlassTurn>0&&alignment>Math.cos(.5*Math.min(turn,lastGlassTurn))
-  if(travel<.000025&&!finder?.self&&t-lastGlint<still&&(alignment>.99997||glance)&&(walking||refit?.view==='dew'))return
+  if(live){
+   // Keep every displacement inside the overscan on the original
+   // pane, with extra room for the far-wall parallax correction.
+   const stride=quality===0?.264:.21
+   if(glance&&t-lastGlint<(quality===0?248:199)&&lateralStep<=stride&&advance<.061*d&&
+      lateralStep+advance*(Math.abs(q.x)+2.48)/d<.27){
+    return walkReflection(pane,q,c,d,reach)
+   }
+  }
+  if(!live&&travel<.000025&&!finder?.self&&t-lastGlint<still&&(alignment>.99997||glance)&&(walking||refit?.view==='dew'))return
   // On the long command aisle the reflected wall can be over ten
   // metres from the virtual eye. Keep the off-axis depth and move
   // its image with the player between full room captures. Limit side
@@ -177988,7 +178119,7 @@ function reflectPort(){
   const displacement=Math.hypot(cam.position.x-q.x,cam.position.y-q.y,.18*(d-side*(cam.position.z-c.z)))
   const contrast=.075*film.weight.value*(1-.96*film.coating.value)
   const lag=contrast*displacement*innerHeight*cabinEye.projectionMatrix.elements[5]/(4*d)
-  if(!id&&lag<(fine?.19:relaxed?.85:.38)&&d>(relaxed?1.4:fine?3.2:2.4)&&explorer.gait&&explorer.pace>.08&&walking&&
+  if(!live&&!id&&!mirror&&lag<(fine?.19:relaxed?.85:.38)&&d>(relaxed?1.4:fine?3.2:2.4)&&explorer.gait&&explorer.pace>.08&&walking&&
      t-lastGlint<(relaxed?290:fine?153:242)&&travel<forward*forward&&
      Math.abs(cam.position.x-q.x)<(fine?.05:.096)&&(alignment>.99994||glance)){
    stepReflection(pane,q,c,d,side)
@@ -178007,25 +178138,24 @@ function reflectPort(){
  portMirror.makeScale(across?-1:1,1,across?1:-1)
  portMirror.setPosition(across?2*c.x:0,0,across?0:2*c.z)
  glassFrustum.setFromProjectionMatrix(portView.multiply(portMirror))
- for(const plane of glassFrustum.planes)plane.constant+=.2
+ for(const plane of glassFrustum.planes)plane.constant+=live?.49:.2
  lastGlassTurn=turn
- cam.position.copy(q);cam.rotation.y=across?side*pi/2:side<0?pi:0
- const width=pane.geometry.parameters.width/film.paneScale.value
- const height=pane.geometry.parameters.height/film.paneScale.value
- const x=(across?p.z-c.z:c.x-p.x)*side,y=c.y-p.y,k=(d+.016)/d
- // Project through the four edges of the glass. Clip the hull behind it.
- cam.near=d+.016;cam.far=d+reach
- cam.projectionMatrix.makePerspective((x-width/2)*k,(x+width/2)*k,(y+height/2)*k,(y-height/2)*k,cam.near,cam.far)
- cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+ portLens(cam,q,c,d,side,across,pane,reach)
  const body=explorer.root,visible=body.visible,auto=renderer.shadowMap.autoUpdate
  const blind=portBlind.root,open=blind.visible
  // Only dress the first-person rig for this pass. A side view
  // already has the correct helmet pose and must retain it.
- const crew=visible&&!flowerEdit&&(!id||!across&&glassFrustum.intersectsSphere(
+ const crew=!live&&visible&&!flowerEdit&&(!id||!across&&glassFrustum.intersectsSphere(
   portSphere.set(portSize.set(p.x,p.y-.55,p.z),1.24)))
  const dress=crew&&!explorer.kit?.helmet.visible
+ const foreground=[]
  try{
   body.visible=crew;blind.visible=false
+  if(live){
+   for(const pet of petModels)if(pet?.root.visible)foreground.push(pet.root)
+   for(const bed of planters)if(bed.root.visible&&bed.crown.visible)foreground.push(bed.crown)
+   for(const root of foreground)root.visible=false
+  }
   if(dress){
    showSurveyKit(true)
    explorer.kit.helmet.rotation.set(clamp(cabinPose.pitch,-.84,.67),cabinPose.yaw,0,'YXZ')
@@ -178036,7 +178166,7 @@ function reflectPort(){
    optics.foilPatch.value.copy(patch)
   }
   if(roomCover.shadow.map)renderer.shadowMap.autoUpdate=false
-  collectGlass(cam,across,patch,quality!==2&&(!id||!across&&d>4.2)&&!silver&&d>2.4&&walking)
+  collectGlass(cam,across,patch,live||!mirror&&quality!==2&&(!id||!across&&d>4.2)&&!silver&&d>2.4&&walking)
   renderer.setRenderTarget(reflected);renderer.setClearColor(0,0);renderer.clear()
   drawFittings(cam)
   if(silver){
@@ -178051,6 +178181,7 @@ function reflectPort(){
    film.portraitDepth.value=silverImage.depthTexture
    silverEye.position.copy(cam.position);silverEye.quaternion.copy(cam.quaternion)
    silverEye.near=cam.near;silverEye.far=cam.far
+   const x=(across?p.z-c.z:c.x-p.x)*side,y=c.y-p.y,k=(d+.016)/d
    const sx=x-patch.x,sy=y-.145
    silverEye.projectionMatrix.makePerspective((sx-patch.y)*k,(sx+patch.y)*k,
     (sy+patch.z)*k,(sy-patch.z)*k,cam.near,cam.far)
@@ -178068,8 +178199,10 @@ function reflectPort(){
    explorer.kit.optics.wingPane.value.w=0
    showSurveyKit(false)
   }
+  for(const root of foreground)root.visible=true
   body.visible=visible;blind.visible=open
  }
+ if(live)walkReflection(pane,q,c,d,reach)
  lastPane=pane;lastGlint=t
  lastGlassLens.copy(cabinEye.projectionMatrix);lastGlassGaze.copy(cabinEye.quaternion)
  pane.material.uniforms.weight.value=pane===panes.get('')?(cabinEvening()?1.08:.81):(cabinEvening()?1.05:.57)*(1.-.92*pane.material.uniforms.coating.value)
@@ -202316,7 +202449,7 @@ function poseExplorer(milling=null){
  const writing=fieldRead?.sketch?.writer||fieldRead?.flip?.writer
  const trying=bootEdit?.tab==='fit'
  const e=explorer,job=milling||writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=trying?fittingEye():cabinEye.position
- e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!milling&&!trying&&job?.kind!=='lucent'&&$('#shop')&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
+ e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!milling&&!trying&&job?.kind!=='lucent'&&$('#shop')&&refit?.view!=='shadeSelf'&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  // The workshop hides the body while testing the supported cloth.
  if(typeof checkDraft!=='undefined'&&checkDraft)applySofaWeight(checkDraft.pressure)
