@@ -1568,6 +1568,15 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.guideLight #fitNote{min-height:33px}
 @media(max-height:680px),(max-width:700px){#shop.guideLight #guidePlan{max-height:88px}}
 
+#shop.enamelShop .finishLine{justify-content:space-between;margin:0 0 5px}
+#shop.enamelShop .finishLine label{display:flex;align-items:center;gap:5px}
+#shop.enamelShop .finishLine button{flex:0 0 auto;padding:4px 10px}
+#edgeCard{height:36px;border-radius:5px;box-shadow:inset 0 0 0 1px #ffffff40;cursor:ew-resize;touch-action:none;
+ background:linear-gradient(#0005,transparent 14%,#fff3 24%,transparent 40%,#0002 85%,#0006),
+ linear-gradient(90deg,var(--paint) var(--band),var(--face) var(--band) calc(100% - var(--band)),var(--paint) 0)}
+#shop.enamelShop #fitNote{min-height:0;margin:5px 0}
+#shop.enamelShop .dial{grid-template-columns:47px 48px minmax(0,1fr)}
+#shop.enamelShop .dial input{height:27px}
 #sunSample{font-size:12px;line-height:1.35;color:#d4c5ad;margin:8px 0 10px}
 #sunSample canvas:not([hidden]){display:block;width:100%;height:9px;border-radius:2px;margin-bottom:6px}
 
@@ -160076,6 +160085,7 @@ function refitView(view){
  if(view==='plateRow')return standAt(innerWidth<=700?1.14:1.72,1.63,1.2,-pi/2,.018)
  if(view==='ledge')return ledgeView()
  if(view?.startsWith('vine'))return vineView(view)
+ if(view==='enamel')return standAt(-.61,1.61,-3.14,-.42,.035)
  if(view==='binding'){
   const y=2.88-blindState(refit.parts.blind).steps*bladePitch
   standAt(-1.44,1.61,-3.48,0,Math.atan2(Math.max(y+.087,1.68)-1.61,.82))
@@ -160299,6 +160309,9 @@ function changeFinish(patch){
   lastGlint=-Infinity
   if(refit.stepMap)markAisle()
   return
+ }
+ if(id==='blind'&&refit.guide==='enamel'){
+  setBlind(style);paintEnamel();return
  }
  if(id==='blind'&&refit.guide==='stripes')return
  if(id==='blind'&&refit.guide==='shade'){
@@ -160552,6 +160565,7 @@ function refitPanel(){
  if(id==='pathLight'&&refit.stepMap)return aislePanel(v,btn)
  if(id==='blind'&&refit.hanging)return hangingPanel(btn)
  if(id==='blind'&&refit.rose)return rosePanel(btn)
+ if(id==='blind'&&refit.guide==='enamel')return enamelPanel(v,btn)
  if(id==='blind'&&refit.guide==='stripes')return stripePanel(v,btn)
  if(id==='blind'&&refit.guide==='shade')return shadePanel(btn)
  if(id==='blind'&&refit.guide==='planet')return planetMeterPanel(v,btn)
@@ -160755,7 +160769,7 @@ function wireFinishInputs(shop){
     input.previousElementSibling.value=(+input.step<1&&+input.dataset.k===1?value:Math.round(value*input.dataset.k))+input.dataset.unit
     changeFinish({[field]:value})
     if(/^(head|glow)[0-6]$/.test(field))shop.querySelector('.lampKeys [aria-pressed=true]')?.style.setProperty('--power',value+'%')
-    if(refit.guide)paintGuide()
+    if(refit.guide&&refit.guide!=='enamel')paintGuide()
    }else if(input.dataset.seam){
     changeFinish({[input.dataset.seam]:value})
     if(/^wash[0-3]$/.test(input.dataset.seam))shop.querySelector('.coveKeys [aria-pressed=true]').style.setProperty('--tint',value)
@@ -161074,7 +161088,21 @@ function refitCommand(el){
   changeFinish(cmd==='stripeFull'?{stripeWidth:96,stripePlace:50}:{stripeReverse:!v.stripeReverse})
   return refitPanel()
  }
- if(id==='blind'&&cmd==='guideBack'){r.guide=false;return refitPanel()}
+ if(id==='blind'&&(cmd==='edgeOpen'||cmd==='edgeZoom')){
+  r.guide='enamel';r.lightView=null
+  refitView(cmd==='edgeZoom'&&r.view==='enamel'?'port':'enamel')
+  return refitPanel()
+ }
+ if(id==='blind'&&(cmd==='edgeSample'||cmd==='flipPaint')){
+  const v=blindState(parts.blind)
+  recordFinish()
+  changeFinish(cmd==='edgeSample'?{edgePaint:el.dataset.col,edgeWidth:v.edgeWidth||8}:{color:v.edgePaint,edgePaint:v.color})
+  return refitPanel()
+ }
+ if(id==='blind'&&cmd==='guideBack'){
+  if(r.guide==='enamel')refitView('port')
+  r.guide=false;return refitPanel()
+ }
  if(id==='blind'&&cmd==='guideReset'){
   recordFinish()
   const style=parts.blind?.[cabinEvening()?'evening':'day']
@@ -176224,7 +176252,7 @@ const blindSteps=20,bladePitch=.104
 let portBlind
 function blindState(style){
  const night=cabinEvening()
- const {color,steps,angle,filter,coating,tape,breadth,azimuth,descent,diffusion,planetGain,planetColour,stripeWidth,stripePlace,stripeReverse}=style?.[night?'evening':'day']||{}
+ const {color,steps,angle,filter,coating,tape,breadth,azimuth,descent,diffusion,planetGain,planetColour,edgePaint,edgeWidth,sheen,stripeWidth,stripePlace,stripeReverse}=style?.[night?'evening':'day']||{}
  return {
   color:color??(night?'#b7946b':'#ddd3bc'),
   steps:clamp(Math.round(steps??(night?4:0)),0,blindSteps),
@@ -176238,14 +176266,46 @@ function blindState(style){
   tape:Number.isInteger(tape)&&save.textiles[tape]?tape:-1,
   stripeWidth:clamp(Math.round(stripeWidth??96),24,96),
   stripePlace:clamp(Math.round(stripePlace??50),0,100),stripeReverse:!!stripeReverse,
+  edgePaint:edgePaint??(night?'#8faea9':'#a6633b'),
+  edgeWidth:clamp(Math.round(edgeWidth??0),0,28),
+  sheen:clamp(Math.round(sheen??50),0,100),
   breadth:clamp(breadth??56,24,86)
  }
+}
+// The formed hem is narrower than a pixel from the sofa. With MSAA
+// the pixel centre can lie several facets outside a covered triangle.
+// Interpolate the rolled normal and its baked recess at a covered point.
+function rolledEnamel(shader){
+ const atSample=(source,stage)=>{
+  for(const field of ['normal','color']){
+   const chunk=field+'_pars_'+stage
+   source=source.replace('#include <'+chunk+'>',T.ShaderChunk[chunk].replaceAll('varying ','centroid varying '))
+  }
+  return 'centroid varying float bladeZ;\n'+source
+ }
+ shader.uniforms.edgePaint={value:this.userData.edgePaint}
+ shader.vertexShader=atSample(shader.vertexShader,'vertex').replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  bladeZ=position.z;
+ `)
+ shader.fragmentShader='uniform vec4 edgePaint;\n'+atSample(shader.fragmentShader,'fragment').replace('#include <color_fragment>',`
+  // Integrate the two painted bands across the pixel footprint.
+  float span=clamp(fwidth(bladeZ),.0001,.112);
+  float border=.056-edgePaint.w;
+  float a=max(-.056,bladeZ-.5*span),b=min(.056,bladeZ+.5*span);
+  float enamelWidth=max(0.,min(b,border)-max(a,-border));
+  float cover=1.-clamp(enamelWidth/max(.00001,b-a),0.,1.);
+  diffuseColor.rgb=mix(diffuseColor.rgb,edgePaint.rgb,cover);
+  #include <color_fragment>
+ `)
 }
 function makeBlind(){
  const stock=sewnStock(artData.blind)
  const root=usable(node(deck,0,2.912,-4.362),'Adjust window blind','aimLight')
  root.userData.finish='blind'
  const enamel=new T.MeshStandardMaterial({metalness:.24,roughness:.39,vertexColors:true})
+ enamel.userData.edgePaint=new T.Vector4(0,0,0,0)
+ enamel.onBeforeCompile=rolledEnamel
  const trim=new T.MeshStandardMaterial({color:0x645d55,metalness:.63,roughness:.34,vertexColors:true})
  const hood=graphite.clone();hood.vertexColors=true
  part(root,stock.cassette,hood,0,0,0)
@@ -176332,12 +176392,15 @@ function setBlind(style){
  setRose(style)
  hangGarden(style)
  if(typeof cabinProbe!=='undefined'&&cabinProbe)cabinProbe.dirty=true
- const {steps,angle,color,filter,coating,tape,breadth,azimuth,descent,diffusion,planetGain,planetColour}=blindState(style)
+ const {steps,angle,color,filter,coating,tape,breadth,azimuth,descent,diffusion,planetGain,planetColour,edgePaint,edgeWidth,sheen}=blindState(style)
  Object.assign(portBlind,{planetGain,planetColour})
  const {foot,blades,saddles,guides}=portBlind
  const tilt=angle*pi/180,length=steps*bladePitch
  portBlind.tilt=tilt
  blades.material.color.set(color)
+ const paint=new T.Color(edgePaint)
+ blades.material.userData.edgePaint.set(paint.r,paint.g,paint.b,edgeWidth*.001)
+ blades.material.roughness=.69-.006*sheen
  blades.count=steps;blades.visible=steps>0
  const mat=new T.Matrix4().makeRotationX(tilt)
  for(let i=0;i<steps;i++)blades.setMatrixAt(i,mat.setPosition(0,-.06-i*bladePitch,0))
@@ -176401,7 +176464,7 @@ function setBlind(style){
   sky+=(5-Math.abs(i))*(1-slatCoverage(tilt,i*.22))/25
  }
  sky*=1-webbing
- const enamel=blades.material.color,blocked=steps/blindSteps*(1-sky)
+ const enamel=blades.material.color.clone().lerp(paint,edgeWidth/56),blocked=steps/blindSteps*(1-sky)
  const reflectance=.21*enamel.r+.72*enamel.g+.07*enamel.b
  const loss=blocked*(1-.18*reflectance)
  portBlind.halfHeight=1.04*Math.max(.001,1-loss)
@@ -176423,7 +176486,7 @@ function blindControls(v,btn,select){
   finishDial('angle','Slat angle',-78,78,1,v.angle,1,'°')+
   finishDial('filter','Glass tint',0,85,1,v.filter,1,'%')+
   finishDial('coating','Glare reduction',0,100,1,v.coating,1,'%')+
-  '<div class="refitNav">'+btn('port','Window')+btn('sunPatch','Sofa shadows')+'</div>'+
+  '<div class="refitNav">'+btn('port','Window')+btn('edgeOpen','Enamel')+btn('sunPatch','Sofa shadows')+'</div>'+
   (save.textiles.length?'<label class="finishLine">Lift tape '+select('blindTape',tapes,String(v.tape),'Lift tape')+'</label>'+
    (v.tape>=0?finishDial('breadth','Tape width',24,86,1,v.breadth,1,' mm')+btn('binding','Inspect tape'):''):
    '<p class="tiny">Weave cloth at the loom to make lift tapes.</p>')
@@ -176436,6 +176499,58 @@ const guidePlanes=[
  {label:'DESK',a:1.26,b:6.2,x:-2.87,w:1.44,h:.99},
  {label:'SOFA',a:1.26,b:6.2,x:1.43,w:1.44,h:.56}
 ]
+// A flat sample in millimetres gives a stable grip even with the
+// blind fully raised. Either end of the sample controls both edges.
+function enamelPanel(v,btn){
+ const nav=(cmd,label,on)=>btn(cmd,label,'sub','aria-pressed="'+on+'"')
+ const dyes=trimSamples().filter(c=>/^#[a-f\d]{6}$/i.test(c))
+ const swatches=dyes.length?'<div class="refitSwatches trimSamples" aria-label="Edge paint from flowers and yarn">'+dyes.map(c=>
+  btn('edgeSample','','','style="background:'+c+'" data-col="'+c+'" aria-label="Paint edges '+c+'"')).join('')+'</div>':''
+ card('Slat enamel',
+  '<div class="refitNav">'+btn('guideBack','‹ Blind')+nav('day','Day',!cabinEvening())+nav('evening','Evening',cabinEvening())+'</div>'+
+  '<div class="refitBody"><div class="finishLine"><label>Face <input type="color" data-seam="color" value="'+v.color+'"></label>'+
+  '<label>Edges <input type="color" data-seam="edgePaint" value="'+v.edgePaint+'"></label>'+btn('flipPaint','Swap')+'</div>'+
+  '<div id="edgeCard" aria-hidden="true"></div><small id="fitNote"></small>'+swatches+
+  finishDial('edgeWidth','Edges',0,28,1,v.edgeWidth,1,' mm')+
+  finishDial('sheen','Sheen',0,100,1,v.sheen,1,'%')+
+  finishDial('steps','Blind',0,blindSteps,1,v.steps,100/blindSteps,'%')+
+  finishDial('angle','Tilt',-78,78,1,v.angle,1,'°')+
+  '<div class="refitNav">'+btn('undo','Undo','sub','id="undoFinish" '+(refit.past.length?'':'disabled'))+
+  btn('edgeZoom',refit.view==='enamel'?'Whole window':'Close up')+'</div></div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design'+oilCost(refit.parts),'primary')+'</div>','bespoke guideLight enamelShop')
+ wireFinishInputs($('#shop'))
+ paintEnamel()
+ const sample=$('#edgeCard')
+ let start
+ const drag=e=>{
+  if(start?.pointer!==e.pointerId)return
+  const b=sample.getBoundingClientRect()
+  const mm=clamp(Math.round(112*(e.clientX-b.left)/b.width),0,112)
+  const edgeWidth=clamp(start.left?mm:112-mm,0,28)
+  if(edgeWidth===blindState(refit.parts.blind).edgeWidth)return
+  if(!start.edited){recordFinish();start.edited=true}
+  changeFinish({edgeWidth})
+  const dial=$('#shop [data-prop=edgeWidth]')
+  dial.value=edgeWidth;dial.previousElementSibling.value=edgeWidth+' mm'
+ }
+ sample.onpointerdown=e=>{
+  if(e.button||start)return
+  e.preventDefault()
+  const b=sample.getBoundingClientRect()
+  start={left:e.clientX<b.left+b.width/2,pointer:e.pointerId}
+  sample.setPointerCapture(e.pointerId);drag(e)
+ }
+ sample.onpointermove=drag
+ sample.onlostpointercapture=e=>{if(e.pointerId===start?.pointer)start=null}
+}
+function paintEnamel(){
+ const v=blindState(refit.parts.blind)
+ const card=$('#edgeCard')
+ card.style.setProperty('--paint',v.edgePaint)
+ card.style.setProperty('--face',v.color)
+ card.style.setProperty('--band',v.edgeWidth/1.12+'%')
+ $('#fitNote').textContent=!v.steps?'Lower the blind to see your finish in place.':v.edgeWidth?'Drag either edge of the sample to resize both bands.':'Drag in from either end to paint a band.'
+}
 function guidePanel(v,btn){
  const nav=(cmd,label,on)=>btn(cmd,label,'sub','aria-pressed="'+on+'"')
  card('Daylight guide',
@@ -176486,6 +176601,7 @@ function aimGuide(p){
  paintGuide()
 }
 function paintGuide(){
+ if(refit.guide==='enamel')return paintEnamel()
  if(refit.guide==='stripes')return paintStripes()
  if(refit.guide==='planet')return paintPlanetMeter()
  if(refit.guide==='shade')return drawShadePlan()
