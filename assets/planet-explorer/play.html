@@ -84413,7 +84413,11 @@ function cancelPreview(){
  if(typeof groveView!=='undefined'&&groveView){groveView=null;syncLilies()}
  if(typeof reefView!=='undefined'&&reefView){reefView=null;syncLagoon()}
  if(typeof quiltDraft!=='undefined'&&quiltDraft){quiltDraft=null;paintCover()}
- if(typeof suitDraft!=='undefined'&&suitDraft){suitDraft=null;refreshJacket()}
+ if(typeof suitDraft!=='undefined'&&suitDraft){
+  suitDraft=null
+  if(explorer?.kit)explorer.kit.optics.filmDials.value.w=0
+  refreshJacket()
+ }
  if(typeof seedTray!=='undefined'&&seedTray){seedTray=null;syncNursery()}
  if(typeof refit!=='undefined'&&refit){
   if(refit.taking)endSeedTake(refit)
@@ -84521,6 +84525,7 @@ function drawCabin(dt){
  if(refit?.oil?.rub)advanceRub(refit.oil,dt)
  if(bootEdit?.tab==='fit')stridePreview(dt)
  walkCycle(dt);poseExplorer(refit?.stow?.manual&&refit.stow.spices?millPose(refit.stow,dt):null,draft?.pump?stepPump(dt):refit?.taking?seedTakePose(refit,dt):refit?.id==='sheaf'?dryPose(refit,dt):null);swingPull(dt);relaxPile();contactHand();trackBookPads();updateScreen()
+ if(suitDraft?.page==='optics')lensCamera()
  canopyShadows()
  settleInsignia()
  slideStow(dt);slidePortCase(dt);slideBedDrapes(dt);fernClock();passScreens(dt);slideLinen(dt);slideWardrobe(dt);runPathLights(dt);traceAisle(dt)
@@ -99362,7 +99367,7 @@ function surveyKit(){
  const visor=finish(0x233843,.51,.145)
  finishSurface(enamel,fineGrain,.00031)
  const paint=shellPaint(enamel)
- const optics={portLight:{value:null},reflectance:{value:0},foilPatch:{value:new T.Vector4()},wingPane:{value:new T.Vector4(0,0,0,0)}}
+ const optics={...lensUniforms(),portLight:{value:null},reflectance:{value:0},foilPatch:{value:new T.Vector4()},wingPane:{value:new T.Vector4(0,0,0,0)}}
  visor.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,optics)
   shader.fragmentShader=`uniform sampler2D portLight;
@@ -99405,6 +99410,7 @@ function surveyKit(){
     outgoingLight+=(soft+glint)*wingPane.w*step(0.,t);
    }
    #include <opaque_fragment>`)
+  fitGlassShader(shader)
  }
  // The rim follows the exported lens perimeter, including the brow curve.
  const rim=[],edge=stock.visor.attributes
@@ -99423,7 +99429,8 @@ function surveyKit(){
  rail.color=brushed.color
  part(helmet,new T.TubeGeometry(line,240,.0049,10,true),seal,0,0,0)
  part(helmet,new T.TubeGeometry(line,240,.0022,8,true),rail,0,0,-.0038)
- for(const [id,m] of Object.entries({shell:paint.coat,seal:gasket,radio:gasket,ear:enamel,visor}))part(helmet,stock[id],m,0,0,0)
+ for(const [id,m] of Object.entries({shell:paint.coat,seal:gasket,radio:gasket,ear:enamel}))part(helmet,stock[id],m,0,0,0)
+ const shield=part(helmet,stock.visor,visor,0,0,0)
  const rings=[part(gear,stock.neck,gasket,0,0,0),part(gear,stock.collar,brushed,0,0,0)]
  part(gear,stock.chestPanel,fabric,0,0,0)
  // Utility harness, jacket placket and the reinforced rear yoke.
@@ -99537,13 +99544,19 @@ function surveyKit(){
   patches.push(carrier)
  }
  for(const piece of [helmet,gear,...patches])shadeParts(piece)
- return {helmet,optics,paint,gear,rings,patches,cuffs,pigment,pins,discs,sleeves,straps,fabric,shoulder,wallets,tooling,leather,deckHide:e.work.mats.upper.color,surface:{flap,yarn,shell:enamel,trim:brushed,visor,boots:hide,web,guard,pockets}}
+ return {helmet,shield,optics,paint,gear,rings,patches,cuffs,pigment,pins,discs,sleeves,straps,fabric,shoulder,wallets,tooling,leather,deckHide:e.work.mats.upper.color,surface:{flap,yarn,shell:enamel,trim:brushed,visor,boots:hide,web,guard,pockets}}
 }
 // A forward-facing reflection probe shares the viewport's ship attitude.
 // The optical centre stays on the helmet when orbiting the inspection lens.
 function reflectHood(){
  const k=explorer?.kit
  if(!k)return
+ k.optics.filmDials.value.w=0
+ if(suitDraft?.page!=='optics')k.optics.lensMark.value.z=0
+ if(fittingCoat()&&k.helmet.visible){
+  k.optics.reflectance.value=0
+  return lensCapture(k)
+ }
  const drying=typeof refit!=='undefined'&&(refit?.taking||refit?.id==='sheaf'&&refit.reach?.side)
  const active=k.helmet.visible&&(drying||sillRig?.fit?.part==='hood'||gesture?.side&&['transplant','vial'].includes(gesture.kind))
  k.optics.reflectance.value=active?1:0
@@ -107704,6 +107717,11 @@ function homeProjects(){
    text:'Tie three buttons into the leather headboard. Cover at least one with a shade from brushed yarn or a flower dye. Save to collect a seed and flax.',
    tip:'Tap the leather to place a button. Drag it or use Detail to shape the folds. Brush a companion to collect colours.',
    actions:[...(save.rooms.includes('bedroom')?[['Tuft headboard',edit(pressID,'pressOpen')]]:[['Rooms +',()=>backHome('rooms')]]),['Brush coat',groom]]},
+  {id:'secondSky',name:'A second sky',place:'Private bedroom · Visor fitting',prize:'1 dye',
+   path:'M4 17Q1 9 6 5T18 5Q23 9 20 17L17 20H7ZM4 9Q12 6 20 9L18 15H6ZM12 9v5m-2-3h4',
+   text:'Find the bedroom window or hatch reflected in your visor. Turn the view until the mark goes green. Take a colour and choose Wear to keep it in your decorating palette.',
+   tip:'Try both sides. The latest colour from each view becomes available as a visor dye in Decorate.',
+   actions:save.rooms.includes('bedroom')?[['Fit visor',()=>openApp('secondSky')]]:[['Rooms +',()=>backHome('rooms')]]},
   {id:'fieldTailor',name:'Made to measure',place:'Private bedroom · Flight jacket',prize:'1 yarn',
    path:'M8 3 3 6 1 15l4 1 2-5v10h10V11l2 5 4-1-2-9-5-3-4 4zM12 7v14M8 10h2m4 0h2',
    text:'Make the flight jacket yours. Name the jacket, change the colour of either pocket flap and choose Wear to earn yarn for the loom.',
@@ -165821,7 +165839,7 @@ function refitPanel(){
   (framed?'<div class="refitNav">'+btn('mountOpen','Arrange prints & mount')+(id==='gallery'&&!mitre?btn('mitreOpen','Corner details','sub',v.away?'disabled':''):'')+'</div>':'')+
   (id==='lockers'||id==='handles'?'<div class="refitNav">'+btn('caseStart','Individual lockers')+btn('caseBank','Desk keys')+btn('rack','Textile lift')+'</div>':'')+
   (id==='throw'?'<div class="refitNav">'+btn('tieShape','Shape the throw')+btn('tieStart','Knot the fringe')+'</div><div class="refitNav">'+btn('tieBind','Bind edges')+btn('tieQuilt','Quilt throw')+'</div>':'')+sofaTool(id,btn)+coverTools(id,v,select,btn)+armTools(id,v,btn)+polishTool+(detail?'':inspect+veneer+oilTool)+periods+balance+(id==='pathLight'?pathControls(v,btn):line?.overhead&&refit.cove!=null?aim:aim+(id==='blind'?'<div class="refitNav">'+btn('guideOpen','Aim daylight')+btn('planetOpen','Planet light')+'</div>':'')+(id==='portLight'?'<small>Upper light</small>':'')+'<div class="finishLine"><input aria-label="Colour" type="color" id="dye" value="'+hex+'"><input aria-label="Hex colour" id="hexDye" maxlength="7" spellcheck="false" value="'+hex.toUpperCase()+'">'+btn('copy','Copy')+btn('paste','Paste','sub',refit.sample?'':'disabled')+'</div>'+
-  '<div class="refitSwatches">'+palette.map(c=>btn('swatch','','','style="background:'+c+'" data-col="'+c+'" aria-label="Use '+c+'"')).join('')+'</div>'+pigmentSwatches(btn)+photoDyes(btn,select)+controls)+
+  '<div class="refitSwatches">'+palette.map(c=>btn('swatch','','','style="background:'+c+'" data-col="'+c+'" aria-label="Use '+c+'"')).join('')+'</div>'+lensSwatches(btn)+pigmentSwatches(btn)+photoDyes(btn,select)+controls)+
   (s.room==='kitchen'&&life.simmers?.length?'<div class="tiny">Kitchen colours</div><div class="refitSwatches">'+life.simmers.map(i=>btn('swatch','','','style="background:'+simmerInk[i]+'" data-col="'+simmerInk[i]+'" aria-label="'+simmerName(i)+'"')).join('')+'</div>':'')+
   (life.cuts?.length?'<div class="tiny">Mineral colours</div><div class="refitSwatches">'+life.cuts.map(k=>btn('swatch','','','style="background:'+orePaint[k]+'" data-col="'+orePaint[k]+'" aria-label="Use '+ores[k]+'"')).join('')+'</div>':'')+
   (framed?'<label class="finishLine">Print '+tideOption(id,v,select,'galleryPhoto')+'</label>':'')+
@@ -194667,10 +194685,11 @@ function tailorFov(){
  const small=innerWidth<=700
  const width=innerWidth-(small?20:357)
  const height=innerHeight-(small?$('#shop').offsetHeight+100:110)
- const [w,h,d]=suitDraft.page==='fitting'?(suitDraft.hung?[.8,.922,.79]:suitDraft.stitch?[.45,.329,.389]:[.925,1.213,1.206]):suitDraft.page==='pull'?[.062,.074,.125]:suitDraft.page==='lining'?[.415,.361,.433]:suitDraft.page==='detail'?[.47,.347,.483]:suitDraft.page==='rail'?(suitDraft.pairEdit?[.142,.121,.261]:suitDraft.shelf?[.611,.323,.61]:[1.14,1.37,1.36]):[.86,1.033,.91]
+ const [w,h,d]=suitDraft.page==='optics'?[.417,.392,.478]:suitDraft.page==='fitting'?(suitDraft.hung?[.8,.922,.79]:suitDraft.stitch?[.45,.329,.389]:[.925,1.213,1.206]):suitDraft.page==='pull'?[.062,.074,.125]:suitDraft.page==='lining'?[.415,.361,.433]:suitDraft.page==='detail'?[.47,.347,.483]:suitDraft.page==='rail'?(suitDraft.pairEdit?[.142,.121,.261]:suitDraft.shelf?[.611,.323,.61]:[1.14,1.37,1.36]):[.86,1.033,.91]
  return 360/pi*Math.atan(Math.max(w/width,h/Math.max(130,height))*innerHeight/(2*d))
 }
 function suitView(){
+ if(suitDraft.page==='optics')return
  if(suitDraft.page==='fitting'&&!suitDraft.gloves)return fitCoatCamera()
  if(suitDraft.page==='pull')return orbitView()
  const room=save.rooms.indexOf('bedroom')+1
@@ -194842,6 +194861,7 @@ function suitCard(){
   sharedCloth(companion()).covers.map(({label,index})=>'<button data-match="'+index+'">Match '+label.toLowerCase()+'</button>').join('')+
   (companion().skein?.length?'<button id="petSpool">Thread from '+esc(companion().name)+'</button>':'')+
   '<small>Fits both wrists. '+(save.textiles.length?'Reuse your cloth without spending yarn.':'Weave cloth at the desk to add patterns.')+'</small>'
+ else if(page==='optics')controls=lensTools(state,btn,field,dial)
  else if(page==='fitting')controls=coatControls(state,btn,opt,field,badge)
  else if(page==='pull')controls=pullTools(look,opt,field,dial)
  else if(page==='lining')controls=liningTools(look,opt,field,dial)+btn('fabric','Whole jacket')
@@ -194854,11 +194874,11 @@ function suitCard(){
    '<small>Brush a pet or harvest flowers for thread colours.</small>')+
   dial('pitch','Stitch length',3,10,5)+badge+ dial('diameter','Patch size',48,74,74)+
   dial('badgeX','Across',-12,12,0)+dial('badgeY','Height',-7,7,0)+dial('rotation','Turn',-90,90,0,'°')
- else controls=btn('fitting','Try on & fit pockets')+
+ else controls=btn('fitting','Try on & fit pockets')+btn('optics','Fit visor')+
   '<label class="finishLine">Fabric <select id="suitCloth">'+opt(-1,'Solid',look.cloth)+save.textiles.map((_,i)=>opt(i,'Handwoven · '+(i+1),look.cloth)).join('')+'</select></label>'+
   (look.cloth<0?field('base','Shell'):'')+field('panel','Reinforcement')+field('yoke','Shoulder yoke',look.panel)+field('tape','Stripe')+field('rib','Collar & cuffs',look.panel)+badge+
   btn('pull','Zip pull')+btn('lining','Jacket lining')+btn('cuffs','Fit wristbands')+'<small>Sew a discovery into a handwoven quilt block to earn its badge.</small>'
- card(state.cuffs?'Wristbands':page==='pull'?'Zip pull':'Flight suit','<div class="refitNav">'+[['fabric','Jacket'],['detail','Stitch'],['rail','Rails'],['gloves','Gloves']].map(([k,l])=>btn(k,l,'sub',!state.cuffs&&page===k)).join('')+'</div>'+
+ card(state.cuffs?'Wristbands':page==='optics'?'Visor fitting':page==='pull'?'Zip pull':'Flight suit','<div class="refitNav">'+[['fabric','Jacket'],['detail','Stitch'],['rail','Rails'],['gloves','Gloves']].map(([k,l])=>btn(k,l,'sub',!state.cuffs&&page===k)).join('')+'</div>'+
   '<div class="refitBody">'+controls+'</div><div class="refitNav">'+btn('undo','Undo')+(page==='rail'?'':(state.cuffs?btn('stockTape','Reset bands'):btn('reset','Original jacket')))+'</div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+btn('wear','Wear','primary')+'</div>','bespoke tailor')
  const undo=$('[data-tailor="undo"]');undo.disabled=!history.length
@@ -194915,8 +194935,9 @@ function suitCard(){
   $('#linerRoll').onchange=e=>line(+e.target.value)
   for(const b of home.querySelectorAll('[data-knit]'))b.onclick=()=>line(shelfRoll(knitIds[+b.dataset.knit]))
  }
+ if(page==='optics')lensBind(state)
  if(page==='fitting'&&$('#coatRoll'))bindCoat(state,remember)
- for(const key of [...wristKeys,'enamel','fastener','welt0','welt1','orbitName','zipTape','orbitMetal','orbitField','orbitFoil','orbitSize','orbitMarks','orbitTurn','liner','linerThread','diamond','base','panel','yoke','tape','rib','thread','name','pitch','diameter','badgeX','badgeY','rotation']){
+ for(const key of [...wristKeys,'lensInk','lensBrow','lensHaze','lensStrength','enamel','fastener','welt0','welt1','orbitName','zipTape','orbitMetal','orbitField','orbitFoil','orbitSize','orbitMarks','orbitTurn','liner','linerThread','diamond','base','panel','yoke','tape','rib','thread','name','pitch','diameter','badgeX','badgeY','rotation']){
   const el=$('#suit'+key)
   if(!el)continue
   if(key==='name')el.value=look.name??''
@@ -194955,6 +194976,7 @@ function suitCommand(el){
  if(cmd==='wear'){
   life.flightWear=state.look
   life.flightRack=state.slots;life.glovePads=state.trays;life.railLamps=state.lamps
+  const glazed=keepLens(state.lensPicks)
   const measured=fieldTailorPrize(state.look)
   const prize=!life.railPrize&&railProject(state.slots)
   if(prize){life.railPrize=true;save.loom.flax++;save.loom.dye++}
@@ -194967,9 +194989,10 @@ function suitCommand(el){
   const rings=!life.jobs.includes('tenRings')&&ringPrize(state.look)
   if(rings){life.jobs.push('tenRings');save.loom.flax++;save.loom.yarn++}
   persist();leaveActivity()
-  tell([measured,rings?'Ten rings · +1 flax and 1 yarn':'',engraved?'Pocket orbit · +1 seed and +1 dye':'',stitched?'A thread of home · +1 yarn and +1 dye':'',prize?'Field kit complete · +1 flax and +1 dye':'',matched?'Off duty · +1 flax and +1 dye':''].filter(Boolean).join(' · ')||'Flight suit fitted')
+  tell([glazed,measured,rings?'Ten rings · +1 flax and 1 yarn':'',engraved?'Pocket orbit · +1 seed and +1 dye':'',stitched?'A thread of home · +1 yarn and +1 dye':'',prize?'Field kit complete · +1 flax and +1 dye':'',matched?'Off duty · +1 flax and +1 dye':''].filter(Boolean).join(' · ')||'Flight suit fitted')
   return
  }
+ if(['lensDoor','lensWindow','lensClean','sampleLens'].includes(cmd))return lensAction(state,cmd)
  if(cmd==='tilt'){state.inside=!state.inside;return suitCard()}
  state.pairEdit=cmd==='gauntlet'&&!!state.slots[state.bay]
  state.inside=false
@@ -194980,7 +195003,7 @@ function suitCommand(el){
   state.hung=cmd==='hung'
  }
  if(cmd==='badgeEnd'||cmd==='nameEnd')state.pocket=+(cmd==='nameEnd')
- if(['detail','fabric','rail','lining','pull','fitting'].includes(cmd)){
+ if(['detail','fabric','rail','lining','pull','fitting','optics'].includes(cmd)){
   state.page=cmd;state.cuffs=state.gloves=false
  }
  if(cmd==='stockTape'){
@@ -195006,6 +195029,7 @@ function suitCommand(el){
  if(cmd==='undo'&&state.history.length){
   const prev=state.history.pop()
   if(prev.slots||prev.trays||prev.lamps)Object.assign(state,prev,{page:'rail',gloves:false,cuffs:false,embroidery:false,treading:false,shelf:!!(prev.trays||prev.pairEdit||prev.shelf)})
+  else if(prev.lensBefore){state.look=prev.look;state.lensPicks=prev.lensBefore}
   else state.look=prev
  }
  if(cmd==='stock'){
@@ -195975,7 +195999,7 @@ function reedPanel(){
  const nav=(...items)=>'<div class="refitNav">'+items.join('')+'</div>'
  const dial=(id,title,a,b,val)=>'<label class="fitMeasure">'+title+'<input type="range" id="'+id+'" min="'+a+'" max="'+b+'" value="'+val+'"><output>'+val+'</output></label>'
  const mark=clamp((r.reedMark??6)+1,1,last)
- const samples=trimSamples().slice(0,8)
+ const samples=[...new Set([...Object.values(life.visorDyes||{}),...trimSamples()])].slice(0,8)
  card('Slat workshop','<div class="refitBody">'+
   nav(btn('reedSide','Rail 01','data-side="0"'+on(!n)),btn('reedSide','Rail 02','data-side="1"'+on(n)),btn('reedRoom',r.reedWide?'Close up':'Both doors'))+
   '<small>'+(r.reedWide?'Choose a rail to paint by touch.':'Tap a slat to stain it. Count up from the bottom.')+' Woven trim stays on top.</small>'+
@@ -196525,6 +196549,236 @@ function fernClock(){
  if(wardianEdit&&$('#fernAct'))fernStatus()
 }
 
+// A single room capture shared by the two fitting lenses and close view.
+// Cube faces follow WebGL's samplerCube convention in ship coordinates.
+const lensSize=256
+function makeLensRoom(){
+ const target=new T.WebGLCubeRenderTarget(lensSize,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+ const faces=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].map(([x,y,z])=>{
+  const cam=new T.PerspectiveCamera(90,1,.039,12)
+  cam.up.set(0,y?0:-1,y)
+  cam.lookAt(x,y,z)
+  return cam
+ })
+ return {faces,target,skyCam:new T.PerspectiveCamera(90,1,eye.near,eye.far),origin:V(),filled:0}
+}
+function lensFace(k,r,index){
+ const {target,faces,skyCam,origin}=r
+ const c=faces[index]
+ c.position.copy(origin)
+ c.updateMatrixWorld()
+ const old=renderer.getRenderTarget(),side=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel()
+ const shadow=renderer.shadowMap.autoUpdate,visible=k.helmet.visible
+ const clear=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
+ // The window already has a reflection for the player's camera. Suppress
+ // this second bounce but retain the glass itself, its tint and curtains.
+ const pane=panes.get('bedroom').material.uniforms.weight,weight=pane.value
+ try{
+  k.helmet.visible=false
+  pane.value=0
+  if(roomCover.shadow.map)renderer.shadowMap.autoUpdate=false
+  renderer.setRenderTarget(target,index)
+  renderer.setClearColor(0,0);renderer.clear()
+  skyCam.quaternion.copy(rot).multiply(portRotation).multiply(c.quaternion)
+  renderer.render(sky,skyCam);renderer.clearDepth()
+  renderer.render(space,skyCam);renderer.clearDepth()
+  drawFittings(c,hatchSight(c,r.room),passageSight(origin),target)
+ }finally{
+  k.helmet.visible=visible;pane.value=weight
+  renderer.setRenderTarget(old,side,level)
+  renderer.setClearColor(clear,alpha)
+  renderer.shadowMap.autoUpdate=shadow
+ }
+}
+function lensUniforms(){
+ return {roomLens:{value:null},lensBox:{value:V()},lensOrigin:{value:V()},
+  filmShade:{value:new T.Color()},filmDials:{value:new T.Vector4()},lensMark:{value:new T.Vector4()}}
+}
+function lensCapture(k){
+ const r=k.fittingRoom??=makeLensRoom(),u=k.optics
+ const room=save.rooms.indexOf('bedroom')+1,b=berthFor(room)
+ if(!suitDraft.lensReady||r.room!==room){
+  r.room=room;suitDraft.lensReady=true
+  r.filled=0
+  r.order=b.sign>0?[0,4,5,2,3,1]:[1,5,4,2,3,0]
+  k.helmet.getWorldPosition(r.origin)
+  u.roomLens.value=r.target.texture
+  u.lensOrigin.value.copy(r.origin)
+  u.lensBox.value.copy(deckPoint(room,0,1.476,3.24))
+ }
+ // Spread the work over the first frames. Turning the eye or tinting
+ // the glass only changes the reflected ray and the optical finish.
+ if(r.filled<6){
+  lensFace(k,r,r.order[r.filled])
+  r.filled++
+  if(r.filled===6)r.attitude=rot.clone()
+ }else if(r.attitude.angleTo(rot)>.002){
+  lensFace(k,r,r.order[1]);r.attitude.copy(rot)
+ }
+ const s=suitDraft.look
+ u.filmDials.value.set((s.lensStrength??70)/100,(s.lensBrow??26)/100,(s.lensHaze??13)/100,r.filled===6?1:0)
+ u.filmShade.value.set(s.lensInk||'#a5cad7')
+ if(suitDraft.page==='optics')trackLens(r)
+}
+// Intersect the reflected ray with the room envelope. This corrects the
+// sampling direction as the viewer moves across the curved 27 cm shield.
+function fitGlassShader(shader){
+ const vary='varying vec2 lensUV;\n'
+ shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  lensUV=uv;
+ `)
+ shader.fragmentShader=vary+`
+  uniform samplerCube roomLens;
+  uniform vec3 lensOrigin,lensBox,filmShade;
+  uniform vec4 filmDials,lensMark;
+ `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  if(filmDials.w>.5){
+   vec3 atLens=cameraPosition-inverseTransformDirection(vViewPosition,viewMatrix)*length(vViewPosition);
+   vec3 wall=lensBox+sign(rv)*vec3(3.03,1.415,3.24);
+   vec3 toWall=abs(wall-atLens)/max(vec3(.0001),abs(rv));
+   float distanceToWall=min(min(toWall.x,toWall.y),toWall.z);
+   vec3 seek=atLens+rv*distanceToWall-lensOrigin;
+   float facing=abs(dot(geometryViewDir,normal));
+   float fres=pow(1.-clamp(facing,0.,1.),4.);
+   float brow=smoothstep(.91-filmDials.y,1.13-filmDials.y,lensUV.y);
+   float haze=filmDials.z;
+   float mip=clamp(log2(max(1.,128.*length(fwidth(normalize(seek)))))+.17,0.,4.);
+   vec3 radiance=textureLod(roomLens,seek,min(5.,mip+3.7*haze*haze)).rgb;
+   vec3 colour=mix(vec3(.94),filmShade,.27+.58*brow);
+   float strength=mix(filmDials.x,1.,fres);
+   vec3 front=outgoingLight*(.43-.18*brow)+.013*filmShade;
+   vec3 image=radiance*mix(colour,vec3(1.),fres);
+   outgoingLight=front+strength*image*(1.01-.52*brow);
+   if(lensMark.z>.5){
+    vec2 p=(lensUV-lensMark.xy)*vec2(2.08,1.);
+    float r=length(p),aa=clamp(fwidth(r),.0005,.019);
+    float rim=1.-smoothstep(.002,.002+aa,abs(r-.051));
+    float tick=1.-smoothstep(.001,.001+aa,min(abs(p.x),abs(p.y)));
+    tick*=smoothstep(.027,.032,r)*(1.-smoothstep(.064,.069,r));
+    outgoingLight*=.22+.78*smoothstep(.005,.009+aa,abs(r-.051));
+    vec3 phosphor=mix(vec3(1.,.6,.25),vec3(.23,1.,.76),lensMark.w);
+    outgoingLight=mix(outgoingLight,phosphor,max(rim,tick)*.92);
+   }
+  }
+  #include <opaque_fragment>`)
+}
+// The crosshair is a vertex on the Blender cut, not a screen overlay.
+// Direct an eye towards it using the same outward normal as the shader.
+function lensCamera(){
+ const k=explorer.kit,d=suitDraft,w=d.lensSide!=='door',s=w?1:-1
+ const centre=k.helmet.getWorldPosition(V())
+ const id=(w?14:13)*61+(w?22:38)
+ const a=k.shield.geometry.attributes
+ const mark=V().fromBufferAttribute(a.position,id).applyMatrix4(k.helmet.matrixWorld)
+ const normal=V().fromBufferAttribute(a.normal,id).transformDirection(k.helmet.matrixWorld)
+ const room=save.rooms.indexOf('bedroom')+1
+ const target=deckPoint(room,0,w?1.86:1.58,w?6.479:0)
+ const incoming=mark.clone().sub(target).normalize()
+ const out=incoming.clone().reflect(normal)
+ const off=mark.clone().sub(centre),along=off.dot(out)
+ const radius=.564
+ const travel=Math.sqrt(radius**2-off.lengthSq()+along**2)-along
+ const goal=off.addScaledVector(out,travel)
+ // Keep horizon level as the player breathes. Snap within the last
+ // few degrees so a touch alignment stays put without a time limit.
+ const axis=berthFor(room).yaw+pi/2
+ const desired=blendAngle(axis,Math.atan2(goal.x,goal.z),1)-axis
+ const angle=(d.lensAngle||0)*pi/180
+ const diff=desired-angle,locked=Math.abs(diff)<.106
+ const turn=axis+(locked?desired:angle)
+ const distance=Math.hypot(goal.x,goal.z)
+ const eyeAt=centre.clone().add(V(Math.sin(turn)*distance,goal.y,Math.cos(turn)*distance))
+ standAt(eyeAt.x,eyeAt.y,eyeAt.z,turn,-Math.asin(goal.y/radius))
+ const reflected=mark.clone().sub(eyeAt).normalize().reflect(normal)
+ d.optical={mark,normal,reflected,diff,locked,room,side:s}
+ k.optics.lensMark.value.set(a.uv.getX(id),a.uv.getY(id),+!d.cleanLens,+locked)
+}
+function trackLens(r){
+ const d=suitDraft,q=d.optical
+ if(!q||!$('#lensHint'))return
+ const good=q.locked&&r.filled===6
+ const msg=r.filled<6?'Gathering reflections…':q.locked?'Centred · take this colour':q.diff>0?'Turn the view right →':'← Turn the view left'
+ const label=$('#lensHint')
+ if(label.textContent!==msg)label.textContent=msg
+ $('[data-tailor="sampleLens"]').disabled=!good
+}
+function readLensSwatch(d){
+ const r=explorer.kit.fittingRoom,q=d.optical
+ if(!q?.locked||r?.filled!==6)return
+ // Reconstruct the very same intersection as fitGlassShader, then
+ // read from the signed Z face. Both targets lie in its inner half.
+ const a=q.reflected,b=q.mark.clone().sub(explorer.kit.optics.lensBox.value)
+ const t=(Math.sign(a.z)*3.24-b.z)/a.z
+ const v=q.mark.clone().addScaledVector(a,t).sub(r.origin)
+ const face=v.z>0?4:5,N=21
+ const x=Math.round((1+v.x/v.z)*lensSize*.5-N*.5)
+ const y=Math.round((1-v.y/Math.abs(v.z))*lensSize*.5-N*.5)
+ if(x<0||y<0||x+N>lensSize||y+N>lensSize)return
+ const pixels=new Uint8Array(N*N*4)
+ renderer.readRenderTargetPixels(r.target,x,y,N,N,pixels,face)
+ const c=new T.Color(0,0,0)
+ for(let i=0;i<pixels.length;i+=4){
+  c.r+=pixels[i];c.g+=pixels[i+1];c.b+=pixels[i+2]
+ }
+ // An exposure lift keeps a dark night sky useful as a dye. This is
+ // an artistic colour from the scene, not a spectral measurement.
+ c.multiplyScalar(1/(255*N*N))
+ c.multiplyScalar(Math.min(5,.61/Math.max(.001,c.r,c.g,c.b))).addScalar(.024)
+ return '#'+c.getHexString()
+}
+function lensTools(state,btn,field,dial){
+ const s=state.look,door=state.lensSide==='door',angle=state.lensAngle||0
+ const dyes=Object.entries(state.lensPicks||{}).map(([key,c])=>(key==='door'?'Hatch ':'Window ')+esc(c))
+ return '<div class="refitNav">'+btn('lensWindow','Window','sub',!door)+btn('lensDoor','Hatch','sub',door)+btn('fitting','Try on')+'</div>'+
+  '<label class="tailorDial"><span>View</span><output>'+angle+'°</output><input aria-label="View" id="lensAngle" type="range" min="-68" max="68" value="'+angle+'"></label>'+
+  '<small id="lensHint">Gathering reflections…</small>'+
+  '<div class="refitNav">'+btn('sampleLens','Take colour')+btn('lensClean',state.cleanLens?'Show mark':'Hide mark')+'</div>'+
+  (dyes.length?'<small>'+dyes.join(' · ')+' · Wear to keep</small>':'<small>Turn until the brass mark goes green. Take the reflected colour, then choose Wear.</small>')+
+  field('lensInk','Coating',s.lensInk||'#a5cad7')+
+  dial('lensBrow','Brow depth',0,80,26,'%')+
+  dial('lensStrength','Reflection',25,100,70,'%')+
+  dial('lensHaze','Frost',0,100,13,'%')+
+  '<small>Light bounces off the visor at the same angle it arrives, measured from the surface normal. The curved glass shows a wide field. Samples use the rendered colours, brightened for dyeing.</small>'
+}
+function lensBind(state){
+ const bar=$('#lensAngle')
+ if(!bar)return
+ $('[data-tailor="sampleLens"]').disabled=true
+ bar.oninput=()=>{
+  state.lensAngle=+bar.value;bar.previousElementSibling.textContent=bar.value+'°'
+  state.optical=null
+  $('[data-tailor="sampleLens"]').disabled=true
+ }
+}
+function lensAction(d,cmd){
+ if(cmd==='sampleLens'){
+  const shade=readLensSwatch(d)
+  if(!shade)return
+  d.history.push({lensBefore:d.lensPicks||{},look:{...d.look}})
+  d.lensPicks={...d.lensPicks,[d.lensSide||'window']:shade}
+  d.look.lensInk=shade
+ }else if(cmd==='lensClean')d.cleanLens=!d.cleanLens
+ else{
+  d.lensSide=cmd==='lensDoor'?'door':'window'
+  d.lensAngle=0;d.cleanLens=false;d.optical=null
+ }
+ suitCard()
+}
+function keepLens(picks){
+ if(!picks||!Object.keys(picks).length)return ''
+ life.visorDyes={...life.visorDyes,...picks}
+ if(life.jobs.includes('secondSky'))return ''
+ life.jobs.push('secondSky');save.loom.dye++
+ return 'A second sky · +1 dye'
+}
+apps.secondSky=()=>{tailor();if(suitDraft)suitCommand({dataset:{tailor:'optics'}})}
+function lensSwatches(btn){
+ const inks=Object.entries(life.visorDyes||{})
+ if(!inks.length)return ''
+ return '<small>Visor dyes</small><div class="refitSwatches">'+inks.map(([k,c])=>btn('swatch','','','style="background:'+esc(c)+'" data-col="'+esc(c)+'" aria-label="'+(k==='door'?'Hatch':'Window')+' dye"')).join('')+'</div>'
+}
+
 // Two patterns for the same panels. One settles from the hanger,
 // the other follows the rib cage and the yoke on the moving rig.
 function coatPockets(parent,emblem,worn){
@@ -196577,7 +196831,7 @@ function finishPockets(set,s){
  }
 }
 function fittingCoat(){
- return typeof suitDraft!=='undefined'&&suitDraft?.page==='fitting'&&!suitDraft.gloves&&!suitDraft.hung
+ return typeof suitDraft!=='undefined'&&(suitDraft?.page==='optics'||suitDraft?.page==='fitting'&&!suitDraft.hung)&&!suitDraft.gloves
 }
 function bodyMark(){
  const i=save.rooms.indexOf('bedroom')+1
@@ -196614,6 +196868,7 @@ function coatControls(state,btn,opt,field,badge){
  return group(choice('worn','Try on',!hung&&!stitch),choice('closeCoat','Close up',!hung&&!!stitch),choice('hung','Hanger',!!hung))+
   (hung?'':'<label class="tailorDial"><span>View</span><output>'+focus+'°</output><input aria-label="View" id="fitTurn" type="range" min="-55" max="55" value="'+focus+'"></label>')+
   group(choice('badgeEnd','Insignia pocket',!pocket),choice('nameEnd','Name pocket',!!pocket))+
+  btn('optics','Fit visor')+
   field(k,'Pocket flap',s.panel)+
   (swatches.length?'<div class="pipingDyes">'+swatches.map((c,i)=>'<button data-welt="'+i+'" class="thread" aria-label="Collected '+esc(c)+'" style="background:'+esc(c)+'"></button>').join('')+'</div>':'')+
   '<label class="finishLine">Pocket cloth <select id="coatRoll">'+opt(-1,'Match jacket',roll)+save.textiles.map((_,i)=>opt(i,'Handwoven · '+(i+1),roll)).join('')+'</select></label>'+
