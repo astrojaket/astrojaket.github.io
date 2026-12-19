@@ -98911,6 +98911,70 @@ function rollGuard(l,arm){
   arm.rotation.y=Math.atan2(-out.z,out.x)
  }
 }
+// Coordinates stay in the enamel shell's local frame. Paint both flanks
+// in reading order and lift the band above the rolled edge at the brow.
+function shellPaint(enamel){
+ const coat=enamel.clone(),c=canvas(768,128),letters=texture(c)
+ coat.color=enamel.color
+ letters.colorSpace=T.NoColorSpace
+ letters.anisotropy=4
+ const u={stripeInk:{value:new T.Color()},letterInk:{value:new T.Color()},
+  crownMM:{value:new T.Vector4()},typeMask:{value:letters}}
+ coat.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,u)
+  shader.vertexShader='varying vec3 dome;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\n dome=position*1000.;')
+  shader.fragmentShader='varying vec3 dome; uniform vec3 stripeInk,letterInk; uniform vec4 crownMM; uniform sampler2D typeMask;\n'+shader.fragmentShader
+   .replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float band=0.,type=0.,wire=0.;
+    if(crownMM.x>0.){
+     float along=atan(-dome.z,max(.01,abs(dome.x)));
+     float brow=smoothstep(.035,1.23,along);
+     float d=dome.y-crownMM.y-20.*brow;
+     float aa=max(.24,.55*fwidth(d));
+     float side=abs(d)-crownMM.x*.5;
+     band=1.-smoothstep(-aa,aa,side);
+     wire=(1.-smoothstep(-aa,aa,abs(side+2.15)-.57))*step(16.,crownMM.x);
+     vec2 st=vec2(.5+(sign(dome.x)*along*112.-crownMM.z)/132.,.5+d/crownMM.x);
+     // A sign change at the centre of the brow would select the
+     // coarsest mip there. Confine the type to the two side panels.
+     type=texture2D(typeMask,st).r*band*(1.-smoothstep(.47,.5,abs(st.x-.5)));
+     float paint=clamp(type+wire,0.,1.);
+     float edge=.06*exp(-abs(side)/max(.45,aa));
+     diffuseColor.rgb=mix(diffuseColor.rgb,mix(stripeInk,letterInk,paint)*vColor.rgb,band)*(1.-edge);
+    }
+   `).replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    roughnessFactor=mix(roughnessFactor,crownMM.w,band);
+   `).replace('#include <metalnessmap_fragment>',`
+    #include <metalnessmap_fragment>
+    metalnessFactor=mix(metalnessFactor,.67,clamp(wire+type,0.,1.));
+   `)
+ }
+ let stamp
+ function apply(style){
+  const s={...stockKit,...style}
+  coat.roughness=enamel.roughness
+  u.stripeInk.value.set(s.bandInk)
+  u.letterInk.value.set(s.letterInk)
+  u.crownMM.value.set(s.bandWidth,s.bandHeight,s.letterShift,s.bandMatt*.01)
+  const label=s.callSign.trim().toUpperCase()
+  if(stamp===label)return
+  stamp=label
+  c.fillStyle='#000';c.fillRect(0,0,768,128)
+  if(label){
+   c.fillStyle='#fff';c.font='bold 94px monospace'
+   c.textAlign='center';c.textBaseline='middle'
+   c.fillText(label,384,67,654)
+   for(const x of [36,732]){
+    c.fillRect(x-3,46,6,36);c.fillRect(x-13,61,26,6)
+   }
+  }
+  letters.needsUpdate=true
+ }
+ return {coat,apply}
+}
 function surveyKit(){
  const e=explorer,stock=sewnStock(artData.surveySuit)
  const helmet=node(e.root),gear=node(e.chest)
@@ -98922,6 +98986,7 @@ function surveyKit(){
  const hide=finish(0x735745,.09,.63)
  const visor=finish(0x233843,.51,.145)
  finishSurface(enamel,fineGrain,.00031)
+ const paint=shellPaint(enamel)
  const optics={portLight:{value:null},reflectance:{value:0},foilPatch:{value:new T.Vector4()},wingPane:{value:new T.Vector4(0,0,0,0)}}
  visor.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,optics)
@@ -98983,7 +99048,7 @@ function surveyKit(){
  rail.color=brushed.color
  part(helmet,new T.TubeGeometry(line,240,.0049,10,true),seal,0,0,0)
  part(helmet,new T.TubeGeometry(line,240,.0022,8,true),rail,0,0,-.0038)
- for(const [id,m] of Object.entries({shell:enamel,seal:gasket,radio:gasket,ear:enamel,visor}))part(helmet,stock[id],m,0,0,0)
+ for(const [id,m] of Object.entries({shell:paint.coat,seal:gasket,radio:gasket,ear:enamel,visor}))part(helmet,stock[id],m,0,0,0)
  for(const [id,m] of Object.entries({neck:gasket,collar:brushed,chestPanel:fabric}))part(gear,stock[id],m,0,0,0)
  // Utility harness, jacket placket and the reinforced rear yoke.
  const trim=e.tape,web=finish(0x343537,.07,.86),guard=finish(0x524842,.02,.71)
@@ -99012,7 +99077,9 @@ function surveyKit(){
  const pin=new T.MeshStandardMaterial({map:texture(pigment),roughness:.29,metalness:.14})
  pin.map.anisotropy=4
  for(const s of [-1,1]){
-  for(const [r,x,m] of [[.027,.138,brushed],[.022,.14,gasket],[.013,.142,brushed]]){
+  // The turned hardware lacks the exported shell's vertex colours.
+  // Leave room for a pressed flower under the raised retaining ring.
+  for(const [r,x,m] of [[.033,.138,rail],[.031,.1388,seal],[.021,.1397,rail],[.018,.1402,seal],[.012,.141,rail]]){
    tube(helmet,m,s*x,-.013,.024,r,.004).rotation.z=pi/2
   }
   for(let i=0;i<6;i++){
@@ -99021,10 +99088,26 @@ function surveyKit(){
    tube(helmet,rail,s*.133,y,z,.00335,.0016).rotation.z=pi/2
    box(helmet,seal,s*.134,y,z,.0006,.001,.005).rotation.x=a
   }
+  const socket=node(helmet,s*.144,-.013,.024)
+  socket.rotation.y=s*pi/2
+  part(socket,new T.TorusGeometry(.0324,.00125,10,76),rail,0,0,-.0006)
+  const face=node(socket)
+  const ticks=new T.InstancedMesh(cube,rail,37)
+  const mark=new T.Object3D()
+  for(let i=0;i<=36;i++){
+   const a=(i-18)*.138
+   mark.rotation.z=-a;mark.position.set(Math.sin(a)*.026,Math.cos(a)*.026,-.00315)
+   mark.scale.set(i%6?.00055:.00115,i%6?.0027:.0058,.00036)
+   mark.updateMatrix();ticks.setMatrixAt(i,mark.matrix)
+  }
+  face.add(ticks)
+  part(face,new T.TorusGeometry(.012,.00074,9,60),rail,0,0,-.0012)
+  for(let i=-2;i<=2;i++)box(face,seal,0,i*.0032,-.00082,.016-i*i*.0016,.0014,.00046)
+  box(face,trim,0,-.026,-.0031,.007,.0016,.0005)
   const pinFace=part(helmet,new T.CircleGeometry(.032,64),pin,s*.1444,-.013,.024)
   pinFace.rotation.y=s*pi/2
+  pinFace.userData.dial=face
   pins.push(pinFace)
-  for(let i=0;i<4;i++)box(helmet,trim,s*.139,-.026+i*.007,.023,.004,.002,.02)
  }
  padded(gear,web,0,.342,.146,.206,.275,.072,.028)
  padded(gear,enamel,0,.367,.166,.191,.182,.063,.025)
@@ -99078,14 +99161,15 @@ function surveyKit(){
   patches.push(carrier)
  }
  for(const piece of [helmet,gear,...patches])shadeParts(piece)
- return {helmet,optics,gear,patches,cuffs,pigment,pins,discs,sleeves,straps,fabric,shoulder,wallets,tooling,leather,deckHide:e.work.mats.upper.color,surface:{flap,yarn,shell:enamel,trim:brushed,visor,boots:hide,web,guard,pockets}}
+ return {helmet,optics,paint,gear,patches,cuffs,pigment,pins,discs,sleeves,straps,fabric,shoulder,wallets,tooling,leather,deckHide:e.work.mats.upper.color,surface:{flap,yarn,shell:enamel,trim:brushed,visor,boots:hide,web,guard,pockets}}
 }
 // A forward-facing reflection probe shares the viewport's ship attitude.
 // The optical centre stays on the helmet when orbiting the inspection lens.
 function reflectHood(){
  const k=explorer?.kit
  if(!k)return
- const active=k.helmet.visible&&(sillRig?.fit?.part==='hood'||gesture?.side&&['transplant','vial'].includes(gesture.kind))
+ const drying=typeof refit!=='undefined'&&refit?.id==='sheaf'&&refit.reach?.side
+ const active=k.helmet.visible&&(drying||sillRig?.fit?.part==='hood'||gesture?.side&&['transplant','vial'].includes(gesture.kind))
  k.optics.reflectance.value=active?1:0
  if(!active)return
  if(!k.probe){
@@ -99095,7 +99179,7 @@ function reflectHood(){
   k.optics.portLight.value=target.texture
  }
  const {target,cam,port,last}=k.probe,now=performance.now(),p=k.helmet.getWorldPosition(V())
- if(now-last<250&&(gesture?.side||p.distanceToSquared(cam.position)<.000025))return
+ if(now-last<250&&(drying||gesture?.side||p.distanceToSquared(cam.position)<.000025))return
  cam.position.copy(p)
  port.quaternion.copy(rot).multiply(portRotation)
  const body=explorer.root,shown=body.visible,auto=renderer.shadowMap.autoUpdate,old=renderer.getRenderTarget()
@@ -99133,8 +99217,9 @@ function showSurveyKit(visible){
  finishKit(e.kit)
  const t=sillRig?.crouch??1
  helmet.position.set(sillRig?.022*t:0,.671,-.043).applyQuaternion(e.chest.quaternion).add(e.chest.position)
- const gazeAngle=typeof refit!=='undefined'&&refit?.id==='sheaf'?-.917:gesture?.kind==='filterCare'?-.375-.711*easeStep(gesture.progress):-.375-.485*t
- helmet.rotation.set(gazeAngle,0,0,'YXZ')
+ const tending=typeof refit!=='undefined'&&refit?.id==='sheaf'&&refit.reach
+ const gazeAngle=tending?tending.look:gesture?.kind==='filterCare'?-.375-.711*easeStep(gesture.progress):-.375-.485*t
+ helmet.rotation.set(gazeAngle,tending?.gaze||0,0,'YXZ')
  if(gesture?.kind==='transplant'){
   const gaze=(gesture.tip?.clone()||ivyRig.glass.group.getWorldPosition(V())).add(V(0,.14,0)).sub(helmet.position)
   helmet.rotation.set(clamp(Math.atan2(gaze.y,Math.hypot(gaze.x,gaze.z)),-.7,.32),clamp(Math.atan2(-gaze.x,-gaze.z),-.7,.7),0,'YXZ')
@@ -99165,7 +99250,7 @@ function walletPrint(kit,style){
 function walletReady(v){
  return v.carry!=='off'&&v.imprint&&trimSamples().includes(v.yarn)
 }
-const stockKit={printX:0,printSize:85,printTurn:0,carry:'both',drop:0,caseHide:'#916045',flap:'#604737',yarn:'#cbb593',shell:'#e3d8c7',trim:'#9c978c',visor:'#233843',boots:'#735745',web:'#343537',guard:'#51453e',pockets:'#614b39',tracer:'#ccb18a',width:4,stitch:5,emblem:true,rough:29,turn:0,spread:100}
+const stockKit={callSign:'',bandWidth:0,bandHeight:71,letterShift:0,bandInk:'#23454c',letterInk:'#ffdaa1',bandMatt:36,printX:0,printSize:85,printTurn:0,carry:'both',drop:0,caseHide:'#916045',flap:'#604737',yarn:'#cbb593',shell:'#e3d8c7',trim:'#9c978c',visor:'#233843',boots:'#735745',web:'#343537',guard:'#51453e',pockets:'#614b39',tracer:'#ccb18a',width:4,stitch:5,emblem:true,rough:29,turn:0,spread:100}
 function finishKit(kit){
  const style=sillRig?.fit?.v||life.surveyKit||stockKit
  if(kit.last===style)return
@@ -99178,12 +99263,16 @@ function finishKit(kit){
   wallet.position.y=clamp(Number(style.drop)||0,-12,26)*.001
  }
  kit.surface.shell.roughness=(style.rough??29)*.01
+ kit.paint.apply(style)
  const {tracerMM,threadMM,tracerDye}=kit.straps.trim
  tracerMM.value=style.width??stockKit.width
  threadMM.value=style.stitch??stockKit.stitch
  tracerDye.value.set(style.tracer??stockKit.tracer)
  for(const disc of kit.discs)disc.visible=!!style.bloom&&style.emblem!==false
- for(const medallion of kit.pins)medallion.visible=!!style.bloom
+ for(const medallion of kit.pins){
+  medallion.visible=!!style.bloom
+  medallion.userData.dial.visible=!style.bloom
+ }
  if(!style.bloom)return
  const c=kit.pigment
  c.fillStyle=style.shell;c.fillRect(0,0,256,256)
@@ -99254,6 +99343,7 @@ function kitCommand(cmd){
  }
  if(cmd==='undo'&&f.history.length)f.v=f.history.pop()
  if(cmd==='reset'){f.history.push(f.v);f.v={...stockKit}}
+ if(cmd==='band')kitChange({bandWidth:f.v.bandWidth?0:22})
  if(cmd==='disc')kitChange({emblem:!f.v.emblem})
  if(['left','right','both','off'].includes(cmd))kitChange({carry:cmd})
  if(['hood','all','boots','harness','wallet'].includes(cmd))f.part=cmd
@@ -99267,6 +99357,13 @@ function kitPanel(){
  const flower=list.length?'<label class="finishLine">Badge<select id="kitFlower"><option value="-1">Radio dial</option>'+
   list.map((sample,i)=>'<option value="'+i+'" '+(sameFlower(v.bloom,sample)?'selected':'')+'>'+flowerLabel(sample)+'</option>').join('')+'</select></label>':
   '<small>Harvest a window planter to set a pressed flower in the headset.</small>'
+ const band=part==='hood'?'<div class="refitNav">'+b('band',v.bandWidth?'Remove band':'Paint a call sign')+'</div>'+
+  (v.bandWidth?'<label class="finishLine">Call sign<input style="min-width:0;width:65%" type="text" maxlength="10" autocomplete="off" data-finish="callSign" value="'+esc(v.callSign)+'" placeholder="Up to 10 letters"></label>'+
+   '<div class="glazeColours">'+field('bandInk','Stripe')+field('letterInk','Foil')+'</div>'+
+   finishDial('bandWidth','Band width',14,26,1,v.bandWidth,1,' mm')+
+   finishDial('bandHeight','Above centre',68,79,1,v.bandHeight,1,' mm')+
+   finishDial('letterShift','Lettering offset',-32,32,1,v.letterShift,1,' mm')+
+   finishDial('bandMatt','Paint roughness',12,87,1,v.bandMatt,1,'%'):''):''
  const samples=trimSamples(),harness=part==='harness'
  const straps=finishDial('shoulderAngle','View angle',-18,198,1,sillRig.fit.shoulderAngle,1,'°')+
   '<div class="glazeColours">'+field('guard','Guards')+field('pockets','Pockets')+field('web','Straps')+field('tracer','Thread')+field('trim','Buckles')+'</div>'+
@@ -99292,7 +99389,7 @@ function kitPanel(){
  card('Survey kit','<div class="refitNav">'+b('hood','Helmet')+b('harness','Harness')+b('wallet','Seed wallet')+b('boots','Boots')+b('all','Full suit')+'</div>'+
   '<div class="refitBody">'+(part==='wallet'?wallet:harness?straps:(part!=='all'?finishDial('angle','View angle',-47,65,1,angle,1,'°'):'')+
   '<div class="glazeColours">'+field('shell','Enamel')+field('trim','Metal')+field('visor','Visor')+field('boots','Leather')+field('web','Straps')+'</div>'+
-  finishDial('rough','Enamel roughness',9,90,1,v.rough,1,'%')+flower+
+  finishDial('rough','Enamel roughness',9,90,1,v.rough,1,'%')+band+flower+
   (v.bloom?finishDial('spread','Flower size',45,105,1,v.spread,1,'%')+finishDial('turn','Petal angle',-180,180,1,v.turn,1,'°'):'')+
   '<small>Change your fabric and gloves at the bedroom locker.</small>')+
   '<div class="refitNav">'+b('undo','Undo')+b('reset','Original')+'</div></div>'+
@@ -136754,8 +136851,7 @@ function sheafCommit(parts){
 function sheafEye(){
  const r=refit,x=dryerDock(sheafPlan().bay)
  if(r.dryPage==='dry'&&r.drySide&&dryReadings(sheafPlan()).run){
-  const side=x<0?1:-1
-  return standAt(x+side*1.22,.695,-3.26,side*1.46,-.115)
+  return dryerSideEye(sheafPlan().bay,easeStep(r.reach?.progress??0))
  }
  if(r.dryPage==='mount')return standAt(0,1.49,-1.69,0,-.463)
  if(r.dryPage==='tie')return standAt(x-.096,.334,-3.42,0,-.051)
@@ -136765,7 +136861,8 @@ function sheafLens(cam){
  const pane=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
  const w=phone?innerWidth:pane.left,h=Math.max(116,(phone?pane.top:innerHeight)-94)
  const tab=refit.dryPage
- const [width,height,reach]=tab==='dry'&&refit.drySide&&dryReadings(sheafPlan()).run?[1.58,1.39,2.55]:tab==='mount'?[4.57,1.87,4.63]:tab==='tie'?[.358,.332,.76]:[.641,.421,1.192]
+ const rise=1-easeStep(refit.reach?.progress??0)
+ const [width,height,reach]=tab==='dry'&&refit.drySide&&dryReadings(sheafPlan()).run?[1.66+.46*rise,1.46+.73*rise,2.55+.58*rise]:tab==='mount'?[4.57,1.87,4.63]:tab==='tie'?[.358,.332,.76]:[.641,.421,1.192]
  cam.fov=360/pi*Math.atan(Math.max(width/w,height/h)*innerHeight/reach)
  cam.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-94,innerWidth,innerHeight)
 }
@@ -136779,8 +136876,12 @@ function sheafCommand(cmd){
  abortDryDial()
  const r=refit,v=sheafPlan(),m=dryReadings(v)
  const hint=t=>$('#dryInfo').textContent=t
- if(cmd==='drySide')r.drySide=!r.drySide
- if(cmd.startsWith('dryTab')){r.slideTest=false;r.dryPage=cmd.slice(6)}
+ if(cmd==='drySide'){
+  r.drySide=!r.drySide;r.dryStand=false
+  if(r.drySide&&r.reach?.mode==='rest')r.reach.progress=0
+ }
+ if(cmd==='dryStand')r.dryStand=!r.dryStand
+ if(cmd.startsWith('dryTab')){r.slideTest=false;r.dryStand=false;r.dryPage=cmd.slice(6)}
  if(cmd==='drySlide')r.slideTest=!r.slideTest
  if(cmd.startsWith('dryBay')){
   const bay=+cmd.at(-1)
@@ -136794,6 +136895,7 @@ function sheafCommand(cmd){
   sheafWrite({stage:1,batch:v.batch+1})
  }
  if(cmd==='dryStep'){
+  r.dryStand=false
   if(!m.run||!m.ready)return hint('Match both green marks before advancing.')
   sheafWrite({stage:v.stage+1})
  }
@@ -136815,7 +136917,8 @@ function sheafPanel(){
  const dry=m.run?
   '<div class="dryMeter"><b>'+dryingSteps[v.stage]+' · '+v.stage+'/3</b><span id="dryHeat"></span><span id="dryAir"></span></div>'+
   dial('heat','Heat',0,7,v.heat)+dial('fan','Vent',0,7,v.fan)+
-  '<small>'+(r.drySide?'Use the sliders to turn each knob.':'Drag a knob or use the sliders.')+' Match both green marks. Each control moves both needles.</small>'+
+  '<small>'+(r.drySide?'Move a slider to tend the dryer.':'Drag a knob or use the sliders.')+' Match both green marks. Each control moves both needles.</small>'+
+  (r.drySide?row(btn('dryStand',r.dryStand?'Crouch':'Stand up')):'')+
   row(btn('drySide',r.drySide?'Close up':'Side view')+btn('dryHint','Hint')+button('refit',v.stage===3?'Pack tea':'Advance','primary','data-cmd="dryStep"')):
   '<small>'+save.mint+' mint · '+(save.driedMint||0)+' dried portions</small>'+
   '<small>'+intro+'</small>'+(ready?'':row(button('refit','Load 1 mint','primary','data-cmd="dryLoad" '+(save.mint?'':'disabled'))))+
@@ -136842,6 +136945,10 @@ function sheafPanel(){
   el.oninput=()=>{
    const key=el.dataset.kiln
    let value=el.type==='color'?el.value:+el.value,blocked=false
+   if((key==='heat'||key==='fan')&&r.dryStand){
+    r.dryStand=false
+    $('[data-cmd=dryStand]').textContent='Stand up'
+   }
    if(key==='clip'){
     const layout=[...sheafPlan().layout]
     layout[k]=clamp(value,k?layout[k-1]+90:-106,k<2?layout[k+1]-90:106)
@@ -136910,9 +137017,39 @@ function dryPointer(e,op){
 // At the next mark the fingers come off before the wrist rolls back.
 function dryerSeat(v){
  const x=dryerDock(v.bay)-.062
- return {kind:'dryReach',hips:V(x,.405,-3.034),progress:1,bend:.59/.34,
+ return {kind:'dryReach',hips:V(x,.405,-3.034),progress:1,speed:0,gaze:0,bend:.59/.34,
   yaw:0,dest:V(x,1.61,-3.303),ticks:[v.heat,v.fan],bay:v.bay,waiters:new Map(),
   n:-1,mode:'rest',clock:0,press:0,spin:0,grip:0,side:false}
+}
+// Move the pelvis behind the planted heels as the knees fold. The head
+// leads the descent, and the hands stay off the controls until settled.
+// Reverse along the same path, braking first if the player changes course.
+function dryerBalance(r,j,dt){
+ const target=r.dryStand&&j.mode==='rest'?0:1
+ if(!j.side||quietMotion.matches){
+  j.progress=j.side?target:1;j.speed=0
+ }else{
+  for(let left=Math.min(dt,.085);left>0;){
+   const d=Math.min(left,.01)
+   left-=d
+   const sign=target?1:-1
+   j.speed+=clamp(sign*1.03-j.speed,-6*d,6*d)
+   j.progress=clamp(j.progress+d*j.speed,0,1)
+   if(j.progress===target){j.speed=0;break}
+  }
+ }
+ const p=j.progress,t=easeStep(p),lead=easeStep(p*1.27)
+ j.hips.y=.938-.533*t
+ j.hips.z=-3.199+.165*t+.017*Math.sin(pi*t)
+ j.bend=(.048+.542*lead+.067*Math.sin(pi*t))/.34
+ j.look=-.31-.607*easeStep(p*1.42)
+ const aim=j.n<0?0:j.n===1?-.34:-.21
+ j.gaze+=(aim-j.gaze)*(1-Math.exp(-11*dt))
+ if(j.side)dryerSideEye(j.bay,t)
+}
+function dryerSideEye(bay,t){
+ const x=dryerDock(bay),side=x<0?1:-1,h=1-t
+ standAt(x+side*(1.22+.29*h),.695+.303*h,-3.26,side*(1.46+.046*h),-.115+.045*h)
 }
 function dryPose(r,dt){
  const v=sheafPlan()
@@ -136965,7 +137102,8 @@ function dryPose(r,dt){
    j.amount=j.turn*u
   }
  }
- if(j.mode==='rest'&&select()!==-1){
+ dryerBalance(r,j,dt)
+ if(j.mode==='rest'&&j.progress===1&&!r.dryStand&&select()!==-1){
   j.n=select();j.spin=.313*Math.sign(wanted[j.n]-j.ticks[j.n])
   start('arrive',.34)
  }
@@ -136988,7 +137126,13 @@ function dryPose(r,dt){
 }
 function dryerWrist(j,l,w,q,pole){
  // Tuck the unloaded elbow behind the wrist while crouched.
- pole.set(l.s,.1,l.s<0?3.6:1.29)
+ const t=easeStep(j.progress)
+ // Carry each wrist ahead of the knee on the way down. Keep the
+ // unloaded elbow low, with some bend remaining at the bottom.
+ pole.set(l.s*.59,-.16,1.28).lerp(V(l.s,.1,l.s<0?3.6:1.29),t)
+ w.z-=t*(l.s<0?.184:.121)
+ w.y-=t*(l.s<0?.060:.036)
+ w.x+=l.s*.036*Math.sin(pi*t)
  if(l.s<0||j.n<0)return
  const a=j.press
  const spin=new T.Quaternion().setFromAxisAngle(V(0,0,1),j.spin)
@@ -136998,7 +137142,7 @@ function dryerWrist(j,l,w,q,pole){
  local.z+=j.lift||0
  const goal=sheaf.handles[j.n].parent.localToWorld(local.add(sheaf.handles[j.n].position))
  w.lerp(goal,a)
- w.x+=.085*Math.sin(pi*a)
+ w.x+=.048*Math.sin(pi*a)
  w.z+=.054*Math.sin(pi*a)
  q.slerp(spin.multiply(new T.Quaternion().setFromEuler(new T.Euler(-1.01755,.11392,-1.443,'YXZ'))),a)
  pole.lerp(V(1,-.15,.46),a)
