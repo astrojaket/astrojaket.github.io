@@ -3520,6 +3520,13 @@ body:has(#doing.passage) header{display:none}
  #shop.bespoke.mossTools .dial output{grid-area:1/3;text-align:right}
  #shop.bespoke.mossTools .refitBody{scrollbar-width:thin;scrollbar-color:#87d9ca55 transparent}
 }
+#shop.bespoke.bellBench :is(.finishLine,.dial){display:grid;grid-template-columns:94px minmax(0,1fr) 46px;gap:6px;align-items:center;margin:3px 0;font-size:12px}
+#shop.bespoke.bellBench .dial input{grid-area:1/2;margin:0;height:30px}
+#shop.bespoke.bellBench .dial output{grid-area:1/3;text-align:right}
+#shop.bespoke.bellBench .finishLine :is(input,select){grid-column:2/4;width:100%;min-width:0;margin:0;height:32px;padding:3px 5px;color:#fff5df;background:#121f2c;border:1px solid #bcd1db52;border-radius:6px}
+#shop.bespoke.bellBench .refitNav button{min-width:0;flex:1;padding-inline:3px}
+#shop.bespoke.bellBench .refitBody small{display:block;margin:8px 0}
+#shop.bespoke.bellBench #bellHint{color:#c2e6df}
 </style></head>
 <body>
 <div id="launch">
@@ -3548,7 +3555,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">48.1 MB</small>
+ <small id="launchSize">48.2 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -3584,7 +3591,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 48.1 MB'
+   size.textContent=pc+'% of 48.2 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -84193,6 +84200,7 @@ function cancelPreview(){
   if(refit.slideBook)closeSlideView()
   if(refit.oil?.rub)endRub(refit.oil)
   if(refit.burnish)liftBuffPad()
+  stopBellCut()
   if(refit.view==='moss')mossAbort()
   if(refit.view==='velvet')dropComb()
   if(refit.view==='saddlery')loadBooth(0)
@@ -106711,7 +106719,7 @@ function homeProjects(){
   iceJob(),
   ownPlaceJob(),
   softNestJob(),
-  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),gentleJob(),underleafJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
+  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -148389,6 +148397,7 @@ function refreshCollection(){
   placeStone(m,k,'0'+(n+1)+'   /   '+status,(style['angle'+n]||0)*pi/180)
   trayTitle(m,code,n,style)
   showSocketSeam(caseRail.wells[n],style,n)
+  dressBell(m,n,style)
   m.root.userData.use.label='Inspect '+ores[k]
  })
  if(oreStands.length){
@@ -148682,6 +148691,7 @@ function showSocketSeam(w,v,n){
 }
 function liningTray(){return refit?.id==='tray'&&!!refit.trayMode}
 function liningPose(){
+ if(atBell())return bellEye()
  const r=refit,n=r.socket??=0
  const all=r.trayMode==='set',stitch=r.trayMode==='sew',a=caseRail.tray.rotation.y
  const pitch=stitch?1.482:all?.688:.543
@@ -148690,6 +148700,7 @@ function liningPose(){
  standAt(t.x+Math.sin(a)*reach*Math.cos(pitch),t.y+reach*Math.sin(pitch),t.z+Math.cos(a)*reach*Math.cos(pitch),a,-pitch)
 }
 function liningLens(camera){
+ if(atBell())return bellLens(camera)
  const panel=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
  const w=phone?innerWidth:panel.left,h=Math.max(120,(phone?panel.top:innerHeight)-95)
  const all=refit.trayMode==='set',sew=refit.trayMode==='sew'
@@ -148747,6 +148758,7 @@ function beginLining(index){
  refreshCollection();liningPose();liningPanel()
 }
 function liningPanel(){
+ if(atBell())return bellPanel()
  const {r,n,v,k,s,studied,tag,code}=liningState(),m=r.trayMode,cloth=r.parts.trayLiner||{}
  const btn=(cmd,text,active)=>button('refit',text,'sub','data-cmd="'+cmd+'" '+(active==null?'':'aria-pressed="'+active+'"'))
  const row=(...buttons)=>'<div class="refitNav">'+buttons.join('')+'</div>'
@@ -148768,7 +148780,7 @@ function liningPanel(){
  const scroll=$('#paperTools')?.scrollTop||0
  card('Specimen tray',
   row(...displaySlots(v).map((j,i)=>btn('well-'+i,(i+1)+' · '+ores[stoneIndex(j)],i===n)))+
-  row(btn('line-set','Tray',m==='set'),btn('line-sew','Stitch',m==='sew'),btn('line-tag','Tag',m==='tag'))+
+  row(btn('line-set','Tray',m==='set'),btn('line-sew','Stitch',m==='sew'),btn('line-tag','Tag',m==='tag'),btn('bellOpen','Glass'))+
   '<small id="paperHint" role="status"></small><div class="refitBody" id="paperTools">'+choices+'</div><div class="refitFoot">'+
   button('refit','Undo','sub','data-cmd="undo" id="undoFinish" '+(r.past.length?'':'disabled'))+btn('cancel','Cancel')+
   button('refit','Save design','primary','data-cmd="save"')+'</div>','bespoke paperDesk trayDesk')
@@ -148801,6 +148813,7 @@ function stitchNext(){
 }
 function liningCommand(cmd){
  const r=refit
+ if(cmd.startsWith('bell')){bellCommand(cmd);return true}
  if(cmd==='trayLining'){beginLining();return true}
  if(!liningTray())return false
  const {k}=liningState()
@@ -148819,6 +148832,7 @@ function liningCommand(cmd){
  return true
 }
 function liningPick(e){
+ if(atBell()&&refit.trayMode!=='bellRack')return
  const {r,n,s}=liningState()
  if(r.trayMode==='sew'){
   if(s.sewn===8)return
@@ -148847,6 +148861,329 @@ function traySewBonus(){
   life.jobs.push('signedRock'+code);save.seeds++;prizes.push(ores[code]+' · +1 seed')
  }
  return prizes.join(' · ')
+}
+
+// Each bell belongs to a well. A different specimen can be placed inside
+// without moving the glass, the cuts in the surface or the survey finial.
+const bellStyle=(v,n)=>({on:n===1,depth:17,tone:'#82aebb',metal:'#cd975f',
+ ink:'#fee5aa',turn:0,lift:12,lines:[],...v.bells?.[n]})
+const bellSubject=d=>save.finds.includes(d.subject)?byId.get(d.subject):null
+let bellStock
+function bellShapes(){
+ const lathe=(profile,steps=128)=>{
+  const g=new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r/1000,h/1000)),steps,-pi)
+  const {position:p,uv}=g.attributes
+  for(let i=0;i<p.count;i++)uv.setY(i,p.getY(i)/.23)
+  return g
+ }
+ // Inner radius is 95 mm. At the shoulder follow a quarter ellipse,
+ // with a nearly flat crown to carry the enamel cap.
+ const shoulder=[]
+ for(let j=0;j<=30;j++){
+  const a=pi*.5*j/30
+  shoulder.push([34+63.5*Math.cos(a),149+74*Math.sin(a)])
+ }
+ const bell=lathe([[95,8],[97,9],[97.5,12],[97.5,16],...shoulder,[22,223.5],[.01,223.5]],160)
+ const foot=lathe([[94,2],[100,2],[101,3],[101,5],[100,6],[99,6],[99,12],[100,13],[100,14],[99,15],[97,15],[96,14],[96,9],[94,9],[94,2]])
+ const band=lathe([[98.8,6],[99.5,6.5],[99.5,11.5],[98.8,12],[98.8,6]])
+ const gasket=lathe([[93,1.3],[100,1.3],[100,2.8],[93,2.8],[93,1.3]])
+ const seal=lathe([[19,221],[38,221],[39,222],[39,224],[38,225],[33,226],[32,227],[30,228],[28,229],[27,232],[27,235],[28,237],[34,239],[36,241],[36,246],[35,247],[33,247],[32,246],[32,244],[.01,244],[.01,221],[19,221]])
+ const pinch=lathe([[27,229],[27.6,230],[27.6,235],[27,236],[27,229]])
+ const ring=lathe([[97.1,136],[97.8,136],[97.8,137],[97.1,137],[97.1,136]])
+ const lip=lathe([[97.1,139],[97.7,139],[97.7,139.36],[97.1,139.36],[97.1,139]])
+ const plate=new T.CircleGeometry(.03235,128)
+ plate.rotateX(-pi/2)
+ const flutes=new T.CylinderGeometry(.00054,.00054,.0043,6)
+ return {bell,foot,band,gasket,seal,pinch,ring,lip,plate,flutes}
+}
+function bellGlass(m,cuts){
+ const map=texture(cuts);map.colorSpace=T.NoColorSpace;map.wrapS=T.RepeatWrapping;map.anisotropy=4
+ const u={bellSky:portSample.glass,opening:{value:V()},scoring:{value:map},wire:{value:new T.Color()},strength:{value:.14}}
+ m.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,u)
+  shader.vertexShader='varying vec2 cutUV;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
+   #include <uv_vertex>
+   cutUV=uv;
+  `)
+  shader.fragmentShader='varying vec2 cutUV;uniform vec3 wire,opening;uniform sampler2D bellSky;uniform float strength;uniform sampler2D scoring;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 incident=normalize(vViewPosition);
+   float edge=pow(1.-clamp(dot(incident,normal),0.,1.),3.);
+   vec3 sight=reflect(-incident,normal)*mat3(viewMatrix);
+   vec3 start=cameraPosition-vViewPosition*mat3(viewMatrix);
+   // Reflect the forward aperture and the ceiling strip on the curved wall.
+   vec2 slope=sight.xy/max(.01,-sight.z);
+   vec2 p=start.xy+slope*(start.z+4.468);
+   vec2 box=abs(p-vec2(0.,1.852))-vec2(2.36,1.04);
+   float frame=max(max(box.x,box.y),.707*(box.x+box.y+.34));
+   float blur=clamp(fwidth(frame)*.62,.016,.12);
+   float glint=.65*exp2(-abs(frame)/blur)+.27*exp2(-abs(frame-.105)/blur);
+   float aperture=(1.-smoothstep(-blur,blur,frame))*smoothstep(.05,.14,-sight.z);
+   vec2 uv=.5+slope*vec2(4.468/9.92,4.468/7.08);
+   vec3 outside=texture2D(bellSky,uv).rgb;
+   float visible=1.-smoothstep(.45,.5,max(abs(uv.x-.5),abs(uv.y-.5)));
+   float sky=aperture*opening.z*(1.-smoothstep(-blur,blur,abs(p.y-opening.x)-opening.y));
+   vec3 port=sky*(vec3(.095,.16,.24)+outside*outside*visible*3.7);
+   float band=exp2(-470.*pow2(sight.y-.66))*smoothstep(.22,.74,-sight.x);
+   float line=exp2(-820.*pow2(sight.x-.68))*smoothstep(.2,.6,sight.y);
+   vec3 streak=(port+vec3(.58,.79,1.)*.83*glint+vec3(1.,.71,.41)*(band+line)*1.65);
+   float cut=texture2D(scoring,cutUV).r;
+   float sheen=clamp(.035+strength*.4+edge*.62+.21*(glint+.64*sky+line+band),0.,.94);
+   outgoingLight=mix(diffuseColor.rgb*.41+outgoingLight*.29+streak,wire*(.83+.28*edge)+streak*.25,cut);
+   diffuseColor.a=mix(sheen,.98,cut);
+   #include <opaque_fragment>
+  `)
+ }
+ m.customProgramCacheKey=()=>'specimen-bell'
+ return u
+}
+function makeBell(m){
+ const g=bellStock??=bellShapes(),base=node(m.root),top=node(base)
+ const brass=finishSurface(new T.MeshStandardMaterial({metalness:.77,roughness:.29}),fineGrain,.000065)
+ const enamel=new T.MeshStandardMaterial({roughness:.34,metalness:.23})
+ for(const name of ['foot','band','gasket'])part(base,g[name],name==='foot'?brass:name==='band'?enamel:graphite,0,0,0)
+ const shell=new T.MeshStandardMaterial({roughness:.085,transparent:true,depthWrite:false})
+ const cuts=canvas(1536,576),u=bellGlass(shell,cuts)
+ const glass=part(base,g.bell,shell,0,0,0)
+ glass.onBeforeRender=()=>u.opening.value.set(portBlind.centre,portBlind.halfHeight,portBlind.transmission*(cabinEvening()?.52:1))
+ glass.renderOrder=4
+ usable(top,'Design the lid','bellCut')
+ top.userData.socket=m.root.userData.socket
+ for(const name of ['seal','pinch','ring','lip'])part(top,g[name],name==='pinch'?enamel:brass,0,0,0)
+ const knurl=new T.InstancedMesh(g.flutes,brass,112)
+ const jig=new T.Object3D()
+ for(let i=0;i<knurl.count;i++){
+  const a=i*tau/knurl.count
+  jig.position.set(.0358*Math.sin(a),.2435,.0358*Math.cos(a))
+  jig.rotation.set(0,a,.225,'YXZ');jig.updateMatrix();knurl.setMatrixAt(i,jig.matrix)
+ }
+ top.add(knurl)
+ const label=canvas(768),map=texture(label);map.anisotropy=8
+ part(top,g.plate,new T.MeshStandardMaterial({roughness:.3,map,metalness:.17}),0,.2446,0)
+ return {base,top,brass,enamel,glass,u,cuts,label,map}
+}
+function bellPortrait(b,d){
+ const o=bellSubject(d),c=b.label
+ const key=JSON.stringify([o?.id,d.ink,d.title,d.metal])
+ if(key===b.badge)return
+ b.badge=key
+ c.save();c.translate(384,384)
+ c.fillStyle='#0e2331';c.fillRect(-384,-384,768,768)
+ if(o){
+  c.save();c.beginPath();c.arc(0,0,265,0,tau);c.clip()
+  c.drawImage(surveyIllustration(o),-268,-268,536,536);c.restore()
+ }else{
+  c.save();c.scale(3.35,3.35);c.strokeStyle=c.fillStyle=d.ink;giltDevice(c,'crystal');c.restore()
+ }
+ c.strokeStyle=d.metal
+ for(const r of [267,275,352]){
+  c.beginPath();c.lineWidth=r===267?6:3;c.arc(0,0,r,0,tau);c.stroke()
+ }
+ c.fillStyle=d.ink
+ for(let j=0;j<120;j++){
+  c.fillRect(-2,357,4,j%5?9:17);c.rotate(tau/120)
+ }
+ function legend(text,s){
+  c.save()
+  const letters=[...text.toUpperCase()]
+  const angle=Math.min(.122,2.65/letters.length)
+  c.font='bold '+Math.min(46,angle*375)+'px Georgia,serif';c.textAlign='center';c.textBaseline='middle'
+  for(let j=0;j<letters.length;j++){
+   c.save();c.rotate(s*(j-(letters.length-1)/2)*angle);c.fillText(letters[j],0,-s*314,angle*290);c.restore()
+  }
+  c.restore()
+ }
+ legend(o?.name||'ASTER',1);legend(d.title?.trim()||(o?'FIELD SURVEY':'MINERAL CASE'),-1)
+ for(const s of [-1,1]){c.beginPath();c.arc(314*s,0,9,0,tau);c.fill()}
+ c.restore();b.map.needsUpdate=true
+}
+function dressBell(m,n,v){
+ const d=bellStyle(v,n)
+ if(!d.on&&!m.bell)return
+ const b=m.bell??=makeBell(m)
+ b.base.visible=d.on
+ if(!d.on)return
+ b.brass.color.set(d.metal);b.glass.material.color.set(d.tone)
+ b.enamel.color.set(d.tone).multiplyScalar(.35)
+ b.u.strength.value=d.depth*.01;b.u.wire.value.set(d.ink)
+ b.top.position.y=d.lift*.001
+ b.glass.scale.y=1+d.lift/223
+ b.glass.rotation.y=d.turn*pi/180
+ bellPortrait(b,d)
+ const key=JSON.stringify(d.lines)
+ if(b.lines!==key){drawBellCuts(b,d.lines);b.lines=key}
+}
+
+// One full turn of the glass fits a seamless 1536 by 576 sheet. Keep
+// gestures in unwrapped coordinates so lettering can cross the back seam.
+function drawBellCuts(b,lines){
+ const c=b.cuts
+ c.fillStyle='#000';c.fillRect(0,0,1536,576)
+ c.lineJoin=c.lineCap='round';c.fillStyle=c.strokeStyle='#fff'
+ for(const {points,width,star} of lines){
+  const left=Math.min(...points.map(q=>q[0])),right=Math.max(...points.map(q=>q[0]))
+  for(const x of [0,-1536,1536]){
+   if(right+x< -32||left+x>1568)continue
+   c.save();c.translate(x,0)
+   c.lineWidth=width
+   if(points.length>1){
+    c.beginPath();for(const [u,v] of points)c.lineTo(u,v)
+    c.stroke()
+   }
+   if(star||points.length===1)for(const [u,v] of points.length===1?[points[0]]:[points[0],points.at(-1)]){
+    const r=width*2.7+5
+    c.save();c.translate(u,v);c.beginPath()
+    for(let j=0;j<16;j++){
+     const a=pi*j/8,d=r*(j%2?.22:j%4?.45:1)
+     c.lineTo(d*Math.sin(a),d*Math.cos(a))
+    }
+    c.fill();c.restore()
+   }
+   c.restore()
+  }
+ }
+ b.u.scoring.value.needsUpdate=true
+}
+function bellJob(edit){
+ return {id:'bellCut',name:'A sky in miniature',place:'Science desk · Specimen tray',prize:'1 yarn · 1 dye',
+  path:'M4 20H20M6 18V10A6 6 0 0 1 18 10V18ZM11 2H13M12 8L13 11L16 12L13 13L12 16L11 13L8 12L11 11Z',
+  text:'Turn a flight survey into an enamel lid. Engrave three stars or trails on the glass beneath it and save.',
+  tip:equipped('model')?'Remove Brass orrery in Outfitter → Light first.':!save.finds.length?'Survey a world in Flight. The illustration commemorates your visit, independently of the mineral inside.':'Choose your survey under Lid. In Engrave, drag on the glass to cut a trail or tap for a single star.',
+  actions:[['Glass covers',edit('tray','bellOpen')],['Flight',()=>backHome('flight')]]}
+}
+const atBell=()=>liningTray()&&['bell','cap','bellRack'].includes(refit.trayMode)
+function bellComplete(d){return d.on&&bellSubject(d)&&d.lines.length>=3}
+function bellPrize(){
+ const v=save.interiors.tray
+ if(v?.away||!v?.bells||equipped('model')||life.jobs.includes('bellCut'))return ''
+ if(!Object.values(v.bells).some(bellComplete))return ''
+ life.jobs.push('bellCut');save.loom.yarn++;save.loom.dye++
+ return 'A sky in miniature · +1 yarn and 1 dye'
+}
+function bellState(){
+ const {r,n,v}=liningState()
+ return {r,n,v,d:bellStyle(v,n),m:caseRail.sockets[n]}
+}
+function bellChange(patch,record=true){
+ const {r,n,v,d,m}=bellState()
+ if(record)recordFinish()
+ const tray=r.parts.tray={...v,bells:{...v.bells,[n]:{...d,...patch}}}
+ dressBell(m,n,tray)
+ bellHint()
+}
+function bellHint(msg){
+ const {d,r}=bellState()
+ const subject=bellSubject(d)
+ $('#bellHint').textContent=msg||(!d.on?'Fit the glass to edit it.':life.jobs.includes('bellCut')?'A sky in miniature complete.':
+  !subject?'Choose a survey under Lid.':bellComplete(d)?'Save for 1 yarn and 1 dye.':'Engrave '+(3-d.lines.length)+' more marks for a yarn and a dye.')
+ $('#undoFinish').disabled=!r.past.length
+}
+function bellEye(){
+ const {r,d,m}=bellState(),rack=r.trayMode==='bellRack',cap=r.trayMode==='cap'
+ const a=caseRail.tray.rotation.y,pitch=rack?.45:cap?1.537:.195
+ const t=rack?caseRail.tray.localToWorld(V(0,.16,0)):m.root.localToWorld(V(0,cap&&d.on?.245+d.lift*.001:.119,0))
+ const reach=rack?1.13:cap?.29:.54
+ standAt(t.x+Math.sin(a)*reach*Math.cos(pitch),t.y+reach*Math.sin(pitch),t.z+Math.cos(a)*reach*Math.cos(pitch),a,-pitch)
+}
+function bellLens(camera){
+ const {r,d}=bellState(),rack=r.trayMode==='bellRack',cap=r.trayMode==='cap'
+ const panel=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const w=phone?innerWidth:panel.left,h=Math.max(120,(phone?panel.top:innerHeight)-94)
+ const width=rack?1.05:cap&&d.on?.109:.302,height=rack?.538:cap&&d.on?.109:.413
+ camera.fov=360/pi*Math.atan(innerHeight*Math.max(width/w,height/h)/(rack?2.26:cap?.58:1.08))
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-94,innerWidth,innerHeight)
+}
+function bellCommand(cmd){
+ const r=refit
+ if(cmd==='bellOpen'){
+  if(equipped('model')||r.parts.tray?.away)return beginLining()
+  r.socket??=1;r.trayMode='bell'
+ }
+ const {d}=bellState()
+ if(cmd==='bellToggle')bellChange({on:!d.on})
+ if(cmd==='bellClear')bellChange({lines:[]})
+ if(cmd==='bellLine'||cmd==='bellStar')r.bellPlain=cmd==='bellLine'
+ if(cmd==='bellFace')r.trayMode='bell'
+ if(cmd==='bellLid')r.trayMode='cap'
+ if(cmd==='bellTray')r.trayMode='bellRack'
+ if(cmd==='bellBack')r.trayMode='set'
+ liningPose();liningPanel()
+}
+function bellPanel(){
+ const {r,n,v,d}=bellState(),cap=r.trayMode==='cap',all=r.trayMode==='bellRack'
+ const btn=(cmd,label,on,disabled=false)=>button('refit',label,'sub','data-cmd="'+cmd+'"'+(on==null?'':' aria-pressed="'+on+'"')+(disabled?' disabled':''))
+ const row=(...a)=>'<div class="refitNav">'+a.join('')+'</div>'
+ const range=(k,name,lo,hi,x,unit)=>finishDial(k,name,lo,hi,1,x,1,unit).replace('data-prop','data-bell')
+ const ink=(k,label)=>'<label class="finishLine">'+label+'<input type="color" data-bell="'+k+'" value="'+d[k]+'"></label>'
+ const ids=save.finds.slice().reverse().filter(i=>byId.has(i))
+ const survey='<label class="finishLine">Survey<select id="bellSurvey"><option value="">Crystal</option>'+
+  ids.map(id=>'<option value="'+id+'"'+(d.subject===id?' selected':'')+'>'+esc(byId.get(id).name)+'</option>').join('')+'</select></label>'
+ const footer=button('refit','Undo','sub','data-cmd="undo" id="undoFinish"')+btn('cancel','Cancel')+
+  button('refit','Save'+oilCost(r.parts),'primary','data-cmd="save"')
+ const body=!d.on?'':all?
+  row(btn('day','Day',!cabinEvening()),btn('evening','Evening',cabinEvening())):
+  cap?survey+'<label class="finishLine">Motto<input data-bell="title" type="text" maxlength="22" placeholder="Field survey" value="'+esc(d.title||'')+'"></label>'+
+   ink('metal','Metal')+ink('ink','Lettering & cuts')+
+   '<small>'+(ids.length?'An illustration of your survey. The stone is a separate teaching model.':'Survey a world in Flight to make a souvenir lid.')+'</small>':
+  row(btn('bellStar','Stars',!r.bellPlain),btn('bellLine','Line',!!r.bellPlain),btn('bellClear','Clear',null,!d.lines.length))+
+  '<small>Tap for a star or drag a trail. Turn the glass to reach the back. '+d.lines.length+' / 32</small>'+
+  range('width','Cut width',2,9,r.bellWidth??4,'')+range('turn','Turn',-180,180,d.turn,'°')+
+  range('lift','Extra height',0,35,d.lift,' mm')+range('depth','Tint',0,88,d.depth,'%')+
+  ink('tone','Glass')+ink('ink','Inlay')
+ const offset=$('#bellTools')?.dataset.page===r.trayMode?$('#bellTools').scrollTop:0
+ card('Glass covers',row(...displaySlots(v).map((j,i)=>btn('well-'+i,ores[stoneIndex(j)],i===n)))+
+  row(btn('bellFace','Engrave',!cap&&!all),btn('bellLid','Lid',cap),btn('bellTray','Desk',all))+
+  '<div id="bellTools" data-page="'+r.trayMode+'" class="refitBody">'+body+row(btn('bellToggle',d.on?'Lift off':'Fit glass'),btn('bellBack','Tray & tags'))+'</div>'+
+  '<small id="bellHint" role="status"></small><div class="refitFoot">'+footer+'</div>','bespoke bellBench landingBench')
+ $('#bellTools').scrollTop=offset
+ bellHint()
+ if($('#bellSurvey'))$('#bellSurvey').onchange=e=>bellChange({subject:e.target.value?Number(e.target.value):null})
+ for(const el of $('#bellTools').querySelectorAll('[data-bell]')){
+  let group=false
+  const key=el.dataset.bell
+  el.oninput=()=>{
+   const value=el.type==='range'?+el.value:el.value
+   if(key==='width')r.bellWidth=value
+   else{bellChange({[key]:value},!group);group=true}
+   if(el.type==='range')el.previousElementSibling.textContent=value+el.dataset.unit
+  }
+  el.onchange=()=>{group=false}
+ }
+}
+
+function stopBellCut(){
+ if(!refit?.cuttingBell)return
+ const {m,d}=bellState()
+ drawBellCuts(m.bell,d.lines)
+ refit.cuttingBell=null
+}
+function cutBell(e,op){
+ const {r,d,m}=bellState(),drag=r.cuttingBell
+ if(!d.on||drag&&drag.id!==e.pointerId||op!=='down'&&!drag)return
+ if(op==='lost')return stopBellCut()
+ if(op==='down'&&(e.button!==0||!e.isPrimary||drag))return
+ const b=m.bell,ray=new T.Raycaster()
+ ray.setFromCamera({x:e.clientX*2/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+ const hit=ray.intersectObject(b.glass,false)[0]
+ if(!hit||hit.uv.y<.109||hit.uv.y>.833||Math.abs(hit.normal.dot(ray.ray.direction.clone().transformDirection(b.glass.matrixWorld.clone().invert())))<.17){
+  stopBellCut()
+  return bellHint('Keep the whole cut on the glass between the foot and the lid.')
+ }
+ if(op==='down'){
+  if(d.lines.length>=32)return bellHint('Undo or clear some cuts to make space.')
+  r.cuttingBell={id:e.pointerId,line:{points:[],star:!r.bellPlain,width:r.bellWidth??4}}
+  $('#view').setPointerCapture(e.pointerId)
+ }
+ const {line}=r.cuttingBell,p=line.points,last=p.at(-1)
+ let x=Math.round(hit.uv.x*1536),y=Math.round((1-hit.uv.y)*576)
+ if(last)x+=1536*Math.round((last[0]-x)/1536)
+ if(!last||Math.hypot(x-last[0],y-last[1])>=3){
+  if(p.length>=96)line.points=p.filter((_,i)=>i%2===0)
+  line.points.push([x,y])
+ }else if(op!=='up')return
+ const lines=d.lines.concat(line)
+ if(op==='up'){
+  r.cuttingBell=null;bellChange({lines});bellPanel();ping(560+24*lines.length,.09)
+ }else drawBellCuts(b,lines)
 }
 
 // Strata. The rotating models are teaching pieces. Only recoverSample
@@ -162138,7 +162475,7 @@ function refitPanel(){
   range('channels','Channels',0,12,1,v.channels??8)+range('flute','Seam depth',0,42,1,v.flute??27,1,' mm')+range('bias','Slant',-32,32,1,v.bias??0,1,'%'):
   id==='kitchen:welt'?range('cord','Cord radius',0,9,1,v.cord??5,1,' mm'):
   id==='kitchen:matBand'?range('border','Inner band',0,14,1,v.border??6,1,' mm'):
-  id==='duvet'||id==='bedFold'?voyageTools(id,v,select,btn):bedBooks.includes(id)?letterTools(id,v,select,btn):id===nightStandID?nightGardenTools(v,select,btn):fieldFrames.has(id)?fieldPrintControls(id,v,select,btn):id==='bunkBolster'?railCoverControls(v):alcove?.cases?.[id]?caseworkControls(v):id==='paperLamp'?paperControls(v,select,btn):['portDrape','starDrape'].includes(id)?range('draw','Draw curtain',0,100,1,v.draw??9,1,'%'):id==='dome:plates'?plateControls(v,select):id==='drawers'?'<div class="refitNav">'+btn('organise','Arrange drawers')+btn('fingerplate','Finger plates')+'</div>':id==='ledge'?'<div class="refitNav">'+btn('books','Bind guides')+btn('plateOpen','Engrave plates')+'</div><div class="refitNav">'+btn('postOpen','Display rail')+'</div>':id==='shelfTrim'?plateTools(v,btn,select):scatters.has(id)?'<div class="refitNav">'+btn('plumpOpen','Shape by hand','sub',v.away?'disabled':'')+btn('needlework','Embroider','sub',v.away?'disabled':'')+'</div>'+(cushionHide(scatters.get(id),v)?btn('patinaOpen','Oil & buff','sub',v.away?'disabled':''):''):tailorable(id)?'<div class="refitNav cutCloth">'+btn('needle','Draw motif')+btn('tailor','Cut & bind')+btn('pile','Pile')+'</div>':id==='tray'?btn('trayLining','Fit lining & tags')+displayChoice(v,select):id==='fieldBoard'?btn('papers','Arrange sheets')+boardOptions(v,select):line?'<div class="refitNav periods">'+['Day','Evening'].map((n,i)=>btn(n.toLowerCase(),n,'sub','aria-pressed="'+(!!i===cabinEvening())+'"')).join('')+'</div>':''
+  id==='duvet'||id==='bedFold'?voyageTools(id,v,select,btn):bedBooks.includes(id)?letterTools(id,v,select,btn):id===nightStandID?nightGardenTools(v,select,btn):fieldFrames.has(id)?fieldPrintControls(id,v,select,btn):id==='bunkBolster'?railCoverControls(v):alcove?.cases?.[id]?caseworkControls(v):id==='paperLamp'?paperControls(v,select,btn):['portDrape','starDrape'].includes(id)?range('draw','Draw curtain',0,100,1,v.draw??9,1,'%'):id==='dome:plates'?plateControls(v,select):id==='drawers'?'<div class="refitNav">'+btn('organise','Arrange drawers')+btn('fingerplate','Finger plates')+'</div>':id==='ledge'?'<div class="refitNav">'+btn('books','Bind guides')+btn('plateOpen','Engrave plates')+'</div><div class="refitNav">'+btn('postOpen','Display rail')+'</div>':id==='shelfTrim'?plateTools(v,btn,select):scatters.has(id)?'<div class="refitNav">'+btn('plumpOpen','Shape by hand','sub',v.away?'disabled':'')+btn('needlework','Embroider','sub',v.away?'disabled':'')+'</div>'+(cushionHide(scatters.get(id),v)?btn('patinaOpen','Oil & buff','sub',v.away?'disabled':''):''):tailorable(id)?'<div class="refitNav cutCloth">'+btn('needle','Draw motif')+btn('tailor','Cut & bind')+btn('pile','Pile')+'</div>':id==='tray'?btn('trayLining','Fit lining & tags')+btn('bellOpen','Glass covers')+displayChoice(v,select):id==='fieldBoard'?btn('papers','Arrange sheets')+boardOptions(v,select):line?'<div class="refitNav periods">'+['Day','Evening'].map((n,i)=>btn(n.toLowerCase(),n,'sub','aria-pressed="'+(!!i===cabinEvening())+'"')).join('')+'</div>':''
  const swivel=!!refit.swivel
  const balance=line?.overhead?ceilingPanel(v,btn):line?.lenses?'<div class="refitNav periods">'+
   btn('lensPower','Brightness','sub','aria-pressed="'+!swivel+'"')+btn('lensAngle','Aim lights','sub','aria-pressed="'+swivel+'"')+'</div>'+
@@ -162334,6 +162671,7 @@ function refitCommand(el){
  if(refit?.damask)return el.dataset.cmd==='cancel'?leaveActivity():undefined
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
+ stopBellCut()
  if(r.view==='moss')mossAbort()
  if(cmd.startsWith('moss')&&/^pot[012]$/.test(id))return mossCommand(cmd)
  if(r.view==='velvet')dropComb()
@@ -162745,7 +163083,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
@@ -207706,6 +208044,7 @@ function approach(item,dest,yaw,pitch,kind=item.a){
 function approachProp(item){
  if(item.a==='chairCup'){takeSeat('readSeat');gesture.brew=true;return}
  const g=item.root,a=item.a
+ if(a==='bellCut'){viewBefore=snapshot();openRefit('tray');refit.socket=g.userData.socket;return bellCommand('bellLid')}
  if(a==='printRack'){viewBefore=snapshot();openRefit(lightPrintID);refit.lampIndex=g.userData.lightIndex??1;return refitPanel()}
  if(a==='growSwitch')return reachGrowSwitch(item)
  if(a==='crossFlowers'){viewBefore=snapshot();openRefit(g.userData.finish);return}
@@ -210226,7 +210565,7 @@ window.addEventListener('keydown',e=>{
  if(k===' '&&travel)finishTravel(true)
 })
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
-window.addEventListener('blur',()=>{keys.clear();drag=earStroke=null;if(gesture?.guided)gesture.guided.drag=null;if(refit?.view==='moss')mossAbort();if(refit?.view==='velvet')dropComb()})
+window.addEventListener('blur',()=>{keys.clear();drag=earStroke=null;if(gesture?.guided)gesture.guided.drag=null;stopBellCut();if(refit?.view==='moss')mossAbort();if(refit?.view==='velvet')dropComb()})
 window.addEventListener('pagehide',persist)
 for(let b of document.querySelectorAll('[data-key]')){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)}
@@ -210240,6 +210579,7 @@ $('#view').onpointerdown=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'down')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'down')
  if(gesture?.guided&&!panel)return guidePet(e,'down')
+ if(refit?.trayMode==='bell'&&!panel)return cutBell(e,'down')
  if(refit?.view==='moss'&&!panel)return mossTouch(e,'down')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'down')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'down')
@@ -210369,6 +210709,7 @@ $('#view').onpointerup=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'up')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'up')
  if(gesture?.guided&&!panel)return guidePet(e,'up')
+ if(refit?.trayMode==='bell'&&!panel)return cutBell(e,'up')
  if(refit?.view==='moss'&&!panel)return mossTouch(e,'up')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'up')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'up')
@@ -210465,6 +210806,7 @@ $('#view').onlostpointercapture=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'lost')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'lost')
  if(gesture?.guided&&!panel)return guidePet(e,'lost')
+ if(refit?.trayMode==='bell'&&!panel)return cutBell(e,'lost')
  if(refit?.view==='moss'&&!panel)return mossTouch(e,'lost')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'lost')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'lost')
@@ -210537,6 +210879,7 @@ $('#view').onpointermove=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'move')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'move')
  if(gesture?.guided&&!panel)return guidePet(e,'move')
+ if(refit?.trayMode==='bell'&&!panel)return cutBell(e,'move')
  if(refit?.view==='moss'&&!panel)return mossTouch(e,'move')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'move')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'move')
