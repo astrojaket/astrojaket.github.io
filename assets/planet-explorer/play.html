@@ -3766,6 +3766,10 @@ body:has(#doing.passage) header{display:none}
 #shop.cartPanel .cartMeter{display:grid;align-items:center;background:linear-gradient(90deg,#1a3640 0 81%,#dba34f 81% 93%,#8b543e 93% 100%);border-radius:9px;padding:5px}
 #cartLevel{width:100%;margin:0;accent-color:#7de5d4}
 #shop.cartPanel button:disabled{opacity:.5}
+@media(max-width:700px){
+ #shop.cartPanel .refitBody{gap:8px}
+ #shop.cartPanel .refitBody small{line-height:1.3}
+}
 #shop.piece #cartMark{width:65%;border-radius:6px;color:white;background:#ffffff0a;border:1px solid var(--edge);padding:6px}
 </style></head>
 <body>
@@ -113006,7 +113010,7 @@ function furnishInspector(o,price,commit,back){
    (o.stand?dial('stand','Stand height',36,88,o.stand,' cm')+swatch('standWood','Wood stain',g.userData.gallery.timber.color):'')
   if(page==='finish')return '<label class="finishLine">'+(pouf?'Seat':'Material')+' <select id="pieceMaterial">'+pieceOptions(o)+'</select></label>'+
    '<div class="refitNav">'+swatch('pieceDye','Tint',material.color)+(trim?swatch('pipingDye','Piping',trim.color):'')+'</div>'+
-   (cart?trolleyFinishes(o,cart,swatch):'')+
+   (cart?trolleyFinishes(o,cart,swatch,dial):'')+
    (bench?bench.finish():'')+(planter?planter.content(page,cmd,dial,swatch):'')+
    (pouf?'<div class="poufOptions">'+swatch('loopTint','Leather',pouf.leather.color)+swatch('baseTint','Base',pouf.timber.color)+'</div>':'')+
    (rest?'<div class="poufOptions">'+swatch('boxDye','Sides',rest.boxing.color)+swatch('railDye','Timber',rest.rail.color)+
@@ -141099,9 +141103,9 @@ function trolleyBody(root,boards){
  for(const s of [-1,1])bar(root,steel,0,.145,s*.15,.008,.42)
  function crock(g,x,y,z,dye,side){
   const cup=node(g,x,y,z)
-  turned(cup,dye,0,0,0,[[.001,0],[.032,0],[.035,.003],[.036,.011],[.042,.021],[.044,.039],[.0445,.079],[.0435,.083],[.041,.083],[.04,.076],[.038,.024],[.032,.01],[0,.01]])
-  tube(cup,rim,0,.073,0,.0448,.0016)
-  turned(cup,cream,0,0,0,[[.044,.081],[.044,.083],[.042,.084],[.04,.083],[.039,.078],[.037,.023],[.031,.012],[0,.012]])
+  turned(cup,dye,0,0,0,[[.001,0],[.032,0],[.035,.003],[.036,.011],[.042,.021],[.044,.039],[.0445,.079],[.0435,.083],[.041,.083]])
+  turned(cup,rim,0,0,0,[[.0443,.072],[.0448,.0724],[.0448,.0736],[.0443,.074]])
+  turned(cup,cream,0,0,0,[[.044,.081],[.044,.083],[.042,.084],[.04,.083],[.038,.076],[.031,.017],[0,.017]])
   rolled(cup,dye,[[.042*side,.066,0],[.062*side,.067,0],[.072*side,.054,0],[.067*side,.032,0],[.041*side,.019,0]],.006)
   shadow(g,x,y+.001,z,.147,.15,1.6)
   return cup
@@ -141157,11 +141161,33 @@ function trolleyUrn(root,rig,horizontal){
  tube(body,rim,0,.146,.149,.016,.047)
  tube(body,shoe,0,.119,.149,.009,.009)
  tube(body,rim,0,.171,.149,.013,.012)
+ // Flow restrictor. The enamel pointer turns against a fixed graduated bezel.
+ const bezel=node(body,0,.146,.164)
+ horizontal(bezel,shoe,0,0,0,.0155,.005)
+ horizontal(bezel,rim,0,0,.0028,.014,.002)
+ for(let i=-4;i<=4;i++){
+  const mark=node(bezel)
+  mark.rotation.z=i*.473
+  mill(mark,shoe,0,.012,.0039,.00095,i%2?.0015:.0027,.00055,.0002)
+ }
+ const limiter=rig.limiter=node(bezel,0,0,.005)
+ horizontal(limiter,frame,0,0,0,.01,.0055)
+ for(let i=0;i<22;i++){
+  const notch=node(limiter)
+  notch.rotation.z=i*tau/22
+  mill(notch,steel,0,.01,0,.00063,.00066,.0038,.0002)
+ }
+ mill(limiter,rig.cream,0,.004,.003,.00155,.009,.0009,.0004)
  const lever=rig.lever=node(body,0,.181,.149)
  horizontal(lever,rim,0,0,0,.009,.019)
  tube(lever,steel,0,.015,0,.004,.028)
- mill(lever,frame,0,.047,0,.035,.053,.014,.006)
- mill(lever,rim,0,.064,.007,.019,.003,.001,.0004)
+ mill(lever,frame,0,.041,0,.013,.049,.013,.004)
+ const pad=rig.pad=node(lever,0,.056,0)
+ horizontal(pad,rim,0,0,0,.007,.032)
+ horizontal(pad,steel,0,0,0,.004,.034)
+ mill(pad,rim,0,.007,0,.041,.006,.03,.003)
+ mill(pad,rig.hide,0,.011,0,.038,.004,.027,.0017)
+ for(let i=-2;i<=2;i++)mill(pad,frame,i*.006,.013,0,.0024,.0008,.021,.00035)
  const c=canvas(384),face=new T.MeshStandardMaterial({map:texture(c),roughness:.54})
  horizontal(body,rim,0,.237,.084,.048,.015)
  horizontal(body,shoe,0,.237,.092,.044,.005)
@@ -141170,11 +141196,16 @@ function trolleyUrn(root,rig,horizontal){
  rig.needle=node(body,0,.237,.096)
  mill(rig.needle,new T.MeshBasicMaterial({color:0x9d3328}),0,.012,0,.0018,.044,.001,.0003)
  horizontal(body,rim,0,.237,.098,.004,.004)
- const tea=new T.MeshPhysicalMaterial({color:0x8c3510,roughness:.15,clearcoat:1})
- rig.pool=tube(rig.cup,tea,0,.018,0,.0397,.002)
- rig.jet=tube(body,tea,0,.084,.149,.0037,.064)
- rig.wave=part(rig.cup,new T.TorusGeometry(.014,.0009,6,42),tea,0,.03,0)
- rig.wave.rotation.x=pi/2
+ const tea=new T.MeshPhysicalMaterial({color:0x8c3510,roughness:.13,clearcoat:1,transparent:true,opacity:.82})
+ rig.jet=turned(body,tea,0,.084,.149,[[.0028,-.5],[.00285,-.23],[.0032,.28],[.004,.5]])
+ rig.jet.renderOrder=1
+ const wash=canvas(512)
+ tintTea(wash,56)
+ const surface=new T.RingGeometry(0,1,64,18).rotateX(-pi/2)
+ surface.attributes.position.setUsage(T.DynamicDrawUsage)
+ rig.pool=part(rig.cup,surface,steepSurface(texture(wash)),0,.017,0)
+ rig.pool.scale.set(.031,1,.031)
+ rig.padShade=shadow(pad,0,.01357,0,.037,.026,.87)
 }
 function trolleyGauge(r,v){
  const name=(v.inscription||'ASTER').toUpperCase()
@@ -141193,16 +141224,48 @@ function trolleyGauge(r,v){
  c.fillText('EMPTY',-116,68,69);c.fillText('FULL',116,68,68);c.fillText('400 ml',0,126)
  c.restore();r.face.map.needsUpdate=true
 }
-function trolleyFlow(r,o,ml=0,running=false){
- const y=.014+.061*ml/200
+function tapAngle(r,depth){
+ r.lever.rotation.z=-1.18-.8*depth
+ r.pad.rotation.z=-r.lever.rotation.z
+}
+// Integrate the tapered inside of the cup. The radius and height
+// change together so that the volume under the meniscus matches the dial.
+function tapSurface(r,ml,running,mint){
+ const slope=.007/.059,radius=Math.cbrt(.031**3+3*slope*ml*1e-6/pi)
+ const y=.017+(radius-.031)/slope
+ const pool=r.pool
+ pool.visible=ml>0
+ pool.position.y=y
+ if(!ml){r.impact=null;r.rippling=null;return y}
+ const fill=pool.material.userData.tint
+ pool.scale.set(radius+.00012,1,radius+.00012)
+ pool.material.color.set(mint?0xcde599:0xffab87)
+ if(running)r.impact=time
+ const strength=r.impact==null?0:1-easeStep((time-r.impact)/.68)
+ fill.brewClock.value=time
+ fill.brewDip.value=.68*strength
+ fill.brewDepth.value=.2+.76*Math.sqrt(ml/200)
+ if(strength||r.rippling||r.rippling==null){
+  const p=pool.geometry.attributes.position
+  for(let i=0;i<p.count;i++){
+   const t=Math.hypot(p.getX(i),p.getZ(i))
+   const ring=.00098*Math.sin(21*t-time*21)*Math.min(t*5,1)-.00135*Math.exp(-44*t*t)
+   p.setY(i,.0014*t**16+strength*ring*(1-t)*Math.min(1,ml*.12))
+  }
+  p.needsUpdate=true;pool.geometry.computeVertexNormals()
+  r.rippling=strength>0
+ }
+ return y
+}
+function trolleyFlow(r,o,ml=0,running=false,depth=0){
+ const y=tapSurface(r,ml,running,o.drink==='mint')
  r.needle.rotation.z=(.5-Math.max(0,(o.portions||0)*200-ml)/400)*4.18
- r.lever.rotation.z=running?-1.98:-1.18
- r.pool.material.color.set(o.drink==='mint'?0x957116:0xa54313)
- r.pool.visible=ml>0
- r.pool.position.y=y
- r.jet.visible=r.wave.visible=running
- r.jet.position.y=(.115+y)/2;r.jet.scale.y=(.115-y)/.064
- r.wave.position.y=y+.0009;r.wave.scale.setScalar(.55+1.5*(time*2.7%1))
+ tapAngle(r,depth)
+ r.padShade.visible=false
+ r.jet.material.color.set(o.drink==='mint'?0xd7a644:0xca5825)
+ r.jet.scale.x=r.jet.scale.z=Math.sqrt(tapRate(o)/40)
+ r.jet.visible=running
+ r.jet.position.y=(.115+y)/2;r.jet.scale.y=.115-y+.002
  if(ml>0)cupSteam(r.cupKit??={root:r.cup})
  if(r.cupKit?.steam){
   const s=r.cupKit.steam
@@ -141211,6 +141274,7 @@ function trolleyFlow(r,o,ml=0,running=false){
   u.clock.value=time;u.wake.value.set(0,0,0);u.amount.value=.12*ml/200
  }
 }
+const tapRate=o=>clamp(o.tapRate??40,20,60)
 function dressTrolley(g,o){
  const r=g.userData.trolley
  r.frame.color.set(o.cartFrame||'#315555')
@@ -141218,17 +141282,20 @@ function dressTrolley(g,o){
  r.hide.color.set(o.cartGrip||'#753f24')
  r.pot.color.set(o.cartCup||'#86a7a0')
  r.jacket.color.set(o.cartUrn||'#8c412b')
+ r.limiter.rotation.z=(40-tapRate(o))*.0946
  trolleyGauge(r,o)
  trolleyFlow(r,o)
  g.userData.use.label='Serving trolley · '+(o.portions?o.portions+(o.portions===1?' cup':' cups'):'Empty')
 }
-function trolleyFinishes(o,r,swatch){
+function trolleyFinishes(o,r,swatch,dial){
  return '<div class="poufOptions">'+swatch('cartFrame','Frame',r.frame.color)+swatch('cartMetal','Trim',r.rim.color)+swatch('cartGrip','Grip',r.hide.color)+swatch('cartCup','Pottery',r.pot.color)+swatch('cartUrn','Flask',r.jacket.color)+'</div>'+
- '<label class="finishLine">Dial<input id="cartMark" maxlength="10" type="text" placeholder="ASTER" value="'+esc(o.inscription||'')+'"></label>'
+ '<label class="finishLine">Dial<input id="cartMark" maxlength="10" type="text" placeholder="ASTER" value="'+esc(o.inscription||'')+'"></label>'+
+ dial('tapRate','Flow',20,60,tapRate(o),' ml/s',5)
 }
 function trolleyCamera(o,detail){
- const sign=Math.sign(o.x),yaw=detail?o.angle*pi/2:-sign*pi/2+sign*(o.z>3?-.33:.33)
- const dist=detail?.72:1.39,alt=detail?1.29:1.42
+ const sign=Math.sign(o.x),atTap=cartVisit&&o.room===0&&o.portions
+ const yaw=atTap?o.angle*pi/2-(detail?.137:.48):detail?o.angle*pi/2:-sign*pi/2+sign*(o.z>3?-.33:.33)
+ const dist=atTap?(detail?.524:.941):detail?.72:1.39,alt=atTap?(detail?1.325:1.539):detail?1.29:1.42
  faceRoom(o.room,o.x+dist*Math.sin(yaw),alt,o.z+dist*Math.cos(yaw),yaw,Math.atan2((detail?1.033:.652)-alt,dist))
 }
 
@@ -141269,32 +141336,62 @@ function trolleyJob(galley){
    carts.map(o=>'No. '+o.id+' · '+(o.room<0?'Stored':roomName(o.room))+' · '+(o.portions?o.portions+' left':o.room===home?'Ready to brew':'Refill in galley')).join(' / '),
   actions}
 }
+// The pivoting shoe stays level while its axle follows the lever arc.
+// A press and its reversal share a single travel coordinate. Reopening
+// mid-release picks up the moving glove without teleporting to the tap.
+const tapReach=.52,tapStroke=.19
+function cartPress(d,reduced){
+ if(d.o.room!==0||!d.o.portions||reduced){d.hand=null;return}
+ const yaw=d.o.angle*pi/2,amount=easeStep(d.travel/tapReach)
+ d.r.padShade.visible=amount>.92
+ d.r.padShade.material.opacity=.6*easeStep((amount-.92)/.08)
+ const q=new T.Quaternion().setFromEuler(new T.Euler(-.064,yaw+.56,.29,'YXZ'))
+ const hips=V(.044,.882,.935).applyAxisAngle(upAxis,yaw).add(V(d.o.x,0,d.o.z))
+ const goal={point:d.r.pad.localToWorld(V(0,.0134,0)),amount,q,curl:.69,press:true,
+  anchor:d.touch??=indexContact(q,upAxis)}
+ d.hand={kind:'tapPress',hips,yaw,fold:.432+.073*amount,goal}
+}
+function cartArm(job,wrist,orientation,right,forward){
+ const u=job.goal.amount,arc=Math.sin(pi*u)
+ wrist.y+=.215*arc
+ wrist.addScaledVector(forward,.093*arc).addScaledVector(right,-.031*arc)
+ orientation.multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),.574*arc))
+}
 function cartTick(dt){
  const d=cartVisit
  trolleyCamera(d.o,!d.wide)
+ const prior=d.travel||0
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const end=tapReach+tapStroke
+ d.travel=reduced?(d.running?end:0):clamp(prior+(d.running?dt:-dt*1.45),0,end)
+ d.depth=easeStep((d.travel-tapReach)/tapStroke)
  if(d.running){
-  d.ml=Math.min(200,d.ml+dt*40)
+  const open=reduced?dt:Math.min(dt,Math.max(0,prior+dt-end))
+  d.ml=Math.min(200,d.ml+open*tapRate(d.o))
   if(d.ml>=200)d.running=false
   cartReadout()
  }
- trolleyFlow(d.r,d.o,d.ml,d.running)
+ trolleyFlow(d.r,d.o,d.ml,d.running&&d.depth===1,d.depth)
+ cartPress(d,reduced)
 }
 function cartLens(){
  const b=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
  const w=phone?innerWidth:b.left,h=Math.max(150,(phone?b.top:innerHeight)-110)
- const scale=cartVisit.wide?Math.max(.53/w,.562/h):Math.max(.462/w,.351/h)
+ const serve=cartVisit.o.room===0&&cartVisit.o.portions
+ const scale=cartVisit.wide?(serve?Math.max(.61/w,.72/h):Math.max(.53/w,.562/h)):
+  serve?Math.max(.60/w,.444/h):Math.max(.462/w,.351/h)
  return 360/pi*Math.atan(innerHeight*scale)
 }
-function cartGood(d){return d.ml>=165&&d.ml<=190}
+function cartGood(d){return d.ml>=165-1e-7&&d.ml<=190+1e-7}
 function cartReadout(){
  const d=cartVisit
  if(!d?.o.portions||d.o.room!==0)return
  const meter=$('#cartLevel')
  meter.value=d.ml
- $('#cartAmount').textContent=Math.floor(d.ml)+' ml · '+(cartGood(d)?'In range':d.ml<165?'Aim for 165–190':'Full cup')
+ $('#cartAmount').textContent=Math.floor(d.ml+1e-7)+' ml · '+(cartGood(d)?'In range':d.ml<165?'Aim for 165–190':'Full cup')+' · '+tapRate(d.o)+' ml/s'
  $('#cartPour').disabled=d.ml>=200
- $('#cartPour').textContent=d.running?'Stop':d.ml?'Top up':'Pour'
- $('#cartServe').disabled=d.running||d.ml<150
+ $('#cartPour').textContent=d.running?(d.depth===1?'Stop':'Cancel pour'):d.ml?'Top up':'Pour'
+ $('#cartServe').disabled=d.running||d.ml<150-1e-7
  $('#cartReset').disabled=!d.ml
 }
 function cartSwitch(){
@@ -141306,7 +141403,20 @@ function cartSwitch(){
 function cartTap(e){
  const d=cartVisit
  aimRefit(e)
- if(picker.intersectObject(d.r.lever,true).length||picker.intersectObject(d.r.cup,true).length)cartSwitch()
+ if(d.press||(!picker.intersectObject(d.r.lever,true).length&&!picker.intersectObject(d.r.cup,true).length))return
+ cartSwitch()
+ if(d.running){
+  e.currentTarget.setPointerCapture(e.pointerId)
+  d.press={id:e.pointerId,start:e.timeStamp,x:e.clientX,y:e.clientY}
+ }
+}
+function releaseCart(e,lost=false){
+ const d=cartVisit
+ if(!d?.press||d.press.id!==e.pointerId)return
+ const held=e.timeStamp-d.press.start>=320
+ const moved=Math.hypot(e.clientX-d.press.x,e.clientY-d.press.y)>16
+ d.press=null
+ if(d.running&&(lost||held||moved))cartSwitch()
 }
 function cartStock(d,mint){
  const o=d.o
@@ -141318,7 +141428,7 @@ function cartStock(d,mint){
  persist();ping(514,.4);cartPanel()
 }
 function cartServe(d){
- if(cartVisit!==d||d.o.room!==0||d.running||d.ml<150||!d.o.portions)return
+ if(cartVisit!==d||d.o.room!==0||d.running||d.ml<150-1e-7||!d.o.portions)return
  const good=cartGood(d),prize=good&&!life.jobs.includes('teaRound')
  if(prize){life.jobs.push('teaRound');save.loom.yarn++;save.loom.dye++}
  d.o.portions--
@@ -141340,10 +141450,10 @@ function cartPanel(){
  card('Tea service · '+o.id,
   '<div class="refitNav">'+btn('View',d.wide?'Close up':'Whole trolley')+btn('Edit','Move & finish')+'</div>'+
   '<div class="refitBody"><strong>'+roomName(o.room)+' · '+status+'</strong>'+
-  (pouring?'<small>Tap the lever or press Pour, then stop in the gold band. One serving replaces the tea in your desk mug.</small>'+
+  (pouring?'<small>Hold the lever or mug. Release in gold, or tap to start and stop.</small>'+
     '<div class="cartMeter"><input type="range" id="cartLevel" aria-label="Millilitres" min="0" max="200" step="1" value="0"></div>'+
     '<strong id="cartAmount"></strong><div class="refitNav">'+btn('Pour','Pour')+btn('Reset','Retry')+'</div>'+
-    '<small>Serve from 150 ml. A precise pour earns yarn and dye once. Retry and cancel keep your portion.</small>':
+    '<small>150 ml to replace your desk drink. Gold earns yarn and dye once. Retry is free.</small>':
    brew?'<small>Each brew fills two cups. Uses 0.4 L of water and one portion from your pantry.</small><div class="refitNav">'+
     btn('Fruit','Fruit · '+orchardStock(),!orchardStock()||voyage.water<.4)+btn('Mint','Mint · '+save.mint,!save.mint||voyage.water<.4)+'</div><small>'+num(voyage.water,1)+' L available'+(voyage.water<.4?' · Top up at Supplies':!orchardStock()&&!save.mint?' · Grow fruit or harvest mint':'')+'</small>':
     '<small>Choose a clear place in '+roomName(move)+', then Confirm. The serving tap needs to face the aisle.</small>')+
@@ -217037,8 +217147,9 @@ function poseExplorer(milling=null,dryer=null){
  const rubbing=typeof refit!=='undefined'&&refit?.oil?.rub
  const writing=fieldRead?.sketch?.writer||fieldRead?.flip?.writer
  const trying=bootEdit?.tab==='fit'
- const e=explorer,job=dryer||milling||writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=fittingMark?fittingMark.eye:trying?fittingEye():cabinEye.position
- e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!dryer&&!milling&&!trying&&!fittingMark&&!job?.bookTray&&job?.kind!=='lucent'&&$('#shop')&&refit?.view!=='shadeSelf'&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
+ const pressingTap=cartVisit?.hand
+ const e=explorer,job=pressingTap||dryer||milling||writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=fittingMark?fittingMark.eye:trying?fittingEye():cabinEye.position
+ e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!pressingTap&&!dryer&&!milling&&!trying&&!fittingMark&&!job?.bookTray&&job?.kind!=='lucent'&&$('#shop')&&refit?.view!=='shadeSelf'&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['pump','packet','dryReach','filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  // The workshop hides the body while testing the supported cloth.
  if(typeof checkDraft!=='undefined'&&checkDraft)applySofaWeight(checkDraft.pressure)
@@ -217055,7 +217166,7 @@ function poseExplorer(milling=null,dryer=null){
  const drawing=pressingLamp||(job?.kind==='curtainPull'||job?.kind==='lampPull')&&job.hips
  const picking=drawing||rubbing||plucking||whisking||service||(job?.kind==='rugRun'||job?.kind==='coatCare'||job?.kind==='softFetch')&&job.hips||job?.kind==='carryApple'||quartering||handling
  const filtering=dryer||job?.kind==='filterCare'&&job.hips
- const brewing=(job?.kind==='supperLift'||job?.kind==='cards'||job?.kind==='espresso'||job?.kind==='oven'||job?.kind==='herb'||job?.kind==='canister'||job?.kind==='irrigation')&&job.hips
+ const brewing=pressingTap||(job?.kind==='supperLift'||job?.kind==='cards'||job?.kind==='espresso'||job?.kind==='oven'||job?.kind==='herb'||job?.kind==='canister'||job?.kind==='irrigation')&&job.hips
  const unpacking=(job?.kind==='pressSlide'||job?.kind==='sewingTray'||job?.kind==='flatfile'||job?.kind==='keepsake'||job?.kind==='blanketDrawer'||job?.kind==='scarfDrawer'||job?.kind==='inkDrawer'||job?.kind==='cardDrawer'||job?.kind==='fobDrawer')&&job.hips
  const pouring=job?.kind==='portion',pulling=unpacking||job?.kind==='pantry'||job?.kind==='surveyTray',stirring=whisking||job?.kind==='simmer'
  if(unpacking||filtering||brewing||picking||pouring||stirring&&job.hips)e.pace=0
@@ -217111,7 +217222,7 @@ function poseExplorer(milling=null,dryer=null){
  const glance=sitting==='sit'&&!operating&&!reading?clamp(cabinPose.yaw-yaw,-1.56,1.56):0
  const twist=job?.kind==='corner'?(job.bookTray?-.385:.385)*job.bend/.23:readingLamp?.36*job.look:job?.library?job.glance||0:reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
  const turn=visiting?-job.invite.sign*1.01*job.beside:job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.left?.92:-.92,job.turn||0):twist
- e.chest.position.copy(hips);e.chest.rotation.set(unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?job.lean:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
+ e.chest.position.copy(hips);e.chest.rotation.set(pressingTap||unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?job.lean:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
  if(job?.kind==='packet')e.chest.rotation.y+=.2*job.swing
  if(watching)e.chest.rotation.set(watching.angle,yaw+watching.turn,0,'YXZ')
  if(bedRest)e.chest.rotation.x=bedRest.recline
@@ -217329,7 +217440,8 @@ function poseExplorer(milling=null,dryer=null){
    curl+=goal.amount*(goal.curl-curl)
   }
   if(job?.kind==='duet'&&reaching)wrist.y+=.221*Math.sin(pi*goal.amount)
-  if(brewing&&reaching)wrist.y+=(job.kind==='cards'?.158:.19)*Math.sin(pi*goal.amount)
+  if(pressingTap&&reaching)cartArm(job,wrist,orientation,right,forward)
+  else if(brewing&&reaching)wrist.y+=(job.kind==='cards'?.158:.19)*Math.sin(pi*goal.amount)
   if(whisking&&reaching){
    wrist.y+=.19*Math.sin(pi*goal.amount)
    wrist.addScaledVector(right,.038*easeStep((goal.amount-.57)/.23)*(1-easeStep((goal.amount-.88)/.12)))
@@ -217387,6 +217499,7 @@ function poseExplorer(milling=null,dryer=null){
   if(reading?.visit&&s===1)pole.lerp(V(.18,-1,.34).applyAxisAngle(upAxis,yaw-pi/2),reading.visit.f)
   if(filtering)pole.lerp(V(s,.29,.1),easeStep(job.progress))
   if(picking&&reaching)pole.copy(right).multiplyScalar(.95*s).addScaledVector(forward,-.99).addScaledVector(upAxis,-.48)
+  if(pressingTap&&reaching)pole.copy(right).multiplyScalar(.69).addScaledVector(forward,-.63).addScaledVector(upAxis,-.74)
   if(rubbing&&reaching)pole.copy(right).multiplyScalar(1.39).addScaledVector(forward,-.9).addScaledVector(upAxis,.29)
   if(whisking&&reaching)pole.copy(right).multiplyScalar(.77).addScaledVector(forward,-.75).addScaledVector(upAxis,-.65)
   if(service)pole.copy(right).multiplyScalar(.31*s).addScaledVector(forward,-.32).addScaledVector(upAxis,-1)
@@ -220324,6 +220437,7 @@ $('#view').onpointerdown=e=>{
  pressStart=[e.clientX,e.clientY];e.target.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]
 }
 $('#view').onpointerup=e=>{
+ if(cartVisit?.press)return releaseCart(e)
  if(earStroke?.id===e.pointerId){earStroke=null;return}
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'up')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'up')
@@ -220429,6 +220543,7 @@ $('#view').onpointerup=e=>{
  pressStart=null;drag=null
 }
 $('#view').onlostpointercapture=e=>{
+ if(cartVisit?.press)return releaseCart(e,true)
  if(earStroke?.id===e.pointerId){earStroke=null;return}
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'lost')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'lost')
