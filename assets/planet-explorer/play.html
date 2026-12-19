@@ -107603,6 +107603,7 @@ function homeProjects(){
    tip:'A new table costs 50 CR. Pick your own colours or collect swatches by grooming a companion and growing flowers. Use Alternate for stripes.',
    actions:[['Weave shelf',openTeaShelf],['Window garden',()=>backHome('garden')],['Hand loom',weave]]},
   gardenBandJob(edit),
+  buffedJob(edit),
   {id:'cabinetSpray',name:'Morning posy',place:'Private bedroom · Cabinet flowers',prize:'1 seed + daily dye',
    path:'M7 11h10c-2 3 5 10-5 10S9 14 7 11zM12 11V6M12 10Q3 10 4 4Q9 4 12 10M13 9Q15 4 20 5Q19 10 13 9M12 6a2 2 0 1 1 0-4 2 2 0 0 1 0 4',
    text:'Fit a linen cabinet. Harvest the window garden and arrange at least one garden bloom in the vase. Save it and sleep eight hours under Wind down.',
@@ -165562,7 +165563,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -165765,6 +165766,7 @@ function aimRefit(e){
  picker.far=11
 }
 function selectFitting(e){
+ if(shapingDeck())return tracePolish(e,true)
  if(refit.id===pendantID)return gripPendant(e)
  if(refit.damask||refit.decal||refit.joinPage)return
  if(refit.id===stepID)return
@@ -165855,6 +165857,7 @@ function selectFitting(e){
  }
 }
 function moveFitting(e){
+ if(shapingDeck())return tracePolish(e,false)
  if(refit.id===pendantID)return movePendant(e)
  if(refit.id===stepID)return
  if(refit.id===rackID)return
@@ -165902,6 +165905,7 @@ function moveFitting(e){
  return true
 }
 function chooseFitting(e){
+ if(shapingDeck()){refit.pick=null;return}
  if(refit.decal)return
  if(refit.id===pendantID)return releasePendant(e)
  if(refit.id===stepID)return
@@ -184553,6 +184557,7 @@ function daylightAnchor(){
  behindStop=null
  roomCover.color.set(0xffebd0)
  lightBerth(p)
+ followDeckLights()
  aimPendant(p)
  if(!i&&!diningBeam.intensity)aimDraught(p)
  else if(deskLamp)deskLamp.lastDepth=-Infinity
@@ -205793,9 +205798,210 @@ function plankShader(shader){
 }
 // Surface coordinates stay in metres as pieces are sawn or the bay is moved.
 // Each corridor section keeps its own knot pattern, with one continuous border.
+// Track the bright apertures that a rough timber surface can see
+// outside the screen. No second room render or texture allocation.
+// Each floor reads its own live circuit even when seen across a hatch.
+const floorSources=new Map()
+// The centreline is sampled in metres along this floor. Crossway
+// samples stay fixed to the ship as new modules extend either end.
+// A single sweep is one edit, regardless of pointer event frequency.
+function buffPosition(e){
+ const {id}=refit
+ aimRefit(e)
+ const hits=picker.intersectObjects(fittingsByName.get(id).targets,false)
+ const hit=hits.find(h=>h.object.geometry.attributes.saw&&h.face.normal.y>.8)
+ if(!hit)return null
+ const p=hit.object.worldToLocal(hit.point.clone()),cross=id==='crossway:floor'
+ return {u:31.5+(cross?hit.point.x:p.z*4),x:Math.round(p.x*100)}
+}
+function tracePolish(e,start){
+ const r=refit
+ if(!start&&r.pick?.clothId!==e.pointerId)return true
+ const p=buffPosition(e)
+ if(!p){
+  $('#fitNote').textContent='Touch the boards on this deck to shape the path.'
+  return true
+ }
+ if(start){
+  recordFinish()
+  r.pick={clothId:e.pointerId,last:p}
+ }
+ const v=r.parts[r.id]??={},a=r.pick.last,route=v.buffRoute??={}
+ const n=Math.ceil(Math.abs(p.u-a.u)*2)||1
+ const wide=r.id==='crossway:floor'?1.62:3.65
+ for(let k=1;k<=n;k++){
+  const at=T.MathUtils.lerp(a.u,p.u,k/n)
+  const target=T.MathUtils.lerp(a.x,p.x,k/n)-(v.offsetBuff??0)
+  for(let i=Math.max(0,Math.floor(at-wide));i<=Math.min(63,at+wide);i++){
+   const influence=1-T.MathUtils.smoothstep(Math.abs(at-i),.54,wide)
+   if(!influence)continue
+   route[i]=Math.round(T.MathUtils.lerp(route[i]||0,target,influence))
+  }
+ }
+ r.pick.last=p
+ setBuffPath(deckSources(r.id),v,r.id)
+ $('#fitNote').textContent='Drag again to refine the curve. Preview hides the guides.'
+ return true
+}
+function setBuffPath(u,v,id){
+ const limit=id==='crossway:floor'?2.39:3.19
+ for(let j=0;j<64;j++)u.route[j]=clamp(((v.buffRoute?.[j]||0)+(v.offsetBuff??0))*.01,-limit,limit)
+}
+function shapingDeck(){
+ return refit?.joinPage==='buff'&&refit.shapeBuff
+}
+
+function deckSources(id){
+ const room=id.split(':')[0]
+ if(!floorSources.has(room))floorSources.set(room,{
+  route:new Float32Array(64),guide:{value:0},
+  row:new T.Vector4(),glass:new T.Vector4(),sky:new T.Color(),
+  left:new T.Color(),right:new T.Color(),lamp:V(),paper:new T.Color()
+ })
+ return floorSources.get(room)
+}
+function followDeckLights(){
+ for(const [room,u] of floorSources){
+  u.guide.value=shapingDeck()&&room===refit.id.split(':')[0]?1:0
+  const cross=room==='crossway',command=room==='floor'
+  if(!cross&&!command&&!save.rooms.includes(room)&&room!==staging)continue
+  if(cross){
+   u.row.set(walkOptics.x-.04,walkWash.w,walkOptics.y,1)
+   u.glass.copy(walkWash)
+   u.left.copy(walkTint);u.right.copy(strip.color)
+   const lamp=alcove?.lamp
+   if(lamp){
+    lamp.light.getWorldPosition(u.lamp)
+    u.paper.copy(lamp.light.color).multiplyScalar(lamp.light.intensity)
+   }
+   continue
+  }
+  if(command){
+   u.row.set(3.21,0,0,0)
+   for(const [id,light] of [['portCeiling',u.left],['starCeiling',u.right]]){
+    const source=rails.get(id)?.lamps[0]
+    if(source)light.copy(source.color).multiplyScalar(source.intensity/source.userData.power*(source.userData.meanGain??1))
+   }
+   u.glass.set(-4.468,0,portBlind.centre,2.38)
+   u.sky.setRGB(.62,.76,1).multiplyScalar(portBlind.transmission*(cabinEvening()?.16:.53))
+   continue
+  }
+  const c=circuits.get(room+':lamplight')
+  if(!c)continue
+  u.row.set(c.lights[0].light.position.y+.065,0,0,2)
+  u.left.copy(c.opal.color);u.right.copy(c.trim.color)
+  const pane=panes.get(room)
+  if(!pane){u.sky.setScalar(0);continue}
+  const o=room==='bedroom'?bedOpening():null,film=pane.material.uniforms
+  const transmission=1-film.absorption.value
+  u.glass.set(3.18,o?.centre??0,1.86,o?.half??pane.geometry.parameters.width*.5)
+  u.sky.setRGB(.62,.76,1).lerp(film.ink.value,.58*(1-transmission))
+   .multiplyScalar(transmission*(cabinEvening()?.14:.44))
+ }
+}
+// Hit coordinates run across and along the boards. Convolve the
+// mirrored ray with finite discs and strip diffusers. A long grazing
+// reflection spreads in the plane of incidence. Broadening also
+// reduces the peak so coarser timber never becomes a light source.
+const buffedDeck=`
+ uniform vec4 deckRow,deckPane,burnish;
+ uniform vec4 deckRoute[16];
+ uniform float traceDeck;
+ float wipeKnot(int n){
+  n=clamp(n,0,63);
+  return deckRoute[n/4][n%4];
+ }
+ float wipeAxis(float z){
+  float s=31.5+z*(deckRow.w==1.?1.:4.);
+  int i=int(floor(s));
+  float t=fract(s),q=1.-t;
+  // Cubic B-spline. Filter the sides too, so a kink under a door
+  // never becomes a vertical highlight on either side of the rail.
+  return (wipeKnot(i-1)*q*q*q+wipeKnot(i)*(4.-6.*t*t+3.*t*t*t)
+    +wipeKnot(i+1)*(4.-6.*q*q+3.*q*q*q)+wipeKnot(i+2)*t*t*t)/6.;
+ }
+ uniform vec3 deckLeft,deckRight,deckSky,deckPaper;
+ uniform vec3 deckBed;
+ varying vec3 deckView;
+ float floorDisc(vec2 delta,vec2 along,float cosine,float blur,float radius){
+  float axis=dot(delta,along);
+  float across=delta.x*along.y-delta.y*along.x;
+  float r=radius*radius,b=blur*blur;
+  vec2 extent=vec2(r+b,r+b/(cosine*cosine));
+  vec2 d=vec2(across*across,axis*axis)/extent;
+  return exp2(-1.52*(d.x+d.y))*r*inversesqrt(extent.x*extent.y);
+ }
+ float floorRail(vec2 uv,float span,float width,float blur,vec2 ray){
+  vec2 blur2=vec2(width,.042)+blur*sqrt(1.+ray*ray);
+  vec2 d=vec2(uv.x,max(0.,abs(uv.y)-span))/blur2;
+  return exp2(-1.64*dot(d,d))*width/blur2.x;
+ }
+ vec3 floorReturn(vec2 pt,vec3 eye,float gloss,float buff,float grain,float lip,float wire){
+  float h=max(.06,eye.y),distanceToEye=length(eye);
+  vec2 ray=-eye.xz/h;
+  float c=clamp(h/max(.06,distanceToEye),.105,1.);
+  vec2 axis=ray/max(.0001,length(ray));
+  float spread=.009+.171*gloss*gloss;
+  float fresnel=.052+.71*pow(1.-c,3.6);
+  float weight=(.59+.87*buff)*fresnel*(1.-.51*lip)*(.94+.13*grain);
+  weight*=1.-smoothstep(.7,1.,gloss);
+  weight*=1.-smoothstep(10.,17.,distanceToEye);
+  vec3 sum=vec3(0.);
+  if(weight<.0001||eye.y<=0.)return sum;
+  // Follow the figuring rather than the individual pixel normals.
+  ray.x+=grain*(.005+.008*gloss)/c;
+  vec2 reach=pt+ray*deckRow.x;
+  float blur=spread*deckRow.x/c;
+  bool passage=deckRow.w==1.;
+  if(passage){
+   // The two lights nearest the reflected sightline need not be
+   // the two lights directly over this board.
+   float stepX=7./3.,start=floor(reach.y/stepX);
+   for(int i=0;i<2;i++){
+    float k=start+float(i);
+    if(abs(k)>deckRow.y)continue;
+    float flux=k<0.?deckPane.x:(k>0.?deckPane.z:deckPane.y);
+    float gain=.34+.66*smoothstep(.12,.86,c+deckRow.z*.38);
+    sum+=deckLeft*(4.5*gain*flux*floorDisc(reach-vec2(0.,k*stepX),axis,c,blur,.241));
+   }
+   vec2 track=pt+ray*3.226;
+   float span=(deckRow.y-1.)*stepX+3.26;
+   float cut=abs(track.y-7.*floor(.5+track.y/7.));
+   float joint=abs(cut-2.211*floor(.5+cut/2.211));
+   float rail=1.-.54*smoothstep(.984,1.109,joint)/(1.+blur*8.);
+   sum+=deckRight*(2.05*rail*floorRail(vec2(abs(track.x)-1.17,track.y),span,.064,3.226*spread/c,ray));
+   vec3 lamp=vec3(7.45-deckBed.z,deckBed.x,deckBed.y-.04);
+   sum+=deckPaper*1.61*floorDisc(pt+lamp.z*ray-lamp.xy,axis,c,spread*lamp.z/c,.214);
+  }else{
+   bool mainDeck=deckRow.w==0.;
+   if(!mainDeck){
+    for(int j=-1;j<=1;j++){
+     sum+=deckLeft*1.36*floorDisc(reach-vec2(0.,-.01+float(j)*1.69),axis,c,blur,.281);
+    }
+   }
+   vec2 track=pt+ray*(mainDeck?3.185:3.27);
+   float rail=floorRail(vec2(abs(track.x)-1.815,track.y),mainDeck?4.15:3.26,mainDeck?.084:.055,spread*3.24/c,ray);
+   sum+=rail*(mainDeck?(track.x<0.?deckLeft:deckRight):deckRight)*2.32;
+   // Smart film, the blind and the bedroom curtains attenuate the
+   // same aperture as the cabin. Blur each edge in the pane plane.
+   float t=(deckPane.x-pt.y)/(sign(ray.y)*max(.001,abs(ray.y))+.00001);
+   if(t>0.&&t<6.&&deckPane.w>.001){
+    float b=.034+spread*t/c;
+    vec2 gap=abs(vec2(pt.x+ray.x*t-deckPane.y,t+.039-deckPane.z))-vec2(deckPane.w,1.04);
+    vec2 inside=1.-smoothstep(vec2(-b),vec2(b),gap);
+    sum+=deckSky*(inside.x*inside.y*min(1.,deckPane.w/b));
+   }
+  }
+  return sum*weight*(1.+wire*.34);
+ }
+`
 function deckSettings(m,id,v){
  const settings=m.userData.deckCut??={stripe:new T.Vector2(),grade:new T.Vector4(),band:new T.Vector4(),metal:new T.Color(),ink:new T.Color()}
  const aisle=id==='floor',cross=id==='crossway:floor'
+ settings.sources=deckSources(id)
+ setBuffPath(settings.sources,v,id)
+ settings.polish??=new T.Vector4()
+ settings.polish.set((v.buff??48)*.01,(v.swath??154)*.005,(v.offsetBuff??0)*.01,(v.featherBuff??42)*.01)
  settings.grade.set((v.wear??32)*.01,(v.mismatch??36)*.01,cross?1:0,aisle?.72:cross?1.08:.91)
  settings.stripe.set((v.alternate??0)*.01,(v.starCut??46)*.01)
  settings.band.set((v.bandWidth??0)*.01,(v.bandCentre??bandCentre(id))*.01,(v.moduleLength??38)*.01,(v.diamond??60)*.01)
@@ -205811,14 +206017,18 @@ function joinedFloor(shader){
 function deckGrain(shader){
  mappedShader(shader)
  const kit=this.userData.deckCut
+ const f=kit.sources
+ Object.assign(shader.uniforms,{deckRoute:{value:f.route},traceDeck:f.guide,deckRow:{value:f.row},deckPane:{value:f.glass},deckSky:{value:f.sky},
+  deckLeft:{value:f.left},deckRight:{value:f.right},deckBed:{value:f.lamp},deckPaper:{value:f.paper},burnish:{value:kit.polish}})
  Object.assign(shader.uniforms,{stripeDepth:{value:kit.stripe},deckGrade:{value:kit.grade},border:{value:kit.band},borderWire:{value:kit.metal},borderWood:{value:kit.ink}})
  const link='varying vec4 vDeck,vCut; uniform vec4 deckGrade;\n'
- shader.vertexShader=link+'attribute vec2 saw;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+ shader.vertexShader=link+'varying vec3 deckView; attribute vec2 saw;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
   #include <begin_vertex>
   vDeck=vec4(position.x,position.z+deckGrade.z*modelMatrix[3].x,uv);
   vCut=vec4(uv1,saw);
+  deckView=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix)-position;
  `)
- shader.fragmentShader=link+`
+ shader.fragmentShader=link+buffedDeck+`
  uniform vec4 border;
  uniform vec2 stripeDepth;
  uniform vec3 borderWire,borderWood;
@@ -205882,7 +206092,12 @@ function deckGrain(shader){
   // Maintain a broad lobe under the collimated window beam. Preserve
   // gloss adjustment on oiled boards and the satin edge of the metal.
   float gloss=roughnessFactor+.083+.054*lip-.055*traffic-.022*ribbon;
-  float finish=mix(gloss,.355,wire);
+  float padEdge=max(.027,burnish.w*burnish.y);
+  float swept=abs(vDeck.x-wipeAxis(vDeck.y));
+  float dist=swept+.013*ribbon+.004*pore+.009*ripple;
+  float passWeight=1.-smoothstep(burnish.y-padEdge,burnish.y+padEdge,dist);
+  float buff=burnish.x*(.19+.81*passWeight);
+  float finish=mix(max(.105,gloss-.226*buff),.355,wire);
   roughnessFactor=min(1.,sqrt(sqrt(pow4(finish)+variance+.007)));
   metalnessFactor=mix(metalnessFactor,.78,wire);
   #include <lights_physical_fragment>
@@ -205892,6 +206107,16 @@ function deckGrain(shader){
   float peak=max(glint.r,max(glint.g,glint.b));
   float roll=mix(7.8,2.8,wire);
   reflectedLight.directSpecular/=1.+roll*max(0.,peak-.028);
+  vec3 sheenLight=floorReturn(vDeck.xy,deckView,max(.126,finish),buff,ribbon+.28*pore,lip,wire);
+  reflectedLight.directSpecular+=sheenLight*(.84+.39*stock.b)/(1.+sheenLight*1.3);
+  // A temporary sewing-style guide is projected only on timber.
+  float guideAA=max(.003,fwidth(swept));
+  if(traceDeck>.5){
+   float edging=plankLine(abs(swept-burnish.y),.007+guideAA*.44,guideAA);
+   float stroke=plankLine(swept,.008+guideAA*.5,guideAA);
+   totalEmissiveRadiance+=vec3(.18,.75,.68)*(.48*edging+.037*passWeight)
+    +vec3(.98,.62,.26)*stroke*(.27+.43*smoothstep(-.1,.1,cos(vDeck.y*29.)));
+  }
  `)
 }
 
@@ -205953,6 +206178,30 @@ function bandInks(){
 function gardenBorder(v){
  return v?.bandWidth>0&&v.diamond!==0&&bandInks().includes(v.bandWood)
 }
+function timberDecks(){
+ return ['floor','crossway:floor',...save.rooms.map(k=>k+':floor')].filter(k=>isWood(k,save.interiors?.[k]))
+}
+function drawnPath(v){
+ return (v?.buff??48)>0&&Object.keys(v?.buffRoute||{}).length>0
+}
+function buffedPrize(){
+ if(life.jobs.includes('buffed'))return
+ if(!timberDecks().some(k=>save.interiors[k]?.oil&&drawnPath(save.interiors[k])))return
+ life.jobs.push('buffed')
+ save.seeds++
+ save.loom.dye++
+ return 'A path of light · +1 seed and 1 dye'
+}
+function buffedJob(edit){
+ const decks=timberDecks(),part=k=>save.interiors?.[k]
+ const key=decks.find(k=>drawnPath(part(k))&&!part(k).oil)||decks.find(k=>part(k)?.oil)||decks[0]
+ const v=part(key)
+ return {id:'buffed',name:'A path of light',place:'Deck boards · Burnish',prize:'1 seed and 1 dye',
+  path:'M3 20C25 15 0 10 14 4M9 21C29 15 6 11 18 6M18 1v6M15 4h6',
+  text:'Choose Draw path and sweep across the timber. Keep Buffing above zero. On the same deck, choose Finishes, then Buff with linseed oil. Buff six rows, keep the coat and save your design.',
+  tip:!key?'Choose timber on a deck first.':v?.oil?'This floor already has a coat. Try Lamplight to see the sheen.':drawnPath(v)?'Your path is saved. Add oil to finish it.':'A first coat costs 1 flax. Earn it with Petal and brass.',
+  actions:[...(key?[['Burnish',edit(key,'joinBuff')],['Linseed oil',edit(key,'oilStart')]]:[['Deck boards',edit('floor')]]),['Petal and brass',()=>cabinJobs('gardenBand')]]}
+}
 function gardenBandPrize(){
  if(life.jobs.includes('gardenBand'))return
  const keys=['floor','crossway:floor',...save.rooms.map(k=>k+':floor')]
@@ -205962,7 +206211,7 @@ function gardenBandPrize(){
  return 'Petal and brass · +1 flax'
 }
 function gardenBandJob(edit){
- const key=['floor','crossway:floor',...save.rooms.map(k=>k+':floor')].find(k=>isWood(k,save.interiors?.[k]))
+ const key=timberDecks()[0]
  return {id:'gardenBand',name:'Petal and brass',place:'Deck boards · Marquetry',prize:'1 flax',
   path:'M2 4h20M2 20h20M2 7h20M2 17h20M4 12l8-4 8 4-8 4zM10 12l2-1 2 1-2 1z',
   text:'Harvest a window flower. Open Marquetry, lay a border and use a garden colour for the veneer. Leave the points visible and save your design. Use your flax to oil a timber surface.',
@@ -205974,7 +206223,8 @@ function joinRug(){
  return clothFor(bandRugId(refit.id))?.root
 }
 function joinPreview(pass){
- const rug=refit.joinLift&&joinRug()
+ const lifted=refit.joinPage==='buff'?!refit.buffShowRug||shapingDeck():refit.joinLift
+ const rug=lifted&&joinRug()
  const cover=rug?.visible?[rug]:[]
  if(rug||refit.joinClose)for(const pet of petModels)if(pet?.root.visible)cover.push(pet.root)
  for(const m of cover)m.visible=false
@@ -205982,6 +206232,14 @@ function joinPreview(pass){
 }
 function bandEye(){
  const r=refit,id=r.id,v=r.parts[id]||{},s=r.joinSide||1
+ if(r.joinPage==='buff'){
+  r.view='burnish'
+  const y=r.shapeBuff?2.03:r.joinClose?.66:1.61,tilt=r.shapeBuff?-.86:r.joinClose?-.288:-.462
+  if(id==='crossway:floor')standAt(-s*1.74,y,7.29,-s*pi/2,tilt)
+  else if(id==='floor')standAt(.32*s,y,2.97*s,s>0?0:pi,tilt)
+  else faceRoom(save.rooms.indexOf(id.split(':')[0])+1,.26*s,y,s>0?.51:6.02,s>0?pi:0,tilt)
+  return
+ }
  if(!r.joinClose){
   refitView(fittingsByName.get(id).view)
   return
@@ -205997,22 +206255,29 @@ function bandEye(){
 function bandAction(cmd,el){
  const r=refit,{parts,id}=r,v=parts[id]||{}
  if(!deckTimber(id)||!isWood(id,v))return
- if(cmd==='joinOpen'||cmd==='joinInlay'){
+ if(cmd==='joinDraw'){
+  r.shapeBuff=!r.shapeBuff
+ }else if(cmd==='joinBuff'){
+  r.joinClose=true;r.joinPage='buff';r.shapeBuff=r.buffShowRug=false
+ }else if(cmd==='joinOpen'||cmd==='joinInlay'){
   const inlay=cmd==='joinInlay'
   if(!r.joinPage){r.joinClose=inlay;r.joinSide=1}
   r.joinPage=inlay?'band':'planks'
  }else if(cmd==='joinBack'){
   r.joinPage=null;r.joinClose=r.joinLift=false
- }else if(cmd==='joinLift')r.joinLift=!r.joinLift
+ }else if(cmd==='joinLift'){
+  if(r.joinPage==='buff')r.buffShowRug=!r.buffShowRug
+  else r.joinLift=!r.joinLift
+ }
  else if(cmd==='joinLens')r.joinClose=!r.joinClose
- else if(cmd==='joinSide'){r.joinSide=-(r.joinSide||1);r.joinClose=true}
+ else if(cmd==='joinSide'){r.joinSide=-(r.joinSide||1);if(r.joinPage!=='buff')r.joinClose=true}
  else if(cmd==='joinDye'||cmd==='joinLay'||cmd==='joinClear'){
   recordFinish()
   if(cmd==='joinDye')changeFinish({bandWood:bandInks()[+el.dataset.n],bandWidth:v.bandWidth||9})
   else if(cmd==='joinLay')changeFinish({bandWidth:v.bandWidth?0:9})
   else{
    const draft=parts[id]??={}
-   for(const k of r.joinPage==='band'?['bandWidth','bandCentre','moduleLength','diamond','starCut','bandMetal','bandWood']:['courses','joints','stagger','wear','mismatch','alternate'])delete draft[k]
+   for(const k of r.joinPage==='band'?['bandWidth','bandCentre','moduleLength','diamond','starCut','bandMetal','bandWood']:r.joinPage==='buff'?['buff','swath','offsetBuff','featherBuff','buffRoute']:['courses','joints','stagger','wear','mismatch','alternate'])delete draft[k]
    finishCabin()
   }
  }else return
@@ -206034,12 +206299,15 @@ function joinPanel(){
   setting('bandCentre','From centre',12,id==='floor'?115:id==='crossway:floor'?83:135,bandCentre(id),' cm')+
   setting('moduleLength','Repeat',12,94,38,' cm')+setting('diamond','Point length',0,100,60)+setting('starCut','Star taper',0,100,46):'')+
   (inks.length?'<div class="gardenVeneer"><small>Garden</small><div class="refitSwatches harvestInks">'+inks.map((c,i)=>btn('joinDye','','data-n="'+i+'" aria-label="Garden veneer '+c+'" aria-pressed="'+(c===v.bandWood)+'" style="background:'+c+'"')).join('')+'</div></div>':'<small>Harvest a window flower to add garden colours.</small>')
- const room=fittingsByName.get(id).room
+ const room=fittingsByName.get(id).room,polish=r.joinPage==='buff'
+ const shining='<div class="refitNav">'+tab('joinDraw',r.shapeBuff?'Preview':'Draw path',r.shapeBuff)+tab('day','Daylight',!cabinEvening())+tab('evening','Lamplight',cabinEvening())+'</div>'+
+  setting('buff','Buffing',0,100,48)+setting('swath','Path width',28,390,154,' cm')+
+  setting('offsetBuff','Offset',-170,170,0,' cm')+setting('featherBuff','Soft edge',4,100,42)
  card('Deck joinery','<div class="tiny">'+(room==='crossway'?'Crossway':room?plans[room][0]:'Command cabin')+'</div>'+
-  '<div class="refitNav">'+tab('joinOpen','Boards',!band)+tab('joinInlay','Marquetry',band)+'</div>'+
-  '<div class="refitBody"><div class="wallTools">'+(band?trim:timber)+'</div><small id="fitNote" aria-live="polite"></small></div>'+
-  '<div class="refitNav">'+btn('joinBack','Finishes')+btn('joinLens',r.joinClose?'Room view':'Close view')+btn('joinSide','Other side')+'</div>'+
-  '<div class="refitNav">'+btn('joinClear',band?'Reset border':'Reset boards')+(joinRug()?.visible?btn('joinLift',r.joinLift?'Show rug':'Lift rug'):'')+btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled'))+'</div>'+
+  '<div class="refitNav">'+tab('joinOpen','Boards',!band&&!polish)+tab('joinInlay','Marquetry',band)+tab('joinBuff','Burnish',polish)+'</div>'+
+  '<div class="refitBody"><div class="wallTools">'+(band?trim:polish?shining:timber)+'</div><small id="fitNote" aria-live="polite"></small></div>'+
+  '<div class="refitNav">'+btn('joinBack','Finishes')+(shapingDeck()?'':btn('joinLens',polish?r.joinClose?'Stand':'Low view':r.joinClose?'Room view':'Close view'))+btn('joinSide',polish?'Turn around':'Other side')+'</div>'+
+  '<div class="refitNav">'+btn('joinClear',band?'Reset border':polish?'Reset':'Reset boards')+(!shapingDeck()&&joinRug()?.visible?btn('joinLift',(polish?!r.buffShowRug:r.joinLift)?'Show rug':'Lift rug'):'')+btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled'))+'</div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save design'+oilCost(parts),'primary','data-cmd="save"')+'</div>','bespoke deckJoin')
  function note(){
   const draft=parts[id]||{}
@@ -206048,7 +206316,8 @@ function joinPanel(){
   const rugId=bandRugId(id)
   const half=rug?.visible?50*runnerSize(rugId,parts[rugId]||{}).width+100*Math.abs(rug.position.x):0
   const under=draft.bandWidth&&((draft.bandCentre??bandCentre(id))-.5*draft.bandWidth)<half
-  $('#fitNote').textContent=band?
+  $('#fitNote').textContent=polish?
+   shapingDeck()?'Drag along the boards to curve the path. Preview hides the guides.':(draft.oil?'Oil fills the pores. Buff along the grain to catch the light.':'Buff along the grain. For more sheen, use linseed oil in Finishes.'):band?
    (under&&!r.joinLift?'Lift the rug to see covered sections.':gardenBorder(draft)&&!life.jobs.includes('gardenBand')?'Save to earn 1 flax for Petal and brass.':'Paired strips sit flush beneath rugs and fittings.'):
    id==='floor'?'Aisle widths follow the fixed retaining rails.':
    Math.round((room==='crossway'?4900:6630)/lanes)+' mm boards · '+lanes*cuts+' pieces per section'
