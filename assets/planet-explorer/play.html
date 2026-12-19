@@ -3575,6 +3575,13 @@ body:has(#doing.passage) header{display:none}
  #shop.dryerShop .dryMeter{margin:3px 0 7px}
  #shop.dryerShop #dryTools .dial{margin:4px 0}
 }
+
+#shop.bespoke.footEdit .pipingDyes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+#shop.bespoke.footEdit .pipingDyes button{width:100%;height:32px;min-width:0;padding:0;border:1px solid #ffffff40}
+#shop.bespoke.footEdit button[data-cmd=footPick]{display:flex;flex-direction:column;gap:4px;font-variant-numeric:tabular-nums;font-size:11px;white-space:nowrap;padding:6px 5px;min-height:38px}
+#shop.footEdit #footTools .tiny{margin:8px 0 4px}
+#shop.footEdit #footTools .finishLine{margin:7px 0}
+#shop.footEdit #footTools small{display:block;margin:6px 0;line-height:1.4}
 </style></head>
 <body>
 <div id="launch">
@@ -3603,7 +3610,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">48.5 MB</small>
+ <small id="launchSize">48.6 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -3639,7 +3646,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 48.5 MB'
+   size.textContent=pc+'% of 48.6 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -82370,7 +82377,7 @@ function deskOptics(shader,dining=false,rinse=false){
 // A grazing source at the foot of the observation window. The plant pots,
 // controller shoes and armillary base block it even outside the camera.
 // Pack the current fittings once for all board finishes and mirror views.
-const sillBases=new Float32Array(9*4),sillCentre=V()
+const sillBases=new Float32Array(9*4),sillCentre=V(),sillSpill=new Float32Array(3)
 function projectSill(){
  let cursor=0
  function base(root,kind){
@@ -82391,9 +82398,11 @@ function installSillLight(){
  for(const key of ['standard','physical']){
   const s=T.ShaderLib[key]
   s.uniforms.sillBases={value:sillBases}
+  s.uniforms.sillSpill={value:sillSpill}
   s.fragmentShader=`
    #ifdef SILL_RECEIVER
    uniform vec4 sillBases[9];
+   uniform vec3 sillSpill;
    // Irradiance of a line at the surface is proportional to the interval
    // in sine space. Intersect the two tangent rays of a circular base with
    // the visible span of the straight diffuser before the rounded jambs.
@@ -82423,7 +82432,11 @@ function installSillLight(){
       float shoe=min(pad,max(0.,length(q)-.141));
       contact=max(contact,.36*exp2(-shoe*55.)+.48*exp2(-shoe*238.));
      }
-     foot*=1.-min(contact,.93);
+     // The curved ceramic shoulder screens part of the overhead
+     // illumination beyond the base. Let the penumbra travel with it.
+     float nearWall=exp2(-rim*13.);
+     foot*=1.-min(contact+.13*nearWall,.94);
+     foot*=1.-.16*exp2(-7.4*max(0.,length(q-vec2(.012,.041))-radius));
      float height=globe?.102:.227*item.z;
      float along=max(.001,q.y);
      float down=length(vec2(along,.1115*along/range));
@@ -82441,17 +82454,43 @@ function installSillLight(){
      // fraction by the projected height of the vessel at the aperture.
      glass*=1.-fade*block*min(.95,height*(pos.z+4.433)/(.09+1.65*along));
     }
+    // Occlusion under the two long edges of the flush carrier and
+    // beneath the window gasket. Both are stationary when a pot slides.
+    vec2 slot=abs(pos.xz-vec2(.265,-3.861))-vec2(.715,.0185);
+    float joint=length(max(slot,vec2(0.)));
+    foot*=1.-.42*exp2(-joint*385.)-.11*exp2(-joint*62.);
+    foot*=1.-.33*exp2(-range*23.);
     float top=smoothstep(.651,.667,pos.y);
     return mix(vec3(1.),vec3(track,glass,foot),top);
    }
    #endif
   `+s.fragmentShader.replace('#include <lights_fragment_begin>',`
     #ifdef SILL_RECEIVER
-     vec3 sillShade=sillLight(cameraPosition-vViewPosition*mat3(viewMatrix));
+     vec3 sillPos=cameraPosition-vViewPosition*mat3(viewMatrix);
+     vec3 sillShade=sillLight(sillPos);
     #endif
     #include <lights_fragment_begin>`).replace('#include <opaque_fragment>',`
     #ifdef SILL_RECEIVER
-     outgoingLight*=sillShade.z;
+     // Broad return off the bottom reveal. Integrate the edited
+     // brightness at both ends of each of the sixteen opal segments.
+     float gap=max(0.,sillPos.z+4.264);
+     float fall=gap*gap+.018;
+     float x=-1.787-sillPos.x;
+     float previous=x*inversesqrt(x*x+fall),sum=0.;
+     for(int i=0;i<16;i++){
+      x+=.223375;
+      float next=x*inversesqrt(x*x+fall);
+      sum+=(next-previous)*.5*(sillLevels[i]+sillLevels[i+1]);
+      previous=next;
+     }
+     float top=smoothstep(.65,.666,sillPos.y);
+     vec3 n=normal*mat3(viewMatrix);
+     float lift=top*max(0.,n.y)*(.082/fall)*sum;
+     outgoingLight+=lift*sillSpill*sillShade.x*diffuseColor.rgb;
+     outgoingLight*=sillShade.z*mix(1.,sillShade.y,.21*top);
+     // Submerged bead and the return below its rounded lip.
+     float groove=abs(sillPos.y-.609);
+     outgoingLight*=1.-.31*exp2(-max(0.,groove-.007)*440.);
     #endif
     #include <opaque_fragment>`)
  }
@@ -98471,6 +98510,179 @@ function setBlades(v={}){
  bank.instanceMatrix.needsUpdate=true
  bank.computeBoundingBox();bank.computeBoundingSphere()
 }
+// One long diffuser below the ledge and eight short lamps at deck level.
+// Keep an optical opening inside a wider face so a subpixel strip
+// contributes on both sides of a pixel boundary, including at a slant.
+const footFlux=new Float32Array(8*3)
+function fitGuide(root,x,y,z,length,index){
+ const upper=index<0
+ const lamp=upper?intake.guide:bright(0xffffff)
+ if(!upper)intake.feet[index]=lamp
+ const hw=length*.5,glass=upper?.0054:.0047
+ const face=cabinShader({
+  uniforms:{lightInk:{value:lamp.color},opening:{value:new T.Vector2(hw,glass)}},
+  transparent:true,premultipliedAlpha:true,blending:T.AdditiveBlending,depthWrite:false,
+  vertexShader:`
+   varying vec2 local;
+   void main(){
+    local=position.xy;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   varying vec2 local;
+   uniform vec2 opening;
+   uniform vec3 lightInk;
+   void main(){
+    float pixel=max(.00004,length(vec2(dFdx(local.y),dFdy(local.y))));
+    float edge=max(.00025,.59*fwidth(local.x));
+    float end=max(abs(local.x)-opening.x+opening.y,0.);
+    float radius=length(vec2(end,local.y));
+    float a=max(edge,.72*pixel);
+    float core=clamp((opening.y-radius)/a+.5,0.,1.);
+    float width=sqrt(.31*opening.y*opening.y+.35*pixel*pixel);
+    float far=exp(-.5*radius*radius/(width*width))*.72*opening.y/width;
+    float frost=mix(core,far,smoothstep(.4,1.25,pixel/opening.y));
+    float ribs=.045*cos(2480.*local.x)*(1.-smoothstep(.0003,.0016,edge));
+    float scatter=.105*exp(-radius*140.)*(1.-smoothstep(.012,.019,abs(local.y)));
+    gl_FragColor=vec4(lightInk*(frost*(.76+ribs)+scatter),0.);
+   }`
+ })
+ const lens=part(root,new T.PlaneGeometry(length+.036,.04),face,x,y,z)
+ lens.userData.finish='filterLight'
+ lens.userData.noShadow=true
+ // Metal end returns on the short gasket, with recessed retaining pins.
+ if(!upper)for(const s of [-1,1]){
+  const a=x+(hw+.018)*s
+  mill(root,titanium,a,y,z-.002,.015,.024,.005,.002)
+  tube(root,seam,a,y,z+.0008,.0027,.0011).rotation.x=pi/2
+ }
+}
+function footPlan(style,night=cabinEvening()){
+ const settings=style?.[night?'evening':'day']
+ const base=lightState(rails.get('filterLight'),style,night)
+ return Array.from({length:8},(_,k)=>{
+  const part=settings?.feet?.[k]
+  return {ink:part?.ink||base.color,gain:clamp(part?.gain??100,0,180)}
+ })
+}
+function lightGuides(settings,power){
+ const row=footPlan(settings)
+ for(const [i,{ink,gain}] of row.entries()){
+  const c=intake.feet[i].color.set(ink).multiplyScalar(.01*gain*power)
+  c.toArray(footFlux,3*i)
+  c.multiplyScalar(4.55).addScalar(.012)
+ }
+}
+
+// Individual trims inherit the circuit colour until explicitly painted.
+// Unedited lamps keep following later changes to the common light.
+function deckLampReady(parts){
+ const row=footPlan(parts.filterLight,true)
+ if(!(parts.lamplight?.level??100)||!(lightState(rails.get('filterLight'),parts.filterLight,true).level))return false
+ const paint=parts.filterLight?.evening?.feet
+ return row.some((v,i)=>paint?.[i]?.ink&&save.petalDyes?.includes(v.ink)&&v.gain>=100&&
+  row.some((b,j)=>j!==i&&b.gain<=40))
+}
+function deckLampPrize(){
+ if(life.jobs.includes('bloomSteps')||!deckLampReady(save.interiors))return ''
+ life.jobs.push('bloomSteps')
+ save.loom.yarn++;save.seeds++
+ return 'Petals at your feet · +1 yarn and 1 seed'
+}
+function feetView(r){
+ const n=r.foot
+ if(r.footWide)return standAt(0,.77,-2.21,0,-.202)
+ const x=(n<4?-1:1)*(.605+.587*(n<4?3-n:n-4))
+ // Put the inspection lens between the grille and the furniture at either end.
+ standAt(x,.246,-3.34,0,-.18)
+}
+function feetLens(cam){
+ const b=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const w=phone?innerWidth:b.left,h=Math.max(126,(phone?b.top:innerHeight)-94)
+ const r=refit,a=r.footWide
+ const d=a?3.42:1.05
+ cam.fov=360/pi*Math.atan(Math.max((a?5.62:.90)/w,(a?1.88:.52)/h)*innerHeight/d)
+ cam.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-94,innerWidth,innerHeight)
+}
+function feetEdit(r,change,record=true){
+ if(record)recordFinish()
+ const stage=r.parts.filterLight?.[cabinEvening()?'evening':'day']
+ const feet=Array.from({length:8},(_,i)=>({...stage?.feet?.[i]}))
+ change(feet)
+ changeFinish({feet})
+}
+function footCommand(cmd,el){
+ const r=refit
+ if(cmd==='footBack'){
+  r.foot=null;refitView('intakeWide')
+  return refitPanel()
+ }
+ if(cmd==='footOpen'||cmd==='footJob'){
+  r.foot=2;r.footWide=true;r.lightView=null
+  if(cmd==='footJob'){r.evening=true;lighting()}
+ }else if(cmd==='footPick')r.foot=+el.dataset.n
+ else if(cmd==='footLook')r.footWide=!r.footWide
+ else if(cmd==='footDye')feetEdit(r,a=>a[r.foot].ink=save.petalDyes[+el.dataset.n])
+ else if(cmd==='footClear')feetEdit(r,a=>a[r.foot]={})
+ else if(cmd==='footPair')feetEdit(r,a=>a[7-r.foot]={...a[r.foot]})
+ else if(cmd==='footBlend'){
+  const row=footPlan(r.parts.filterLight)
+  const left=row[0],right=row[7]
+  feetEdit(r,feet=>{
+   for(let n=1;n<7;n++){
+    const ink=new T.Color(left.ink).lerp(new T.Color(right.ink),n/7)
+    feet[n]={ink:'#'+ink.getHexString(),gain:Math.round(T.MathUtils.lerp(left.gain,right.gain,n/7))}
+   }
+  })
+ }
+ feetPanel()
+}
+function feetPanel(){
+ const r=refit,n=r.foot,night=cabinEvening(),row=footPlan(r.parts.filterLight)
+ const btn=(cmd,label,more='')=>button('refit',label,'sub','data-cmd="'+cmd+'" '+more)
+ const nav=html=>'<div class="refitNav">'+html+'</div>'
+ const select=(label,i)=>btn('footPick',label,'data-n="'+i+'" aria-pressed="'+(n===i)+'" aria-label="Lamp '+(i+1)+'"')
+ const lamps=row.map((v,i)=>select('<span style="display:block;width:100%;border-radius:2px;height:5px;background:'+v.ink+'"></span><span>'+(i+1)+' · '+v.gain+'%</span>',i))
+ const dyes=(save.petalDyes||[]).map((ink,k)=>btn('footDye','','data-n="'+k+'" aria-label="Use flower '+(k+1)+'" style="background:'+ink+'"')).join('')
+ feetView(r)
+ const scroll=$('#footTools')?.scrollTop||0
+ card('Garden footlights',nav(btn('footBack','Grille')+btn('footLook',r.footWide?'Close up':'Whole row'))+
+  '<div class="refitBody" id="footTools">'+nav(btn('day','Day','aria-pressed="'+!night+'"')+btn('evening','Evening','aria-pressed="'+night+'"'))+
+  '<div class="tiny">Port · Desk</div>'+nav(lamps.slice(0,4).join(''))+
+  '<div class="tiny">Starboard · Sofa</div>'+nav(lamps.slice(4).join(''))+
+  '<label class="finishLine">Lamp '+(n+1)+' tint<input id="footTint" type="color" value="'+row[n].ink+'"></label>'+
+  (dyes?'<div class="tiny">Window garden colours</div><div class="pipingDyes">'+dyes+'</div>':'<small>Harvest a window planter for flower colours.</small>')+
+  finishDial('footGain','Lamp '+(n+1)+' brightness',0,180,1,row[n].gain,1,'%')+
+  nav(btn('footClear','Link to grille')+btn('footPair','Copy to '+(8-n)))+
+  nav(btn('footBlend','Blend 1 to 8'))+'<small>Blend fills lamps 2–7 from the two ends. Grille brightness controls the whole row.</small>'+
+  '<small id="fitNote" role="status"></small></div>'+
+  '<div class="refitFoot">'+btn('undo','Undo','id="undoFinish"')+btn('cancel','Cancel')+
+  button('refit','Save design'+oilCost(r.parts),'primary','data-cmd="save"')+'</div>','bespoke receiverDesk landingBench footEdit')
+ $('#footTools').scrollTop=scroll
+ function update(){
+  const selected=footPlan(r.parts.filterLight)[n]
+  const label=$('[data-cmd=footPick][aria-pressed=true]')
+  label.firstElementChild.style.background=selected.ink
+  label.lastElementChild.textContent=(n+1)+' · '+selected.gain+'%'
+  $('#undoFinish').disabled=!r.past.length
+  const level=lightState(rails.get('filterLight'),r.parts.filterLight).level
+  $('#fitNote').textContent=!(r.parts.lamplight?.level??100)?'Turn up cabin lighting to see the lamps.':
+   !level?'Turn up Brightness under Grille for this time of day.':
+   life.jobs.includes('bloomSteps')?'Petals at your feet complete.':deckLampReady(r.parts)?
+   'Save for 1 yarn and 1 seed.':'Evening job · Use a flower colour at 100% or more. Dim another lamp to 40% or less.'
+ }
+ for(const input of [$('#footTint'),$('[data-prop=footGain]')]){
+  let first=true
+  input.oninput=()=>{
+   const tint=input.type==='color'
+   feetEdit(r,a=>a[n][tint?'ink':'gain']=tint?input.value:+input.value,first)
+   if(!tint)input.previousElementSibling.value=input.value+'%'
+   first=false;update()
+  }
+  input.onchange=()=>first=true
+ }
+ update()
+}
 function makeIntake(){
  const stock=sewnStock(artData.intake)
  const root=node(deck,0,filterY,filterZ)
@@ -98481,14 +98693,15 @@ function makeIntake(){
  bank.name='filterBlade';root.add(bank)
  const indicator=bright(0xffba6d)
  const guide=bright(0xffffff)
- intake={mount,bank,indicator,guide,doors:[],cells:[]}
+ intake={mount,bank,indicator,guide,feet:[],doors:[],cells:[]}
  setBlades()
  // Continuous backing, stone kick plate and the two slide tracks.
  box(root,seam,0,-.007,-.21,5.32,.50,.10)
  mill(root,graphite,0,-.214,-.126,5.26,.089,.154,.013)
  mill(root,titanium,0,-.181,-.065,5.19,.012,.034,.004)
  part(root,stock.pelmet,alloy(0x645e58,.5,.43),0,.223,.018)
- box(root,guide,0,.214,.006,5.068,.004,.009).userData.finish='filterLight'
+ mill(root,graphite,0,.214,.008,5.102,.019,.01,.003)
+ fitGuide(root,0,.214,.0136,5.068,-1)
  for(const side of [-1,1]){
   mill(root,graphite,side*2.635,-.014,-.096,.116,.533,.182,.015)
   for(let j=0;j<4;j++){
@@ -98496,7 +98709,7 @@ function makeIntake(){
    mill(root,seam,x,0,-.150,.584,.351,.039,.012)
    part(root,stock.duct,body,x,0,-.09).name='filterShell'
    mill(root,graphite,x,-.221,-.055,.545,.034,.016,.007)
-   box(root,guide,x,-.222,-.046,.464,.003,.008).userData.finish='filterLight'
+   fitGuide(root,x,-.222,-.0464,.464,side<0?3-j:4+j)
   }
   mill(root,graphite,0,side*.187,-.026,1.209,.029,.062,.008)
   box(root,titanium,0,side*.183,.005,1.183,.005,.004)
@@ -106669,6 +106882,10 @@ function lifeDefaults(){
   splitCupClaims(life.jobs,save.interiors)
   life.splitCupJobs=true
  }
+ // Older albums and the bedroom shared one reward. A stamped album
+ // identifies the album claim. Only one of the two could have paid.
+ const shared=life.jobs.indexOf('lastLight')
+ if(shared!==-1&&life.albumStars>0&&!life.jobs.includes('albumStar'))life.jobs[shared]='albumStar'
  // Notes were originally stored in newest-first order without IDs.
  life.nextNote??=1
  for(const entry of life.notes)entry.id??=life.nextNote++
@@ -107467,6 +107684,11 @@ function homeProjects(){
    text:'Give a closed locker a name. Cut a tab from your own handwoven cloth, fit it under the locker number and save the design.',
    tip:'Choose Nameplate on a lowered door. Use Save & weave a tab to make cloth. The same roll can line your display.',
    actions:[['Nameplate',edit('lockers','labelProject')]]},
+  {id:'bloomSteps',name:'Petals at your feet',place:'Window garden · Footlights',prize:'1 yarn + 1 seed',
+   path:'M2 6h20v5H2zM6 6v5m4-5v5m4-5v5m4-5v5M4 14l-2 5m7-5-1 5m7-5 1 5m4-5 2 5',
+   text:'Harvest a flower. Use its colour on one evening footlight at 100% or brighter and dim a different lamp to 40% or less.',
+   tip:'Try setting lamps 1 and 8 first. Blend fills the six lamps in between. Save the evening design with the lights on.',
+   actions:[['Garden footlights',edit('filterLight','footJob')],['Window garden',()=>backHome('garden')]]},
   {id:'nightGardenLight',name:'Petal light',place:'Window garden · Evening light',prize:'1 dye + 1 yarn',
    path:'M2 7h20M4 4v6M9 4v6M15 4v6M20 4v6M9 21h6l1-6H8l1 6M12 15v-4m0 4q-4 0-5-3m5 3q4 0 5-3',
    text:'Paint the evening light. Give one pot at least 140% and another 50% or less. Save with the light on, then harvest the brighter pot at any time.',
@@ -134377,7 +134599,7 @@ function albumItem(index){
 }
 function albumProject(){
  const signed=life.albumSign
- return {id:'lastLight',name:'Last light',place:'Aft bunk · Print album',prize:'1 dye + daily seed',
+ return {id:'albumStar',name:'A star before sleep',place:'Aft bunk · Print album',prize:'1 dye + daily seed',
   path:'M2 5Q7 3 12 6Q17 3 22 5V20Q17 18 12 21Q7 18 2 20ZM12 6V21M17 8V15M14 11.5H20',
   text:'Settle on the bunk with your three prints. Choose a favourite frame and sign the album. Switch to evening lights and stamp a star on its page.',
   tip:life.albumDay===puzzleDay()?'Today’s star is in the album. Return tomorrow to add another.':signed?'Your album opens at frame 0'+(fieldIDs.indexOf(signed.id)+1)+'. The first star earns a dye, and each day’s star earns a seed.':'Use Field prints to hang a journal page or swap a photograph. The album follows your wall.',
@@ -134582,10 +134804,10 @@ function albumCommand(book,key){
  if(key==='star'&&save.dim&&life.albumSign?.id===item.id&&life.albumDay!==puzzleDay()){
   life.albumDay=puzzleDay()
   life.albumStars=(life.albumStars||0)+1
-  const first=!life.jobs.includes('lastLight')
-  if(first){life.jobs.push('lastLight');save.loom.dye++}
+  const first=!life.jobs.includes('albumStar')
+  if(first){life.jobs.push('albumStar');save.loom.dye++}
   save.seeds++;persist();book.showPlate=false
-  tell('Last light · '+life.albumStars+' '+(life.albumStars===1?'star':'stars')+' · 1 seed'+(first?' + 1 dye':''))
+  tell('A star before sleep · '+life.albumStars+' '+(life.albumStars===1?'star':'stars')+' · 1 seed'+(first?' + 1 dye':''))
  }
  albumSpread(book,a.index,false)
  albumBar(book)
@@ -163875,6 +164097,7 @@ function recordFinish(){
  // and return to the drawer on which this stroke or cover change was made.
  const pull=r.burnish&&r.id==='drawerMetal'?[r.pullIndex,structuredClone(r.parts.grip)]:null
  r.past.push([r.id,structuredClone(r.parts[r.id]),r.evening,r.floorTool&&[r.floorTool,selectedPlank().key],r.caseKey,pull,r.id==='shelfTrim'?r.plateIndex??0:null,r.id==='slats'&&inBoardView()?r.panel:null,r.id===cupID&&r.awayCup,r.id===bowlID?[r.stemSlot??2,r.bowlTab]:null])
+ if(r.id==='filterLight')r.past.at(-1).foot=r.foot
  if(r.id==='osier')r.past.at(-1).basketIndex=r.basketIndex
  if(r.id==='ridge')r.past.at(-1).rib=r.rib
  if(r.joinPage)r.past.at(-1).joinPage=r.joinPage
@@ -163983,6 +164206,12 @@ function changeFinish(patch){
  }
  if(id==='deskLight'&&mode==='evening')style.evening??={...deskEvening}
  Object.assign((id==='blind'||rails.has(id)||isFilm(id))?(style[mode]??={}):style,patch)
+ if(id==='filterLight'&&patch.feet){
+  const level=lightState(rails.get(id),style).level
+  lightGuides(style,level*(parts.lamplight?.level??100)*.0001)
+  if(cabinProbe)cabinProbe.dirty=true
+  return
+ }
  if(refit.pleats&&patch.color==null){
   sewLinen(bedDrapes[0].ply.material,7,style)
   slideBedDrapes(0)
@@ -164133,6 +164362,7 @@ function keepLightView(id){
 function fitSelection(id,focus=false){
  if(id!==refit.id){refit.joinPage=null;refit.joinLift=false}
  if(refit.pleats&&id!==borderPart){refit.pleats=null;slideBedDrapes(0)}
+ if(id!=='filterLight')refit.foot=null
  if(id!=='pathLight')refit.stepMap=false
  if(!rails.get(id)?.overhead)refit.cove=null
  if(id===croftID&&refit.id!==id)refit.croftDesign=refit.croftWide=true
@@ -164164,6 +164394,7 @@ function fitSelection(id,focus=false){
 }
 const finishDial=(k,name,lo,hi,step,value,factor=1,unit='')=>'<label class="dial">'+name+' <output>'+(step*factor<1&&factor===1?value:Math.round(value*factor))+unit+'</output><input aria-label="'+name+'" data-prop="'+k+'" type="range" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+value+'" data-k="'+factor+'" data-unit="'+unit+'"></label>'
 function refitPanel(){
+ if(refit.id==='filterLight'&&refit.foot!=null)return feetPanel()
  if(refit.id==='sheaf')return sheafPanel()
  if(refit.id==='osier')return osierPanel()
  if(refit.id==='ridge')return ribPanel()
@@ -164324,7 +164555,7 @@ function refitPanel(){
  const veneer=inspect&&id==='kitchen:table'?veneerTools(v):''
  const cutPanel=detail?'<div class="tiny">'+esc(s.label)+' · Timber</div>'+inspect+veneer+angleDial+timberDials(v)+scaleDial+oilTool:''
  const controls=isFilm(id)?glassBorder(v,btn,select):id==='kitchen:block'?range('rough','Roughness',.05,1,.01,mat.roughness,100,'%'):id==='deskMug'?'':id==='blind'?blindControls(v,btn,select):id==='keycaps'?capEditor(v,select):line?range('level','Brightness',0,170,1,v.level,1,'%')+
-   (id==='portLight'?sunsetControls(v,btn):v.tilt!=null?range('tilt',line.overhead?'Aim · aisle to wall':id==='deskLight'?'Aim all · desk to wall':'Aim all · seat to wall',line.overhead?-28:-42,line.overhead?28:42,1,v.tilt,1,'°') :''):
+   (id==='filterLight'?'<div class="refitNav">'+btn('footOpen','Garden footlights')+'</div>':id==='portLight'?sunsetControls(v,btn):v.tilt!=null?range('tilt',line.overhead?'Aim · aisle to wall':id==='deskLight'?'Aim all · desk to wall':'Aim all · seat to wall',line.overhead?-28:-42,line.overhead?28:42,1,v.tilt,1,'°') :''):
    light?range('level','Fixture intensity',0,170,1,v.level??100,1,'%')+(s.room?range('drop','Pendant drop',42,108,1,v.drop??67,1,' cm')+range('rail','Strip brightness',0,180,1,v.rail??100,1,'%'):''):
   (id==='filterBlade'?range('angle','Vane angle',-46,46,1,v.angle??31,1,'°'):'')+
   (id==='keyboardCase'?btn('keyLayout','Writing desk'):'')+
@@ -164629,6 +164860,7 @@ function refitCommand(el){
    v.split?{split:false}:{split:true,sofaTint:v.color,sofaPower:v.level})
   return refitPanel()
  }
+ if(id==='filterLight'&&cmd.startsWith('foot'))return footCommand(cmd,el)
  if(id==='portLight'&&cmd.startsWith('sill'))return sillCommand(cmd,el)
  if(id==='portLight'&&(cmd==='sunsetDye'||cmd==='sunsetMatch')){
   recordFinish()
@@ -164929,7 +165161,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[dried,osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
@@ -165030,6 +165262,7 @@ function refitCommand(el){
    refitView('floor')
   }
   r.evening=evening
+  r.foot=key==='filterLight'?step.foot:null
   if(key==='pathLight')r.sectionIndex=step.sectionIndex
   else r.stepMap=false
   if(key===bowlID)[r.stemSlot,r.bowlTab]=step[9]
@@ -165359,6 +165592,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(refit?.id==='filterLight'&&refit.foot!=null)return feetLens(camera)
  if(refit?.id==='sheaf')return sheafLens(camera)
  if(refit?.id==='osier')return osierLens(camera)
  if(refit?.id==='ridge')return ribLens(camera)
@@ -178256,7 +178490,7 @@ function installLineLights(){
  for(const shader of Object.values(T.ShaderLib)){
   if(shader.uniforms.pointLights)Object.assign(shader.uniforms,{
    ...gardenInputs,bookBeam:{value:bookBeam},bedBeam:{value:bedFlux},chartBeam:{value:lightAxis},fluteSlots:{value:fluteSlots},deckFlux:{value:stepBeam},deckCut:{value:stepCuts},deckSoles:{value:stepFeet},
-   slatField:{value:slatField},horizonFilm:{value:horizonFilm},roseBeam:{value:roseBeam},planetField:{value:planetField},lampSlabs:{value:lampSlabs},sillLevels:{value:sillLevels},deskFront:{value:portGains.front},deskAft:{value:portGains.aft},
+   slatField:{value:slatField},horizonFilm:{value:horizonFilm},roseBeam:{value:roseBeam},planetField:{value:planetField},lampSlabs:{value:lampSlabs},sillLevels:{value:sillLevels},footFlux:{value:footFlux},deskFront:{value:portGains.front},deskAft:{value:portGains.aft},
    seatFront:{value:starGains.front},seatAft:{value:starGains.aft},
    aisleDesk:{value:aisleDesk},aisleSeat:{value:aisleSeat},
    deskDimmers:{value:deskDimmers},deskAimX:{value:deskAimX},deskAimY:{value:deskAimY},
@@ -178444,6 +178678,44 @@ function installLineLights(){
    #endif
    pointLight=pointLights[slot];
    if(pointLight.color==vec3(0.))continue;
+   #ifdef STANDARD
+    // Integrate the nearest three finite opal strips on this side of
+    // the central doors. Their throw is limited by the bottom lip.
+    if(pointLight.decay==${stripAxis.intake}.){
+     vec3 pos=cameraPosition+geometryPosition*mat3(viewMatrix);
+     float run=pos.z+3.865;
+     if(run>0.&&run<.88&&pos.y<.15&&abs(pos.x)<3.1){
+      vec3 n=geometryNormal*mat3(viewMatrix);
+      vec3 eyeRay=reflect(-geometryViewDir,geometryNormal)*mat3(viewMatrix);
+      float rise=.082-pos.y;
+      float r2=rise*rise+run*run+.0011;
+      int centre=int(clamp(floor((abs(pos.x)-.605)/.587+.5),0.,3.));
+      vec3 lightSum=vec3(0.);
+      vec3 glint=vec3(0.);
+      for(int i=-1;i<=1;i++){
+       int j=centre+i;
+       if(j<0||j>3)continue;
+       int lamp=pos.x>0.?4+j:3-j;
+       float dx=sign(pos.x)*(.605+.587*float(j))-pos.x;
+       vec2 ends=vec2(dx-.232,dx+.232);
+       vec2 inv=inversesqrt(ends*ends+r2);
+       float extent=(ends.y*inv.y-ends.x*inv.x)/r2;
+       vec3 sum=vec3(inv.x-inv.y,rise*extent,-run*extent);
+       float cone=smoothstep(.0,.065,run)*(1.-smoothstep(.34,.88,run));
+       cone*=1.-smoothstep(.39,.78,abs(dx));
+       vec3 lampTint=footFlux[lamp]*cone;
+       lightSum+=lampTint*max(0.,dot(n,sum));
+       float slope=run/max(.015,-eyeRay.z);
+       float cut=abs(eyeRay.x*slope-dx);
+       float offset=abs(eyeRay.y*slope-rise);
+       glint+=lampTint*max(0.,-eyeRay.z)*exp(-offset/(.01+.094*run))*
+        (1.-smoothstep(.18,.32,cut));
+      }
+      reflectedLight.directDiffuse+=.205*lightSum*BRDF_Lambert(material.diffuseColor);
+      reflectedLight.directSpecular+=glint*.19*pow(1.-material.roughness,2.);
+     }
+    }
+   #endif
    getPointLightInfo(pointLight,geometryPosition,directLight);
    if(!directLight.visible)continue;
    #ifdef SILL_RECEIVER
@@ -178542,6 +178814,7 @@ function installLineLights(){
    return c*c;
   }
   uniform float sillLevels[17];
+  uniform vec3 footFlux[8];
   uniform vec4 deskFront,seatFront;
   uniform vec3 deskAft,seatAft;
   uniform vec4 aisleDesk,aisleSeat;
@@ -179250,6 +179523,7 @@ function aimLights(settings,master){
  for(const r of rails.values()){
   const v=lightState(r,settings[r.id])
   if(r.track){lightPort(r,v,master);continue}
+  if(r.id==='filterLight')lightGuides(settings[r.id],master*v.level*.01)
   const {color,level,tilt}=v
   const power=master*level/100,angle=(tilt??-48)*pi/180
   r.glass.color.set(color).multiplyScalar(power*(r.overhead?2.36:4.8)).addScalar(.032)
@@ -179338,6 +179612,7 @@ function lightPort(r,v,master){
  for(let i=0;i<17;i++)sillLevels[i]=sillValue(v,i)*.01
  crown.color.set(v.color)
  sill.color.set(v.lower||v.color)
+ sill.color.clone().multiplyScalar(power*.27).toArray(sillSpill)
  for(const l of r.lamps){
   l.intensity=power*.29
   // The radius is fixed. The negative range carries the blend centre.
