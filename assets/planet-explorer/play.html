@@ -3528,6 +3528,8 @@ body:has(#doing.passage) header{display:none}
  .viewTune.toneView{width:310px}
 }
 
+#shop.deckJoin .refitNav:has([data-cmd=joinGrain]){gap:3px}
+#shop.deckJoin .refitNav:has([data-cmd=joinGrain]) .sub{flex:1 1 auto;min-width:0;padding-inline:4px}
 #shop.deckJoin .bandTints{gap:8px;margin:1px 0 6px}
 #shop.deckJoin .bandTints label{min-width:0}
 #shop.deckJoin .bandTints input[type=color]{width:35px;max-width:46px;padding:2px}
@@ -3540,6 +3542,7 @@ body:has(#doing.passage) header{display:none}
 #shop.deckJoin .harvestInks{margin:5px 0;display:grid;grid-template-columns:repeat(6,1fr)}
 #shop.deckJoin .harvestInks [aria-pressed=true]{outline:2px solid white}
 #shop.deckJoin .wallTools .dial{grid-template-columns:106px minmax(0,1fr) 45px}
+#shop.deckJoin:has([data-cmd=joinMatch]) #fitNote{min-height:2.8em}
 #shop.deckJoin #fitNote{display:block;margin-top:6px}
 @media(max-width:700px){
  #shop.deckJoin.bespoke{max-height:min(61dvh,521px)}
@@ -100231,34 +100234,39 @@ function boardLayout(v,cross){
 function joinFloor(mesh,v){
  const {cross,lot}=mesh.userData
  const {lanes,cuts,shift}=boardLayout(v,cross)
- const key=[lanes,cuts,shift].join('/')
- if(mesh.userData.cutList===key)return
+ const match=!!v.bookmatch
+ const key=[lanes,cuts,shift,match].join('/')
+ if(mesh.userData.cutList===key)return fitCutOffsets(mesh,v)
  const plank=aisle.stock.plank,{position:p,normal,color}=plank.attributes
  const width=(cross?4.9:6.63)/lanes,length=cross?7:bayLength,run=length/cuts
  const g=new T.BufferGeometry(),n=p.count*lanes*cuts
- for(const [k,d] of [['position',3],['normal',3],['uv',2],['uv1',2],['color',3],['saw',2]])
+ for(const [k,d] of [['position',3],['normal',3],['uv',2],['uv1',2],['color',3],['saw',4]])
   g.setAttribute(k,new T.BufferAttribute(new Float32Array(n*d),d))
  const Index=n>65535?Uint32Array:Uint16Array
  const a=g.attributes,indices=new Index(plank.index.count*lanes*cuts)
+ const rows=g.userData.cuts=[]
  let start=0,at=0
  for(let lane=0;lane<lanes;lane++){
   const x=(lane-(lanes-1)*.5)*width
-  const delta=(lane%3-1)*shift*.5
+  const source=match?Math.min(lane,lanes-1-lane):lane
+  const delta=(source%3-1)*shift*.5
   const end=j=>run*(j+(j===0||j===cuts?0:delta))-length*.5
   for(let cut=0;cut<cuts;cut++){
    const lo=end(cut),hi=end(cut+1),z=(lo+hi)*.5,span=hi-lo
-   const r=seed(32471+lot*727+lane*83+cut*3191)
+   const r=seed(32471+lot*727+source*83+cut*3191)
    const u=r()*1.79,w=r()*1.79,turn=r()<.5?-1:1,grade=r(),red=.93+r()*.14
+   rows.push({stock:[lot,lanes,cuts,source,cut].join('/'),start,
+    paired:match&&lane!==lanes-1-lane,uDir:source===lane?turn:-turn,vDir:-turn})
    for(let i=0;i<p.count;i++){
     const j=start+i,X=p.getX(i),Z=p.getZ(i)
     const dx=X+Math.sign(X)*(width*.5-.142),dz=Z+Math.sign(Z)*(span*.5-.8)
     a.position.setXYZ(j,x+dx,p.getY(i),z+dz)
     a.normal.setXYZ(j,normal.getX(i),normal.getY(i),normal.getZ(i))
     a.uv.setXY(j,.5+dx/width,.5-dz/span)
-    a.uv1.setXY(j,u+dx*turn,w-dz*turn)
+    a.uv1.setXY(j,u+dx*(source===lane?turn:-turn),w-dz*turn)
     const light=color.getX(i)
     a.color.setXYZ(j,light*red,light,light*(2-red))
-    a.saw.setXY(j,grade,lane%2)
+    a.saw.setXYZW(j,grade,lane%2,u,w)
    }
    for(const i of plank.index.array)indices[at++]=start+i
    start+=p.count
@@ -100267,6 +100275,7 @@ function joinFloor(mesh,v){
  g.setIndex(new T.BufferAttribute(indices,1))
  mesh.geometry.dispose();mesh.geometry=g
  mesh.userData.cutList=key
+ fitCutOffsets(mesh,v)
 }
 function wingBoards(root,id,col){
  const cross=col!=null
@@ -108352,6 +108361,7 @@ function homeProjects(){
    text:'Dye two leather straps each way on the lower shelf. Leave the stitching in and set out a cup of coffee on the tabletop. Confirm the table to earn weaving supplies.',
    tip:'A new table costs 50 CR. Pick your own colours or collect swatches by grooming a companion and growing flowers. Use Alternate for stripes.',
    actions:[['Weave shelf',openTeaShelf],['Window garden',()=>backHome('garden')],['Hand loom',weave]]},
+  bookmatchJob(edit),
   gardenBandJob(edit),
   buffedJob(edit),
   {id:'cabinetSpray',name:'Morning posy',place:'Private bedroom · Cabinet flowers',prize:'1 seed + daily dye',
@@ -169020,7 +169030,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),marlineGift(),reedPrize(),watchPrize(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),marlineGift(),reedPrize(),watchPrize(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -169240,6 +169250,7 @@ function aimRefit(e){
 }
 function selectFitting(e){
  if(inscribing())return inscriptionStroke(e,true)
+ if(refit.joinPage==='grain')return slideDeckGrain(e,true)
  if(shapingDeck())return tracePolish(e,true)
  if(refit.id===pendantID)return gripPendant(e)
  if(refit.damask||refit.decal||refit.joinPage)return
@@ -169332,6 +169343,7 @@ function selectFitting(e){
 }
 function moveFitting(e){
  if(inscribing())return inscriptionStroke(e,false)
+ if(refit.joinPage==='grain')return slideDeckGrain(e,false)
  if(shapingDeck())return tracePolish(e,false)
  if(refit.id===pendantID)return movePendant(e)
  if(refit.id===stepID)return
@@ -169386,7 +169398,7 @@ function chooseFitting(e){
   if(changed)inscriptionPanel()
   return
  }
- if(shapingDeck()){refit.pick=null;return}
+ if(shapingDeck()||refit.joinPage==='grain'){refit.pick=null;return}
  if(refit.decal)return
  if(refit.id===pendantID)return releasePendant(e)
  if(refit.id===stepID)return
@@ -212916,8 +212928,9 @@ function makeAisle(){
  g.setAttribute('uv1',new T.BufferAttribute(new Float32Array(uv.length),2))
  g.setAttribute('stain',new T.BufferAttribute(new Float32Array(uv.length*2),4))
  g.setIndex(index)
- const saw=new T.BufferAttribute(new Float32Array(pos.length/3*2),2)
- for(const p of pieces)for(let j=p.start;j<p.start+n;j++)saw.setXY(j,p.u/1.79,Math.abs(p.lane)%2)
+ const saw=new T.BufferAttribute(new Float32Array(pos.length/3*4),4)
+ for(const p of pieces)p.mate=pieces.findIndex(q=>q.lane===-p.lane&&q.cut===p.cut)
+ g.userData.cuts=pieces
  g.setAttribute('saw',saw)
  const surface=part(deck,g,boards,0,0,0)
  surface.userData.noShadow=true
@@ -213011,6 +213024,63 @@ function tracePolish(e,start){
 function setBuffPath(u,v,id){
  const limit=id==='crossway:floor'?2.39:3.19
  for(let j=0;j<64;j++)u.route[j]=clamp(((v.buffRoute?.[j]||0)+(v.offsetBuff??0))*.01,-limit,limit)
+}
+// Grain travels inside the sawn faces. Neither the floor nor its
+// collision moves. Use the same stock key on both sides of an open pair.
+function fitCutOffsets(mesh,v){
+ const g=mesh.geometry,rows=g.userData.cuts
+ if(!rows)return
+ let slide=g.attributes.cutShift
+ if(!slide){
+  slide=new T.BufferAttribute(new Float32Array(g.attributes.position.count),1)
+  g.setAttribute('cutShift',slide)
+ }
+ const n=aisle.n
+ for(const board of rows){
+  const cm=v.cutOffsets?.[board.stock]||0
+  if(board.offset===cm)continue
+  board.offset=cm
+  slide.array.fill(cm*.01,board.start,board.start+n)
+  slide.needsUpdate=true
+ }
+}
+function slideDeckGrain(e,start){
+ const r=refit
+ if(!r.joinClose||(!r.joinLift&&joinRug()?.visible))return true
+ aimRefit(e)
+ if(start){
+  const h=picker.intersectObjects(fittingsByName.get(r.id).targets,false)
+   .find(hit=>hit.object.geometry.userData.cuts&&hit.face.normal.y>.95)
+  if(!h)return true
+  const mesh=h.object,rows=mesh.geometry.userData.cuts
+  const board=rows[Math.floor(h.faceIndex/aisle.faces)]
+  const m=mesh.material.normalMap
+  if(!m)return true
+  // Transform displacement back into the grain's own direction,
+  // respecting rotated finishes, scale and turned boards.
+  m.updateMatrix()
+  const a=m.matrix.elements
+  r.pick={id:e.pointerId,mesh,board,plane:new T.Plane(V(0,1,0),-h.point.y),
+   origin:mesh.worldToLocal(h.point.clone()),before:board.offset,
+   dir:V(board.uDir*a[1],0,board.vDir*a[4]).multiplyScalar(-179)}
+  return true
+ }
+ const p=r.pick
+ if(p?.id!==e.pointerId)return true
+ const point=picker.ray.intersectPlane(p.plane,V())
+ if(!point)return true
+ const delta=p.mesh.worldToLocal(point).sub(p.origin).dot(p.dir)
+ if(!p.moved&&Math.abs(delta)<1.5)return true
+ const cm=clamp(Math.round(p.before+delta),-75,75)
+ if(p.board.offset===cm)return true
+ if(!p.moved){recordFinish();p.moved=true}
+ const v=r.parts[r.id]??={},offsets=v.cutOffsets??={}
+ if(cm)offsets[p.board.stock]=cm
+ else delete offsets[p.board.stock]
+ fitCutOffsets(p.mesh,v)
+ $('#fitNote').textContent=(v.bookmatch&&p.board.paired?'Pair':'Board')+' · '+cm+' cm'+
+  (Math.abs(cm)===75?' · End of cut':v.bookmatch&&!p.board.paired?' · Single centre board':matchedGrain(v,r.id)&&!life.jobs.includes('bookmatch')?' · Save for 1 flax':' · Drag along the grain')
+ return true
 }
 function shapingDeck(){
  return refit?.joinPage==='buff'&&refit.shapeBuff
@@ -213168,6 +213238,8 @@ function deckSettings(m,id,v){
  settings.polish??=new T.Vector4()
  settings.polish.set((v.buff??48)*.01,(v.swath??154)*.005,(v.offsetBuff??0)*.01,(v.featherBuff??42)*.01)
  settings.grade.set((v.wear??32)*.01,(v.mismatch??36)*.01,cross?1:0,aisle?.72:cross?1.08:.91)
+ settings.sawn??=new T.Vector4()
+ settings.sawn.set((v.crown??82)*.01,(v.ringPitch??7)*.001,(v.knotSize??48)*.01,(v.logSlide??0)*.01)
  settings.stripe.set((v.alternate??0)*.01,(v.starCut??46)*.01)
  settings.band.set((v.bandWidth??0)*.01,(v.bandCentre??bandCentre(id))*.01,(v.moduleLength??38)*.01,(v.diamond??60)*.01)
  settings.metal.set(v.bandMetal||'#deb274')
@@ -213185,16 +213257,18 @@ function deckGrain(shader){
  const f=kit.sources
  Object.assign(shader.uniforms,{deckRoute:{value:f.route},traceDeck:f.guide,deckRow:{value:f.row},deckPane:{value:f.glass},deckSky:{value:f.sky},
   deckLeft:{value:f.left},deckRight:{value:f.right},deckBed:{value:f.lamp},deckPaper:{value:f.paper},burnish:{value:kit.polish}})
- Object.assign(shader.uniforms,{stripeDepth:{value:kit.stripe},deckGrade:{value:kit.grade},border:{value:kit.band},borderWire:{value:kit.metal},borderWood:{value:kit.ink}})
- const link='varying vec4 vDeck,vCut; uniform vec4 deckGrade;\n'
- shader.vertexShader=link+'varying vec3 deckView; attribute vec2 saw;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+ Object.assign(shader.uniforms,{sawnFace:{value:kit.sawn},stripeDepth:{value:kit.stripe},deckGrade:{value:kit.grade},border:{value:kit.band},borderWire:{value:kit.metal},borderWood:{value:kit.ink}})
+ const link='varying vec4 vDeck,vCut; varying float vSlide; uniform vec4 deckGrade;\n'
+ shader.vertexShader=link+'varying vec3 deckView; attribute vec4 saw; attribute float cutShift;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
   #include <begin_vertex>
   vDeck=vec4(position.x,position.z+deckGrade.z*modelMatrix[3].x,uv);
-  vCut=vec4(uv1,saw);
+  vSlide=cutShift;
+  vCut=vec4(mat2(normalMapTransform)*(uv1-saw.zw)*1.79,saw.xy);
+  vCut.y+=cutShift;
   deckView=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix)-position;
  `)
  shader.fragmentShader=link+buffedDeck+`
- uniform vec4 border;
+ uniform vec4 border,sawnFace;
  uniform vec2 stripeDepth;
  uniform vec3 borderWire,borderWood;
  float plankLine(float d,float edge,float aa){
@@ -213207,21 +213281,44 @@ function deckGrain(shader){
   return sin(phase)*(1.-smoothstep(.64,3.05,fwidth(phase)));
  }
  `+shader.fragmentShader.replace('vec4 stock=texture2D(normalMap,vNormalMapUv);',`
-  vec2 timber=vNormalMapUv*1.79;
-  vec2 core=fract(timber*vec2(1.31,.82)+.331)-.5;
-  float eye=exp2(-dot(core*vec2(197.,94.),core));
-  float ripple=sin(7.*timber.y+1.87*sin(23.*timber.x));
-  float cut=timber.x+(.011*ripple+.003*sin(18.*timber.y))+.51*core.x*eye;
-  float ribbon=plankRing(cut,75.);
-  float pore=plankRing(cut+.002*ribbon,449.);
-  vec4 stock=texture2D(normalMap,vNormalMapUv+vec2((cut-timber.x)*.24,0.));
+  // Intersect a tapered bundle of rings with a longitudinal cut.
+  // Work from the centre of this piece in the rotated UV frame, so
+  // going through a texture repeat cannot restart a knot or an arch.
+  vec3 lot=fract(vec3(23.71,87.33,41.17)*vCut.z+.153);
+  vec2 timber=vCut.xy+vec2(0.,sawnFace.w);
+  float y=timber.y,offset=lot.x*6.283;
+  float ripple=sin(4.4*y+offset+1.21*sin(y*2.79+lot.z*5.));
+  float drift=.006*ripple+.0016*sin(15.*y+lot.y*6.+ripple);
+  float width=sawnFace.z*(.38+.62*lot.x)*smoothstep(.29,.51,lot.y);
+  vec2 branch=timber-vec2((lot.z-.5)*.312,(lot.x-.5)*1.87);
+  branch.x+=.14*branch.y*(lot.y-.5)+.0012*sin(branch.y*69.);
+  branch.y*=.61;
+  float burl=length(branch)/(.0007+.033*width);
+  float eye=width*exp2(-.87*burl*burl);
+  float curl=branch.x*exp2(-.078*burl*burl)*min(1.,width*5.);
+  float x=timber.x+drift-.79*curl;
+  vec4 stock=texture2D(normalMap,vNormalMapUv+vec2(x-timber.x,sawnFace.w+vSlide)/1.79);
+  float crown=sawnFace.x;
+  float centre=mix(.51,.008,crown)+(.5-lot.y)*.147;
+  float depth=mix(.024,.202,crown)+y*(.017+lot.z*.032)+.003*ripple;
+  float radius=length(vec2(x-centre,depth));
+  float cut=radius+.0014*sin(radius*194.+offset)+.0027*sin(radius*73.-ripple)
+           +.0021*(stock.b-.68)-.009*eye;
+  float phase=cut*(6.283185/max(.002,sawnFace.y))*(.83+.32*lot.z);
+  float ring=plankRing(phase,1.);
+  float fibre=plankRing(phase+.71,2.);
+  float ribbon=plankRing(cut,112.)+.42*plankRing(cut,43.);
+  float pore=.86*ring-.41*fibre+.34*plankRing(x+.002*ribbon,1870.);
+  float knot=eye*(.89+.39*plankRing(burl,12.));
+  stock.a+=.054*pore+.075*knot;
+  stock.r+=.017*(fibre-ring);
   vec2 ends=min(vDeck.zw,1.-vDeck.zw);
   float lip=1.-smoothstep(0.,.042,min(ends.x,ends.y*4.5));
   float path=1.-smoothstep(.14,deckGrade.w,abs(vDeck.x)+.061*ripple);
   float traffic=deckGrade.x*(.29+.71*path);
   float grade=deckGrade.y*(vCut.z-.5);
   diffuseColor.rgb*=1.-stripeDepth.x*vCut.w*vec3(.82,.93,1.);
-  float swell=1.+.12*ribbon+.057*pore-.36*eye;
+  float swell=max(.23,1.+.134*ribbon+.188*pore-.69*knot);
   diffuseColor.rgb*=swell*(1.+grade*vec3(1.23,1.03,.86))*(1.-.23*lip);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.35,.242,.153),traffic*(.09+.26*lip));
   // Twin stringing lines, dark surround and a cut metal lozenge.
@@ -213287,24 +213384,34 @@ function deckGrain(shader){
 
 function dressAisle(style,oil=style.oil,amount=1){
  const {edge,pieces,surface,n,outline}=aisle
- const m=surface.material,{position,uv1,stain}=surface.geometry.attributes
+ const m=surface.material,{position,uv1,stain,saw}=surface.geometry.attributes
  m.vertexColors=true;m.onBeforeCompile=plankShader
  const grain=isWood('floor',style)
  const wash=grain&&oil?clamp(oil.amber/100,0,1)*amount:0
- const key=JSON.stringify([grain,style.planks,wash])
+ const match=grain&&!!style.bookmatch
+ const key=JSON.stringify([grain,style.planks,wash,match])
  if(aisle.stains!==key){
   aisle.stains=key
   const c=new T.Color()
   for(const p of pieces){
-   const v=grain&&style.planks?.[p.key],sign=v?.flip?-1:1
+   // Matched pairs share their cut but keep independent stains. A
+   // turn at either edge rotates both leaves until they are unpaired.
+   const v=grain&&style.planks?.[p.key],mirror=match&&p.lane>0
+   const face=mirror?pieces[p.mate]:p
+   const flipMate=match&&p.lane!==0&&style.planks?.[pieces[p.mate].key]?.flip
+   const sign=!!v?.flip!==!!flipMate?-1:1
+   p.stock=face.key;p.paired=match&&p.lane!==0
+   p.uDir=mirror?-sign:sign;p.vDir=-sign
    c.set(v?.color||'#ffffff')
    for(let j=p.start;j<p.start+n;j++){
-    uv1.setXY(j,p.u+sign*(position.getX(j)-p.x),p.v-sign*(position.getZ(j)-p.z))
+    saw.setXYZW(j,face.u/1.79,Math.abs(p.lane)%2,face.u,face.v)
+    uv1.setXY(j,face.u+p.uDir*(position.getX(j)-p.x),face.v+p.vDir*(position.getZ(j)-p.z))
     stain.setXYZW(j,c.r*(1-.13*wash),c.g*(1-.4*wash),c.b*(1-.6*wash),v?.color?(v.strength??85)*.01:0)
    }
   }
-  uv1.needsUpdate=stain.needsUpdate=true
+  saw.needsUpdate=uv1.needsUpdate=stain.needsUpdate=true
  }
+ fitCutOffsets(surface,style)
  const w=style.stringing??6
  edge.visible=!!w
  edge.material.color.set(style.fillet||'#ca9e61')
@@ -213367,6 +213474,28 @@ function buffedJob(edit){
   tip:!key?'Choose timber on a deck first.':v?.oil?'This floor already has a coat. Try Lamplight to see the sheen.':drawnPath(v)?'Your path is saved. Add oil to finish it.':'A first coat costs 1 flax. Earn it with Petal and brass.',
   actions:[...(key?[['Burnish',edit(key,'joinBuff')],['Linseed oil',edit(key,'oilStart')]]:[['Deck boards',edit('floor')]]),['Petal and brass',()=>cabinJobs('gardenBand')]]}
 }
+function matchedGrain(v,id){
+ if(!v?.bookmatch)return false
+ if(v.logSlide)return true
+ // Ignore a centre board, or cuts retained for a different layout.
+ return !!v.cutOffsets&&fittingsByName.get(id)?.targets.some(mesh=>
+  mesh.geometry.userData.cuts?.some(row=>row.paired&&v.cutOffsets[row.stock]))
+}
+function bookmatchPrize(){
+ if(life.jobs.includes('bookmatch')||!timberDecks().some(k=>matchedGrain(save.interiors[k],k)))return
+ life.jobs.push('bookmatch')
+ save.loom.flax++
+ return 'Bookmatched · +1 flax'
+}
+function bookmatchJob(edit){
+ const decks=timberDecks()
+ const key=decks.find(k=>save.interiors?.[k]?.bookmatch)||decks[0]
+ return {id:'bookmatch',name:'Bookmatched',place:'Deck joinery · Grain',prize:'1 flax',
+  path:'M12 2v20M2 4q7 2 7 16M22 4q-7 2-7 16M2 10q4 2 4 10M22 10q-4 2-4 10',
+  text:'Cut a pair of boards like the pages of an open book. Choose Bookmatch. Drag one of the paired boards along the grain or move Slide cut away from zero. Find an arch or knot you like on both sides of the aisle, then save the design.',
+  tip:key?'Raise Crown to reveal broad arches. Use the flax to buff your floor with linseed oil.':'Choose a timber finish for a deck first.',
+  actions:[[key?'Shape grain':'Deck boards',edit(key||'floor',key?'joinGrain':null)],['A path of light',()=>cabinJobs('buffed')]]}
+}
 function gardenBandPrize(){
  if(life.jobs.includes('gardenBand'))return
  const keys=['floor','crossway:floor',...save.rooms.map(k=>k+':floor')]
@@ -213397,6 +213526,13 @@ function joinPreview(pass){
 }
 function bandEye(){
  const r=refit,id=r.id,v=r.parts[id]||{},s=r.joinSide||1
+ if(r.joinPage==='grain'&&r.joinClose){
+  r.view='bandDetail'
+  const y=innerWidth<700?1.08:.8
+  if(id==='crossway:floor')standAt(1.57*s,y,7.45,s*pi/2,-1.01)
+  else faceRoom(id==='floor'?0:save.rooms.indexOf(id.split(':')[0])+1,0,y,(id==='floor'?0:3.3)+s*1.53,s>0?0:pi,-1.01)
+  return
+ }
  if(r.joinPage==='buff'){
   r.view='burnish'
   const y=r.shapeBuff?2.03:r.joinClose?.66:1.61,tilt=r.shapeBuff?-.86:r.joinClose?-.288:-.462
@@ -213424,6 +213560,11 @@ function bandAction(cmd,el){
   r.shapeBuff=!r.shapeBuff
  }else if(cmd==='joinBuff'){
   r.joinClose=true;r.joinPage='buff';r.shapeBuff=r.buffShowRug=false
+ }else if(cmd==='joinGrain'){
+  r.joinPage='grain';r.joinClose=r.joinLift=true
+ }else if(cmd==='joinMatch'){
+  recordFinish()
+  changeFinish({bookmatch:!v.bookmatch})
  }else if(cmd==='joinOpen'||cmd==='joinInlay'){
   const inlay=cmd==='joinInlay'
   if(!r.joinPage){r.joinClose=inlay;r.joinSide=1}
@@ -213442,7 +213583,7 @@ function bandAction(cmd,el){
   else if(cmd==='joinLay')changeFinish({bandWidth:v.bandWidth?0:9})
   else{
    const draft=parts[id]??={}
-   for(const k of r.joinPage==='band'?['bandWidth','bandCentre','moduleLength','diamond','starCut','bandMetal','bandWood']:r.joinPage==='buff'?['buff','swath','offsetBuff','featherBuff','buffRoute']:['courses','joints','stagger','wear','mismatch','alternate'])delete draft[k]
+   for(const k of r.joinPage==='grain'?['bookmatch','knotSize','crown','ringPitch','logSlide','cutOffsets']:r.joinPage==='band'?['bandWidth','bandCentre','moduleLength','diamond','starCut','bandMetal','bandWood']:r.joinPage==='buff'?['buff','swath','offsetBuff','featherBuff','buffRoute']:['courses','joints','stagger','wear','mismatch','alternate'])delete draft[k]
    finishCabin()
   }
  }else return
@@ -213457,6 +213598,10 @@ function joinPanel(){
  const inks=bandInks()
  const layout=id==='floor'?'':setting('courses','Boards across',13,35,id==='crossway:floor'?15:21,'')+
   setting('joints','Pieces per run',3,6,4,'')+setting('stagger','Stagger',0,88,64)
+ const grain=r.joinPage==='grain'
+ const figure='<div class="refitNav">'+tab('joinMatch','Bookmatch',!!v.bookmatch)+tab('day','Daylight',!cabinEvening())+tab('evening','Lamplight',cabinEvening())+'</div>'+
+  setting('crown','Crown',0,100,82)+setting('ringPitch','Ring spacing',3,15,7,' mm')+
+  setting('knotSize','Knot size',0,100,48)+setting('logSlide','Slide cut',-75,75,0,' cm')
  const timber=layout+setting('mismatch','Tone variation',0,95,36)+setting('alternate','Alternate stain',0,80,0)+setting('wear','Worn path',0,100,32)
  const trim='<div class="bandTints refitNav">'+btn('joinLay',v.bandWidth?'Remove':'Lay border')+
   (v.bandWidth?tint('bandWood','Veneer','#372320')+tint('bandMetal','Metal','#deb274'):'')+'</div>'+
@@ -213469,10 +213614,10 @@ function joinPanel(){
   setting('buff','Buffing',0,100,48)+setting('swath','Path width',28,390,154,' cm')+
   setting('offsetBuff','Offset',-170,170,0,' cm')+setting('featherBuff','Soft edge',4,100,42)
  card('Deck joinery','<div class="tiny">'+(room==='crossway'?'Crossway':room?plans[room][0]:'Command cabin')+'</div>'+
-  '<div class="refitNav">'+tab('joinOpen','Boards',!band&&!polish)+tab('joinInlay','Marquetry',band)+tab('joinBuff','Burnish',polish)+'</div>'+
-  '<div class="refitBody"><div class="wallTools">'+(band?trim:polish?shining:timber)+'</div><small id="fitNote" aria-live="polite"></small></div>'+
+  '<div class="refitNav">'+tab('joinOpen','Boards',!band&&!polish&&!grain)+tab('joinGrain','Grain',grain)+tab('joinInlay','Marquetry',band)+tab('joinBuff','Burnish',polish)+'</div>'+
+  '<div class="refitBody"><div class="wallTools">'+(grain?figure:band?trim:polish?shining:timber)+'</div><small id="fitNote" aria-live="polite"></small></div>'+
   '<div class="refitNav">'+btn('joinBack','Finishes')+(shapingDeck()?'':btn('joinLens',polish?r.joinClose?'Stand':'Low view':r.joinClose?'Room view':'Close view'))+btn('joinSide',polish?'Turn around':'Other side')+'</div>'+
-  '<div class="refitNav">'+btn('joinClear',band?'Reset border':polish?'Reset':'Reset boards')+(!shapingDeck()&&joinRug()?.visible?btn('joinLift',(polish?!r.buffShowRug:r.joinLift)?'Show rug':'Lift rug'):'')+btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled'))+'</div>'+
+  '<div class="refitNav">'+btn('joinClear',grain?'Reset grain':band?'Reset border':polish?'Reset':'Reset boards')+(!shapingDeck()&&joinRug()?.visible?btn('joinLift',(polish?!r.buffShowRug:r.joinLift)?'Show rug':'Lift rug'):'')+btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled'))+'</div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save design'+oilCost(parts),'primary','data-cmd="save"')+'</div>','bespoke deckJoin')
  function note(){
   const draft=parts[id]||{}
@@ -213481,7 +213626,12 @@ function joinPanel(){
   const rugId=bandRugId(id)
   const half=rug?.visible?50*runnerSize(rugId,parts[rugId]||{}).width+100*Math.abs(rug.position.x):0
   const under=draft.bandWidth&&((draft.bandCentre??bandCentre(id))-.5*draft.bandWidth)<half
-  $('#fitNote').textContent=polish?
+  $('#fitNote').textContent=grain?
+   (!r.joinClose?'Choose Close view to move the grain on one board. Slide cut moves the whole deck.':
+    !r.joinLift&&rug?.visible?'Lift the rug to drag the grain on individual boards.':
+    !draft.bookmatch?'Drag one board along the grain. Bookmatch mirrors the cut across the aisle.':
+    !matchedGrain(draft,id)?'Drag a board beside the centre, or move Slide cut for the whole deck.':
+    !life.jobs.includes('bookmatch')?'Save for 1 flax. Drag a board to adjust one pair.':'The grain is paired. Each board keeps its stain.'):polish?
    shapingDeck()?'Drag along the boards to curve the path. Preview hides the guides.':(draft.oil?'Oil fills the pores. Buff along the grain to catch the light.':'Buff along the grain. For more sheen, use linseed oil in Finishes.'):band?
    (under&&!r.joinLift?'Lift the rug to see covered sections.':gardenBorder(draft)&&!life.jobs.includes('gardenBand')?'Save to earn 1 flax for Petal and brass.':'Paired strips sit flush beneath rugs and fittings.'):
    id==='floor'?'Aisle widths follow the fixed retaining rails.':

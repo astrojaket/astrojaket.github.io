@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "b40abf75237c5ea3637952c68363d44c8775d3138d9c19baecbfd0dfbd779a43",
+    "title": "Bookmatched",
+    "note": "Follow a knot across a pair of mirrored boards. Shape the arches in the grain, slide individual cuts into place and turn on the lamps to see how the timber catches the light.",
+    "tip": "Open Missions → Cabin jobs → Bookmatched → Shape grain. Choose Bookmatch, drag a board beside the centre along the grain and save for 1 flax. Use it for linseed oil.",
+    "alt": "Two crossway boards with mirrored oak grain under a warm lamp, beside the controls for ring spacing, knot size and cut position.",
+    "date": "2026-12-19",
+    "build": "b40abf75237c",
+    "number": 259,
+    "mb": 50.1,
+    "image": "b40abf75237c.jpg"
+  },
+  {
     "sha256": "9b1b5be8376a5c10164027fbb2530fccc14df5b166f7df9b9180371c3e065bf3",
     "title": "Through the crossway",
     "note": "On the walk back to Command, Aster now prepares room finishes in small batches and skips furniture hidden behind walls, including in the window reflection. This helps reduce pauses at the doorway.",
