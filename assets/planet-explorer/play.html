@@ -3760,6 +3760,20 @@ body:has(#doing.passage) header{display:none}
 @media(max-width:700px){#supperView{left:10px;top:108px;width:47vw}#supperView span{font-size:11px;padding-left:3px}}
 @media(max-height:520px){#supperView{top:64px;width:162px}}
 
+#shop.springPanel .refitBody{display:grid;gap:12px}
+#shop.springPanel .poufOptions{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+#shop.springPanel .poufOptions label{display:flex;align-items:center;justify-content:space-between;margin:0;gap:6px}
+#shop.springPanel .poufOptions input{width:44px;height:32px}
+#shop.springPanel .refitBody strong{color:#f5d6a2;font-size:15px}
+#shop.springPanel .refitFoot{display:flex}
+#shop.springPanel .refitNav{display:flex}
+#shop.springPanel .refitNav button{flex:1;min-width:0;padding:7px 6px;font-size:12px}
+.springMarks{display:flex;gap:5px}
+.springMarks i{flex:1;height:6px;border-radius:3px;background:#334751}
+.springMarks .on{background:#85dfd7;box-shadow:0 0 9px #70dfd635}
+#shop.springPanel .finishLine{display:grid;grid-template-columns:1fr auto}
+#shop.springPanel input[type=range]{grid-column:1/-1;width:100%}
+#shop.springPanel output{color:#efcf95;font-variant-numeric:tabular-nums}
 #shop.cartPanel .refitBody{display:grid;gap:14px}
 #shop.cartPanel .refitBody strong{color:#ffe1ac;font-size:14px}
 #shop.cartPanel .refitFoot{display:flex}
@@ -84436,6 +84450,7 @@ function cancelPreview(){
  if(ribbonEdit){dressBadge(ribbonEdit.k,badgeDyes(ribbonEdit.k));ribbonEdit=null}
  if(courseEdit)closeAgility()
  if(brushEdit){brushEdit=null;dressBrush(groomingDesign());rackBrush()}
+ if(fountainEdit){fountainEdit=null;applySpring(springPlan())}
  if(cartVisit){const v=cartVisit;cartVisit=null;trolleyFlow(v.r,v.o)}
  if(hemEdit)hemEdit=null
  if(oatEdit){oatEdit=null;showTart()}
@@ -84565,6 +84580,7 @@ function drawCabin(dt){
  if(refit?.view==='postRail')postAim()
  if(refit?.view==='sundial')sundialAim()
  if(refit?.id==='receiver')receiverEye()
+ if(fountain&&springRoom())springTick(dt)
  if(cartVisit)cartTick(dt)
  if(hemEdit)hemCamera()
  if(oatEdit){oatCamera();oatTick(dt)}
@@ -84754,6 +84770,7 @@ function drawCabin(dt){
  if(brushEdit)cabinEye.fov=groomingLens()
  if(gesture?.kind==='coatCare'&&eye.aspect<1)cabinEye.fov=Math.min(105,Math.max(86,360/pi*Math.atan(.485/eye.aspect)))
  if(supperEdit)cabinEye.fov=supperLens()
+ if(fountainEdit)cabinEye.fov=springLens()
  if(cartVisit)cabinEye.fov=cartLens()
  if(hemEdit)cabinEye.fov=napkinLens()
  if(oatEdit)cabinEye.fov=oatLens()
@@ -84866,7 +84883,7 @@ function drawCabin(dt){
  curlSteam()
  solarMotion()
  eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(gesture?.guided)eye.setViewOffset(innerWidth,innerHeight,cabinEye.view.offsetX,cabinEye.view.offsetY,innerWidth,innerHeight)
- else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||oatEdit||hemEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
+ else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||fountainEdit||oatEdit||hemEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
  if(finder?.tripod&&finder.remaining){
   try{tripodExposure(finder)}finally{cabinEye.position.copy(still)}
   return
@@ -104435,7 +104452,7 @@ function summon(bowl=false){
  const pt=bowl?deckPoint(save.rooms.indexOf('kitchen')+1,-1.11,0,1.16):petStop(cabinEye.position)
  if(typeof petPortion!=='undefined'&&petPortion)petPortion.visible=bowl
  if(bowl&&typeof serveMorsels==='function')serveMorsels()
- walker.eating=0
+ walker.eating=0;walker.sipping=null
  let carry
  const fromRest=walker.wait>0&&!walker.goal
  if(!bowl&&!save.pet&&walker.greetTurn?.watch&&walker.greetTurn.u>0){
@@ -104463,7 +104480,8 @@ function pickStop(){
  let end
  if(w.route){
   end={...w.route,called:true};w.route=null
- }else{
+ }else if(springWander(w))end=springTarget()
+ else{
   const i=w.trip++
   if(typeof denRoom==='function'&&denRoom()&&(!w.visitedNest||i%7===4)){
    const k=friendsWalk.includes(w)?friendsWalk.indexOf(w):save.pet
@@ -104486,7 +104504,7 @@ function pickStop(){
   path=callTrail(w,path,end)
   end.trail=trail
  }
- for(const p of path.reverse())end={x:p.x,z:p.z,next:end,trail,napping:!!(end.napping||end.bed!=null),bowl:!!end.bowl,bringing:!!(end.bringing||end.fetch)}
+ for(const p of path.reverse())end={x:p.x,z:p.z,next:end,trail,napping:!!(end.napping||end.bed!=null),bowl:!!end.bowl,spring:!!end.spring,bringing:!!(end.bringing||end.fetch)}
  w.goal=end
 }
 // The sofa and bunk each have a clear takeoff point in the aisle. Keep
@@ -105163,6 +105181,7 @@ function walkFriend(dt,k){
      else if(g.portrait)turnToLens(w,g)
      else if(g.sun&&!k&&sunnyDay())arriveSun(w)
      else if(g.scarfVisit){w.wait=2;w.firstStep=null}
+     else if(g.spring) springArrival(w)
      else if(g.called){w.supperSpan=g.bowl&&seatPose?.a==='dine'?9:3
       w.wait=w.supperSpan+2;petTime=time;if(w.carry){w.carry=false;bondPoint('Fetch complete')}w.eating=g.bowl?time+w.supperSpan:0;
       if(g.bowl)tell(companion().name+' enjoys a treat')
@@ -106382,11 +106401,12 @@ function walkFriend(dt,k){
  }
  // Fold forward over the near rim. Use the nose on each species' mesh
  // to keep the muzzle at food height even as the head tips to nibble.
+ if(m.lap)m.lap.visible=false
  if(w.muzzleDip)lowerMuzzle(m,w,torso,collar)
  if(!seated&&w.eating&&!gestureForPet(k)){
   const phase=((span-left)*3/span-.3)/.6
   const bob=.5+.5*Math.cos(tau*phase)
-  if(k===save.pet&&typeof takeBite==='function')takeBite(phase)
+  if(!w.sipping&&k===save.pet&&typeof takeBite==='function')takeBite(phase)
   if(dip>0){
    const target=.808+.056*bob
    head.rotation.set(T.MathUtils.lerp(head.rotation.x,target,dip),head.rotation.y*(1-dip),head.rotation.z*(1-dip))
@@ -106395,7 +106415,7 @@ function walkFriend(dt,k){
    // A second biscuit layer clears on the first bite. Leaves settle
    // gradually, so follow them farther into the well with each dip.
    const crown=1-T.MathUtils.smoothstep(phase,.6,1.35)
-   const biteHeight=k===1?.198+.006*crown:k===2?.191-.022*clamp((phase-.5)/3,0,1):.182+.02*crown
+   const biteHeight=w.sipping?.05+fountain.base.position.y+fountain.pool.position.y+[.035,.055,.033][k]:k===1?.198+.006*crown:k===2?.191-.022*clamp((phase-.5)/3,0,1):.182+.02*crown
    head.position.y=T.MathUtils.lerp(head.position.y,biteHeight+.012*bob-root.position.y-muzzle.y,dip)
    head.position.z=T.MathUtils.lerp(head.position.z,(k===1?.523:.501)-muzzle.z,dip)
    head.position.x+=.011*Math.sin(phase*pi)*dip
@@ -106405,7 +106425,9 @@ function walkFriend(dt,k){
     item.rotation.x+=dip*.73;item.position.z+=.033*dip;item.position.y-=.139*dip
    }
   }
+  if(w.sipping)springSip(m,w,k,dip,span-left)
   if(left<=0){
+   w.sipping=null
    w.eating=0
    if(typeof petPortion!=='undefined'&&petPortion)petPortion.visible=false
   }
@@ -106943,6 +106965,7 @@ function activity(a,el){
   closePanel();ping(540,.65);tell(a==='brew'?'Fresh mint tea · +25 CR':'Warm cocoa · a quiet moment with '+companion().name)
   if(!resting&&bayAt(cabinEye.position.z)===0)restAt('sit')
   break
+ case 'spring':openSpring(el===fountain.frame?'Tank':'Bowl');break
  case 'treat':openDish();break
  case 'call':summon();break
  case 'labels':flipLabels();break
@@ -108305,7 +108328,7 @@ function homeProjects(){
    text:'Harvest a window planter. Arrange two different cuttings at the table. Choose Print my cup and save the pair.',
    tip:!galleyBuilt?'Install a galley. The first room is free.':!save.pressings?.length?'Plant a seed and light the nine cells.':centreNote(tableFlowers(save.interiors?.[bowlID])),
    actions:[['Window garden',()=>backHome('garden')],galleyBuilt?['Table flowers',edit(bowlID)]:['Rooms +',()=>backHome('rooms')]]},
-  oatJob(galleyBuilt),hemJob(galleyBuilt),trolleyJob(galleyBuilt),
+  oatJob(galleyBuilt),hemJob(galleyBuilt),trolleyJob(galleyBuilt),springJob(galleyBuilt),
   {id:'slowMorning',name:'Slow morning',place:'Galley · Breakfast table',prize:'1 yarn + 1 dye',
    path:'M3 9h14v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM17 10h2a3 3 0 0 1 0 6h-2M2 21h19M7 6l1-3M11 6l1-3',
    text:'Save an inscription on your cup. Sit down for a meal and a sip of coffee at the table on the same day.',
@@ -123808,7 +123831,7 @@ function course(){
 // The lead animal keeps its place when the player swaps companions.
 // Orders and rewards belong to the animal that started the activity.
 function finishPetVisit(next){
- Object.assign(walker,{goal:null,route:null,carry:false,eating:0})
+ Object.assign(walker,{goal:null,route:null,carry:false,eating:0,sipping:null})
  if(walker.state==='walk')walker.wait=.4
  hiddenFriend=false;lesson=null;petTime=-5
  if(ballToy)ballToy.visible=false
@@ -141038,6 +141061,444 @@ function tableLightFrame(r){
  const put=(uniform,z,offset)=>uniform.value.set([b[12]+z*b[8],b[14]+z*b[10],b[13]+z*b[9],offset])
  put(u.spoonTip,-.15,v.x);put(u.spoonGrip,.082,v.z)
 }
+// Companion wash circuit. Galley positions are in metres in the installed
+// bay. A charge is shared by the crew. A stop uses one of four game portions.
+let fountain,fountainEdit,springDue=0
+const springRoom=()=>save.rooms.indexOf('kitchen')+1
+const springStock=()=>life.springLeft||0
+const springPlan=()=>({shell:'#2d5556',ceramic:'#9ab3a9',metal:'#bc8d58',grip:'#773a26',shine:24,
+ position:181,offset:130,pattern:1,...life.springPlan})
+const springZ=()=>springPlan().position*.01
+function springBusy(){
+ return walker.sipping||walker.route?.spring||walker.goal?.spring
+}
+// The pool reflects the galley light strip and the curved warm booth.
+// Feed the actual deformed normals to the reflection at every lap.
+function springGlass(water){
+ const mat=water.clone()
+ mat.onBeforeCompile=s=>{
+  s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 ray=reflect(-normalize(vViewPosition),normal);
+    float f=pow(1.-abs(dot(normal,normalize(vViewPosition))),4.);
+    float edge=ray.x+.14*ray.y;
+    float band=exp(-pow(abs(ray.y-.93+.09*edge)*69.,2.));
+    float pane=exp(-pow(abs(ray.y-.82)*9.,2.));
+    vec3 tint=mix(vec3(.046,.13,.14),vec3(.26,.40,.43),pane);
+    float reflected=band*(1.-smoothstep(.26,.53,abs(edge)))+.63*exp(-pow(abs(edge+.541)*8.,2.))*pane;
+    outgoingLight=mix(outgoingLight*.28,tint,.69)+vec3(1.,.883,.63)*reflected*.93;
+    diffuseColor.a=clamp(.38+f+.42*reflected,.3,.89);
+    #include <opaque_fragment>
+  `)
+ }
+ return mat
+}
+function buildSpring(root){
+ const standard=(color,roughness,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness})
+ const metal=standard(0xb78c5a,.305,.81),steel=standard(0xabb5b5,.34,.77),shell=standard(0x315658,.335,.34)
+ const grip=standard(0x754327,.64),black=standard(0x21252a,.495,.23),milk=standard(0xd7cab0,.43)
+ const glaze=new T.MeshPhysicalMaterial({color:0x92aba2,roughness:.25,clearcoat:.52,clearcoatRoughness:.19})
+ const dial=canvas(512,256),label=standard(0xffffff,.46)
+ label.map=texture(dial);label.map.anisotropy=4
+ const frame=node(root,-3.045,1.754,1.3)
+ // Keep the flat-backed housing within 194 mm of the bulkhead even
+ // at the unions. The closest furniture mount starts 215 mm out.
+ frame.rotation.y=pi/2;frame.scale.z=.48
+ const trim=(parent,m,x,y,z,r,h)=>{
+  const g=tube(parent,m,x,y,z,r,h);g.rotation.x=pi/2;return g
+ }
+ function screw(g,x,y,z,r=.007){
+  trim(g,black,x,y,z,r*1.3,.003)
+  trim(g,steel,x,y,z+.002,r,.005)
+  mill(g,black,x,y,z+.0046,r*1.58,r*.24,.0007,.0003).rotation.z=(x-y)*7
+ }
+ // Recessed supply rail. The back plate can slide between the two uprights.
+ for(const y of [-.278,.278]){
+  const g=node(root,-3.036,1.754+y,1.32);g.rotation.y=pi/2;g.scale.z=.48
+  mill(g,black,0,0,0,1.821,.074,.04,.008)
+  mill(g,steel,0,0,.015,1.812,.04,.026,.006)
+  mill(g,black,0,0,.028,1.796,.014,.004,.002)
+  for(const s of [-1,1])screw(g,s*.874,0,.03)
+ }
+ const shade=shadow(frame,0,0,.003,1.37,1.22,1.12);shade.rotation.x=0
+ mill(frame,black,0,0,.075,.901,.702,.058,.036)
+ mill(frame,metal,0,0,.092,.905,.687,.026,.013)
+ mill(frame,shell,0,0,.11,.89,.68,.061,.029)
+ mill(frame,black,0,.002,.141,.815,.604,.008,.004)
+ mill(frame,grip,0,0,.149,.806,.592,.018,.009)
+ for(const x of [-.419,.419])for(const y of [-.313,.313])screw(frame,x,y,.141)
+ // Metering head and sight tube, service unions and retaining bands.
+ const chamber=node(frame,-.207,.013,.245)
+ for(const s of [-1,1]){
+  mill(chamber,black,0,.186*s,-.029,.31,.061,.164,.022)
+  mill(chamber,shell,0,.189*s,-.021,.302,.054,.179,.017)
+  tube(chamber,metal,0,.167*s,.045,.114,.042)
+  tube(chamber,black,0,.143*s,.045,.105,.009)
+  tube(chamber,steel,0,.138*s,.045,.102,.004)
+  for(const k of [-1,1]){
+   if(s===1)tube(chamber,metal,.134*k,0,.017,.008,.35)
+   tube(chamber,steel,.134*k,.15*s,.017,.012,.028)
+   screw(chamber,.13*k,.19*s,.068)
+  }
+ }
+ const windowMat=new T.MeshPhysicalMaterial({roughness:.12,metalness:.14,clearcoat:1,color:0xd4f0ea,
+  transparent:true,opacity:.23,depthWrite:false})
+ const glass=tube(chamber,windowMat,0,0,.045,.098,.28)
+ glass.renderOrder=3
+ const gauge=new T.MeshPhysicalMaterial({color:0x56abae,emissive:0x093335,clearcoat:.93,roughness:.104,transparent:true,opacity:.67,depthWrite:false})
+ const tank=tube(chamber,gauge,0,0,.045,.092,1)
+ tank.renderOrder=2
+ const meniscus=part(chamber,new T.TorusGeometry(.092,.0023,8,64),standard(0xd4ece3,.12,.32),0,0,.045)
+ meniscus.rotation.x=pi/2
+ const raster=new T.MeshBasicMaterial({color:0xe2f4e9,transparent:true,opacity:.29,depthWrite:false})
+ for(const t of [-.79,-.68,.684]){
+  const strip=part(chamber,new T.CylinderGeometry(.0985,.0985,.265,4,1,true,t,t===-.79?.058:.012),raster,0,0,.045)
+  strip.renderOrder=4
+ }
+ for(let n=0;n<=16;n++){
+  const long=n%4===0
+  box(chamber,milk,-.042,n*.015-.12,.136,long?.042:.017,long?.003:.0015,.004)
+ }
+ for(const s of [-1,1]){
+  tube(chamber,metal,0,.12*s,.045,.101,.009)
+  tube(chamber,shell,0,.119*s,.045,.102,.004)
+ }
+ rolled(frame,metal,[[-.207,-.18,.286],[-.207,-.237,.286],[-.163,-.25,.286],[-.045,-.25,.286],[.038,-.25,.26],[.038,-.25,.158]],.014)
+ for(let i=0;i<6;i++)trim(frame,i%2?steel:metal,.038,-.25,.179+i*.008,.026,.008)
+ // Captive filter with spun end caps, inlet manifold and bolted fascia.
+ const face=node(frame,.16,0,.169)
+ mill(face,black,0,.115,.018,.41,.264,.071,.027)
+ mill(face,shell,0,.115,.033,.398,.252,.066,.028)
+ mill(face,metal,0,.115,.066,.348,.184,.018,.009)
+ mill(face,black,0,.115,.075,.339,.175,.01,.005)
+ part(face,new T.PlaneGeometry(.323,.1615),label,0,.115,.081)
+ for(const x of [-.174,.174])for(const y of [.011,.217])screw(face,x,y,.067,.005)
+ const filter=node(face,0,-.127,.069)
+ filter.rotation.z=-pi/2
+ for(const s of [-1,1]){
+  tube(filter,shell,0,s*.152,0,.069,.077)
+  tube(filter,metal,0,s*.124,0,.071,.013)
+  tube(filter,black,0,s*.11,0,.062,.007)
+  mill(filter,black,0,s*.155,-.055,.106,.057,.087,.012)
+ }
+ tube(filter,milk,0,0,0,.054,.22)
+ for(let i=-13;i<=13;i++)tube(filter,steel,0,i*.0077,0,.055,.001)
+ for(let i=-5;i<=5;i++)mill(face,i===0?metal:black,.12+i*.023,-.249,0,.012,.033,.01,.004)
+ usable(frame,'Drinking station · header tank','spring')
+ frame.userData.use.point=V(.16,.11,.25)
+ const base=node(root,-1.652,.047,1.81)
+ // Isolated floor pan and non-slip insert on the service channel.
+ shadow(base,0,.001,0,.694,.657,.99)
+ mill(base,black,-.041,.013,0,.536,.026,.455,.013)
+ mill(base,metal,-.041,.024,0,.529,.012,.45,.006)
+ mill(base,shell,-.041,.034,0,.521,.019,.442,.009)
+ mill(base,grip,-.04,.045,0,.496,.009,.415,.004)
+ for(const x of [-.27,.19])for(const z of [-.187,.187]){
+  const bolt=node(base,x,.048,z);bolt.rotation.x=-pi/2
+  screw(bolt,0,0,0,.004)
+ }
+ shadow(base,0,.05,0,.407,.407,1.31)
+ const basin=node(base,0,.05,0)
+ tube(basin,black,0,.009,0,.131,.017)
+ tube(basin,metal,0,.018,0,.138,.005)
+ turned(basin,glaze,0,0,0,[[.001,.019],[.13,.019],[.139,.024],[.143,.032],[.145,.068],[.146,.08],[.143,.084],
+  [.137,.085],[.129,.082],[.117,.069],[.094,.045],[.09,.044],[0,.044]])
+ turned(basin,metal,0,0,0,[[.144,.058],[.1458,.059],[.146,.062],[.144,.063]])
+ const bands=node(basin)
+ for(let i=0;i<48;i++){
+  const arc=node(bands);arc.rotation.y=i*pi/24
+  const p=mill(arc,metal,0,.041,.144,.0029,.021,.0017,.0008)
+  p.rotation.z=i%2?.338:-.338
+ }
+ const drain=node(basin,0,.044,0)
+ tube(drain,steel,0,.00048,0,.021,.00096)
+ for(let i=0;i<12;i++){
+  const a=tau*i/12
+  tube(drain,black,.014*Math.cos(a),.00097,.014*Math.sin(a),.0016,.0003)
+ }
+ // The valve and its supply both terminate below the deck, behind the dish.
+ tube(base,black,-.236,.078,0,.053,.064)
+ tube(base,metal,-.236,.109,0,.048,.009)
+ tube(base,shell,-.236,.132,0,.035,.04)
+ rolled(base,metal,[[-.236,.145,0],[-.236,.184,0],[-.233,.235,0],[-.208,.254,0],[-.126,.254,0],[-.091,.245,0],[-.089,.222,0]],.012)
+ tube(base,shell,-.089,.226,0,.018,.025)
+ tube(base,steel,-.089,.215,0,.016,.006)
+ tube(base,black,-.089,.211,0,.012,.004)
+ const key=node(base,.109,.051,-.155)
+ tube(key,black,0,.013,0,.033,.023)
+ tube(key,metal,0,.026,0,.035,.009)
+ const buttonTop=node(key,0,.031,0)
+ tube(buttonTop,shell,0,.003,0,.028,.011)
+ const mark=node(buttonTop,0,.00847,0)
+ mark.rotation.x=-pi/2
+ const lamp=standard(0xc1efea,.23)
+ for(const s of [-1,1])rolled(mark,lamp,[[0,.017,0],[.009*s,.002,0],[.01*s,-.008,0],[0,-.014,0]],.00045)
+ const water=new T.MeshPhysicalMaterial({color:0x7fccc7,roughness:.087,clearcoat:.85,transparent:true,opacity:.54,depthWrite:false,ior:1.333})
+ const jet=tube(base,water,-.089,.175,0,.004,1)
+ jet.renderOrder=2
+ const pool=part(basin,new T.RingGeometry(0,1,56,21).rotateX(-pi/2),springGlass(water),0,.06,0)
+ const reflection=shadow(basin,0,.062,0,.15,.176,.56)
+ reflection.renderOrder=3
+ usable(base,'Drinking station · basin','spring')
+ base.userData.use.point=V(0,.114,0)
+ fountain={base,frame,metal,shell,glaze,grip,bands,label,buttonTop,lamp,jet,pool,reflection,tank,meniscus}
+ applySpring(springPlan())
+ springTick(0)
+}
+
+function springLabel(){
+ const q=fountain,n=springStock(),name=companion().name
+ if(q.engraved===name&&q.stock===n)return
+ q.engraved=name;q.stock=n
+ const c=q.label.map.image.getContext('2d')
+ c.fillStyle='#102630';c.fillRect(0,0,512,256)
+ c.textAlign='center';c.fillStyle='#e9c494';c.font='bold 20px system-ui'
+ c.fillText('A S T E R    /    W A T E R',256,42)
+ c.fillStyle='#f9efd5';c.font='52px Georgia'
+ c.fillText(name,256,119,459)
+ for(let i=0;i<4;i++){
+  c.fillStyle=i<n?'#96ddd4':'#364f55';c.fillRect(48+i*106,154,96,12)
+ }
+ c.fillStyle='#f9efd5';c.font='bold 26px system-ui'
+ c.fillText(n?n+'   /   4     •     FRESH':'REFILL    0.5 L',256,221)
+ q.label.map.needsUpdate=true
+}
+function applySpring(v){
+ const q=fountain
+ if(!q)return
+ q.base.position.z=v.position*.01;q.frame.position.z=v.offset*.01
+ for(const k of ['metal','grip','shell'])q[k].color.set(v[k])
+ q.glaze.color.set(v.ceramic);q.glaze.roughness=v.shine*.01
+ q.bands.visible=!!v.pattern
+ springLabel()
+}
+function springTarget(){
+ const p=deckPoint(springRoom(),-1.132,0,springZ())
+ return {x:p.x,z:p.z,spring:true,called:true}
+}
+function springWander(w){
+ return fountain&&springRoom()&&springStock()&&time>=springDue&&!friendsWalk.includes(w)&&
+  !springBusy()&&!hiddenFriend&&!w.carry&&!w.eating&&!w.posed&&!w.atStation&&!gesture&&!petTrial&&!staging&&!panel&&
+  (!$('#shop')||fountainEdit&&!fountainEdit.edit)&&bayAt(cabinEye.position.z,cabinEye.position.x)===springRoom()
+}
+function springInvite(){
+ if(!springStock()||springBusy()||dishBusy()||walker.carry||hiddenFriend||fountain.level<springStock()*.25)return
+ walker.route=springTarget()
+ walker.wait=0;walker.greetTurn=null
+ if(walker.state==='walk')pickStop()
+ springPanel()
+}
+function springArrival(w){
+ w.sipping={paid:false}
+ w.wait=6.1;w.supperSpan=4.8;w.eating=time+w.supperSpan
+ w.angle=berthFor(springRoom()).yaw-pi/2
+ w.firstStep=null
+}
+function springSip(m,w,k,dip,elapsed){
+ if(!m.lap){
+  const gloss=new T.MeshPhysicalMaterial({color:0xb76d6b,roughness:.34,clearcoat:.4})
+  m.lap=oval(m.root,gloss,0,0,0,.009,.02,.006)
+ }
+ const lap=m.lap
+ lap.visible=false
+ if(dip<.999||!fountain||k!==save.pet)return
+ // Trace a short curved lap from the lower muzzle. The water contact
+ // is measured in the same local coordinates as the animal and vessel.
+ const freq=[3.65,4.32,3.02][k],beat=(elapsed-.54)*freq%1
+ const reach=Math.sin(pi*beat)**2
+ const nose=m.head.userData.nose.getWorldPosition(V())
+ const start=m.root.worldToLocal(nose)
+ start.z-=k===1?.049:.023
+ start.y-=k===1?.025:.014
+ const y=fountain.base.position.y+.05+fountain.pool.position.y-m.root.position.y
+ const end=start.clone()
+ end.z+=.004+.008*reach
+ end.y=T.MathUtils.lerp(start.y-.002,y-.002,reach)
+ lap.position.lerpVectors(start,end,.5)
+ lap.quaternion.setFromUnitVectors(upAxis,end.clone().sub(start).normalize())
+ lap.scale.set(k===1?.012:.008,start.distanceTo(end)*.5,.0045)
+ lap.visible=true
+ const point=fountain.base.worldToLocal(m.root.localToWorld(end.clone()))
+ if(point.y>.05+fountain.pool.position.y||Math.hypot(point.x,point.z)>.084)return
+ fountain.wake=time
+ if(w.sipping.paid||!springStock())return
+ w.sipping.paid=true;life.springLeft--
+ springDue=time+150
+ if(!life.jobs.includes('stillWater')){
+  life.jobs.push('stillWater');save.loom.yarn++;save.loom.dye++
+  tell('Still water · +1 yarn and +1 dye')
+ }
+ persist();ping(566,.17)
+ springLabel()
+}
+function springTick(dt){
+ const q=fountain
+ if(!q)return
+ if(fountainEdit?.press)springButton(fountainEdit,dt)
+ else q.buttonTop.position.y=.031
+ springLabel()
+ const n=springStock()
+ if(walker.sipping&&!walker.eating)walker.sipping=null
+ const sip=walker.sipping
+ const full=(n+(sip?.paid?1:0))*.25
+ q.lamp.emissive.setHex(n?0x186156:0x542c0e)
+ if(q.level==null)q.level=full
+ q.level+=clamp(full-q.level,-dt*.55,dt*.47)
+ const level=q.level,flow=level<full
+ q.meniscus.position.y=-.1195+.239*level;q.meniscus.visible=level>0
+ q.tank.scale.y=Math.max(.0001,.239*level)
+ q.tank.visible=level>0;q.tank.position.y=-.1195+.1195*level
+ q.pool.visible=level>0
+ const y=.044+.009*level,r=.094+.0087*level
+ q.pool.position.y=y;q.pool.scale.set(r,1,r)
+ q.jet.visible=flow
+ q.jet.position.y=(.209+.05+y)/2;q.jet.scale.y=.159-y
+ q.reflection.visible=!!sip&&level>0
+ q.reflection.position.set(.018,y+.002,0)
+ const strength=flow?.92:1-easeStep((time-(q.wake??-1))/.74)
+ if(q.pool.visible&&(strength>0||q.moving||q.lastLevel!==level)){
+  const p=q.pool.geometry.attributes.position
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),z=p.getZ(i),a=Math.hypot(x,z),d=Math.hypot(x-(flow?-.835:.235),z)
+   const wave=.00153*Math.sin(23*d-time*23)*easeStep(d/.14)*strength*(1-d*.47)*(1-a**6)
+   p.setY(i,.0019*a**17+wave*Math.min(1,level*6))
+  }
+  p.needsUpdate=true;q.pool.geometry.computeVertexNormals();q.lastLevel=level;q.moving=strength>0
+ }
+ if(fountainEdit){
+  springCamera()
+  if(!fountainEdit.edit&&fountainEdit.state!==springState())springPanel()
+ }
+}
+
+function springState(){
+ return [springStock(),!!fountainEdit.press,!!walker.sipping,!!springBusy(),!!dishBusy(),fountain.level<springStock()*.25,!!walker.carry].join()
+}
+function springCamera(){
+ const d=fountainEdit,v=d.v,z=v.position*.01
+ const wall=d.view==='Tank',all=d.view==='Room',look=d.view==='Watch'
+ const edge=easeStep((z-1.805)/.155)
+ const [x,y,l,tx,ty,tz]=wall?[-2.075,1.8,v.offset*.01+.055,-2.93,1.75,v.offset*.01]:
+  all?[.13,1.6,1.4,-2.6,1.098,1.32]:
+  look?[-1.328,.49,z-.895,-1.293,.315,z]:[-1.286+.222*edge,.578+.038*edge,z+.549-.222*edge,-1.686,.17,z]
+ faceRoom(springRoom(),x,y,l,Math.atan2(x-tx,l-tz),Math.atan2(ty-y,Math.hypot(x-tx,l-tz)))
+}
+function springLens(){
+ const r=$('#shop').getBoundingClientRect(),narrow=innerWidth<=700
+ const w=narrow?innerWidth:r.left,h=Math.max(162,(narrow?r.top:innerHeight)-107)
+ const [x,y]=({Tank:[.72,.51],Bowl:[.56,.389],Watch:[.69,.445],Room:[.59,.618]})[fountainEdit.view]
+ return 360/pi*Math.atan(Math.max(x/w,y/h)*innerHeight)
+}
+function openSpring(view='Bowl'){
+ if(!springRoom())return backHome('rooms')
+ if(!benchReady()||!fountain)return
+ viewBefore=snapshot()
+ fountainEdit={v:springPlan(),history:[],view}
+ applySpring(fountainEdit.v);springPanel()
+}
+function springFill(){
+ const d=fountainEdit
+ if(!d||d.edit||d.press||springBusy()||springStock()||voyage.water<.5)return
+ d.view='Bowl';d.manual=false
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)chargeSpring()
+ else d.press={t:0}
+ springPanel()
+}
+function chargeSpring(){
+ if(springStock()||voyage.water<.5)return
+ voyage.water-=.5;life.springLeft=4;persist()
+ springDue=time+2.65
+ springLabel();ping(451,.24)
+}
+function springButton(d,dt){
+ const press=d.press,q=fountain
+ press.t+=dt
+ const t=press.t,u=Math.min(t,1.87-t)
+ const down=easeStep((u-.711)/.126)
+ q.buttonTop.position.y=.031-.005*down
+ if(t>=.837&&!press.paid){press.paid=true;chargeSpring()}
+ if(u<=0&&t>0){d.press=null;d.hand=null;return}
+ const k=springRoom(),yaw=berthFor(k).yaw+pi/2,z=d.v.position*.01+.117
+ const amount=easeStep((u-.104)/.607),kneel=easeStep(u/.61)
+ const hips=deckPoint(k,-.75,.789-.261*kneel,z)
+ const feet=[-1,1].map(s=>Object.assign(deckPoint(k,-.885,.166,z-.172*s),{heading:yaw}))
+ const rot=new T.Quaternion().setFromEuler(new T.Euler(-.812,yaw+.145,.575,'YXZ'))
+ const goal={amount,q:rot,press:true,point:q.buttonTop.localToWorld(V(0,.0085,0)),
+  anchor:press.touch??=indexContact(rot,upAxis),curl:.71}
+ d.hand={kind:'springKey',hips,feet,goal,t,close:0,fold:.49+.47*kneel,bodyYaw:yaw}
+}
+function springTap(e){
+ if(fountainEdit.view!=='Bowl'||fountainEdit.edit)return
+ aimRefit(e)
+ if(picker.intersectObject(fountain.buttonTop,true).length)springFill()
+}
+function springPanel(){
+ const d=fountainEdit,v=d.v,name=esc(companion().name),n=springStock()
+ const busy=springBusy(),active=walker.sipping,loading=!!d.press||fountain.level<n*.25
+ if(busy&&!d.edit&&d.view==='Bowl'&&!d.manual)d.view='Watch'
+ d.state=springState()
+ const button=(a,label,disabled=false,hot=false)=>'<button data-spring="'+a+'" class="'+(hot?'primary':'sub')+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
+ const line=(k,title,min,max,unit=' cm')=>'<label class="finishLine">'+title+' <output>'+v[k]+unit+'</output><input aria-label="'+title+'" data-spr="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+v[k]+'"></label>'
+ const tint=(k,text)=>'<label>'+text+'<input data-spr="'+k+'" type="color" value="'+v[k]+'"></label>'
+ const mode=d.press&&!d.press.paid?'Opening the valve…':active?name+' is drinking':busy?name+' is on the way':loading?'Filling…':dishBusy()?name+' is eating':n?n+' of 4 drinks left':'Ready to refill'
+ const controls=d.edit?'<div class="poufOptions">'+tint('shell','Enamel')+tint('ceramic','Basin')+tint('metal','Metal')+tint('grip','Backing')+'</div>'+
+  line('shine','Glaze roughness',8,76,'%')+line('position','Basin position',169,196)+line('offset','Tank position',89,174)+
+  '<div class="refitNav">'+button('band',v.pattern?'Remove inlay':'Add inlay')+button('match','Match dish')+'</div>'+
+  '<small>The stops on each rail keep the feeding mat, doorway and booth clear.</small>':
+  '<strong>'+mode+'</strong><div class="springMarks">'+[1,2,3,4].map(i=>'<i class="'+(i<=n?'on':'')+'"></i>').join('')+'</div>'+
+  '<small>'+num(voyage.water,1)+' L aboard · 0.5 L per refill</small>'+
+  '<div class="refitNav">'+button('fill','Refill',!!n||busy||loading||voyage.water<.5,!n)+button('call','Invite',!n||busy||loading||dishBusy()||walker.carry||hiddenFriend,!!n)+'</div>'+
+  '<small>'+(!n&&voyage.water<.5?'Mine ice or open Supplies for water. ':busy?'You can leave while your companion visits. ':n?'Stay in the galley and '+name+' can stop by for a drink. ':'Press Refill or tap the droplet beside the bowl. ')+
+  (life.jobs.includes('stillWater')?'First drink rewarded.':'The first drink earns one yarn and one dye.')+'</small>'
+ card('Water station','<div class="refitNav">'+['Bowl','Tank','Room','Watch'].map(view=>button(view,view,!!d.press,view===d.view)).join('')+'</div>'+
+  '<div class="refitBody">'+controls+'</div><div class="refitFoot">'+(d.edit?button('undo','Undo',!d.history.length)+button('cancel','Cancel')+button('save','Save',false,true):
+  button('leave','Close')+button('edit','Customise',busy||loading))+'</div>','bespoke springPanel')
+ const remember=()=>{d.history.push({...v});if(d.history.length>60)d.history.shift()}
+ for(const input of home.querySelectorAll('[data-spr]')){
+  let dragged=false
+  input.onblur=input.onchange=()=>{dragged=false}
+  input.oninput=()=>{
+   if(!dragged){remember();dragged=true}
+   const field=input.dataset.spr
+   v[field]=input.type==='color'?input.value:+input.value
+   if(input.type==='range')input.previousElementSibling.value=v[field]+(field==='shine'?'%':' cm')
+   if(field==='offset'||field==='position'||field==='shine'){
+    d.view=field==='offset'?'Tank':'Bowl'
+    for(const el of home.querySelectorAll('.refitNav [data-spring]'))el.className=el.dataset.spring===d.view?'primary':'sub'
+   }
+   applySpring(v);$('[data-spring=undo]').disabled=false
+  }
+ }
+ for(const b of home.querySelectorAll('[data-spring]'))b.onclick=()=>{
+  const action=b.dataset.spring
+  switch(action){
+   case 'fill':return springFill()
+   case 'call':d.manual=false;d.view='Watch';return springInvite()
+   case 'edit':if(springBusy()||d.press)return;d.edit=true;d.view='Bowl';break
+   case 'save':life.springPlan={...v};persist();tell('Water station saved')
+    // Use the same reset as Cancel, reading back the newly committed plan.
+   case 'cancel':d.v=springPlan();d.history=[];d.edit=false;break
+   case 'leave':return leaveActivity()
+   case 'undo':if(d.history.length)d.v=d.history.pop();break
+   case 'band':remember();v.pattern=1-v.pattern;d.view='Bowl';break
+   case 'match':{
+    remember();const a=dishDesign()
+    Object.assign(v,{ceramic:a.upper,metal:a.rim,shell:a.base,grip:a.pad,shine:a.sheen})
+    d.view='Bowl';break
+   }
+   default:d.view=action;d.manual=true
+  }
+  applySpring(d.v);springPanel()
+ }
+ springCamera()
+}
+function springJob(galley){
+ return {id:'stillWater',name:'Still water',place:'Galley · Companion corner',prize:'1 yarn + 1 dye',
+  path:'M12 2C11 6 5 10 5 15a7 7 0 0 0 14 0c0-5-6-9-7-13M8 15q0 4 4 4',
+  text:'Fill the water station. Watch your companion visit the bowl and lap the water.',
+  tip:!galley?'Install a galley first.':springStock()?springStock()+' of 4 drinks left. Invite your companion or wait by the bowl.':'Refill from the ship’s water supply. Four drinks use 0.5 L.',
+  actions:galley?[['Water station',()=>openSpring()],['See tank',()=>openSpring('Tank')],['Supplies',stores]]:[['Rooms +',()=>backHome('rooms')]]}
+}
+
 // A narrow galley trolley. All dimensions in metres. The transport
 // envelope includes the push bar, insulated urn, levers and swivel tyres.
 function trolleyBody(root,boards){
@@ -168504,7 +168965,7 @@ function refitLens(camera){
  if(ivyEdit||orbitDesk||globeEdit)return globeOffset(camera)
  if(refit?.view==='pressRow')return camera.setViewOffset(innerWidth,innerHeight,...refit.pressOffset,innerWidth,innerHeight)
  if(refit?.view==='wingback')return wingChairLens(camera)
- if(refit?.view==='slipCut'||refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.decal||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||oatEdit||hemEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
+ if(refit?.view==='slipCut'||refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.decal||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||fountainEdit||oatEdit||hemEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
   const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
   camera.setViewOffset(innerWidth,innerHeight,mobile?0:(innerWidth-box.left)/2,mobile?(innerHeight-box.top-92)/2:-32,innerWidth,innerHeight)
   return
@@ -169426,6 +169887,7 @@ function diningBooth(root,bronze,dark,porcelain){
  setBreakfast({});showTart()
  usable(nook,'Sit at the table','dine')
  if(typeof buildPetDish==='function')buildPetDish(root)
+ buildSpring(root)
  return nook
 }
 
@@ -217147,9 +217609,10 @@ function poseExplorer(milling=null,dryer=null){
  const rubbing=typeof refit!=='undefined'&&refit?.oil?.rub
  const writing=fieldRead?.sketch?.writer||fieldRead?.flip?.writer
  const trying=bootEdit?.tab==='fit'
+ const springKey=fountainEdit?.hand
  const pressingTap=cartVisit?.hand
- const e=explorer,job=pressingTap||dryer||milling||writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=fittingMark?fittingMark.eye:trying?fittingEye():cabinEye.position
- e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!pressingTap&&!dryer&&!milling&&!trying&&!fittingMark&&!job?.bookTray&&job?.kind!=='lucent'&&$('#shop')&&refit?.view!=='shadeSelf'&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
+ const e=explorer,job=springKey||pressingTap||dryer||milling||writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=fittingMark?fittingMark.eye:trying?fittingEye():cabinEye.position
+ e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!springKey&&!pressingTap&&!dryer&&!milling&&!trying&&!fittingMark&&!job?.bookTray&&job?.kind!=='lucent'&&$('#shop')&&refit?.view!=='shadeSelf'&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['pump','packet','dryReach','filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  // The workshop hides the body while testing the supported cloth.
  if(typeof checkDraft!=='undefined'&&checkDraft)applySofaWeight(checkDraft.pressure)
@@ -217168,7 +217631,7 @@ function poseExplorer(milling=null,dryer=null){
  const filtering=dryer||job?.kind==='filterCare'&&job.hips
  const brewing=pressingTap||(job?.kind==='supperLift'||job?.kind==='cards'||job?.kind==='espresso'||job?.kind==='oven'||job?.kind==='herb'||job?.kind==='canister'||job?.kind==='irrigation')&&job.hips
  const unpacking=(job?.kind==='pressSlide'||job?.kind==='sewingTray'||job?.kind==='flatfile'||job?.kind==='keepsake'||job?.kind==='blanketDrawer'||job?.kind==='scarfDrawer'||job?.kind==='inkDrawer'||job?.kind==='cardDrawer'||job?.kind==='fobDrawer')&&job.hips
- const pouring=job?.kind==='portion',pulling=unpacking||job?.kind==='pantry'||job?.kind==='surveyTray',stirring=whisking||job?.kind==='simmer'
+ const pouring=springKey||job?.kind==='portion',pulling=unpacking||job?.kind==='pantry'||job?.kind==='surveyTray',stirring=whisking||job?.kind==='simmer'
  if(unpacking||filtering||brewing||picking||pouring||stirring&&job.hips)e.pace=0
  const readingLamp=job?.kind==='lucent'&&!job.walking
  const watching=job?.windowRest?job:null
@@ -220352,6 +220815,7 @@ $('#view').onpointerdown=e=>{
  if(nestEdit?.lighting&&!panel)return slideShade(e,true)
  if(gesture?.kind==='firefly'&&!panel)return chaseAim(gesture,e)
  if(courseEdit&&!panel)return dragGate(e,true)
+ if(fountainEdit&&!panel)return springTap(e)
  if(cartVisit&&!panel)return cartTap(e)
  if(hemEdit&&!panel)return hemDraw(e,true)
  if(oatEdit&&!panel)return pointOats(e,true)
