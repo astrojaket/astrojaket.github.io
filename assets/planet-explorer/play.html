@@ -3739,6 +3739,15 @@ body:has(#doing.passage) header{display:none}
  #shop .trayTools .dial output{grid-area:1/3;text-align:right}
  #shop .trayTools .dial input{grid-area:1/2;margin:0}
 }
+
+#supperView{position:absolute;left:var(--pad);top:94px;width:clamp(168px,25vw,344px);border:1px solid #ae9775;padding:4px 4px 0;border-radius:10px;display:grid;grid-template-columns:minmax(0,1fr) 36px;align-items:center;background:linear-gradient(#0b1723 4px,transparent 4px,transparent calc(100% - 36px),#0b1723 0);box-shadow:inset 4px 0 #0b1723,inset -4px 0 #0b1723,0 7px 25px #0007}
+#supperView>div{grid-column:span 2;aspect-ratio:1.6}
+#supperView span{padding-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:600}
+#supperView span:before{content:"";display:inline-block;width:6px;height:6px;border-radius:100%;background:var(--mint);margin:0 7px 2px 0}
+#supperView button{pointer-events:auto;background:none;border:0;color:var(--fade);font-size:22px;padding:0;height:36px;width:36px}
+#supperView button:hover{color:white}
+@media(max-width:700px){#supperView{left:10px;top:108px;width:47vw}#supperView span{font-size:11px;padding-left:3px}}
+@media(max-height:520px){#supperView{top:64px;width:162px}}
 </style></head>
 <body>
 <div id="launch">
@@ -3767,7 +3776,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">49.8 MB</small>
+ <small id="launchSize">49.9 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -3803,7 +3812,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 49.8 MB'
+   size.textContent=pc+'% of 49.9 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -84860,7 +84869,7 @@ function drawCabin(dt){
   try{flatQuilt(pass)}finally{cat.visible=visible}
  }else pass()
  cabinEye.position.copy(still)
- if(!finder&&!quiet)updateInteraction()
+ if(!finder&&!quiet){supperView();updateInteraction()}
 }
 
 // The studio and WebGL coat use the same pigment map. Only the edited
@@ -105125,7 +105134,8 @@ function walkFriend(dt,k){
      else if(g.portrait)turnToLens(w,g)
      else if(g.sun&&!k&&sunnyDay())arriveSun(w)
      else if(g.scarfVisit){w.wait=2;w.firstStep=null}
-     else if(g.called){w.wait=5;petTime=time;if(w.carry){w.carry=false;bondPoint('Fetch complete')}w.eating=g.bowl?time+3:0;
+     else if(g.called){w.supperSpan=g.bowl&&seatPose?.a==='dine'?9:3
+      w.wait=w.supperSpan+2;petTime=time;if(w.carry){w.carry=false;bondPoint('Fetch complete')}w.eating=g.bowl?time+w.supperSpan:0;
       if(g.bowl)tell(companion().name+' enjoys a treat')
       const face=g.bowl?berthFor(save.rooms.indexOf('kitchen')+1).yaw-pi/2:Math.atan2(cabinEye.position.x-w.x,cabinEye.position.z-w.z)
       if(g.recall){
@@ -105377,8 +105387,8 @@ function walkFriend(dt,k){
    item.position.x+=.006*loadSide
   }
  }
- const left=w.eating-time
- const dip=courseStep?.fold*.57||w.muzzleDip||(!seated&&w.eating&&!gestureForPet(k)?T.MathUtils.smootherstep(Math.min(3-left,left),0,.54):0)
+ const left=w.eating-time,span=w.supperSpan||3
+ const dip=courseStep?.fold*.57||w.muzzleDip||(!seated&&w.eating&&!gestureForPet(k)?T.MathUtils.smootherstep(Math.min(span-left,left),0,.54):0)
  for(const {leg,foot,side:s,offset,fore} of legs){
   // During stance the paw moves back in local coordinates at the same
   // rate the root moves forward. Swing clears the floor before return.
@@ -106345,7 +106355,7 @@ function walkFriend(dt,k){
  // to keep the muzzle at food height even as the head tips to nibble.
  if(w.muzzleDip)lowerMuzzle(m,w,torso,collar)
  if(!seated&&w.eating&&!gestureForPet(k)){
-  const phase=(3-left-.3)/.6
+  const phase=((span-left)*3/span-.3)/.6
   const bob=.5+.5*Math.cos(tau*phase)
   if(k===save.pet&&typeof takeBite==='function')takeBite(phase)
   if(dip>0){
@@ -106787,7 +106797,7 @@ function seatMenu(a){
   home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
   return
  }
- home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):life.tableMeals?.[0]?.oats?'Eat crumble':'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
+ home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):tableCrumble()?['Eat crumble · 1/3','Next spoon · 2/3','Finish · 3/3'][spoonCount(tableCrumble())]:'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
 }
 function standUp(){
  unloadRest()
@@ -106872,6 +106882,7 @@ function activity(a,el){
  case 'petMeal':
   if(seatPose?.a==='dine'&&life.snacks&&servePet(save.pet)){
    if(life.oatShare){life.oatShare.fed=true;const msg=oatReward();persist();if(msg)tell(msg)}
+   seatPose.supperWatch={}
    summon(true);seatMenu('dine')
   }
   break
@@ -140878,7 +140889,7 @@ function plateKitchenMeal(serving,recipe){
  stirFruit(mix,1,0,.76)
  dressBreakfast(mix,0)
  if(key===2)mix.syrup.color.setHex(0x769c3c)
- if(key===0)prepareOats(serving,v||oatDefault)
+ if(key===0)prepareOats(serving,v||oatDefault,spoonCount(recipe))
 }
 
 // Contact for the small gaps between stacked materials. Work in the
@@ -141024,7 +141035,7 @@ function oatHeights(mix){
   }
  }
  mix.root.traverseVisible(raster)
- return (x,z)=>Math.max(-.012,h[Math.round(80+500*z)*N+Math.round(80+500*x)])
+ return (x,z)=>Math.max(-.028,h[Math.round(80+500*z)*N+Math.round(80+500*x)])
 }
 // The cradle follows the silver spoon at the bottom of the scoop.
 // Its local origin and slope are shared by the dish and the lifted bite.
@@ -141068,13 +141079,59 @@ function oatVapour(){
  u.wake.value.set(0,0,0)
  u.amount.value=oatEdit?(oatEdit.high?0:.0024*oatEdit.v.heat):.14
 }
+// Only the queued handmade dish owns progress. The remembered recipe,
+// quick meals and anything served ahead of it must stay independent.
+function tableCrumble(){
+ if(!voyage.meals||life.bakery.served>=0||life.compotes?.length)return
+ const v=life.tableMeals?.[0]
+ return v?.oats?v:null
+}
+function spoonCount(dish){
+ return [1,2].includes(dish?.spoons)?dish.spoons:0
+}
+function spoonTarget(n){
+ return V([.229,.166,.289][n],1.001,[.34,.326,.326][n])
+}
+// Each stroke clears a swathe of crust. Keep the syrup in the bowl,
+// with soft ridges around the spoon tracks instead of a flat cut.
+function oatTracks(s,a,n){
+ const {mix}=s
+ const centres=[]
+ for(let k=0;k<=n;k++){
+  const pt=V(0,.014,-.15).applyAxisAngle(V(1,0,0),-.4).add(spoonTarget(k))
+  centres.push(pt.sub(pastryStand.position).sub(s.bowl.position).sub(mix.root.position).divideScalar(mix.root.scale.x))
+ }
+ a.point.copy(centres.pop())
+ const trough=(x,z)=>{
+  let depth=0
+  for(const pt of centres){
+   const dx=(x-pt.x+.013*Math.sin(z*25))/.05,dz=(z-pt.z+.068)/.157
+   depth=Math.max(depth,1-T.MathUtils.smoothstep(dx*dx+dz*dz,.27,1.35))
+  }
+  return depth
+ }
+ if(n){
+  const p=mix.top.attributes.position
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),z=p.getZ(i),d=trough(x,z)
+   const fall=1-T.MathUtils.smoothstep(Math.hypot(x,z),.11,.152)
+   const pulp=.0017*Math.sin(x*227+z*97)*Math.cos(z*172-x*68)
+   p.setY(i,p.getY(i)*(1-d*.68)+(.003*Math.sin(pi*d)+d*(pulp-.024))*fall)
+  }
+  p.needsUpdate=true;mix.top.computeVertexNormals()
+  for(const slice of mix.berries?mix.halves:mix.slices){
+   const {x,z}=slice.position
+   if(trough(x,z)>.25)slice.visible=false
+  }
+ }
+ return trough
+}
 function oatRig(s){
  const {mix}=s
  const rack=node(mix.root)
  const scoop=node(rack)
- const spoon=V(0,.014,-.15).applyAxisAngle(V(1,0,0),-.4).add(V(.229,1.001,.34))
- const point=spoon.sub(pastryStand.position).sub(s.bowl.position).sub(mix.root.position).divideScalar(mix.root.scale.x)
- scoop.position.copy(point);scoop.rotation.x=-.4
+ const point=scoop.position
+ scoop.rotation.x=-.4
  const serving=node(scoop)
  serving.scale.setScalar(1/mix.root.scale.x)
  oatPulp(serving,mix)
@@ -141130,13 +141187,15 @@ function carryOats(s,lift){
  dest.add(a.serving)
  a.serving.scale.setScalar(lift?1:1/s.mix.root.scale.x)
 }
-function prepareOats(s,v){
+function prepareOats(s,v,n=0){
  const {mix}=s,a=s.oats??=oatRig(s)
  a.rack.visible=false
  s.bite.visible=s.berryBite.visible=false
  a.fruit.visible=!v.berry;a.berry.visible=!!v.berry
- if(a.source!==!!v.berry){
-  a.source=!!v.berry
+ const trough=oatTracks(s,a,n)
+ const layer=n*2+Number(!!v.berry)
+ if(a.source!==layer){
+  a.source=layer
   const h=oatHeights(mix),topping=oatHeights({root:a.serving}),rng=seed(912),stamp=new T.Object3D()
   const raw=new T.Color(0xfde6ac),edge=new T.Color(0x81320a)
   a.pieces=[]
@@ -141166,7 +141225,9 @@ function prepareOats(s,v){
     const pile=bit?(flake?a.rolled:a.lifted):(flake?a.oat:a.crumb)
     const colour=edge.clone().lerp(raw,flake?.28+.72*rng():.35+.64*rng()**1.5)
     colour.multiplyScalar((.9+.17*rng())*(flake?.98:1.12)*(1-.36*(radius/.143)**8))
-    a.pieces.push({pile,matrix,colour,index:oatCell(x,z),threshold:flake?0:rng()*94})
+    const threshold=flake?0:rng()*94
+    if(!bit&&trough(x,z)>.18+.75*Math.abs(Math.sin(1e4*x+875*z)))continue
+    a.pieces.push({pile,matrix,colour,index:oatCell(x,z),threshold})
    }
   }
  }
@@ -141370,12 +141431,90 @@ function oatJob(galley){
  const share=life.oatShare
  return {id:'oatBake',name:'A warm bowl',place:'Galley · Orchard crumble',prize:'1 yarn + 2 dye',
   path:'M2 10h20c-1 6-4 9-10 9S3 16 2 10ZM6 21h12M8 7C5 4 10 4 8 2M13 7c-3-3 2-3 0-5M18 7c-3-3 2-3 0-5',
-  text:'Scatter oats over your fruit, toast the topping and serve. Eat your crumble in the booth and feed your companion their own portion at the table.',
+  text:'Scatter oats over your fruit, toast the topping and serve. Feed your companion at the booth and enjoy your crumble in three spoonfuls. Leave and come back between bites.',
   tip:!galley?'Install a Galley. The first room is free.':!share?'Grow fruit in the seed library or use one from the pantry.':[
-    share.tasted?'Crumble enjoyed':'Eat your hand-finished crumble'+(voyage.meals>1?' after earlier meals':''),
+    share.tasted?'Crumble enjoyed':tableCrumble()?'Crumble · '+spoonCount(tableCrumble())+' of 3 spoonfuls':'Eat your hand-finished crumble'+(voyage.meals>1?' after earlier meals':''),
     share.fed?'Companion fed':'Choose Feed pet at the booth'
    ].join(' · '),
   actions:[...(galley?[['Make crumble',()=>openApp('oatBake')],['Take a seat',()=>backHome('dine')]]:[['Rooms +',()=>backHome('rooms')]]),['Grow fruit',()=>openApp('grow')]]}
+}
+
+// The table blocks the floor from a seated eye. Render the actual dish
+// through a fixed lens on the galley side, without moving the player or
+// re-running animation. Keep its colour buffer between camera updates.
+let supperScreen
+function makeSupperScreen(){
+ const cam=new T.PerspectiveCamera(40,1.6,.04,28)
+ const frame=paneTarget(480,300)
+ const film=new T.ShaderMaterial({
+  uniforms:{picture:{value:frame.texture}},
+  depthTest:false,depthWrite:false,
+  vertexShader:'varying vec2 at;void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:`varying vec2 at;uniform sampler2D picture;
+   void main(){
+    vec3 c=texture2D(picture,at).rgb;
+    vec2 edge=abs(at-.5);
+    c*=1.32-.61*dot(edge,edge);
+    gl_FragColor=vec4(pow(c/(.73+.47*c),vec3(.47)),1.);
+   }`
+ })
+ const plane=new T.Mesh(new T.PlaneGeometry(2,2),film)
+ plane.frustumCulled=false
+ const view=document.createElement('div')
+ view.id='supperView'
+ view.innerHTML='<div></div><span></span><button aria-label="Close dish camera">×</button>'
+ view.lastChild.onclick=()=>{
+  if(seatPose)seatPose.supperWatch=null
+  view.remove()
+ }
+ return {cam,frame,plane,view,viewport:new T.Vector4(),next:0}
+}
+function supperView(){
+ const watch=seatPose?.a==='dine'&&seatPose.supperWatch
+ if(!watch||home.hidden||finder||$('#shop')||!petPortion||gesture?.kind==='rise'){
+  supperScreen?.view.remove()
+  return
+ }
+ const live=dishBusy()
+ if(live)watch.until=time+1.35
+ if(!live&&(!watch.until||watch.until<time)){
+  seatPose.supperWatch=null
+  supperScreen?.view.remove()
+  return
+ }
+ const feed=supperScreen??=makeSupperScreen()
+ const {cam,frame,plane,view,viewport}=feed
+ if(view.parentElement!==home)home.append(view)
+ const text=companion().name+' · '+(walker.eating>time?'Eating':live?'On the way':'All done')
+ const label=view.children[1]
+ if(label.textContent!==text)label.textContent=text
+ const box=view.firstChild.getBoundingClientRect()
+ if(!box.width)return
+ // Refresh slowly until the animal reaches this end of the room.
+ const sign=berthFor(save.rooms.indexOf('kitchen')+1).sign
+ const bowl=petPortion.getWorldPosition(V())
+ const here=Math.hypot(walker.x-bowl.x,walker.z-bowl.z)<2
+ if(feed.watch!==watch||time>=feed.next){
+  feed.next=time+(here?.09:.5)
+  feed.watch=watch
+  cam.position.copy(bowl).add(V(.31*sign,.374,1.08*sign))
+  cam.rotation.set(-.18,sign<0?pi:0,0,'YXZ')
+  cam.updateMatrixWorld()
+  const target=renderer.getRenderTarget(),auto=renderer.shadowMap.autoUpdate
+  try{
+   renderer.shadowMap.autoUpdate=false
+   renderer.setRenderTarget(frame);renderer.clear()
+   drawFittings(cam,hatchSight(cam),passageSight(cam.position),frame)
+  }finally{
+   renderer.setRenderTarget(target)
+   renderer.shadowMap.autoUpdate=auto
+  }
+ }
+ renderer.getViewport(viewport)
+ try{
+  renderer.setViewport(box.x,innerHeight-box.bottom,box.width,box.height)
+  renderer.render(plane,cam)
+ }finally{renderer.setViewport(viewport)}
 }
 
 // Local millimetres above the flower holder. The vase, both settings and
@@ -217099,7 +217238,7 @@ function taste(j,t,curve,pulse){
  const spoon=dessertSpoon,bite=spoon.bite
  const breakfastBowl=voyage.meals&&life.bakery.served<0
  spoon.position.copy(spoon.rest)
- const above=V(.261,1.077,.473),dish=breakfastBowl?V(.229,1.001,.34):V(.229,.971,.408)
+ const above=V(.261,1.077,.473),dish=breakfastBowl?spoonTarget(spoonCount(tableCrumble())):V(.229,.971,.408)
  spoon.position.lerp(above,pickup).lerp(dish,scoop).lerp(V(.213,1.246,1.211),lift)
  spoon.position.y+=.087*Math.sin(pi*lift)
  if(breakfastBowl)spoon.position.y+=.054*Math.sin(pi*scoop)+.074*Math.sin(pi*Math.min(1,2*lift))
@@ -218116,13 +218255,21 @@ function campaignTick(dt){
 let nextRibbon=0
 function eat(atTable=false){
  if(!voyage.meals)return openApp('cook')
+ const bowl=tableCrumble(),n=spoonCount(bowl)
+ if(atTable&&bowl&&n<2){
+  bowl.spoons=n+1
+  voyage.energy=Math.min(100,voyage.energy+20)
+  showTart();persist();seatMenu('dine');ping(440+44*n,.34)
+  tell(['First spoonful','One spoonful left'][n]+' · Energy '+Math.round(voyage.energy)+'%')
+  return
+ }
  if(life.bakery.served>=0)life.bakery.served=-1
  else if(life.compotes?.length){life.compotes.shift();life.platedCuts?.shift()}
  else{
   const dish=life.tableMeals?.shift()
   if(atTable&&dish?.oats&&life.oatShare)life.oatShare.tasted=true
  }
- voyage.meals--;showTart();voyage.eaten++;voyage.energy=Math.min(100,voyage.energy+60)
+ voyage.meals--;showTart();voyage.eaten++;voyage.energy=Math.min(100,voyage.energy+60-20*n)
  if(atTable)life.mealDay=puzzleDay()
  const bonus=atTable&&[oatReward(),breakfastBonus(),supperGlowBonus()].filter(Boolean).join(' · ')
  persist();ping(528,.5)
@@ -218143,7 +218290,7 @@ function servePet(i,order=null){
 function stores(){
  const v=voyage
  page('Supplies','<div class="facts">'+metric('Tank',num(v.water,1)+' / '+capacity()+' L')+metric('Harvest',life.fruit+' fruit')+metric('Galley',v.meals+' meals')+'</div>'+
- bar('Explorer',v.energy,100)+row(tap(v.meals?'Eat meal · +60%':'Cook a meal',eat,'primary'),tap('Grow fruit · 1 L',()=>openApp('grow')),tap('Kitchen',()=>openApp('cook')))+
+ bar('Explorer',v.energy,100)+row(tap(v.meals?'Eat meal · +'+(60-20*spoonCount(tableCrumble()))+'%':'Cook a meal',eat,'primary'),tap('Grow fruit · 1 L',()=>openApp('grow')),tap('Kitchen',()=>openApp('cook')))+
  '<article><h3>Companions · '+life.snacks+' portions</h3>'+aboard().map(i=>bar(esc(save.pets[i].name),v.full[i],100)+tap((life.snacks?'Feed ':'Cook for ')+esc(save.pets[i].name),()=>{if(!life.snacks)return openApp('cook');servePet(i);stores()})).join('')+'</article>'+
  '<h3>Water recovery</h3><p>Fly within six radii of a surveyed asteroid or comet. Collect water with the extractor. Seed library crops and citrus trees use 1 L per harvest. A conservatory pot uses 0.5 L. A successful extraction also replenishes your emergency reserve.</p>'+
  row(tap(canMine(target)?'Launch extractor':'Find water',waterRoute,'primary'),v.water<1&&!v.reserveUsed?tap('Emergency condensate · 1 L',()=>{v.reserveUsed=true;v.water=1;persist();stores()}):'',tap('Pet club',()=>openApp('club')))+
