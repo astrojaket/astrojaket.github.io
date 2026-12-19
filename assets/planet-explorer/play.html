@@ -83161,6 +83161,220 @@ function stepCommand(cmd,el){
  return true
 }
 
+// A room-space record of the low furniture around each timber deck.
+// The ordinary environment capture misses small feet, and the screen
+// trace cannot see behind a table or outside the viewport. Store colour
+// and coverage at eight heights above the boards. One instanced draw
+// per changed room. The same sheet serves every view, including mirrors.
+function floorCapture(){
+ const scene=new T.Scene(),camera=new T.Camera()
+ const geo=new T.BufferGeometry(),vertices=[]
+ const stops=[.003,.038,.093,.172,.282,.442,.607,.894,1.254]
+ for(let n=0;n<8;n++)for(const i of [0,1,2,0,2,3]){
+  vertices.push(i===1||i===2?1:-1,i>=2?1:-1,n,stops[n],stops[n+1])
+ }
+ const data=new T.InterleavedBuffer(new Float32Array(vertices),5)
+ geo.setAttribute('position',new T.InterleavedBufferAttribute(data,3,0))
+ geo.setAttribute('sliceBounds',new T.InterleavedBufferAttribute(data,2,3))
+ const material=new T.ShaderMaterial({
+  side:T.DoubleSide,
+  vertexShader:`
+   attribute vec2 sliceBounds;
+   varying vec3 linearTint;
+   varying vec2 radial;
+   varying float roundness;
+   void main(){
+    vec3 mid=instanceMatrix[3].xyz;
+    vec3 u=instanceMatrix[0].xyz,v=instanceMatrix[1].xyz,w=instanceMatrix[2].xyz;
+    float halfDepth=.5*(abs(u.y)+abs(v.y)+abs(w.y));
+    float low=mid.y-halfDepth-.039,high=low+2.*halfDepth;
+    if(high<sliceBounds.x||low>sliceBounds.y){
+     gl_Position=vec4(2.,2.,0.,1.);return;
+    }
+    // Resolve the longest horizontal axis first. This keeps turned
+    // rails narrow even if the fitting is rotated between two mounts.
+    vec2 axis=dot(u.xz,u.xz)>dot(w.xz,w.xz)?u.xz:w.xz;
+    if(dot(v.xz,v.xz)>dot(axis,axis))axis=v.xz;
+    axis=normalize(axis);
+    vec2 across=vec2(-axis.y,axis.x);
+    mat2 frame=mat2(axis,across);
+    vec2 size=abs(u.xz*frame)+abs(v.xz*frame)+abs(w.xz*frame);
+    vec2 reach=.5*max(size,vec2(.027));
+    vec2 pt=mid.xz+frame*(reach*position.xy);
+    float row=floor(position.z*.25);
+    vec2 tile=vec2(position.z-4.*row,row);
+    vec2 uv=(tile+.5+pt/vec2(8.,10.))/vec2(4.,2.);
+    gl_Position=vec4(2.*uv-1.,clamp(low-.64,-.98,.98),1.);
+    linearTint=instanceColor;
+    radial=position.xy;
+    roundness=size.x<.12&&size.y<.12?.93:.105;
+   }`,
+  fragmentShader:`
+   varying vec3 linearTint;
+   varying vec2 radial;
+   varying float roundness;
+   void main(){
+    vec2 inset=max(abs(radial)+roundness-1.,0.);
+    if(dot(inset,inset)>roundness*roundness)discard;
+    gl_FragColor=vec4(linearTint,1.);
+   }`
+ })
+ const tint=new T.Color(),size=V(),centre=V(),matrix=new T.Matrix4(),instance=new T.Matrix4()
+ let mesh,signature=0
+ function resize(count){
+  const old=mesh
+  mesh=new T.InstancedMesh(geo,material,count)
+  mesh.frustumCulled=false;mesh.count=0;mesh.setColorAt(0,tint)
+  scene.add(mesh)
+  if(old){
+   mesh.count=old.count
+   mesh.instanceMatrix.array.set(old.instanceMatrix.array)
+   mesh.instanceColor.array.set(old.instanceColor.array)
+   scene.remove(old);old.dispose()
+  }
+ }
+ resize(512)
+ function record(m,ink,wing,loose){
+  const a=m.elements,x=a[12],y=a[13],z=a[14]-(wing?3.3:0)
+  const h=.5*(Math.abs(a[1])+Math.abs(a[5])+Math.abs(a[9]))
+  if(y+h<.042||y-h>1.293||Math.abs(x)>3.36||Math.abs(z)>4.64)return
+  const dx=Math.abs(a[0])+Math.abs(a[4])+Math.abs(a[8])
+  const dz=Math.abs(a[2])+Math.abs(a[6])+Math.abs(a[10])
+  // No enclosing boxes around the hull, a rug or an entire hollow bay.
+  if(dx*dz>3.3||dx*dz<.00036||dx+2*Math.abs(x)>7.75||dz+2*Math.abs(z)>9.86)return
+  if(!loose&&y+h<.095)return
+  if(mesh.count===mesh.instanceMatrix.count)resize(mesh.count*2)
+  const n=mesh.count++
+  mesh.setMatrixAt(n,m)
+  mesh.instanceMatrix.array[16*n+14]=z
+  mesh.setColorAt(n,ink)
+ }
+ return (batch,bay,inverse)=>{
+  mesh.count=0
+  const room=bay?.id||'floor',u=deckSources(room)
+  for(let j=0;j<batch.count;j++){
+   batch.getMatrixAt(j,matrix);batch.getColorAt(j,tint)
+   if(tint.r<0)tint.multiplyScalar(-1)
+   record(matrix,tint,!!bay,false)
+  }
+  // Include the independently coloured turned feet and rails omitted
+  // by the coarse room probe. Keep hollow space between the legs.
+  for(const g of fittings.values())if(g.visible&&g.userData.room===(bay?.i||0)){
+   g.traverseVisible(m=>{
+    if(!m.isMesh||!m.material?.color||m.material.transparent||!m.material.depthWrite)return
+    const geo=m.geometry
+    if(!geo.boundingBox)geo.computeBoundingBox()
+    if(geo.boundingBox.isEmpty())return
+    geo.boundingBox.getCenter(centre);geo.boundingBox.getSize(size)
+    const count=m.isInstancedMesh?m.count:1
+    if(count>96)return
+    for(let i=0;i<count;i++){
+     matrix.makeScale(size.x,size.y,size.z).setPosition(centre)
+     if(m.isInstancedMesh){m.getMatrixAt(i,instance);matrix.premultiply(instance)}
+     matrix.premultiply(m.matrixWorld)
+     if(bay)matrix.premultiply(inverse)
+     record(matrix,m.material.color,!!bay,true)
+    }
+   })
+  }
+  signature=mesh.count
+  for(const [attr,stride] of [[mesh.instanceMatrix,16],[mesh.instanceColor,3]]){
+   for(let i=0;i<mesh.count*stride;i++)signature=Math.imul(signature^Math.round(attr.array[i]*2048),16777619)
+  }
+  if(u.slices&&signature===u.stamp)return
+  u.slices??=new T.WebGLRenderTarget(1024,512,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+  const target=renderer.getRenderTarget(),alpha=renderer.getClearAlpha(),old=renderer.getClearColor(new T.Color())
+  try{
+   mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
+   renderer.setRenderTarget(u.slices)
+   renderer.setClearColor(0,0)
+   renderer.clear()
+   renderer.render(scene,camera)
+   u.cast.value=u.slices.texture
+   u.stamp=signature;u.pieces=mesh.count
+   u.revision=(u.revision||0)+1
+  }finally{
+   renderer.setRenderTarget(target);renderer.setClearColor(old,alpha)
+  }
+ }
+}
+
+// Trace a widening cone through the captured layers in board space.
+// RGB is premultiplied linear albedo. Darkness blocks the room beyond,
+// but a dyed object still returns some light to the polished wood.
+const floorCones=`
+ uniform sampler2D lowCabin;
+ uniform float localReturn;
+ vec4 lowLayer(vec2 point,float layer,float mip){
+  vec2 uv=.5+point/vec2(8.,10.);
+  float edge=max(abs(uv.x-.5),abs(uv.y-.5));
+  float pad=exp2(ceil(mip))/256.;
+  float fade=1.-smoothstep(.5-pad,.5,edge);
+  float row=floor(layer*.25);
+  vec2 tile=vec2(layer-4.*row,row);
+  return textureLod(lowCabin,(tile+clamp(uv,vec2(.5*pad),vec2(1.-.5*pad)))/vec2(4.,2.),mip)*fade;
+ }
+ void furnitureLight(vec2 pt,vec3 eye,float gloss,float buff,float grain,float wire,
+  inout vec3 skyDiffuse,inout vec3 taskDiffuse,inout vec3 skyGloss,inout vec3 taskGloss){
+  if(deckRow.w==1.||localReturn<=0.||eye.y<=.01)return;
+  vec2 axis=-eye.xz/eye.y;
+  float slope=length(axis);
+  float c=inversesqrt(1.+slope*slope);
+  float wet=(1.-smoothstep(.4,.94,gloss))*(.52+.59*buff);
+  float spread=.025+.39*gloss*gloss;
+  vec2 windowRay=vec2(deckPane.y,deckPane.x)-pt;
+  windowRay/=max(.18,deckPane.z-.039);
+  vec3 sky=deckSky;
+  float through=clamp(dot(sky,vec3(.5,.8,.28)),0.,1.);
+  vec3 reflection=vec3(0.),nearTint=vec3(0.);
+  float visible=1.,shelter=0.,lit=1.;
+  float heights[8]=float[8](.0205,.0655,.1325,.227,.362,.5245,.7505,1.074);
+  float depths[8]=float[8](.035,.055,.079,.110,.160,.165,.287,.360);
+  float weights[8]=float[8](.42,.37,.31,.25,.21,.17,.14,.10);
+  for(int i=0;i<8;i++){
+   float h=heights[i];
+   // Integrate over a broad footprint for diffuse skylight and a
+   // tighter one pointing towards the uncovered window for daylight.
+   vec4 local=lowLayer(pt,float(i),min(4.25,log2(1.75+51.*h)));
+   shelter+=local.a*weights[i];
+   nearTint+=local.rgb*weights[i];
+   if(through>.01){
+    float direct=lowLayer(pt+windowRay*h,float(i),min(4.,log2(1.8+28.*h))).a;
+    lit*=1.-direct*.44;
+   }
+   if(wet>.005&&visible>.015){
+    vec2 hit=pt+axis*h+vec2(grain*.011,grain*.003)*(h+.08);
+    // Integrate the ray across the height interval. A centre sample alone
+    // produces alternating bars at the far end of a grazing view.
+    float run=depths[i]*slope;
+    float lod=min(4.25,log2(1.56+spread*h*32./c+run*12.));
+    vec4 sampleAt=lowLayer(hit,float(i),lod);
+    if(run>.19){
+     vec2 offset=.29*axis*depths[i];
+     sampleAt=(sampleAt+lowLayer(hit-offset,float(i),lod)+lowLayer(hit+offset,float(i),lod))*(1./3.);
+    }
+    float weight=visible*.76;
+    reflection+=sampleAt.rgb*weight;
+    visible-=sampleAt.a*weight;
+   }
+  }
+  // The sky and the strip lights cannot reflect through a cabinet.
+  // Keep the response of the pore and grain under the oil.
+  float shadow=exp2(-.71*shelter);
+  vec3 fill=.073*(deckLeft+deckRight)+.26*sky;
+  vec3 reflected=reflection*(fill*1.57+.052);
+  float fresnel=.056+.55*pow(1.-c,3.4);
+  float energy=localReturn*wet*(1.+.25*wire);
+  skyDiffuse*=mix(1.,shadow,localReturn);
+  taskDiffuse*=1.-localReturn*(.17*(1.-shadow)+.41*(1.-lit)*through);
+  skyDiffuse+=localReturn*nearTint*fill*.063*shadow;
+  float intercept=energy*(1.-visible);
+  skyGloss*=1.-.81*intercept;
+  taskGloss*=1.-.92*intercept;
+  skyGloss+=energy*fresnel*reflected;
+ }
+`
+
 // Keep Three's prefilter intact. Store its six faces and roughness levels
 // in one sheet for the whole deck. No additional surface samplers or
 // per-object material copies. Address bays in the same order as berthFor.
@@ -83299,6 +83513,7 @@ const wingLighting=()=>`
 `
 
 function captureShell(scene,wing=false){
+ const takeFloor=floorCapture()
  const trio=make=>Array.from({length:3},make)
  const lamps=trio(()=>new T.Vector4()),flux=trio(()=>new T.Color()),filters=trio(()=>new T.Color()),lampCount={value:0}
  const sectionFlux={value:taskLevels},railTint={value:new T.Color()},taskTint={value:new T.Color()},beam={value:new T.Vector2()}
@@ -83500,6 +83715,7 @@ function captureShell(scene,wing=false){
    for(const child of root.children)visit(child)
    for(const g of fittings.values())if(g.userData.room===i)visit(g)
    batch.instanceMatrix.needsUpdate=true;batch.instanceColor.needsUpdate=true
+   takeFloor(batch,bay,inverse)
    return batch.count
   }
   for(const r of rails.values()){
@@ -83516,6 +83732,7 @@ function captureShell(scene,wing=false){
    aim[i].set(l.position.x,l.position.y,l.decay)
   })
   visit(deck)
+  takeFloor(batch)
   batch.instanceMatrix.needsUpdate=true;batch.instanceColor.needsUpdate=true
   return batch.count
  }
@@ -108454,6 +108671,7 @@ function homeProjects(){
    text:'Dye two leather straps each way on the lower shelf. Leave the stitching in and set out a cup of coffee on the tabletop. Confirm the table to earn weaving supplies.',
    tip:'A new table costs 50 CR. Pick your own colours or collect swatches by grooming a companion and growing flowers. Use Alternate for stripes.',
    actions:[['Weave shelf',openTeaShelf],['Window garden',()=>backHome('garden')],['Hand loom',weave]]},
+  waxJob(edit),
   bookmatchJob(edit),
   gardenBandJob(edit),
   buffedJob(edit),
@@ -114277,6 +114495,15 @@ const hoodFlux=`
  }
 `
 function shadeSignature(values,g){
+ // A new leg stain, shelf or side panel can change the floor reflection
+ // while the primary fabric and placement are identical.
+ let key=0
+ g.traverseVisible(m=>{
+  if(!m.isMesh||!m.material?.color||m.material.transparent)return
+  key=Math.imul(key^m.material.color.getHex(),16777619)
+  key=Math.imul(key^m.geometry.id,16777619)
+ })
+ values.push(key)
  const l=g.userData.light
  if(!l)return
  values.push(l.level,l.tint.getHex(),g.scale.y,g.scale.z)
@@ -170205,7 +170432,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),marlineGift(),reedPrize(),watchPrize(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),marlineGift(),reedPrize(),watchPrize(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -214295,6 +214522,7 @@ function shapingDeck(){
 function deckSources(id){
  const room=id.split(':')[0]
  if(!floorSources.has(room))floorSources.set(room,{
+  cast:{value:null},returnScale:{value:1},showWax:{value:1},paneHeight:{value:1.04},
   route:new Float32Array(64),guide:{value:0},
   row:new T.Vector4(),glass:new T.Vector4(),sky:new T.Color(),
   left:new T.Color(),right:new T.Color(),lamp:V(),paper:new T.Color()
@@ -214303,6 +214531,7 @@ function deckSources(id){
 }
 function followDeckLights(){
  for(const [room,u] of floorSources){
+  u.showWax.value=refit?.joinPage==='wax'&&refit.bareWax&&room===refit.id.split(':')[0]?0:1
   u.guide.value=shapingDeck()&&room===refit.id.split(':')[0]?1:0
   const cross=room==='crossway',command=room==='floor'
   if(!cross&&!command&&!save.rooms.includes(room)&&room!==staging)continue
@@ -214324,6 +214553,7 @@ function followDeckLights(){
     if(source)light.copy(source.color).multiplyScalar(source.intensity/source.userData.power*(source.userData.meanGain??1))
    }
    u.glass.set(-4.468,0,portBlind.centre,2.38)
+   u.paneHeight.value=portBlind.halfHeight
    u.sky.setRGB(.62,.76,1).multiplyScalar(portBlind.transmission*(cabinEvening()?.16:.53))
    continue
   }
@@ -214346,6 +214576,9 @@ function followDeckLights(){
 // reduces the peak so coarser timber never becomes a light source.
 const buffedDeck=`
  uniform vec4 deckRow,deckPane,burnish;
+ uniform vec3 polishWax,waxShade;
+ uniform float waxOn,windowHalf;
+ uniform sampler2D deckExterior;
  uniform vec4 deckRoute[16];
  uniform float traceDeck;
  float wipeKnot(int n){
@@ -214428,9 +214661,20 @@ const buffedDeck=`
    float t=(deckPane.x-pt.y)/(sign(ray.y)*max(.001,abs(ray.y))+.00001);
    if(t>0.&&t<6.&&deckPane.w>.001){
     float b=.034+spread*t/c;
-    vec2 gap=abs(vec2(pt.x+ray.x*t-deckPane.y,t+.039-deckPane.z))-vec2(deckPane.w,1.04);
+    vec2 gap=abs(vec2(pt.x+ray.x*t-deckPane.y,t+.039-deckPane.z))-vec2(deckPane.w,windowHalf);
     vec2 inside=1.-smoothstep(vec2(-b),vec2(b),gap);
-    sum+=deckSky*(inside.x*inside.y*min(1.,deckPane.w/b));
+    vec3 sky=deckSky;
+    if(mainDeck){
+     // Extend the reflected sightline into the same angular image
+     // that illuminates the cabin's metalwork.
+     vec2 uv=.5+vec2(ray.x,1.)*vec2(4.468/9.92,4.468/7.08)/max(.01,-ray.y);
+     float edge=max(abs(uv.x-.5),abs(uv.y-.5));
+     float width=clamp(log2(1.+178.*gloss*gloss),1.5,6.);
+     vec3 planet=textureLod(deckExterior,uv,width).rgb;
+     float field=1.-smoothstep(.42,.51,edge);
+     sky*=.25+field*planet*planet*vec3(6.5,5.2,3.98);
+    }
+    sum+=sky*(inside.x*inside.y*min(1.,deckPane.w/b)*min(1.,windowHalf/b));
    }
   }
   return sum*weight*(1.+wire*.34);
@@ -214440,6 +214684,10 @@ function deckSettings(m,id,v){
  const settings=m.userData.deckCut??={stripe:new T.Vector2(),grade:new T.Vector4(),band:new T.Vector4(),metal:new T.Color(),ink:new T.Color()}
  const aisle=id==='floor',cross=id==='crossway:floor'
  settings.sources=deckSources(id)
+ settings.wax??=V()
+ settings.wax.set((v.waxBody??0)*.01,(v.waxShine??70)*.01,(v.waxDose??32)*.01)
+ settings.pigment??=new T.Color()
+ settings.pigment.set(v.waxTint||'#c48a42')
  setBuffPath(settings.sources,v,id)
  settings.polish??=new T.Vector4()
  settings.polish.set((v.buff??48)*.01,(v.swath??154)*.005,(v.offsetBuff??0)*.01,(v.featherBuff??42)*.01)
@@ -214461,7 +214709,8 @@ function deckGrain(shader){
  mappedShader(shader)
  const kit=this.userData.deckCut
  const f=kit.sources
- Object.assign(shader.uniforms,{deckRoute:{value:f.route},traceDeck:f.guide,deckRow:{value:f.row},deckPane:{value:f.glass},deckSky:{value:f.sky},
+ Object.assign(shader.uniforms,{waxOn:f.showWax,windowHalf:f.paneHeight,deckExterior:portSample.glass,polishWax:{value:kit.wax},waxShade:{value:kit.pigment}})
+ Object.assign(shader.uniforms,{deckRoute:{value:f.route},lowCabin:f.cast,localReturn:f.returnScale,traceDeck:f.guide,deckRow:{value:f.row},deckPane:{value:f.glass},deckSky:{value:f.sky},
   deckLeft:{value:f.left},deckRight:{value:f.right},deckBed:{value:f.lamp},deckPaper:{value:f.paper},burnish:{value:kit.polish}})
  Object.assign(shader.uniforms,{sawnFace:{value:kit.sawn},stripeDepth:{value:kit.stripe},deckGrade:{value:kit.grade},border:{value:kit.band},borderWire:{value:kit.metal},borderWood:{value:kit.ink}})
  const link='varying vec4 vDeck,vCut; varying float vSlide; uniform vec4 deckGrade;\n'
@@ -214473,7 +214722,7 @@ function deckGrain(shader){
   vCut.y+=cutShift;
   deckView=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix)-position;
  `)
- shader.fragmentShader=link+buffedDeck+`
+ shader.fragmentShader=link+buffedDeck+floorCones+`
  uniform vec4 border,sawnFace;
  uniform vec2 stripeDepth;
  uniform vec3 borderWire,borderWood;
@@ -214547,6 +214796,11 @@ function deckGrain(shader){
   diffuseColor.rgb=mix(diffuseColor.rgb,borderWood*(.93+.14*pore),face)*(1.-.78*rebate);
   float lipHeight=(.00033*wire-.00019*rebate)*(1.-smoothstep(.0014,.0042,aa));
  `).replace('#include <color_fragment>',`
+  float film=polishWax.x*waxOn*(1.-wire);
+  // Tinted wax leaves the underlying stain and inlaid metal intact.
+  vec3 filterWax=.115+1.32*sqrt(waxShade);
+  float dye=clamp(film*polishWax.z*(1.08+.16*pore),0.,1.);
+  diffuseColor.rgb*=mix(vec3(1.),filterWax,dye)*(1.-.17*film);
   diffuseColor.rgb=mix(diffuseColor.rgb,borderWire,wire);
   #include <color_fragment>
  `).replace('#include <lights_physical_fragment>',`
@@ -214566,6 +214820,8 @@ function deckGrain(shader){
   float passWeight=1.-smoothstep(burnish.y-padEdge,burnish.y+padEdge,dist);
   float buff=burnish.x*(.19+.81*passWeight);
   float finish=mix(max(.105,gloss-.226*buff),.355,wire);
+  finish=mix(finish,max(.108,.66-.49*polishWax.y-.087*buff+.038*ribbon),film);
+  buff+=.59*film*polishWax.y;
   roughnessFactor=min(1.,sqrt(sqrt(pow4(finish)+variance+.007)));
   metalnessFactor=mix(metalnessFactor,.78,wire);
   #include <lights_physical_fragment>
@@ -214577,6 +214833,8 @@ function deckGrain(shader){
   reflectedLight.directSpecular/=1.+roll*max(0.,peak-.028);
   vec3 sheenLight=floorReturn(vDeck.xy,deckView,max(.126,finish),buff,ribbon+.28*pore,lip,wire);
   reflectedLight.directSpecular+=sheenLight*(.84+.39*stock.b)/(1.+sheenLight*1.3);
+  furnitureLight(vDeck.xy,deckView,max(.126,finish),buff,ribbon+.28*pore,wire,
+   reflectedLight.indirectDiffuse,reflectedLight.directDiffuse,reflectedLight.indirectSpecular,reflectedLight.directSpecular);
   // A temporary sewing-style guide is projected only on timber.
   float guideAA=max(.003,fwidth(swept));
   if(traceDeck>.5){
@@ -214662,6 +214920,23 @@ function timberDecks(){
 function drawnPath(v){
  return (v?.buff??48)>0&&Object.keys(v?.buffRoute||{}).length>0
 }
+function waxPrize(){
+ if(life.jobs.includes('waxLight')||!timberDecks().some(k=>{
+  const v=save.interiors[k]
+  return v?.waxBody>0&&v.waxTint&&(v.waxDose??32)>0
+ }))return
+ life.jobs.push('waxLight')
+ save.loom.flax++
+ return 'A planet underfoot · +1 flax'
+}
+function waxJob(edit){
+ const key=timberDecks()[0]
+ return {id:'waxLight',name:'A planet underfoot',place:'Deck boards · Tinted wax',prize:'1 flax',
+  path:'M2 19h20M5 22h14M6 11a6 6 0 1 0 12 0a6 6 0 1 0-12 0M7 8Q0 12 3 14T21 8Q22 5 17 7',
+  text:'Bring the window colours into the wood. Raise the wax coat, choose a tint and leave some pigment in the mix. Compare it with the bare boards and save to earn flax.',
+  tip:key?'High sheen sharpens reflections. Harvest a flower to mix in its colour, or tap the tint to choose your own.':'Choose timber on a deck first.',
+  actions:[[key?'Tint wax':'Deck boards',edit(key||'floor',key?'joinWax':null)],['Window garden',()=>backHome('garden')]]}
+}
 function buffedPrize(){
  if(life.jobs.includes('buffed'))return
  if(!timberDecks().some(k=>save.interiors[k]?.oil&&drawnPath(save.interiors[k])))return
@@ -214723,7 +214998,7 @@ function joinRug(){
  return clothFor(bandRugId(refit.id))?.root
 }
 function joinPreview(pass){
- const lifted=refit.joinPage==='buff'?!refit.buffShowRug||shapingDeck():refit.joinLift
+ const lifted=['buff','wax'].includes(refit.joinPage)?!refit.buffShowRug||shapingDeck():refit.joinLift
  const rug=lifted&&joinRug()
  const cover=rug?.visible?[rug]:[]
  if(rug||refit.joinClose)for(const pet of petModels)if(pet?.root.visible)cover.push(pet.root)
@@ -214739,7 +215014,7 @@ function bandEye(){
   else faceRoom(id==='floor'?0:save.rooms.indexOf(id.split(':')[0])+1,0,y,(id==='floor'?0:3.3)+s*1.53,s>0?0:pi,-1.01)
   return
  }
- if(r.joinPage==='buff'){
+ if(r.joinPage==='buff'||r.joinPage==='wax'){
   r.view='burnish'
   const y=r.shapeBuff?2.03:r.joinClose?.66:1.61,tilt=r.shapeBuff?-.86:r.joinClose?-.288:-.462
   if(id==='crossway:floor')standAt(-s*1.74,y,7.29,-s*pi/2,tilt)
@@ -214762,7 +215037,16 @@ function bandEye(){
 function bandAction(cmd,el){
  const r=refit,{parts,id}=r,v=parts[id]||{}
  if(!deckTimber(id)||!isWood(id,v))return
- if(cmd==='joinDraw'){
+ if(cmd==='joinCompare'){
+  r.bareWax=!r.bareWax;return refitPanel()
+ }
+ if(!['day','evening','joinLift','joinLens','joinSide'].includes(cmd))r.bareWax=false
+ if(cmd==='joinWax'){
+  r.joinSide=1;r.joinClose=true;r.joinPage='wax';r.shapeBuff=r.buffShowRug=false
+ }else if(cmd==='joinPigment'){
+  recordFinish()
+  changeFinish({waxTint:bandInks()[+el.dataset.n],waxBody:v.waxBody||75,waxDose:v.waxDose||42})
+ }else if(cmd==='joinDraw'){
   r.shapeBuff=!r.shapeBuff
  }else if(cmd==='joinBuff'){
   r.joinClose=true;r.joinPage='buff';r.shapeBuff=r.buffShowRug=false
@@ -214778,18 +215062,18 @@ function bandAction(cmd,el){
  }else if(cmd==='joinBack'){
   r.joinPage=null;r.joinClose=r.joinLift=false
  }else if(cmd==='joinLift'){
-  if(r.joinPage==='buff')r.buffShowRug=!r.buffShowRug
+  if(['buff','wax'].includes(r.joinPage))r.buffShowRug=!r.buffShowRug
   else r.joinLift=!r.joinLift
  }
  else if(cmd==='joinLens')r.joinClose=!r.joinClose
- else if(cmd==='joinSide'){r.joinSide=-(r.joinSide||1);if(r.joinPage!=='buff')r.joinClose=true}
+ else if(cmd==='joinSide'){r.joinSide=-(r.joinSide||1);if(!['buff','wax'].includes(r.joinPage))r.joinClose=true}
  else if(cmd==='joinDye'||cmd==='joinLay'||cmd==='joinClear'){
   recordFinish()
   if(cmd==='joinDye')changeFinish({bandWood:bandInks()[+el.dataset.n],bandWidth:v.bandWidth||9})
   else if(cmd==='joinLay')changeFinish({bandWidth:v.bandWidth?0:9})
   else{
    const draft=parts[id]??={}
-   for(const k of r.joinPage==='grain'?['bookmatch','knotSize','crown','ringPitch','logSlide','cutOffsets']:r.joinPage==='band'?['bandWidth','bandCentre','moduleLength','diamond','starCut','bandMetal','bandWood']:r.joinPage==='buff'?['buff','swath','offsetBuff','featherBuff','buffRoute']:['courses','joints','stagger','wear','mismatch','alternate'])delete draft[k]
+   for(const k of r.joinPage==='wax'?['waxTint','waxBody','waxShine','waxDose']:r.joinPage==='grain'?['bookmatch','knotSize','crown','ringPitch','logSlide','cutOffsets']:r.joinPage==='band'?['bandWidth','bandCentre','moduleLength','diamond','starCut','bandMetal','bandWood']:r.joinPage==='buff'?['buff','swath','offsetBuff','featherBuff','buffRoute']:['courses','joints','stagger','wear','mismatch','alternate'])delete draft[k]
    finishCabin()
   }
  }else return
@@ -214815,13 +215099,18 @@ function joinPanel(){
   setting('bandCentre','From centre',12,id==='floor'?115:id==='crossway:floor'?83:135,bandCentre(id),' cm')+
   setting('moduleLength','Repeat',12,94,38,' cm')+setting('diamond','Point length',0,100,60)+setting('starCut','Star taper',0,100,46):'')+
   (inks.length?'<div class="gardenVeneer"><small>Garden</small><div class="refitSwatches harvestInks">'+inks.map((c,i)=>btn('joinDye','','data-n="'+i+'" aria-label="Garden veneer '+c+'" aria-pressed="'+(c===v.bandWood)+'" style="background:'+c+'"')).join('')+'</div></div>':'<small>Harvest a window flower to add garden colours.</small>')
- const room=fittingsByName.get(id).room,polish=r.joinPage==='buff'
+ const wax=r.joinPage==='wax',room=fittingsByName.get(id).room,polish=r.joinPage==='buff'||wax
+ const mixing='<div class="refitNav bandTints">'+tint('waxTint','Tint','#c48a42')+
+  tab('joinCompare',r.bareWax?'Show wax':'Bare wood',!!r.bareWax)+'</div>'+
+  setting('waxBody','Wax coat',0,100,0)+setting('waxShine','Sheen',0,100,70)+setting('waxDose','Pigment',0,100,32)+
+  (inks.length?'<div class="gardenVeneer"><small>Garden</small><div class="refitSwatches harvestInks">'+inks.map((c,i)=>btn('joinPigment','','data-n="'+i+'" aria-label="Wax tint '+c+'" aria-pressed="'+(c===v.waxTint)+'" style="background:'+c+'"')).join('')+'</div></div>':'')+
+  '<div class="refitNav">'+tab('day','Daylight',!cabinEvening())+tab('evening','Lamplight',cabinEvening())+'</div>'
  const shining='<div class="refitNav">'+tab('joinDraw',r.shapeBuff?'Preview':'Draw path',r.shapeBuff)+tab('day','Daylight',!cabinEvening())+tab('evening','Lamplight',cabinEvening())+'</div>'+
   setting('buff','Buffing',0,100,48)+setting('swath','Path width',28,390,154,' cm')+
   setting('offsetBuff','Offset',-170,170,0,' cm')+setting('featherBuff','Soft edge',4,100,42)
  card('Deck joinery','<div class="tiny">'+(room==='crossway'?'Crossway':room?plans[room][0]:'Command cabin')+'</div>'+
-  '<div class="refitNav">'+tab('joinOpen','Boards',!band&&!polish&&!grain)+tab('joinGrain','Grain',grain)+tab('joinInlay','Marquetry',band)+tab('joinBuff','Burnish',polish)+'</div>'+
-  '<div class="refitBody"><div class="wallTools">'+(grain?figure:band?trim:polish?shining:timber)+'</div><small id="fitNote" aria-live="polite"></small></div>'+
+  '<div class="refitNav">'+tab('joinOpen','Boards',!band&&!polish&&!grain)+tab('joinGrain','Grain',grain)+tab('joinInlay','Marquetry',band)+tab('joinBuff','Burnish',polish&&!wax)+tab('joinWax','Wax',wax)+'</div>'+
+  '<div class="refitBody"><div class="wallTools">'+(wax?mixing:grain?figure:band?trim:polish?shining:timber)+'</div><small id="fitNote" aria-live="polite"></small></div>'+
   '<div class="refitNav">'+btn('joinBack','Finishes')+(shapingDeck()?'':btn('joinLens',polish?r.joinClose?'Stand':'Low view':r.joinClose?'Room view':'Close view'))+btn('joinSide',polish?'Turn around':'Other side')+'</div>'+
   '<div class="refitNav">'+btn('joinClear',grain?'Reset grain':band?'Reset border':polish?'Reset':'Reset boards')+(!shapingDeck()&&joinRug()?.visible?btn('joinLift',(polish?!r.buffShowRug:r.joinLift)?'Show rug':'Lift rug'):'')+btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled'))+'</div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save design'+oilCost(parts),'primary','data-cmd="save"')+'</div>','bespoke deckJoin')
@@ -214832,7 +215121,11 @@ function joinPanel(){
   const rugId=bandRugId(id)
   const half=rug?.visible?50*runnerSize(rugId,parts[rugId]||{}).width+100*Math.abs(rug.position.x):0
   const under=draft.bandWidth&&((draft.bandCentre??bandCentre(id))-.5*draft.bandWidth)<half
-  $('#fitNote').textContent=grain?
+  $('#fitNote').textContent=wax?
+   (r.bareWax?'Viewing bare timber. Save keeps your wax mix.':
+    !draft.waxBody?'Raise Wax coat to see your finish.':
+    !draft.waxTint||draft.waxDose===0?'Choose a tint and leave some pigment in the wax.':
+    life.jobs.includes('waxLight')?'Turn around to check the sheen from both ends.':'Save this tint to earn 1 flax.'):grain?
    (!r.joinClose?'Choose Close view to move the grain on one board. Slide cut moves the whole deck.':
     !r.joinLift&&rug?.visible?'Lift the rug to drag the grain on individual boards.':
     !draft.bookmatch?'Drag one board along the grain. Bookmatch mirrors the cut across the aisle.':
@@ -214850,6 +215143,11 @@ function joinPanel(){
    if(!held)recordFinish()
    held=true
    const {prop,shade,unit}=input.dataset
+   if(wax&&r.bareWax){
+    r.bareWax=false
+    const b=$('[data-cmd=joinCompare]');b.textContent='Bare wood';b.setAttribute('aria-pressed','false')
+   }
+   if(shade==='waxTint')for(const b of $('#shop').querySelectorAll('[data-cmd=joinPigment]'))b.setAttribute('aria-pressed',String(inks[b.dataset.n]===input.value))
    if(prop)input.previousElementSibling.value=input.value+unit
    changeFinish({[prop||shade]:prop?+input.value:input.value})
    if(prop==='bandCentre'&&r.joinClose)bandEye()
