@@ -104862,6 +104862,34 @@ function closePaw(travel,length,offset){
  const track=p=>T.MathUtils.smoothstep(Math.min(p,length-p),0,.184)
  return {z:a+stride*u-travel,settled:b===length&&(swing>=.945||!stride),swing,stride,weight:Math.sqrt(stride/.397),track:T.MathUtils.lerp(track(a),track(b),u)}
 }
+// A weight shift, reach and two small presses, then the toes tuck
+// back in. The fitting replay can sample this same motion in either
+// direction without advancing the sleeping animal's clock.
+function dozingPaw(w,dt,available,fold){
+ const ease=T.MathUtils.smootherstep
+ let phase=w.napPhase,amount=fold
+ if(phase==null){
+  if(w.sampleSeat||w.previewRest!=null)return null
+  if(!available&&!w.pawDream)return null
+  const dream=w.pawDream??={age:0,fade:1}
+  if(!available){
+   dream.fade=Math.max(0,dream.fade-dt*5)
+   if(!dream.fade||!fold){delete w.pawDream;return null}
+  }else{
+   dream.fade=Math.min(1,dream.fade+dt*4)
+   dream.age+=dt
+  }
+  amount*=ease(dream.fade,0,1)
+  // A shared sit or a long boarding nap can last many breaths.
+  phase=((dream.age%11.7)-.13)/2.4
+ }
+ if(!(phase>0&&phase<1))return null
+ const arch=(a,b,c,d)=>ease(phase,a,b)*(1-ease(phase,c,d))*amount
+ const glide=arch(.08,.395,.666,.915)
+ const press=.62*arch(.331,.424,.462,.546)+.43*arch(.521,.59,.619,.71)
+ const lift=arch(.059,.132,.178,.312)+.81*arch(.706,.795,.82,.925)
+ return {glide,press,lift,roll:arch(0,.26,.792,1)}
+}
 function walkFriend(dt,k){
  const w=walker,m=petModels[k]
  const {root,head,tail,legs}=m,pet=time-petTime<2.8&&k===(petTrial?.index??save.pet)
@@ -105106,6 +105134,7 @@ function walkFriend(dt,k){
   m.settle+=clamp(goal-m.settle,-dt*2.2,dt*1.37)
  }
  const fold=T.MathUtils.smootherstep(m.settle,0,1)
+ const dream=!k&&!petTrial&&dozingPaw(w,dt,onSofa&&restingHere&&!welcome&&!calling&&!gestureForPet(k)&&fold>.98,fold)
  const nestPress=w.quilt&&seated&&!petTrial&&!k
  if(nestPress)w.replyWeight=clamp((w.replyWeight??0)+(reply?1:-1)*dt*3.4,0,1)
  else w.replyWeight=0
@@ -105203,6 +105232,12 @@ function walkFriend(dt,k){
   torso.rotation.z=.039*loadSide+.028*brace-.076*transfer
   head.position.x+=.018*transfer-.011*reachOut
   torso.rotation.y=.042*loadSide
+  if(dream){
+   torso.rotation.z-=.036*dream.roll-.019*dream.press
+   torso.rotation.y-=.034*dream.glide
+   head.position.y+=.007*dream.roll
+   head.position.x-=.005*dream.glide
+  }
   head.position.y-=walking*(.023+.006*Math.sin(2*w.phase))
   head.position.z+=.014*walking
   head.position.x+=.009*loadSide
@@ -105272,6 +105307,16 @@ function walkFriend(dt,k){
    const foldBack=(s>0?.063:.107)*tucked
    leg.position.z-=foldBack;foot.position.z+=foldBack
    foot.rotation.y=(s>0?-.27:.095)*tucked
+   if(dream&&s>0){
+    // The shoulder goes first. The paw turns out over the seat
+    // while the opposite foreleg keeps supporting the chin.
+    leg.position.x+=.012*dream.roll
+    leg.position.y+=.011*dream.lift-.004*dream.press
+    leg.position.z+=.029*dream.roll
+    foot.position.x+=.035*dream.glide-.012*dream.roll
+    foot.position.z+=.052*dream.glide-.029*dream.roll
+    foot.rotation.y+=.361*dream.glide
+   }
    if(brace){
     // Translate the upper arm with the shoulder, keeping the pad
     // in seat space. The outstretched paw takes the weight last.
@@ -105408,8 +105453,10 @@ function walkFriend(dt,k){
   const raised=fore?knead*smooth(-s*beat,.035,1):0
   const over=brace&&fore&&s>0?welcome.clearance*fold:0
   const other=fore&&s<0?transfer:0
-  const stretch=uncurl*(fore?.032:.019)+.036*raised+.019*over+.024*other
+  const reaching=dream&&fore&&s>0
+  const stretch=uncurl*(fore?.032:.019)+.036*raised+.019*over+.024*other+(reaching?.012*dream.lift:0)
   foot.userData.pressure=push+(fore?brace*(s<0?.71*(1-other):.5*(1-over)+.32*transfer):0)
+  if(reaching)foot.userData.pressure+=dream.press
   if(fore&&knead){
    leg.position.y+=.014*raised-.016*push
    leg.position.z+=.024*knead
@@ -105598,7 +105645,7 @@ function walkFriend(dt,k){
   // resolves the actual pad height, so only fade it beyond lift-off.
   const weight=overSeat?(seated?1:air?1-smooth(t,.235,.357):0):0
   const shade=overSeat?(seated?1:air?1-smooth(t,.357,.568):0):0
-  loadPetCushion(k,weight,tucked,air?t:0,overSeat&&air?w.state:null)
+  loadPetCushion(k,weight,tucked,air?t:0,overSeat&&air?w.state:null,!!dream)
   sofaSeats[2].userData.visitor=shade?{k,shade}:null
  }
  const sofaWrap=onSofa?(seated?1:air?1-smooth(t,0,.125):0)*(1-smooth(tucked,.02,.62)):0
@@ -105814,6 +105861,7 @@ function walkFriend(dt,k){
   }
   if(!k&&!fore)foot.userData.recovery=(walking||w.state==='up'?1:0)*Math.max(0,foot.rotation.x)
   if(courseStep?.lift)foot.rotation.x+=courseStep.tuck*(fore?.29:.49)
+  if(dream&&fore&&s>0)foot.rotation.x+=.106*dream.lift
   if(knead&&fore)foot.rotation.x+=.27*stretch/.036
   if(trick){
    foot.rotation.x+=trick.jump*(fore?1.27:1.68)
@@ -105823,7 +105871,7 @@ function walkFriend(dt,k){
    // The footprint stays fixed through the elbow fold. Release the toe
    // fan on lift, then press the pads and the fur with the same load.
    const unload=Math.max(foot.userData.lift,air?arch*release*(1-caught):seated?0:far+.119*hop)
-   const load=toeFan(foot.userData.pressure,unload)*(1-tucked+breast)
+   const load=toeFan(foot.userData.pressure,unload)*(1-tucked+breast+(dream&&s>0?dream.press:0))
    for(const layer of layers){
     layer.morphTargetInfluences[0]=tucked-breast
     layer.morphTargetInfluences[1]=load
@@ -105875,7 +105923,10 @@ function walkFriend(dt,k){
    hip.position.x+=.36*foot.position.x*flex
    for(const layer of hip.children)layer.morphTargetInfluences[2]=flex
   }
-  bendLeg(upper,lower,foot,fore,fold,leap,perched,elbowDrop,breath,extension)
+  // The forearm rolls onto its side before the toes press. Keep
+  // the long part of the wrist clear of the rim of the impression.
+  const rollOut=dream&&fore&&s>0?dream.glide:0
+  bendLeg(upper,lower,foot,fore,fold,leap,perched,elbowDrop-.006*rollOut,breath,extension)
   if(foot.userData.wrist){
    // Roll the cuff towards the elbow about a line through the sole.
    const d=.39*brace,shear=.29*brace,wrist=foot.userData.wrist
@@ -105897,6 +105948,13 @@ function walkFriend(dt,k){
    // settles. The planted elbow stays beside the flank.
    const folded=k===1?s*.424:k===0&&s<0?-.365:reach
    upper.rotation.z=blend(slope+reach+(k===0?s*.052*perched:0),folded,tucked)+s*.144*brace
+   if(onSofa){
+    // Sink the shoulder cap into the coat as the elbow flexes.
+    // Rotate about the joint, leaving the loaded wrist stationary.
+    const seatedLoad=perched*(1-tucked)
+    upper.rotation.z+=s*.197*seatedLoad+.24*rollOut
+    upper.rotation.x-=.22*seatedLoad+.092*rollOut
+   }
    if(!k&&(w.quilt||sun)&&!petTrial){
     // Slide the proximal humerus back into the shoulder as the
     // forearm takes the weight. Leave the elbow and wrist on target.
@@ -106039,6 +106097,7 @@ function walkFriend(dt,k){
  if(!k&&quiet){
   head.position.y-=(tailDrop+(tailDrop?.00165+.0004*breath:0))*(1-greet)
   head.rotateX((.129+.0144*breath)*quiet)
+  if(dream)head.rotateZ(.045*dream.roll-.03*dream.press)
  }
  if(nap){
   const h=nap.lift,p=nap.touch
@@ -126392,7 +126451,7 @@ function jumpLabel(t){
 }
 function setReplayBar(bar,at){
  bar.value=Math.round(at)
- const title=jumpLabel(at)
+ const title=!save.pet&&at>=450&&at<=510?'Sleepy stretch':jumpLabel(at)
  if(bar.getAttribute('aria-valuetext')!==title){
   bar.setAttribute('aria-valuetext',title)
   $('#jumpStage').textContent=title
@@ -126403,13 +126462,19 @@ function previewLanding(dt,k){
  const trial=refit.landing
  if(trial.photo)return actionPose(dt,k,trial)
  if(trial.play){
-  trial.at=(trial.at+dt*100)%replayEnd(k)
+  // Unfold the brief nap interval on the playback clock without
+  // shifting saved jump, turn or recovery frame numbers.
+  const extra=k?0:180
+  const clock=trial.at+extra*clamp((trial.at-450)/60,0,1)
+  const next=(clock+dt*100)%(replayEnd(k)+extra)
+  trial.at=next-extra*clamp((next-450)/(60+extra),0,1)
   const bar=$('#flightPhase')
   if(bar)setReplayBar(bar,trial.at)
  }
  landingEye()
  const perch=perchFor(false),at=trial.at
  const w={sampleSeat:true,state:'seat',phase:0,angle:perch.rest,x:perch.x,z:perch.z,wait:10,
+  napPhase:(at-450)/60,
   previewRest:T.MathUtils.smootherstep(at,263,450)*(1-T.MathUtils.smootherstep(at,510,665))}
  if(!k&&at>1000&&at<=turnEnd){
   const age=(at-1000)/sofaTicks
@@ -126492,6 +126557,9 @@ function landingPanel(){
   finishDial('rebound','Rebound',80,520,10,v.rebound??260,1,' ms')+
   finishDial('coverEase','Cover slack',0,26,1,v.coverEase??11,1,' mm')+
   finishDial('foldBias','Fold direction',-90,90,1,v.foldBias??26,1,'°')+
+  (save.pet===0||v.cradle?finishDial('cradle','Paw cradle',0,26,1,v.cradle??0,1,' mm')+
+   finishDial('cradleWidth','Channel width',82,185,1,v.cradleWidth??123,1,' mm')+
+   '<small>Raise the cradle to pad both sides of the paw. Choose Prints to see the empty seat.</small>':'')+
   '<div class="refitNav">'+btn('quiltSeat',v.quilted?'Unpick quilt':'Quilt seat',pressed(v.quilted))+
   '<label>Thread <input type="color" aria-label="Thread" data-seam="twine" value="'+esc(v.twine??'#c2a887')+'"></label></div>'+
   (threads?'<div class="stampTray"><span>Yarn &amp; dyes</span><div>'+threads+'</div></div>':'')+
@@ -126520,7 +126588,7 @@ function landingPanel(){
  for(const dial of shop.querySelectorAll('[data-prop=settle],[data-prop=spread]')){
   dial.addEventListener('input',()=>seek(t.at>=260&&t.at<=670?t.at:260))
  }
- for(const dial of shop.querySelectorAll('[data-prop=coverEase],[data-prop=foldBias]')){
+ for(const dial of shop.querySelectorAll('[data-prop=coverEase],[data-prop=foldBias],[data-prop=cradle],[data-prop=cradleWidth]')){
   dial.addEventListener('input',()=>seek(480))
  }
  bar.oninput=()=>seek(+bar.value)
@@ -128687,7 +128755,12 @@ function quiltPlan(v){
 function stuffPan(seat,v){
  const plan=v.quilted?quiltPlan(v):null
  const {geometry:g,userData:data}=seat,p=g.attributes.position
- const key=plan?.key||'plain'
+ // A pair of tapered cotton rolls supports the resting wrist. Align
+ // the channel with the cat's long forepaw. The fill stays sewn to
+ // the pan even after the visitor leaves or the player changes pets.
+ const height=seat===sofaSeats[2]?clamp(v.cradle??0,0,26)*.001:0
+ const width=clamp(v.cradleWidth??123,82,185)*.001
+ const key=(plan?.key||'plain')+(height?'/'+height+'/'+width:'')
  if((data.wadding?.key??'plain')===key)return
  // Retain the uncut crown separately from both the pet depression
  // and the player's thigh morph. Re-fitting never accumulates height.
@@ -128696,9 +128769,19 @@ function stuffPan(seat,v){
  const wad=data.wadding??={cut:(data.foam?.base||data.looseCut||p).clone(),rise:new Float32Array(p.count),
   pressure:new Float32Array(p.count),start,end,weight:0}
  wad.key=key
+ const c=Math.cos(catSofaYaw),s=Math.sin(catSofaYaw)
+ const perch=perchFor(false)
  for(let j=start;j<end;j++){
   const x=p.getX(j),z=p.getZ(j)
-  const lift=plan?plan.rise(x,z):0
+  let lift=plan?plan.rise(x,z):0
+  if(height){
+   const u=x+seat.position.x-perch.x,t=z+seat.position.z-perch.z
+   const along=s*u+c*t
+   const away=Math.abs(c*u-s*t-.055)
+   const l=T.MathUtils.smootherstep(along,.178,.305)*(1-T.MathUtils.smootherstep(along,.424,.523))
+   const arch=1-T.MathUtils.smootherstep(Math.abs(away-width*.5),0,.069)
+   lift+=height*l*arch*(1-.38*lift/.018)
+  }
   wad.rise[j]=lift
   let force=0
   if(lift&&data.seatedLegs)for(const {hip,dir} of data.seatedLegs){
@@ -128732,7 +128815,7 @@ function pressWadding(seat,weight){
  p.needsUpdate=true
  panNormals(g,joins,true)
 }
-function loadPetCushion(k,occupied,rest,phase,jump=null){
+function loadPetCushion(k,occupied,rest,phase,jump=null,stretching=false){
  const seat=sofaSeats[2],g=seat.geometry,m=petModels[k]
  const {position:p,color:c}=g.attributes
  const foam=seat.userData.foam??={base:p.clone(),tint:c.clone(),pressure:0}
@@ -128751,7 +128834,7 @@ function loadPetCushion(k,occupied,rest,phase,jump=null){
  const takeoff=jump==='down'
  const residual=takeoff?T.MathUtils.smootherstep(phase,.275,.312)*
   (1-T.MathUtils.smoothstep((phase-.312)/1.22,0,recovery))**2:0
- const active=m.legs.some(({foot})=>foot.userData.pressure>0)
+ const active=stretching||m.legs.some(({foot})=>foot.userData.pressure>0)
  if(foam.ease===ease&&foam.grain===grain&&foam.residual===residual&&foam.jump===jump&&!active&&!foam.knead&&foam.depth===depth&&foam.settle===settle&&foam.span===span&&foam.pressure===occupied&&(!occupied||foam.pet===k&&foam.yaw===yaw&&foam.phase===phase&&foam.rest===rest))return
  foam.ease=ease;foam.grain=grain
  foam.knead=active;foam.depth=depth;foam.settle=settle;foam.span=span;foam.jump=jump;foam.residual=residual
@@ -164453,6 +164536,11 @@ function railLimits(s){
  return [from,to]
 }
 function changeFinish(patch){
+ if(refit.view==='landing'&&('cradle' in patch||'cradleWidth' in patch)){
+  Object.assign(refit.parts[refit.id]??={},patch)
+  stuffPan(sofaSeats[2],coverStyle(refit.parts,refit.id))
+  return
+ }
  if(refit.view==='landing'&&('give' in patch||'rebound' in patch||'settle' in patch||'spread' in patch||'coverEase' in patch||'foldBias' in patch)){
   Object.assign(refit.parts[refit.id]??={},patch)
   return
