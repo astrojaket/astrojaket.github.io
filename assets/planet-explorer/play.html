@@ -3475,6 +3475,22 @@ body:has(#doing.passage) header{display:none}
 #shop.rosePress .refitBody{gap:7px}
 #shop.rosePress .refitNav [aria-pressed=true]{background:#184342;border-color:#a5e8d7}
 #shop.rosePress .dial input{max-width:100%}
+
+@media(min-width:701px){#skyCutLink,#skyChartLink{display:none}}
+#scarfChart{margin:5px 0;display:grid;gap:2px}
+#scarfChart>div{display:flex;justify-content:center;gap:4px}
+#shop.pets #scarfChart button{padding:0;width:32px;min-height:28px;font-size:20px;line-height:24px;background:#193237;border:1px solid #bac7c921;border-radius:7px;text-shadow:0 1px 2px #080d11}
+#shop.pets #scarfChart button[aria-pressed=true]{background:#28454e;border-color:#a5dfd244}
+#shop.pets #scarfChart button:hover{border-color:#80f9dd}
+#scarfCount{display:block;color:var(--mint);font-variant-numeric:tabular-nums}
+#shop.pets .skyStitches .row{margin:4px 0}
+@media(max-width:700px){
+ #shop.pets:has(#scarfChart){max-height:51dvh}
+ #shop.pets #skyCutLink{flex:0 0 42px}
+ #shop.pets #skyChartLink{margin-top:6px}
+ #shop.pets .skyStitches small{font-size:12px;line-height:15px;margin:0}
+ #shop.pets #scarfChart button{width:min(10vw,38px);min-height:30px}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -85229,6 +85245,7 @@ function coatMaterial(fur,mark,k){
   fur.stripes=stripeCloth()
   fur.stride=new T.Vector4()
   fur.legBands=new T.Vector3()
+  fur.neckShift=new T.Vector3()
   fur.crownBars=new T.Vector3()
   fur.cheekBars=new T.Vector3()
   fur.faceStripe=new T.Color()
@@ -85243,6 +85260,7 @@ function coatMaterial(fur,mark,k){
    shader.uniforms.topcoat={value:fur.topcoat}
    shader.uniforms.loft={value:fur.loft}
    shader.uniforms.skirt={value:fur.skirt}
+   shader.uniforms.neckShift={value:fur.neckShift}
    shader.uniforms.neckLay={value:fur.neckLay}
    shader.uniforms.ruffLay={value:fur.ruffLay}
    shader.uniforms.legBands={value:fur.legBands}
@@ -85290,7 +85308,7 @@ function coatMaterial(fur,mark,k){
     uniform vec4 topcoat;
     uniform vec2 loft;
     uniform vec3 skirt;
-    uniform vec3 ruffLay,neckLay;
+    uniform vec3 ruffLay,neckLay,neckShift;
     // Approximate distance to the sculpted skull (Art/fit_nape.py). Fit the
     // surface and its normals together (metres, local to Cranium). Only
     // use this on the occipital side. The muzzle has its own contact.
@@ -85546,6 +85564,21 @@ function coatMaterial(fur,mark,k){
       vNormal=normalize(vNormal-normalMatrix*(transpose(slope)*n));
      }
     #endif
+    // Shear the nape back towards the supporting shoulders. Use the
+    // follicle for every vertex on a strand to keep its cut and lay.
+    // Transport normals through the inverse transpose of this shear.
+    vec3 bend=vec3(0.);
+    #ifdef TABBY
+     if(zone==5. && poseWeights.w>0.){
+      vec3 grade=vec3(0.,-2.06,-3.22);
+      float u=clamp(.082+dot(groom,grade),0.,1.);
+      bend=neckShift*(u*u*(3.-2.*u));
+      transformed+=bend;
+      vec3 gradient=normalMatrix*(grade*(6.*u*(1.-u)));
+      vec3 motion=mat3(modelViewMatrix)*neckShift;
+      vNormal=normalize(vNormal-gradient*dot(vNormal,motion)/max(.19,1.+dot(motion,gradient)));
+     }
+    #endif
     // Gate the transition by anatomy here, then use the posed body
     // field below to release each follicle as the chin lifts.
     float nape=zone==5.?(1.-smoothstep(-.048,.047,groom.z))*(1.-smoothstep(.003,.085,groom.y)):0.;
@@ -85581,7 +85614,7 @@ function coatMaterial(fur,mark,k){
      vec3 root=transformed;
      #ifdef GUARD_HAIR
       #ifndef USE_MORPHTARGETS
-       root=groom;
+       root=groom+bend;
        #ifdef TAIL_CHAIN
         root=position-tailLock;
        #endif
@@ -86252,14 +86285,16 @@ function coatMaterial(fur,mark,k){
     }
     // Ease the coat under the flared lining. Use the final pose of
     // the strap so a narrower width releases the fur along both edges.
-    if(weltWidth>0. && (zone==1. || zone==5. || zone==3.)){
+    if(weltWidth!=0. && (zone==1. || zone==5. || zone==3.)){
      mat4 bandFrame=toCollar*modelMatrix;
      vec3 q=(bandFrame*vec4(transformed,1.)).xyz;
-     float seam=abs(q.y)-weltWidth;
+     bool roll=weltWidth<0.;
+     float seam=abs(q.y-(roll?.023:0.))-abs(weltWidth);
      float radius=length(q.xz);
      float gap=radius-.156;
      #ifdef TABBY
-      gap+=.29*q.y*.026/weltWidth;
+      if(roll)gap=radius-.142;
+      else gap+=.29*q.y*.026/weltWidth;
      #endif
      float nearBand=(1.-smoothstep(.008,.048,abs(gap)));
      float contact=nearBand*(1.-smoothstep(-.006,.022,seam));
@@ -86271,6 +86306,7 @@ function coatMaterial(fur,mark,k){
      // nonuniform transform, including the moving body's scale.
      if(seam<.029 && gap>0. && gap<.083){
       float tuck=(1.-smoothstep(.002,.029,seam))*(1.-smoothstep(.042,.083,gap));
+      if(roll)tuck*=1.-smoothstep(.026,.079,gap);
       vec2 dr=q.xz*(gap*tuck/radius);
       transformed-=inverse(mat3(bandFrame))*vec3(dr.x,0.,dr.y);
      }
@@ -88960,7 +88996,7 @@ function animal(root,fur,mark,k){
  const ribs=fitCoat(root,shape.body,fur,k,'body')
  // Capture the final pose after walking, tricks and interaction overrides.
  const world=new T.Matrix4()
- const near=V(),far=V()
+ const near=V(),far=V(),neckInverse=new T.Quaternion()
  fur.wool.onBeforeRender=fur.fibres.onBeforeRender=()=>{
   if(!world.equals(ribs.matrixWorld)){
    world.copy(ribs.matrixWorld)
@@ -88974,6 +89010,21 @@ function animal(root,fur,mark,k){
   }
   const [rest,sit=0,brace=0]=ribs.children[0].morphTargetInfluences
   fur.poseWeights.set(1-rest-sit-brace,rest+.814*brace,sit+.186*brace,brace)
+  if(!k&&fur.scarf.visible){
+   // The roll sits above the strap and follows a different plane.
+   // Use the visible opening for contact even without a name tag.
+   fur.weltWidth.value=-.032
+   fur.toCollar.copy(fur.scarf.matrixWorld).invert()
+  }
+  if(!k&&brace){
+   // The last section of the skull loft forms the top of the neck.
+   // Hold its base over the sternum while the jaw swivels freely.
+   // Express the correction in local metres for the coat and skin.
+   far.set(0,-.098,-.153).multiply(head.scale).applyQuaternion(head.quaternion)
+   near.set(-head.position.x*.45,-.091,-.126).sub(far)
+   near.multiplyScalar(.84*brace).clampLength(0,.117)
+   fur.neckShift.copy(near).applyQuaternion(neckInverse.copy(head.quaternion).invert()).divide(head.scale)
+  }
   if(!k&&rest+brace>0){
    const tube=tail.children[0].children[0]
    for(const [i,joint] of fur.curlSpine.entries()){
@@ -90115,6 +90166,176 @@ function rewardGreeting(p,label='A slow blink'){
 }
 
 
+// The 61 by 33 cloth grid narrows towards the point. Each mark is a
+// stitch address on that grid, independent of dye, UV scale and drape.
+const kerchiefRows=[7,7,5,5,3,1]
+const kerchiefPins=kerchiefRows.flatMap((n,j)=>Array.from({length:n},(_,i)=>{
+ const row=8+j*4,col=30+(i-(n-1)/2)*[7,7,9,9,14,0][j]
+ return {index:row*61+col,row:j,col:i}
+}))
+function scarfPattern(p){
+ return kerchiefPins.map((_,i)=>['a','b'].includes(p.scarfSky?.[i])?p.scarfSky[i]:'-').join('')
+}
+function scarfCut(p){
+ const num=(k,d,min,max)=>Number.isFinite(p[k])?clamp(Math.round(p[k]),min,max):d
+ return {scarfDrop:num('scarfDrop',100,68,112),scarfBias:num('scarfBias',0,-100,100),
+  scarfPleat:num('scarfPleat',50,0,100),scarfSky:scarfPattern(p),
+  starSilk:p.starSilk??'#ffcf74',moonSilk:p.moonSilk??'#fff6d7'}
+}
+function scarfStudio(){
+ return petTrial&&coatDetail==='scarf'&&wardrobe[petTrial.index].sew
+}
+function scarfEmbroidery(scarf){
+ const cut=scarf.userData.cut
+ const geo=new T.SphereGeometry(1,8,6),silk=matClone(0xffffff)
+ silk.roughness=.57;silk.metalness=.08
+ const yarn=new T.InstancedMesh(geo,silk,kerchiefPins.length*9)
+ scarf.add(yarn)
+ yarn.frustumCulled=false
+ yarn.userData.noShadow=true
+ const points=kerchiefPins.map(()=>V())
+ const pin=new T.Object3D(),axis=V(0,1,0),delta=V(),a=V(),b=V(),u=V(),v=V(),n=V()
+ const gold=new T.Color(),ivory=new T.Color(),guide=new T.Color(0x84e4df)
+ let count=0
+ function strand(from,to,r,tint){
+  pin.position.lerpVectors(from,to,.5)
+  delta.subVectors(to,from)
+  pin.scale.set(r,.5*delta.length()+.00028,r)
+  pin.quaternion.setFromUnitVectors(axis,delta.normalize())
+  pin.updateMatrix()
+  yarn.setMatrixAt(count,pin.matrix)
+  yarn.setColorAt(count++,tint)
+ }
+ function fit(d,guides){
+  gold.set(d.starSilk);ivory.set(d.moonSilk)
+  count=0
+  const attr=cut.panel.attributes,p=attr.position
+  for(let i=0;i<points.length;i++){
+   const style=d.scarfSky[i],empty=style==='-'
+   if(empty&&!guides)continue
+   const {index:j}=kerchiefPins[i],centre=points[i].fromBufferAttribute(p,j)
+   n.fromBufferAttribute(attr.normal,j).normalize()
+   u.fromBufferAttribute(p,j+1).sub(a.fromBufferAttribute(p,j-1)).normalize()
+   v.crossVectors(n,u).normalize()
+   const thread=empty?guide:style==='a'?gold:ivory
+   // Star satin stitches surround a raised French knot. Smaller
+   // silver crosses fit in the gaps. Guides vanish after fitting.
+   const rays=empty?0:style==='a'?8:4
+   for(let r=0;r<rays;r++){
+    const theta=tau*r/rays+(style==='b'?pi/4:0)
+    const reach=style==='a'?(r%2?.0068:.0098):.0064
+    delta.copy(u).multiplyScalar(Math.cos(theta)).addScaledVector(v,Math.sin(theta))
+    a.copy(centre).addScaledVector(delta,.00062).addScaledVector(n,.0015)
+    b.copy(centre).addScaledVector(delta,reach).addScaledVector(n,.0011)
+    strand(a,b,style==='b'?.00148:r%2?.00094:.00122,thread)
+   }
+   const radius=empty?.00219:.00194
+   a.copy(centre).addScaledVector(n,empty?.00096:.0019)
+   b.copy(a).addScaledVector(v,.00077);a.addScaledVector(v,-.00077)
+   strand(a,b,radius,thread)
+  }
+  yarn.visible=!!count;yarn.count=count
+  if(count){yarn.instanceMatrix.needsUpdate=true;yarn.instanceColor.needsUpdate=true}
+ }
+ return {points,fit,yarn}
+}
+function scarfSewCard(p,d,actions,picker,range){
+ const w=wardrobe[p.index]
+ w.silk??='a'
+ const cells=kerchiefRows.map((n,j)=>'<div>'+kerchiefPins.map(({row,col},i)=>{
+  if(j!==row)return ''
+  return '<button type="button" data-sky-pin="'+i+'" aria-label="Row '+(row+1)+', stitch '+(col+1)+'"></button>'
+ }).join('')+'</div>').join('')
+ card('A pocket of stars','<div id="petOptions" class="furStudio skyStitches">'+
+  '<div class="row"><button class="sub" id="scarfCloth">Cloth</button>'+(p.index?'':'<button id="scarfPose">'+(w.wearTest?'Close-up':'Try on')+'</button>')+'<button id="skyCutLink" class="sub">Cut</button><button class="sub" id="scarfClear">Unpick all</button></div>'+
+  '<small>'+(w.wearTest?'Your arrival greeting · Use the chart to sew.':'Sew on the scarf or use the chart.')+'</small>'+
+  '<div class="row">'+['Sun','Moon','Unpick'].map((x,i)=>'<button data-silk="'+['a','b','-'][i]+'">'+x+'</button>').join('')+'</div>'+
+  '<small id="scarfCount" role="status"></small><div id="scarfChart">'+cells+'</div>'+
+  '<div class="dyeRow">'+picker('starSilk','Sun thread')+picker('moonSilk','Moon thread')+'</div>'+
+  range('scarfDrop','Length',68,112)+range('scarfBias','Tip offset',-100,100)+range('scarfPleat','Pleats')+
+  '<button class="sub" id="skyChartLink">Back to stars</button></div>'+actions,'pets')
+ $('#skyCutLink').onclick=()=>{$('#petOptions').scrollTop=$('#petOptions').scrollHeight}
+ $('#skyChartLink').onclick=()=>{$('#petOptions').scrollTop=0}
+ if(!p.index)$('#scarfPose').onclick=()=>{
+  w.wearTest=w.wearTest?null:{...greetingPose(p,boardingSong(p),0),t:1.23,pause:.86}
+  petCard();$('#petOptions').scrollTop=0
+ }
+ $('#scarfCloth').onclick=()=>{w.wearTest=null;w.sew=false;petCard();$('#petOptions').scrollTop=0}
+ $('#scarfClear').onclick=()=>{if(scarfCount(p)){rememberLook();delete p.scarfSky;syncScarf(p)}}
+ for(const button of home.querySelectorAll('[data-silk]'))button.onclick=()=>{w.silk=button.dataset.silk;showScarfChart(p)}
+ for(const button of home.querySelectorAll('[data-sky-pin]'))button.onclick=()=>sewPin(p,+button.dataset.skyPin,{})
+ showScarfChart(p)
+}
+function scarfCount(p){return scarfPattern(p).replaceAll('-','').length}
+function showScarfChart(p){
+ const d=scarfCut(p),w=wardrobe[p.index],count=scarfCount(p)
+ for(const button of home.querySelectorAll('[data-silk]')){
+  const on=w.silk===button.dataset.silk
+  button.className=on?'chosen':'sub';button.setAttribute('aria-pressed',on)
+ }
+ for(const button of home.querySelectorAll('[data-sky-pin]')){
+  const style=d.scarfSky[+button.dataset.skyPin]
+  button.textContent=style==='a'?'✳':style==='b'?'✦':'·'
+  button.style.color=style==='a'?d.starSilk:style==='b'?d.moonSilk:'#86a4ac'
+  button.setAttribute('aria-pressed',style!=='-')
+ }
+ $('#scarfClear').disabled=!count
+ $('#scarfCount').textContent=count+' / '+kerchiefPins.length+' sewn · '+(life.jobs.includes('starScarf')?'Dye collected':count<5?'Stitch five for a dye':d.scarfDrop===100?'Change the length for a dye':'Save for a dye')
+}
+function syncScarf(p){
+ dyePet(petModels[p.index],p,p.index)
+ showScarfChart(p)
+}
+function sewPin(p,i,stroke){
+ const chart=scarfPattern(p),silk=wardrobe[p.index].silk
+ if(chart[i]===silk)return
+ if(!stroke.sewn){rememberLook();stroke.sewn=true}
+ p.scarfSky=chart.slice(0,i)+silk+chart.slice(i+1)
+ syncScarf(p)
+}
+function sewSkyTouch(e,phase){
+ const p=petTrial,w=wardrobe[p.index]
+ if(w.wearTest)return
+ if(phase==='down'){
+  if(e.button||w.stroke)return
+  w.stroke={id:e.pointerId,p}
+  $('#view').setPointerCapture(e.pointerId)
+ }
+ const stroke=w.stroke
+ if(stroke?.id!==e.pointerId)return
+ if(phase==='up'||phase==='lost')w.stroke=null
+ if(stroke.p!==p)return
+ if(phase==='lost'){if(stroke.sewn)undoLook();return}
+ const scarf=petModels[p.index].scarf,points=scarf.userData.sky.points
+ let hit=-1,dist=Math.max(16,Math.min(39,innerWidth*.038))**2
+ for(const [i,point] of points.entries()){
+  const pos=point.clone().applyMatrix4(scarf.matrixWorld).project(cabinEye)
+  const r=((pos.x+1)*innerWidth*.5-e.clientX)**2+((1-pos.y)*innerHeight*.5-e.clientY)**2
+  if(r<dist){dist=r;hit=i}
+ }
+ if(hit>=0)sewPin(p,hit,stroke)
+}
+function scarfPrize(p){
+ if(life.jobs.includes('starScarf')||!p.scarf||scarfCount(p)<5||scarfCut(p).scarfDrop===100)return ''
+ life.jobs.push('starScarf');save.loom.dye++
+ return 'A pocket of stars · 1 dye for the loom'
+}
+function starScarfJob(){
+ const p=companion(),ready=life.knits.includes(2)||p.scarf
+ function sew(){
+  backHome('pets')
+  if(!petTrial.scarf)dressPet('scarf')
+  wardrobe[petTrial.index].sew=true
+  coatDetail='scarf';petAngle=0;pose('pet');petCard()
+ }
+ return {id:'starScarf',name:'A pocket of stars',place:'Needlework · Companion scarf',prize:'1 dye',
+  path:'M3 5Q12 9 21 5L20 11L12 21L4 11ZM12 9V16M9 12H15',
+  text:'Make a scarf for '+esc(p.name)+'. Stitch five or more stars into the cloth, change the length and save.',
+  tip:ready?'Shape the point and vary the pleats. Open Cloth to try a weave from the loom.':life.knits.length+' / 3 knits · Stitch the stars in Needlework to make the pouf, blanket and scarf in order. Then return here.',
+  actions:[ready?['Stitch scarf',sew]:['Needlework',()=>knit()],['Hand loom',()=>loom()],['Companions',()=>backHome('pets')]]}
+}
+
+
 const petKinds=['Cat','Dog','Rabbit']
 const colours=[['Biscuit',0xe7a062,0x90451c],['Cloud',0xf4e9d7,0xb7a088],['Ash',0x9099aa,0x464455],['Cocoa',0x703b28,0x331f22]]
 const palettes={
@@ -90316,7 +90537,7 @@ function dotNose(e){
 }
 function coatDyes(p,k){
  const base=colours[p.coat]||colours[0]
- return {callPace:callTempo(p),scarfDye:p.scarfDye??p.trim??'#256665',hemDye:p.hemDye??p.trim??'#256665',seamDye:p.seamDye??'#e0c99a',
+ return {...scarfCut(p),callPace:callTempo(p),scarfDye:p.scarfDye??p.trim??'#256665',hemDye:p.hemDye??p.trim??'#256665',seamDye:p.seamDye??'#e0c99a',
   scarfScale:p.scarfScale??100,scarfTurn:p.scarfTurn??0,scarfX:p.scarfX??0,scarfY:p.scarfY??0,
   capCrown:p.capCrown??'#91634a',capPeak:p.capPeak??'#91634a',
   capBinding:p.capBinding??'#482b20',capThread:p.capThread??'#e5c696',capPin:p.capPin??'#e4b365',
@@ -90651,7 +90872,8 @@ function neckerchief(scarf,cloth,thread,disc){
  const p=panel.attributes.position
  for(let j=0;j<p.count;j++){
   const t=.5-p.getY(j),u=p.getX(j)*2,a=u*(1-.997*t)*1.16
-  const pleat=(.009*Math.cos(12*a+3*t)+.0031*Math.cos(23*a-t))*Math.sin(pi*t)
+  const pleat=(.008*Math.cos(12*a+3*t)+.0027*Math.cos(23*a-t))*Math.sin(pi*t)
+   +.006*Math.exp(-((t-.13)**2)/.016)
   p.setXYZ(j,(.156+pleat)*Math.sin(a)+.022*t,-t*.166+.041+.009*Math.sin(a*2)-.013*Math.cos(a)*Math.cos(t*pi/2),(.156+pleat+.035*t)*Math.cos(a))
  }
  panel.computeVertexNormals();part(scarf,panel,cloth,0,0,0)
@@ -90672,6 +90894,7 @@ function neckerchief(scarf,cloth,thread,disc){
  }
  scarf.userData.cut={panel,wrap,seam}
  scarf.userData.motion=scarfRig(scarf,stitches,disc)
+ scarf.userData.sky=scarfEmbroidery(scarf)
 }
 // Bend the loose point in two directions about the sewn edge. Each
 // section follows a circular arc of the original length. Use the same
@@ -90704,7 +90927,9 @@ function scarfRig(scarf,stitches,d){
  const offset=V(),start=V(),end=V(),rotation=new T.Euler(),arc=V(),step=V()
  const rig={keeper,across:0,out:0,rateX:0,rateZ:0,previous:V(),velocity:V(),ready:false}
  rig.bend=(side,bend)=>{
-  if(side===rig.lastX&&bend===rig.lastZ)return
+  const {drop,bias,pleat}=rig
+  if(side===rig.lastX&&bend===rig.lastZ&&!rig.recut)return
+  rig.recut=false
   rig.lastX=side;rig.lastZ=bend
   arc.set(0,.012,.163)
   for(let i=1;i<frames.length;i++){
@@ -90717,6 +90942,16 @@ function scarfRig(scarf,stitches,d){
    matrix.setPosition(offset.subVectors(arc,offset))
   }
   function move(p){
+   // Tailor all layers in the original cut before flexing them.
+   // The keeper and neck roll remain fixed. Both edging cords and
+   // the endpoints of every stitch share this same material map.
+   const t=clamp((.027-p.y)/.152,0,1)
+   const angle=Math.atan2(p.x-.022*t,p.z)
+   const gather=Math.sin(pi*t)
+   const rib=.010*Math.cos(12*angle+3*t)+.003*Math.cos(23*angle-t)
+   p.z+=pleat*gather*rib+.004*Math.sin(t*pi*2)*t
+   p.x+=bias*t*t
+   p.y+=drop*t
    const s=clamp((.012-p.y)/.003,0,47.999)
    const index=Math.floor(s)
    tip.copy(p).applyMatrix4(frames[index+1])
@@ -90737,19 +90972,21 @@ function scarfRig(scarf,stitches,d){
    stitches.setMatrixAt(i,matrix.compose(point,q,scale))
   }
   stitches.instanceMatrix.needsUpdate=true
+  scarf.userData.sky.fit(rig.design,rig.guides)
  }
  return rig
 }
 function mountTag(m){
  const d=m.disc,collar=m.items[0],s=m.scarf,r=s.userData.motion
- r.keeper.visible=s.visible&&collar.visible
+ r.keeper.visible=s.visible&&collar.visible&&!r.guides
+ d.ring.visible=!r.guides
  const on=r.keeper.visible
  const parent=on?r.keeper:collar
  if(d.ring.parent!==parent)parent.add(d.ring)
  d.ring.position.set(0,on?0:-.026*d.strap.scale.y,on?0:.167+.026*d.taper)
  if(!s.visible)r.ready=false
 }
-function drapeScarf(m,k,dt,fold,standing,dip,reach){
+function drapeScarf(m,k,dt,fold,standing,dip,reach,brace=0,lower=0){
  const s=m.scarf,r=s.userData.motion,d=m.disc
  const turn=m.root.rotation.y
  const rest=fold*(1-dip)
@@ -90760,10 +90997,27 @@ function drapeScarf(m,k,dt,fold,standing,dip,reach){
  s.position.x+=[.055,.023,.005][k]*rest+.013*dip
  s.position.y+=[.034,.041,.016][k]*rest+.013*dip+.009*walking
  s.position.z-=[-.01,.018,.012][k]*rest+.011*walking+.024*dip
+ // On waking the front edge slides forward over the shoulder.
+ // Bring the point back onto the chest as the paws take the load.
+ if(!k){
+  const roll=rest*(1-brace)
+  s.scale.set(.91-.083*roll,.91-.106*roll,.91-.097*roll)
+  s.position.x-=.023*roll
+  s.position.y-=.012*roll
+  s.position.z-=.019*roll
+  if(brace){
+   s.position.x=T.MathUtils.lerp(s.position.x,.48*m.head.position.x,brace)
+   s.position.y=T.MathUtils.lerp(s.position.y,.251-.66*lower,brace)
+   s.position.z=T.MathUtils.lerp(s.position.z,.176+.16*lower,brace)
+   s.rotation.x-=.397*brace
+   s.rotation.y-=1.76*brace
+  }
+ }
  // Keep the strap beneath the scarf at the same neck angle.
  const collar=m.items[0]
  collar.position.lerp(s.position,rest*.82+dip*.32)
  collar.rotation.y*=1-rest
+ if(brace){collar.quaternion.slerp(s.quaternion,brace);collar.scale.multiplyScalar(1-.12*brace)}
  // The band follows the neck. The hem lags behind turns and changes
  // in vertical velocity at takeoff and landing. Integrate in short
  // substeps so a slow browser cannot launch the cloth through the chin.
@@ -90790,14 +91044,22 @@ function drapeScarf(m,k,dt,fold,standing,dip,reach){
  }
  const free=(1-rest)*(1-dip)
  const side=clamp(r.across,-.32,.32)*free
- const bend=clamp(r.out,-.29,.34)*free+.19*walking-.45*rest+.21*dip
+ const bend=clamp(r.out,-.29,.34)*free+.19*walking-.45*rest+.21*dip+.31*brace
  r.bend(Math.round(side*650)/650,Math.round(bend*650)/650)
  if(r.keeper.visible){
   d.hinge.rotation.set(-.32+Math.min(0,bend)*.6,.025,d.angle+side*.33,'XZY')
  }
 }
 function cutScarf(scarf,d,patterned){
- const cut=scarf.userData.cut
+ const cut=scarf.userData.cut,rig=scarf.userData.motion
+ const guides=!!scarfStudio()&&!wardrobe[petTrial.index].wearTest&&scarf===petModels[petTrial.index].scarf
+ const stampCut=[d.scarfDrop,d.scarfBias,d.scarfPleat,d.scarfSky,d.starSilk,d.moonSilk,guides].join('/')
+ if(rig.stampCut!==stampCut){
+  rig.stampCut=stampCut;rig.design=d;rig.guides=guides
+  rig.drop=.00148*(100-d.scarfDrop);rig.bias=.00054*d.scarfBias
+  rig.pleat=.017*(d.scarfPleat-50);rig.recut=true
+  rig.bend(rig.lastX??0,rig.lastZ??0)
+ }
  cut.seam.color.set(d.seamDye)
  const stamp=[patterned,d.scarfScale,d.scarfTurn,d.scarfX,d.scarfY].join('/')
  if(cut.stamp===stamp)return
@@ -90818,8 +91080,14 @@ function cutScarf(scarf,d,patterned){
 function frameScarf(){
  const root=petModels[petTrial.index].scarf
  const mobile=innerWidth<=700
- const target=root.localToWorld(V(0,mobile?.024:.054,.16))
- const distance=(mobile?.591:.52)*(petTrial.index===1?1.12:1)
+ if(scarfStudio()){
+  if(wardrobe[petTrial.index].wearTest)return standAt(1.293,1.01,.768,-.75,-.242)
+  const focus=root.localToWorld(V(.007,-.048,.152))
+  const d=.465
+  return standAt(focus.x-.629*d,focus.y-.075*d,focus.z+.777*d,-.68,.075)
+ }
+ const target=root.localToWorld(V(0,mobile?.033:.067,.16))
+ const distance=(mobile?.62:.575)*(petTrial.index===1?1.12:1)
  standAt(target.x-.629*distance,target.y+.028*distance,target.z+.777*distance,-.68,-.028)
 }
 let fieldStock
@@ -90867,6 +91135,7 @@ function companionModel(k){
  const scarf=node(root,0,.294,.166)
  neckerchief(scarf,silk,thread,disc)
  scarf.scale.setScalar([.91,1.096,.93][k])
+ fur.scarf=scarf
  const body=root.children.slice()
  for(let part of body)part.userData.restHeight=part.position.y
  const legs=rigPet(root,fur,k)
@@ -91281,6 +91550,8 @@ function petCard(){
   }
   else if(coatDetail==='graver'){
    graverStroke=null;tagStudio(p,actions);return
+  }else if(scarfStudio()){
+   scarfSewCard(p,d,actions,picker,range)
   }else if(coatDetail==='scarf'){
    const id=p.scarfRoll??-2
    const choices=['Match accessories','Plain cloth',...save.textiles.map((_,i)=>'Handwoven cloth '+(i+1))]
@@ -91289,7 +91560,8 @@ function petCard(){
     '<label class="finishLine">Scarf cloth<select id="scarfRoll">'+choices.map((s,i)=>'<option value="'+(i-2)+'" '+(id===i-2?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'+
     '<div class="dyeRow">'+(id===-1?picker('scarfDye','Cloth'):'')+picker('hemDye','Piping')+picker('seamDye','Stitches')+'</div>'+
     (patterned?range('scarfScale','Scale',40,240)+range('scarfTurn','Angle',-90,90)+range('scarfX','Across',-50,50)+range('scarfY','Along',-50,50):'<small>Choose cloth from the loom to position the weave.</small>')+
-    '<div class="row">'+button('scarfEdit','Back to coat','sub')+'</div></div>'+actions,'pets')
+    '<div class="row">'+button('scarfEdit','Back to coat','sub')+'<button id="scarfNeedle">Cut &amp; stitch</button></div></div>'+actions,'pets')
+   $('#scarfNeedle').onclick=()=>{wardrobe[p.index].sew=true;petAngle=0;petCard();$('#petOptions').scrollTop=0}
    $('#scarfRoll').onchange=e=>dressPet('scarfRoll',+e.target.value)
    const turn=$('[data-dye=scarfTurn]')
    if(turn){turn.setAttribute('data-degrees','');turn.nextElementSibling.textContent=d.scarfTurn+'°'}
@@ -91566,6 +91838,7 @@ function petCard(){
    if(['base','mark','vest'].includes(key))for(const b of home.querySelectorAll('[data-a=coat]')){b.classList.remove('chosen');b.setAttribute('aria-pressed','false')}
    if(el.type==='range')el.nextElementSibling.textContent=value+(el.hasAttribute('data-degrees')?'°':['rings','dieCount'].includes(key)?'':'%')
    dyePet(petModels[p.index],p,p.index)
+   if(scarfStudio())showScarfChart(p)
   }
   el.onchange=el.onblur=()=>active=false
  }
@@ -91599,7 +91872,7 @@ function petCard(){
  if(!eyeDetail&&!coatDetail){bind($('#nickname'),'name');bind($('#intensity'),'definition')}
  for(const el of home.querySelectorAll('[data-dye]'))bind(el,el.dataset.dye)
  if($('#petFabric'))$('#petFabric').onchange=e=>dressPet('fabric',+e.target.value)
- if(coatDetail!=='hello')home.insertAdjacentHTML('beforeend','<div id="turnPet">'+button('rotatePet','‹','sub','data-n="-1" aria-label="Turn left"')+'<span>'+(coatDetail==='ears'&&wardrobe[0].combView?'Drag ear to comb':'Drag to turn')+'</span>'+button('rotatePet','›','sub','data-n="1" aria-label="Turn right"')+'</div>')
+ if(coatDetail!=='hello'&&!scarfStudio())home.insertAdjacentHTML('beforeend','<div id="turnPet">'+button('rotatePet','‹','sub','data-n="-1" aria-label="Turn left"')+'<span>'+(coatDetail==='ears'&&wardrobe[0].combView?'Drag ear to comb':'Drag to turn')+'</span>'+button('rotatePet','›','sub','data-n="1" aria-label="Turn right"')+'</div>')
 }
 function play(){
  clearTimeout(gameTimer);step=0;playing=true
@@ -91938,6 +92211,7 @@ function homeAction(a,el){
   coatDetail=coatDetail==='graver'?'collar':'graver';petAngle=0
   pose('pet');petCard();$('#petOptions').scrollTop=0;break
  case 'scarfEdit':
+  wardrobe[petTrial.index].sew=false
   coatDetail=coatDetail==='scarf'?false:'scarf';petAngle=0
   pose('pet');petCard();$('#petOptions').scrollTop=0;break
  case 'collarEdit':
@@ -92043,11 +92317,11 @@ function homeAction(a,el){
   if(save.pet!==petTrial.index)finishPetVisit(petTrial.index)
   if(a==='saveBrush'&&coatDetail==='ears')petTrial.plumeComb=true
   const helloThanks=a==='adopt'&&!petTrial.index&&saveGreeting(petTrial)
-  const inkThanks=windowPrize(petTrial),leafThanks=leatherPrize(petTrial)
+  const inkThanks=windowPrize(petTrial),leafThanks=leatherPrize(petTrial),silkThanks=scarfPrize(petTrial)
   save.pet=petTrial.index;save.pets[save.pet]={...petTrial,name:petTrial.name.trim()};persist();leaveActivity()
   if(a==='saveHops'||a==='saveBrush')ui(()=>groom())
   else if(a==='weaveCoat')ui(()=>loom(el.clipping?{clipped:save.pet}:{combed:save.pet}))
-  else tell([helloThanks,inkThanks,leafThanks].filter(Boolean).join(' · ')||'Welcome aboard, '+companion().name)
+  else tell([helloThanks,inkThanks,leafThanks,silkThanks].filter(Boolean).join(' · ')||'Welcome aboard, '+companion().name)
   break
  case 'garden':focusCells=!!save.crop;gardenSeat=el.userData?.slot??save.crop?.seat??gardenSeat;gardenCard(false);break
  case 'flowerCmd':flowerCommand(el);break
@@ -103321,6 +103595,7 @@ function stepPet(dt){
   // A fitting-room preview has its own route and pose. The cat can
   // return to the same step or nap after cancelling or saving a design.
   const fitting=petTrial&&i===k&&wardrobe?.[i]
+  const scarfPose=fitting&&!i&&scarfStudio()&&fitting.wearTest
   const pose=fitting&&(coatDetail===true||coatDetail==='flanks'||coatDetail==='guard')&&!markTrial
   // A first visit from Missions → Groom also needs a seated double,
   // even if the player hasn't opened a wardrobe on this voyage.
@@ -103329,6 +103604,12 @@ function stepPet(dt){
   if(fitting&&windowDyes())studio.angle-=1.97
   if(fitting&&!i&&coatDetail==='hello')Object.assign(studio,{angle:catSofaYaw,previewRest:1,hello:helloPreview(dt,petTrial)})
   if(fitting&&!i&&coatDetail==='bands')studio.previewRest=(fitting.curl??0)*.01
+  if(scarfPose){
+   if(scarfPose.pause>0)scarfPose.pause-=dt
+   else scarfPose.t=(scarfPose.t+dt*.68)%(scarfPose.end+.47)
+   setGreeting(scarfPose,scarfPose.t)
+   Object.assign(studio,{angle:catSofaYaw,previewRest:1,hello:scarfPose})
+  }
   // Turn the fitting model as the head tucks into the chest, so
   // Front and the side views keep the same anatomical bearing.
   if(fitting&&!i&&coatDetail==='guard'&&(fitting.ruffView||fitting.napeView))
@@ -104811,6 +105092,13 @@ function walkFriend(dt,k){
   const chin=k?0:helloAngle(welcome,'chin')
   const look=new T.Quaternion().setFromEuler(new T.Euler(clamp(pitch+cradle+.069*welcome.blink-chin,-.68,.43),clamp(yaw+listen,-1.09,1.04),lean,'YXZ'))
   head.quaternion.slerp(look,rising)
+  if(!k){
+   // Turn about the joint behind the cheeks, with a little lateral
+   // travel over the supporting paw. The muzzle leads the turn.
+   const turn=clamp(yaw+listen,-1.09,1.04)
+   head.position.x+=.028*Math.sin(turn)*brace
+   head.position.z-=.032*(1-Math.cos(turn))*brace
+  }
  }
  if(nestPress&&knead){
   head.rotation.x=blend(head.rotation.x,.414+.077*pulse,knead)
@@ -104916,7 +105204,7 @@ function walkFriend(dt,k){
   }
  }
  swingTag(m,k,tucked,1-upright,w.phase,velocity,leap,dt)
- if(m.scarf.visible)drapeScarf(m,k,dt,tucked,1-upright,dip,leap)
+ if(m.scarf.visible)drapeScarf(m,k,dt,tucked,1-upright,dip,leap,brace,lower)
  const night=typeof cabinEvening==='function'?cabinEvening():save.dim
  const byWindow=typeof portBlind!=='undefined'&&portBlind&&root.position.z<foreDoor&&!wingAt(root.position.x,root.position.z)
  const open=byWindow?portBlind.transmission*portBlind.halfHeight/1.04:1
@@ -105947,7 +106235,7 @@ function homeProjects(){
   iceJob(),
   ownPlaceJob(),
   softNestJob(),
-  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),spiceJob(),roastJob(),
+  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),starScarfJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -162042,6 +162330,15 @@ function refitLens(camera){
  if(!el){if(camera.view?.enabled)camera.clearViewOffset();return}
  const mobile=innerWidth<=700&&(!draft||innerHeight>510)
  const pet=el.classList.contains('pets')
+ if(pet&&scarfStudio()){
+  const box=el.getBoundingClientRect()
+  const width=mobile?innerWidth:box.left,height=Math.max(120,(mobile?box.top:innerHeight)-95)
+  const span=petModels[petTrial.index].scarf.scale.x
+  const zoom=wardrobe[petTrial.index].wearTest?Math.max(.64/width,.692/height)/1.86:span*Math.max(.363/width,.283/height)/.93
+  camera.fov=360/pi*Math.atan(innerHeight*zoom)
+  camera.setViewOffset(innerWidth,innerHeight,mobile?0:(innerWidth-box.left)/2,mobile?(innerHeight-box.top-85)/2:-36,innerWidth,innerHeight)
+  return
+ }
  if(pet&&coatDetail==='hello'){
   const box=el.getBoundingClientRect()
   const width=mobile?innerWidth:box.left,height=Math.max(120,(mobile?box.top:innerHeight)-98)
@@ -208925,6 +209222,7 @@ $('#view').onpointerdown=e=>{
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'down')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'down')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'down')
+ if(scarfStudio()&&!panel)return sewSkyTouch(e,'down')
  if(petTrial&&coatDetail==='hello'&&wardrobe[0].hello?.detail&&!panel)return helloDrag(e,'down')
  if(gesture?.kind==='roseglass'&&!panel)return roseTouch(gesture,e,'down')
  if(vitrineEdit&&!panel)return vitrineTouch(e,'down')
@@ -209050,6 +209348,7 @@ $('#view').onpointerup=e=>{
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'up')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'up')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'up')
+ if(scarfStudio()&&!panel)return sewSkyTouch(e,'up')
  if(petTrial&&coatDetail==='hello'&&wardrobe[0].hello?.detail&&!panel)return helloDrag(e,'up')
  if(gesture?.kind==='roseglass'&&!panel)return roseTouch(gesture,e,'up')
  if(vitrineEdit&&!panel)return vitrineTouch(e,'up')
@@ -209142,6 +209441,7 @@ $('#view').onlostpointercapture=e=>{
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'lost')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'lost')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'lost')
+ if(scarfStudio()&&!panel)return sewSkyTouch(e,'lost')
  if(petTrial&&coatDetail==='hello'&&wardrobe[0].hello?.detail&&!panel)return helloDrag(e,'lost')
  if(gesture?.kind==='roseglass'&&!panel)return roseTouch(gesture,e,'lost')
  if(vitrineEdit&&!panel)return vitrineTouch(e,'lost')
@@ -209210,6 +209510,7 @@ $('#view').onpointermove=e=>{
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'move')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'move')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'move')
+ if(scarfStudio()&&!panel)return sewSkyTouch(e,'move')
  if(petTrial&&coatDetail==='hello'&&wardrobe[0].hello?.detail&&!panel)return helloDrag(e,'move')
  if(gesture?.kind==='roseglass'&&!panel)return roseTouch(gesture,e,'move')
  if(vitrineEdit&&!panel)return vitrineTouch(e,'move')
