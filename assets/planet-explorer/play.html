@@ -3819,6 +3819,11 @@ body:has(#doing.passage) header{display:none}
 #shop.bayFit #bayPart{flex:1 1 60%}
 #shop.bayFit [data-bay=lens]{flex:0 0 36%;padding:0 4px}
 #shop.bayFit .bayPalette{display:flex;align-items:center;gap:4px;color:#c7d7df;margin:1px 0 6px}
+#shop.bayFit .bayLinen{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+#shop.bayFit .bayLinen label{display:flex;flex-direction:column;align-items:center;font-size:12px}
+#shop.bayFit .bayLinen input[type=color]{margin:1px 0;width:53px;height:31px}
+#shop.bayFit .bayLinen input:disabled{opacity:.36}
+#shop.bayFit #bayFold{display:block;color:#9eeae0;font-size:12px;margin:5px 0}
 #shop.bayFit .bayPalette small{margin-right:4px}
 #shop.bayFit .bayPalette button{flex:1;min-width:0;max-width:56px;min-height:30px;background:var(--sample);border:2px solid #13232f;border-radius:7px;box-shadow:inset 0 0 0 1px #ffffff36}
 #shop.bayFit .bayPalette button:is(:focus-visible,:hover){border-color:#8be2d8}
@@ -100277,6 +100282,7 @@ function previewBay(id){
  const berth=save.rooms.length+1,price=roomCost()
  const zones=(id==='kitchen'?['lower','upper','pull','backrest','table']:[]).concat(['floor','trim','walls','joinery'])
  const parts=zones.map(k=>fittingsByName.get(id+':'+k)).filter(s=>s?.copies.size)
+ if(id==='kitchen')parts.splice(3,0,{id:washID,label:'Tea towel'})
  const initial={},design={},undo=[]
  for(const s of parts)initial[s.id]=design[s.id]=save.interiors?.[s.id]||{}
  const buy=price>save.credits?'Need '+(price-save.credits)+' CR':price?'Build · '+price+' CR':'Build free'
@@ -100286,6 +100292,7 @@ function previewBay(id){
   const views={
    lower:[.16,1.61,1.71,pi+1.02,-.49],
    upper:[.16,1.61,1.71,pi+1.02,.318],
+   sinkRail:[.56,1.61,1.403,-1.311,-.794],
    pull:[.57,1.61,2.53,pi+1.326,-.59],
    table:[-.76,1.61,2.51,pi-.805,-.395],
    backrest:[-.94,1.61,3.68,pi-.746,-.303],
@@ -100296,8 +100303,16 @@ function previewBay(id){
   }
   faceRoom(berth,...(editing&&close?views[active.id.split(':')[1]]:[0,1.61,.51,pi,-.136]))
  }
+ function foldNote(){
+  const set=original?initial:design,w=set[washID].width??washStock.width,gap=(set['kitchen:pull'].span??312)-68
+  return w>gap?w+' mm gathered to '+gap+' mm between mounts':(gap-w)+' mm free between mounts'
+ }
  function apply(s){
-  const v=(original?initial:design)[s.id]
+  const set=original?initial:design,v=set[s.id]
+  if(s.id===washID||s.id==='kitchen:pull'){
+   fitTeaTowel(galleyRig.wash,{...washStock,...set[washID]},set['kitchen:pull'])
+   if(s.id===washID)return
+  }
   for(const [src,m] of s.copies)applyLayer(m,src,v,s.id)
   if(s.id==='kitchen:pull')fitGalleyPulls(galleyRig,v)
   if(s.id.endsWith(':floor'))for(const m of s.targets)joinFloor(m,v)
@@ -100307,26 +100322,39 @@ function previewBay(id){
   cabinProbe.dirty=true
  }
  function controls(){
-  const key=active.id,v=design[key],m=active.copies.values().next().value
+  const key=active.id,v=(original?initial:design)[key]
   const range=(k,label,a,b,val,unit='')=>'<label><span>'+label+'<output>'+val+unit+'</output></span><input type="range" data-fit="'+k+'" min="'+a+'" max="'+b+'" value="'+val+'" data-unit="'+unit+'"></label>'
   const choices=parts.map(s=>'<option value="'+s.id+'" '+(s===active?'selected':'')+'>'+esc(s.label)+'</option>').join('')
+  const partPicker='<div class="bayTools"><select id="bayPart" aria-label="Fitting">'+choices+'</select>'+act('lens',close?'Whole room':'Detail')+'</div>'
+  const end='</fieldset><div class="bayTools">'+act('compare',original?'Show my design':'Compare original','aria-pressed="'+original+'"')+act('undo','Undo',undo.length&&!original?'':'disabled')+'</div>'
+  const begin=partPicker+'<fieldset '+(original?'disabled':'')+'>'
+  if(key===washID){
+   const linen={...washStock,...v}
+   const woven=save.textiles?.[linen.weft]
+   const hues=(k,label)=>'<label>'+label+'<input type="color" data-fit="'+k+'" value="'+linen[k]+'" '+(k==='linen'&&woven?'disabled':'')+'></label>'
+   const fabrics=save.textiles.map((t,i)=>'<option value="'+i+'" '+(linen.weft===i?'selected':'')+'>'+esc(t.name||'Cloth '+(i+1))+'</option>').join('')
+   return begin+'<div class="bayLinen">'+hues('linen','Linen')+hues('stripe','Border')+'<select aria-label="Towel weave" data-fit="weft"><option value="-1">Plain linen</option>'+fabrics+'</select></div>'+
+    range('width','Cut width',140,282,linen.width,' mm')+range('drop','Drop',278,515,linen.drop,' mm')+
+    range('span','Handle length',232,538,(original?initial:design)['kitchen:pull'].span??312,' mm')+
+    '<small id="bayFold" role="status">'+foldNote()+'</small>'+end
+  }
+  const m=active.copies.values().next().value
   const family=active.kind==='soft'?fabricOptions:hardOptions
-  const samples=parts.filter(s=>s!==active).map(s=>{
+  const samples=parts.filter(s=>s!==active&&s.id!==washID).map(s=>{
    const tint='#'+s.copies.values().next().value.color.getHexString()
    const name='Match '+esc(s.label)
    return '<button type="button" data-bay="sample" data-tint="'+tint+'" title="'+name+'" aria-label="'+name+'" style="--sample:'+tint+'"></button>'
   }).join('')
   const finish='<option value="">As fitted</option>'+Object.entries(family).map(([k,t])=>'<option value="'+k+'" '+(v.finish===k?'selected':'')+'>'+t+'</option>').join('')
   const door=key==='kitchen:lower'||key==='kitchen:upper'
-  return '<div class="bayTools"><select id="bayPart" aria-label="Fitting">'+choices+'</select>'+act('lens',close?'Whole room':'Detail')+'</div>'+
-   '<fieldset '+(original?'disabled':'')+'><div class="baySamples"><input type="color" aria-label="Surface colour" data-fit="color" value="#'+m.color.getHexString()+'"><select aria-label="Material" data-fit="finish">'+finish+'</select></div>'+
+  return begin+'<div class="baySamples"><input type="color" aria-label="Surface colour" data-fit="color" value="#'+m.color.getHexString()+'"><select aria-label="Material" data-fit="finish">'+finish+'</select></div>'+
    (samples?'<div class="bayPalette"><small>Match</small>'+samples+'</div>':'')+
    range('rough','Roughness',0,100,Math.round((v.rough??m.roughness)*100),'%')+
    (door?range('stile','Frame width',22,62,v.stile??37,' mm')+range('inset','Recess',4,21,v.inset??16,' mm'):
     key==='kitchen:pull'?range('span','Handle length',232,538,v.span??312,' mm'):
     key.endsWith(':floor')?range('courses','Board rows',13,35,v.courses??21)+range('stagger','Stagger',0,88,v.stagger??64,'%'):
     range('grain','Grain angle',0,180,v.grain??0,'°'))+
-   '</fieldset><div class="bayTools">'+act('compare',original?'Show my design':'Compare original','aria-pressed="'+original+'"')+act('undo','Undo',undo.length&&!original?'':'disabled')+'</div>'
+   end
  }
  function draw(){
   lastInput=null
@@ -100337,6 +100365,7 @@ function previewBay(id){
    '<div id="buy">'+button('rooms',changed.length?'Discard':'Back')+button('installBay',buy,'primary',original||price>save.credits?'disabled':'')+'</div>',editing?'bayFit':'bayIntro')
   pose()
   const box=$('#shop')
+  box.classList.toggle('towelLens',editing&&close&&active.id===washID)
   box.bayChanges=()=>original?null:Object.fromEntries(parts.filter(s=>initial[s.id]!==design[s.id]).map(s=>[s.id,design[s.id]]))
   if(editing)$('#bayPart').onchange=e=>{
    active=parts.find(s=>s.id===e.target.value)
@@ -100345,17 +100374,20 @@ function previewBay(id){
   box.oninput=e=>{
    const el=e.target,k=el.dataset.fit
    if(!k||original)return
-   const key=active.id
+   const target=k==='span'?parts.find(s=>s.id==='kitchen:pull'):active
+   const key=target.id
    if(lastInput!==el){
-    undo.push([active,design[key]])
+    undo.push([active,target,design[key]])
     if(undo.length>64)undo.shift()
     lastInput=el
    }
-   const value=k==='color'||k==='finish'?el.value:Number(el.value)/(k==='rough'?100:1)
+   const value=el.type==='color'||k==='finish'?el.value:Number(el.value)/(k==='rough'?100:1)
    design[key]={...design[key],[k]:value}
    if(k==='finish')delete design[key].rough
-   apply(active)
-   if(k==='finish')return draw()
+   if(k==='weft'&&value<0)delete design[key].weft
+   apply(target)
+   if(k==='finish'||k==='weft')return draw()
+   if(active.id===washID)$('#bayFold').textContent=foldNote()
    if(el.type==='range')el.parentNode.querySelector('output').textContent=el.value+el.dataset.unit
    box.querySelector('[data-bay=undo]').disabled=false
    box.querySelector('[data-a=rooms]').textContent='Discard'
@@ -100381,8 +100413,8 @@ function previewBay(id){
     for(const s of parts)if(initial[s.id]!==design[s.id])apply(s)
    }
    if(a==='undo'&&undo.length&&!original){
-    const [s,v]=undo.pop()
-    active=s;design[s.id]=v;apply(s)
+    const [view,s,v]=undo.pop()
+    active=view;design[s.id]=v;apply(s)
    }
    draw()
   }
@@ -169153,7 +169185,8 @@ function refitLens(camera){
  if(staging&&$('#shop.bayFit')){
   const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
   const w=small?innerWidth:b.left,h=Math.max(140,(small?b.top:innerHeight)-92)
-  camera.fov=360/pi*Math.atan(innerHeight*Math.max(.71/h,.91/w))
+  const towel=$('#shop.towelLens')
+  camera.fov=360/pi*Math.atan(innerHeight*(towel?Math.max(.31/h,.32/w):Math.max(.71/h,.91/w)))
   return camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-92,innerWidth,innerHeight)
  }
  if(dishEdit?.watching&&!gesture&&$('#shop')&&!panel)return dinnerLens(camera)
@@ -170642,17 +170675,40 @@ function fitWashstand(kitchen,rig){
  towel.castShadow=towel.receiveShadow=true;towel.userData.use=root.userData.use
  rig.wash={root,brush,pump,paint,wood,metal,body,rail,towel,yarn}
 }
+// Work in metres along the actual handle. A wide cut needs more cloth
+// than the flat gap between the mounts. Solve the length of a row of
+// pleats over the crown, then use that same distance for yarn and hems.
+function gatherLinen(width,cut,n){
+ const ridge=[],arc=[0],pitch=width/n
+ for(let i=0;i<=n;i++){
+  const a=tau*i/n
+  ridge.push((1+.23*Math.sin(3*a+.79)+.14*Math.cos(a))*(1+Math.sin(6*a+.61*Math.sin(2*a)+.24*Math.cos(3*a))))
+ }
+ let lo=0,hi=.025
+ function trace(height){
+  for(let i=1;i<=n;i++)arc[i]=arc[i-1]+Math.hypot(pitch,height*(ridge[i]-ridge[i-1]))
+  return arc[n]
+ }
+ if(cut>width)for(let i=0;i<15;i++){
+  const h=(lo+hi)*.5
+  if(trace(h)<cut)lo=h
+  else hi=h
+ }
+ trace(lo)
+ return {arc,folds:ridge.map(x=>x*lo)}
+}
 // Two unequal falls, a continuous rolled fold and narrow turned-under seams.
 // Ease the pleats out below the rod, preserving clearance on the return.
 function hangLinen(v,width){
  const g=new T.BufferGeometry(),points=[],col=[],uv=[],indices=[]
  const face=new T.Color(v.linen),band=new T.Color(v.stripe),nx=80,ny=144
+ const {arc,folds}=gatherLinen(width,v.width*.001,nx)
  for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
   const u=i/nx,a=tau*u,k=j-64,back=k<0,t=back?-k/64:Math.max(0,k-16)/64
-  const theta=pi*clamp(k/16,0,1),r=.022+.001*Math.sin(6*a)
+  const theta=pi*clamp(k/16,0,1),r=.0174+folds[i]*(1-.46*t)+t*.001*Math.sin(6*a)
   const h=(back?.77:1)*v.drop*.001,d=h*t
   const wave=Math.sin(a*3.3+.68*t+.5*Math.sin(a))+.32*Math.cos(a*5.3-t*2)
-  const edge=Math.min(u,1-u)*width,hem=h-d
+  const edge=Math.min(arc[i],arc[nx]-arc[i]),hem=h-d
   const seam=Math.min(edge,hem)
   const fold=.0016*Math.exp(-seam*seam/.000008)-.0008*Math.exp(-((seam-.006)**2)/.000003)
   const z=-Math.cos(theta)*(r+fold+t*(.012+.016*wave)*(back?.69:1))
@@ -170662,7 +170718,7 @@ function hangLinen(v,width){
   const shade=(.88+.078*wave-.18*Math.exp(-d*19))*(back?.65:1)*(seam<.002?.8:1)
   const c=stripe?band:face
   col.push(c.r*shade,c.g*shade,c.b*shade)
-  uv.push(u*width/.076,(back?-d:theta*r+d)/.076)
+  uv.push(arc[i]/.076,(back?-d:theta*.0174+d)/.076)
   if(i&&j){const b=j*(nx+1)+i;indices.push(b-nx-2,b-1,b,b-nx-2,b,b-nx-1)}
  }
  for(const [name,data,size] of [['position',points,3],['color',col,3],['uv',uv,2]])g.setAttribute(name,new T.Float32BufferAttribute(data,size))
@@ -170681,9 +170737,12 @@ function dressWash(data,d){
   r.style=style;r.body.geometry.dispose();r.body.geometry=ceramicBody(clay)
   paintSlip(r.body.material,clay)
  }
- const usableWidth=(d['kitchen:pull']?.span??312)-68,width=Math.min(usableWidth,v.width)
+ fitTeaTowel(r,v,d['kitchen:pull'])
+}
+function fitTeaTowel(r,v,pull){
+ const usableWidth=(pull?.span??312)-68,width=Math.min(usableWidth,v.width)
  r.rail.position.z=1.16+.0005*clamp(v.shift*2,width-usableWidth,usableWidth-width)
- const cloth=[width,v.drop,v.linen,v.stripe,v.weft].join()
+ const cloth=[width,v.width,v.drop,v.linen,v.stripe,v.weft].join()
  if(r.cloth!==cloth){
   r.cloth=cloth;r.towel.geometry.dispose()
   const woven=save.textiles?.[v.weft],tex=woven?wovenMap(v.weft):r.yarn
