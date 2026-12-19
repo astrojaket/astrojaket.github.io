@@ -3509,6 +3509,17 @@ body:has(#doing.passage) header{display:none}
  #doing.guided button{font-size:12px;padding:6px 8px}
  .pawNav{gap:4px}
 }
+
+#shop.bespoke.mossTools .dial:has(input[type=color]){display:flex;align-items:center;gap:14px;justify-content:space-between}
+#shop.bespoke.mossTools .dial input[type=color]{width:58%;height:34px;margin:0;cursor:pointer}
+#shop.bespoke.mossTools .refitNav button[data-cmd^=mossSelect]{min-width:0;flex:1;padding-inline:2px}
+
+@media(max-width:700px){
+ #shop.bespoke.mossTools .dial:has(input[type=range]){display:grid;grid-template-columns:92px minmax(0,1fr) 50px;gap:6px;align-items:center;font-size:12px;margin:2px 0}
+ #shop.bespoke.mossTools .dial input[type=range]{grid-area:1/2;margin:0;height:30px}
+ #shop.bespoke.mossTools .dial output{grid-area:1/3;text-align:right}
+ #shop.bespoke.mossTools .refitBody{scrollbar-width:thin;scrollbar-color:#87d9ca55 transparent}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -84182,6 +84193,7 @@ function cancelPreview(){
   if(refit.slideBook)closeSlideView()
   if(refit.oil?.rub)endRub(refit.oil)
   if(refit.burnish)liftBuffPad()
+  if(refit.view==='moss')mossAbort()
   if(refit.view==='velvet')dropComb()
   if(refit.view==='saddlery')loadBooth(0)
   const reveal=refit.view==='recipe'
@@ -84256,6 +84268,7 @@ function drawCabin(dt){
  if(refit?.mount)inspectMount()
  if(refit?.view==='postRail')postAim()
  if(refit?.view==='sundial')sundialAim()
+ if(refit?.view==='moss')mossAim()
  if(refit?.view==='velvet')velvetEye()
  if(vitrineEdit)vitrineAim()
  if(refit?.view==='wingback')wingAim()
@@ -84557,7 +84570,8 @@ function drawCabin(dt){
   const shown=explorer.root.visible
   explorer.root.visible=false
   try{pass()}finally{explorer.root.visible=shown}
- }else if(refit?.joinPage)joinPreview(pass)
+ }else if(refit?.view==='moss'&&['soil','fern'].includes(refit.bank.mode))mossPreview(pass)
+ else if(refit?.joinPage)joinPreview(pass)
  else if(bootEdit?.tab==='fit')fittingPass(pass)
  else if(refit?.view==='velvet'&&!refit.velvet.visit||refit?.sew?.lift||refit?.clothPage==='crewel'&&refit.crewClose){
   // Keep close needlework clear without interrupting a companion’s
@@ -93205,6 +93219,7 @@ function settleCompost(bed){
    c.restore()
   }
  }
+ if(bed.bank)understoryShade(c,bed.bank)
  c.restore();map.needsUpdate=true
 }
 function buildSill(){
@@ -94089,9 +94104,10 @@ function flowerCommand(el){
  }
  if(cmd==='watch'){focusCells='bloom';return windowCare()}
  if(cmd==='unwatch'){focusCells=false;return windowCare()}
- if(cmd==='finish'||cmd==='marker'){
+ if(cmd==='finish'||cmd==='marker'||cmd==='moss'){
   clearCellQueue();sillRig=null;releaseCells();openRefit('pot'+gardenSeat)
   if(cmd==='marker')tagCommand('tagOpen')
+  if(cmd==='moss')return mossCommand('mossOpen')
   return
  }
  if(cmd==='arrange'||cmd==='nursery'){
@@ -94208,7 +94224,7 @@ function windowCare(preserve=false){
   '<div class="refitNav">'+manage+'</div>'+seedTagNote(gardenSeat)+
   (flowerPlan(gardenSeat).press?'<small>'+leafCaption(flowerPlan(gardenSeat).press)+' will be pressed at the next harvest here.</small>':
    save.leafPrints?.[gardenSeat]?'<small>'+leafCaption(save.leafPrints[gardenSeat])+' pressed · Choose Pot finish → Shape & glaze.</small>':'')+care+
-  (!crop&&!stored?button('flowerCmd','Nameplate','sub','data-flower="marker"'):'')+
+  (!crop&&!stored?button('flowerCmd','Moss & ferns','sub','data-flower="moss"')+button('flowerCmd','Nameplate','sub','data-flower="marker"'):'')+
   (!crop?'<div class="refitNav">'+(save.fitted.includes('ivy')?button('ivyCare',save.ivy?.glass&&ivyGrown(save.ivy.glass)?'Ivy · Rooted':'Trailing ivy','sub'):'')+button('filterCare','Garden filter'+(lotsLeft()?' · '+lotsLeft()+' ready':''),'sub')+'</div>':'')+
   (!save.seeds&&!crop?'<p>Earn seeds by surveying or playing with your companion.</p>':'')+
   (!crop&&save.pressings?.length?button('app','Bloom damask · Try on sofa','sub','data-app="damask"'):'')+
@@ -94467,6 +94483,7 @@ function syncCells(){
   if(grid)save.crop.bestLit=Math.max(save.crop.bestLit||0,grid.filter(Boolean).length)
   dressSorrel(i)
   if(grid){syncFlowerPot(i);wakeCrossBeds()}
+  plantUndergrowth(i)
   const scale=grid ? .345+.072*save.crop.bestLit+(save.crop.watered?.052:0):0
   const animate=!!sillRig||!!$('#shop.windowCare')
   setMintGrowth(mint,scale,animate&&mint.stock.visible&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -94933,7 +94950,7 @@ function planterControls(v,btn,select){
  const glazed=v.finish==='glazed'
  let html=(prayerId(refit.id)?prayerControls(v,btn,select):refit.id==='vinePot'?vineTools(v,btn):'')+
   '<div class="refitNav">'+btn('potGlaze',glazed?'View glaze':'Shape & glaze')+btn('potSoil','View soil')+(/^pot[0-2]$/.test(refit.id)?btn('padOpen','Keypad','sub',v.away?'disabled':''):'')+'</div>'
- if(/^pot[012]$/.test(refit.id))html+='<div class="refitNav">'+btn('tagOpen','Nameplate','sub',v.away?'disabled':'')+btn('restOpen','Handrest','sub',v.away?'disabled':'')+btn('sorrelOpen','Sorrel border')+'</div>'
+ if(/^pot[012]$/.test(refit.id))html+='<div class="refitNav">'+btn('tagOpen','Nameplate','sub',v.away?'disabled':'')+btn('restOpen','Handrest','sub',v.away?'disabled':'')+btn('sorrelOpen','Sorrel border')+'</div><div class="refitNav">'+btn('mossOpen','Moss & ferns')+'</div>'
  if(glazed){
   const options={'':'Copy a fired glaze…'}
   for(const o of life.furniture)if(o.vessel)options[o.id]=esc(pieceName(o))+' · '+o.id
@@ -95215,6 +95232,435 @@ function prayerJamb(rail,side){
   }
  }
  function boltSocket(){return botany.socket??=new T.CylinderGeometry(.004,.004,.0015,6)}
+}
+
+// Low planting on the three window pots. Coordinates in the saved brush
+// paths and fern arcs are millimetres in the rotating ceramic's frame.
+function underPlan(i,parts=refitDefaults()){
+ const stored=parts?.['pot'+i]?.underleaf
+ if(stored)return stored
+ const runs=[[-83,-44,-65,52],[-38,-79,48,-68],[72,-62,92,19],[27,66,76,55]]
+ return {colour:['#94b348','#84943f','#b1b747'][i],loft:10,
+  paths:runs.map(([x,z,u,v],j)=>({radius:24+4*((i+j)%3),points:[[x,z],[u,v]]})),
+  fronds:[[-76,153,18],[64,189,-12],[157,232,9]].map(([angle,rise,lean],k)=>({
+   angle:angle+i*7,rise:rise+((i*17+k*31)%47)-15,lean,spread:[94,85,105][(k+i)%3],
+   tint:['#77a257','#8daa51','#5c955c'][(k+i)%3]}))}
+}
+function mossStock(){
+ if(botany.carpet)return botany.carpet
+ const g=botany.shapes.compost,p=g.attributes.position
+ const height=new Float32Array(241*241).fill(1),x=[],z=[],h=[]
+ for(let j=0;j<p.count;j++){
+  x.push(120+1000*p.getX(j));z.push(120+1000*p.getZ(j));h.push(-1000*p.getY(j))
+ }
+ stampDepth(height,241,x,z,h,g.index.array)
+ const fibre=canvas(256,512),r=seed(883)
+ const wash=fibre.createLinearGradient(0,0,0,512)
+ wash.addColorStop(0,'#ffffc5');wash.addColorStop(.62,'#e1e5cd');wash.addColorStop(1,'#838d6a')
+ fibre.fillStyle=wash;fibre.fillRect(0,0,256,512)
+ for(let i=0;i<380;i++){
+  const y=r()*610
+  for(const s of [-1,1]){
+   fibre.strokeStyle=i%13===0?'#4d5b2b8f':i%5?'#39442017':'#effab952'
+   fibre.lineWidth=i%13===0?2.2:.9
+   fibre.beginPath();fibre.moveTo(128,y);fibre.quadraticCurveTo(128+s*40,y-55,128+s*139,y-70-38*r());fibre.stroke()
+  }
+ }
+ bladeTissue(fibre,512,2)
+ for(const [a,w,c] of [[125,11,'#4b602f8f'],[130,7,'#f9f7b7cd']]){
+  fibre.fillStyle=c;fibre.beginPath();fibre.moveTo(a-w,512);fibre.lineTo(a,5);fibre.lineTo(a+w,512);fibre.fill()
+ }
+ const map=texture(fibre);map.anisotropy=4
+ const leaf=finishSurface(botany.mat(0xffffff,.58),map,.000075)
+ leaf.map=map;leaf.onBeforeCompile=bladeLight
+ const green=botany.mat(0xffffff,.81);green.onBeforeCompile=plantLight
+ return botany.carpet={leaf,green,ground:(x,z)=>-height[(120+Math.round(z))*241+120+Math.round(x)]}
+}
+// Build one batch per material. The same geometry is used in the workshop
+// and in play. A fresh cut replaces only the part the player changed.
+function nurseryBatch(root,material){
+ const mesh=part(root,new T.BufferGeometry(),material,0,0,0,.001,.001,.001)
+ mesh.visible=false
+ return mesh
+}
+function plantingMesh(mesh){
+ const positions=[],colours=[],uvs=[],idx=[]
+ function point(x,y,z,ink,s,u=0,v=0){
+  positions.push(x,y,z);colours.push(ink.r*s,ink.g*s,ink.b*s);uvs.push(u,v)
+  return positions.length/3-1
+ }
+ function ribbon(a,b,c,d){idx.push(a,b,c,c,b,d)}
+ function finish(){
+  mesh.visible=idx.length>0
+  if(!mesh.visible)return
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colours,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
+  g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere()
+  mesh.geometry.dispose();mesh.geometry=g
+ }
+ return {point,ribbon,finish,idx}
+}
+function growFronds(b,fronds,wet,spin,mint){
+ const {point,ribbon,finish}=plantingMesh(b.fronds)
+ b.dapple=[]
+ for(const [n,f] of fronds.entries()){
+  if(!f)continue
+  const random=seed(390+n*79)
+  const a=f.angle*pi/180,x=Math.sin(a),z=Math.cos(a)
+  const span=f.spread*.01,reach=wet*.12+.88
+  const H=f.rise*reach,phase=random()*tau,ink=new T.Color(f.tint)
+  // A long stem bends towards the light, with most of the deflection
+  // in the last third. Each leaflet has its own taper and folded ridge.
+  function axis(t){
+   const inset=mint?29*clamp((Math.cos(a+spin)-.83)/.155,0,1):0
+   const r=76-inset+(55+inset)*t*t*(1-.06*Math.cos(t*pi+.55*Math.sin(phase)))
+   return V(x*r+z*f.lean*t,197+H*Math.sin(1.85*t),z*r-x*f.lean*t)
+  }
+  function emit(p,intensity,u,v){
+   const edge=Math.hypot(p.x,p.z)
+   if(edge>143){p.x*=143/edge;p.z*=143/edge}
+   return point(p.x,p.y,p.z,ink,intensity,u,v)
+  }
+  for(let j=0;j<=32;j++){
+   const t=j/32,at=axis(t)
+   for(let k=0;k<=6;k++){
+    const r=1.5-1.08*t,yaw=k*pi/3
+    const q=at.clone().add(V(Math.cos(yaw)*r,0,Math.sin(yaw)*r))
+    const h=emit(q,.57+t*.61,k/6,.72)
+    if(k&&j)ribbon(h-8,h-7,h-1,h)
+   }
+  }
+  const pairs=Math.round(H/15)
+  for(let j=0;j<2*pairs;j++){
+   const side=j%2?-1:1,t=.14+.85*j/(2*pairs),at=axis(t)
+   const length=span*(19+24*Math.sin(pi*(t-.15)))*(1-.62*t**5)*(.9+.19*random())
+   const W=length*(.145+.062*random())+.96
+   const yaw=a-.64*Math.sin(a)*Math.sin(pi*t)+.21*Math.sin(phase+5*t)+side*(.08+random()*.31)
+   const along=V(Math.cos(yaw)*side,.41+.32*random()-t*.17+.15*Math.cos(j*.86+phase),-Math.sin(yaw)*side).normalize()
+   const axisUp=axis(t+.002).sub(axis(t-.002)).normalize()
+   const normal=axisUp.clone().cross(along).normalize().multiplyScalar(-side)
+   const ribs=along.clone().cross(normal).multiplyScalar(-side)
+   const lift=.35+.24*random(),curl=.29*random()+.13
+   for(let s=0;s<=14;s++){
+    const v=s/14,mid=at.clone().addScaledVector(along,length*v)
+    mid.y-=length*curl*v*v
+    mid.addScaledVector(normal,length*v*(.24*v+.04*Math.sin(7*v+phase)))
+    const w=.12+W*Math.sin(pi*v**.79)**.65*(s%2?.866:1)
+    if(s===7)b.dapple.push([mid.x,mid.z,mid.y-200,length])
+    for(let c=-2;c<=2;c++){
+     const u=c*.5
+     const p=mid.clone().addScaledVector(ribs,w*u)
+     p.addScaledVector(normal,w*(Math.abs(u)*lift+u*.19*Math.cos(v*pi+phase)))
+     const h=emit(p,(.59+.34*v+.34*t)*(1+.08*u),.5+.5*u,v)
+     if(c>-2&&s)ribbon(h-6,h-5,h-1,h)
+    }
+   }
+  }
+ }
+ finish()
+}
+// Rasterise the player's strokes onto the same ground grid used by the
+// contour sampler. The fringe is tapered, so two strokes grow together.
+function mossMask(paths){
+ const field=new Float32Array(241*241),placed=new Float32Array(field.length)
+ for(const {points,radius:r,erase,planted} of paths){
+  for(let j=0;j<points.length;j++){
+   const [x,z]=points[j],[u,v]=points[j-1]||points[j]
+   const dx=u-x,dz=v-z,den=dx*dx+dz*dz||1
+   const bottom=Math.min(110,Math.max(z,v)+r),right=Math.min(110,Math.max(x,u)+r)
+   for(let b=Math.max(-110,Math.min(z,v)-r);b<=bottom;b++)
+    for(let a=Math.max(-110,Math.min(x,u)-r);a<=right;a++){
+     const t=clamp(((a-x)*dx+(b-z)*dz)/den,0,1)
+     const d=((a-x-t*dx)**2+(b-z-t*dz)**2)/r**2
+     if(d>=1)continue
+     const k=(b+120)*241+a+120
+     field[k]=erase?Math.min(field[k],d*d):Math.max(field[k],1-d*d)
+     if(erase)placed[k]=Math.min(placed[k],d*d)
+     else if(planted)placed[k]=Math.max(placed[k],1-d*d)
+    }
+  }
+ }
+ return {field,placed}
+}
+function growCushion(b,plan,wet,spin,mint){
+ const {point,ribbon,finish,idx}=plantingMesh(b.moss)
+ const {ground}=mossStock(),{field,placed}=mossMask(plan.paths)
+ const rnd=seed(1086+b.i*79),low=new T.Color('#43421b'),ink=new T.Color(plan.colour)
+ const centres=b.pads=[]
+ let shoots=0
+ b.painted=false
+ for(let v=-107;v<108;v+=4)for(let u=-107;u<108;u+=4){
+  const x=u+4*rnd(),z=v+4*rnd()
+  if(x*x+z*z>105**2)continue
+  if(mint&&Math.hypot(x+82*Math.sin(spin),z-82*Math.cos(spin))<26)continue
+  const k=(120+Math.round(z))*241+120+Math.round(x),a=field[k]
+  if(a<.057)continue
+  if(placed[k]>.5)b.painted=true
+  const y=ground(x,z),r=seed(757+u*433+v*27541)
+  const tuft=.71+.14*Math.cos(.112*x+.062*z)+.13*Math.sin(.23*z)+.18*r()
+  const size=plan.loft*(.63+wet*.37)*tuft*Math.sqrt(a)
+  const hue=low.clone().lerp(ink,.48+.46*r())
+  const wide=2.57+1.67*r()
+  const heart=point(x,y+size*.79,z,hue,.84)
+  const angle=tau*r()
+  // The hummock starts just below the real compost. A skirt fills
+  // the gaps between neighbouring stars at low viewing angles.
+  for(let k=0;k<=6;k++){
+   const theta=angle+k*pi/3,dx=Math.cos(theta),dz=Math.sin(theta)
+   const h=point(x+wide*dx,y-.93,z+wide*dz,low,.64)
+   point(x+.56*wide*dx,y+size*.52,z+.56*wide*dz,hue,.56)
+   if(k){ribbon(h-2,h,h-1,h+1);idx.push(h-1,h+1,heart)}
+  }
+  for(let k=0;k<9;k++){
+   const theta=angle+k*2.4,dx=Math.cos(theta),dz=Math.sin(theta)
+   const reach=(2.1+r()*1.7)*(1-k*.064)
+   const h=point(x,y+size*.43,z,hue,.63)
+   for(const side of [-1,1])point(x+dx*reach*.62+side*dz*.63,y+size*.76,z+dz*reach*.62-side*dx*.63,hue,1.13)
+   point(x+dx*reach,y+size*(.88+.33*r())+.77,z+dz*reach,hue,1.42+r()*.53)
+   ribbon(h,h+1,h+2,h+3)
+  }
+  if((shoots++%3)===0)centres.push([x,z,wide])
+ }
+ b.shoots=shoots
+ finish()
+}
+
+function plantUndergrowth(i,plan=underPlan(i)){
+ const p=planters[i],stock=mossStock(),bed=p.bed
+ const b=bed.bank??={i,moss:nurseryBatch(p.root,stock.green),fronds:nurseryBatch(p.root,stock.leaf)}
+ const growing=save.crop&&(save.crop.seat??0)===i
+ const wet=growing?clamp(.36+.064*save.crop.bestLit+(save.crop.watered?.12:0),.36,1):save.mintRoot===i?1:.65
+ const spin=p.root.rotation.y,mint=p.mint.stock.visible
+ const fans=JSON.stringify([plan.fronds,wet,spin,mint])
+ const carpet=JSON.stringify([plan.paths,plan.loft,plan.colour,wet,spin,mint])
+ const shadowKey=JSON.stringify([p.sorrelShape,flowerPlan(i).stems.map(s=>[s.x,s.z]),mint,spin])
+ if(b.fans===fans&&b.carpet===carpet&&b.shadowKey===shadowKey)return
+ if(b.fans!==fans)growFronds(b,plan.fronds,wet,spin,mint)
+ if(b.carpet!==carpet)growCushion(b,plan,wet,spin,mint)
+ b.carpet=carpet;b.fans=fans;b.shadowKey=shadowKey;b.wet=wet
+ bed.soil.userData.bedKey=null
+ settleCompost(bed)
+}
+function understoryShade(ctx,b){
+ const p=planters[b.i]
+ const shade=ctx.createRadialGradient(0,0,0,0,0,1)
+ shade.addColorStop(0,'#100c06');shade.addColorStop(.45,'#17140b85');shade.addColorStop(1,'#15130900')
+ ctx.fillStyle=shade
+ function drop(x,z,rx,rz,alpha){
+  ctx.save();ctx.translate(.001*x,.001*z);ctx.scale(.001*rx,.001*rz)
+  ctx.globalAlpha=alpha;ctx.fillRect(-1,-1,2,2);ctx.restore()
+ }
+ // Contact and cast shade use the actual root and leaflet positions.
+ for(const [x,z,r] of b.pads)drop(x,z,r*2.6,r*2.6,.72)
+ for(const [x,z,h,length] of b.dapple)drop(x,z+h*.18,length,15+h*.065,.093)
+ for(const j of p.sorrel?.Stem.userData.plugs||[]){
+  const a=sorrelAngle(j),x=91*Math.sin(a),z=91*Math.cos(a)
+  drop(x,z,16,13,.74);drop(x,z+8,36,34,.52)
+ }
+ for(const s of flowerPlan(b.i).stems)drop(s.x,s.z,17,17,.67)
+ drop(0,0,74,69,.53)
+ ctx.fillStyle='#14140a';ctx.globalAlpha=.18*b.wet;ctx.fillRect(-.12,-.12,.24,.24)
+}
+
+
+function underleafJob(edit){
+ const i=[0,1,2].find(n=>!save.interiors?.['pot'+n]?.away)??0
+ return {id:'underleaf',name:'A forest under glass',place:'Window garden · Moss & ferns',prize:'1 seed · 1 dye',
+  path:'M3 19Q11 14 18 3M8 16L4 14L3 10L8 12ZM12 12L8 9L9 5L12 8ZM15 9L20 8L22 5L18 5M12 13L19 12L17 16H9M3 21H21',
+  text:'Grow mint in the window garden to unlock another fern. Paint a patch of moss, add a fourth frond to the same pot and save.',
+  tip:save.blooms?'Open Moss & ferns. Drag on the soil, choose Ferns and add a frond.':'Plant one seed. Use Show next move to light all nine keys. Open Moss & ferns after harvest.',
+  actions:[['Window garden',()=>backHome('garden')],['Moss & ferns',edit('pot'+i,'mossOpen')]]}
+}
+function forestGrown(plan,p){
+ return save.blooms>0&&plan.fronds.length>=4&&p.bed.bank?.painted
+}
+function forestPrize(){
+ if(life.jobs.includes('underleaf'))return ''
+ for(let i=0;i<3;i++){
+  const pot=save.interiors['pot'+i]
+  if(pot?.underleaf&&!pot.away&&forestGrown(pot.underleaf,planters[i])){
+   life.jobs.push('underleaf');save.seeds++;save.loom.dye++
+   return 'A forest under glass · +1 seed and 1 dye'
+  }
+ }
+ return ''
+}
+function mossEdit(){
+ const {id,parts,bank}=refit,i=Number(id.at(-1))
+ const plan=underPlan(i,parts)
+ return {i,bank,plan,p:planters[i],layer:parts[id]||{}}
+}
+function mossAim(){
+ const {p,bank}=mossEdit(),x=p.root.position.x
+ if(bank.mode==='rail')return standAt(.25,1.46,-3.04,0,-.38)
+ if(bank.mode==='soil')return standAt(x,1.257,-4.058,0,-1.514)
+ if(bank.mode==='fern')return standAt(x+.092,1.111,-3.61,.195,-.231)
+ standAt(x+.038,1.082,-3.49,.061,-.184)
+}
+function mossLens(cam){
+ const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
+ const w=mobile?innerWidth:box.left,h=Math.max(125,(mobile?box.top:innerHeight)-90)
+ const mode=refit.bank.mode
+ const size=mode==='rail'?Math.max(1.48/w,.91/h)/2.25:mode==='soil'?Math.max(.30/w,.30/h)/.774:
+  mode==='fern'?Math.max(.38/w,.36/h)/.95:Math.max(.525/w,.78/h)/1.19
+ cam.fov=360/pi*Math.atan(size*innerHeight)
+ cam.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-90,innerWidth,innerHeight)
+}
+function mossPreview(pass){
+ const {p,bank}=mossEdit()
+ const hide=[p.crown]
+ if(bank.mode==='soil')hide.push(p.bed.bank.fronds)
+ const shown=hide.filter(o=>o.visible)
+ for(const o of shown)o.visible=false
+ try{pass()}finally{for(const o of shown)o.visible=true}
+}
+function mossSpacing(fans,j,angle){
+ for(const [k,f] of fans.entries()){
+  if(j===k)continue
+  if(Math.cos((angle-f.angle)*pi/180)>Math.cos(34*pi/180))return 'Leave 34° between roots. Move frond '+(k+1)+' first.'
+ }
+}
+function mossNote(text){
+ const {p,plan}=mossEdit()
+ const ready=forestGrown(plan,p)
+ $('#fitNote').textContent=text||(life.jobs.includes('underleaf')?'A forest under glass complete.':ready?'Save for 1 seed and 1 dye.':!save.blooms?'Harvest mint to unlock another frond.':plan.fronds.length<4?'Add a fourth frond under Ferns.':'Draw on the soil to plant moss.')
+ $('#undoFinish').disabled=!refit.past.length
+}
+function keepMoss(plan,remember=true){
+ const {parts,id}=refit
+ if(remember)recordFinish()
+ parts[id]??={}
+ parts[id].underleaf=plan
+ plantUndergrowth(Number(id.at(-1)),plan)
+}
+function mossCommand(cmd){
+ const r=refit
+ if(cmd==='mossOpen')r.bank={mode:'soil',j:0,radius:19,trim:false}
+ r.view='moss'
+ const {bank,plan,layer}=mossEdit()
+ if(cmd==='mossBack')return fitSelection(r.id,true)
+ if(cmd==='mossRestore'){
+  recordFinish();layer.away=false;finishCabin()
+ }else if(cmd.startsWith('mossPot')){
+  r.id='pot'+cmd.at(-1);bank.j=0
+ }else if(cmd==='mossAdd'){
+  if(plan.fronds.length>=Math.min(6,3+save.blooms))return mossNote('Each harvest unlocks one more frond, up to six.')
+  const angle=[-32,32,-122,118,0,...Array.from({length:72},(_,n)=>n*5-180)].find(a=>!mossSpacing(plan.fronds,-1,a))
+  if(angle==null)return mossNote('Spread the fronds apart to free a 68° gap.')
+  const next=structuredClone(plan)
+  bank.j=next.fronds.push({angle,rise:187,spread:86,lean:14,tint:'#a7bc64'})-1
+  keepMoss(next)
+ }else if(cmd==='mossLift'){
+  const next=structuredClone(plan);next.fronds.splice(bank.j,1)
+  keepMoss(next);bank.j=Math.max(0,bank.j-1)
+ }else if(cmd==='mossClear')keepMoss({...plan,paths:[]})
+ else if(cmd==='mossPaint'||cmd==='mossTrim')bank.trim=cmd==='mossTrim'
+ else if(cmd.startsWith('mossSelect'))bank.j=+cmd.at(-1)
+ else if(cmd!=='mossOpen')bank.mode=cmd.slice(4)
+ mossAim();mossPanel()
+}
+
+function mossPanel(){
+ const {i,bank,plan,layer}=mossEdit()
+ const btn=(cmd,label,on,lock=false,cls='sub')=>button('refit',label,cls,'data-cmd="'+cmd+'"'+(on==null?'':' aria-pressed="'+!!on+'"')+(lock?' disabled':''))
+ const row=body=>'<div class="refitNav">'+body+'</div>'
+ const bar=(k,title,min,max,v,unit=' mm')=>finishDial(k,title,min,max,1,v,1,unit).replace('data-prop','data-soil')
+ const dye=(k,name,tint)=>'<label class="dial">'+name+' <input type="color" aria-label="'+name+'" data-soil="'+k+'" value="'+esc(tint)+'"></label>'
+ bank.j=clamp(bank.j,0,Math.max(0,plan.fronds.length-1))
+ const f=plan.fronds[bank.j]
+ const full=plan.fronds.length>=Math.min(6,3+save.blooms)
+ const controls=layer.away?btn('mossRestore','Restore pot'):bank.mode==='soil'?
+  row(btn('mossPaint','Grow',!bank.trim)+btn('mossTrim','Trim',bank.trim)+btn('mossClear','Clear',null,!plan.paths.length))+
+  '<small>Drag on the soil. Taller plants lift while you work. The mint needs a clear patch at the front.</small>'+
+  bar('radius','Brush radius',8,42,bank.radius)+bar('loft','Moss height',5,18,plan.loft)+dye('colour','Tips',plan.colour)+
+  '<small>'+plan.paths.length+' / 36 strokes</small>':bank.mode==='fern'?
+  row(plan.fronds.map((_,k)=>btn('mossSelect'+k,String(k+1),bank.j===k)).join(''))+
+  row(btn('mossAdd','Add frond',null,full)+btn('mossLift','Lift out',null,!f))+
+  (f?bar('angle','Root position',-180,180,f.angle,'°')+bar('rise','Height',122,254,f.rise)+
+   bar('spread','Leaf spread',58,128,f.spread,'%')+bar('lean','Side bend',-31,31,f.lean)+dye('tint','Leaf colour',f.tint):'')+
+  '<small>Each harvest unlocks another frond per pot, up to six. Leave 34° between roots.</small>':
+  '<small>Check the foliage against the flowers and the window. Switch to Moss or Ferns to make changes.</small>'+
+  row(btn('day','Day',!cabinEvening())+btn('evening','Evening',cabinEvening()))+row(btn('mossBack','Pot finish'))
+ card('Moss & ferns',
+  row(gardenSeats.map((name,n)=>btn('mossPot'+n,name,i===n)).join(''))+
+  row(['Moss','Ferns','Pot','Sill'].map((label,n)=>{
+   const mode=['soil','fern','pot','rail'][n]
+   return btn('moss'+mode,label,mode===bank.mode)
+  }).join(''))+'<div class="refitBody">'+controls+'</div>'+
+  '<small id="fitNote" role="status"></small><div class="refitFoot">'+button('refit','Undo','sub','id="undoFinish" data-cmd="undo"')+
+  btn('cancel','Cancel')+btn('save','Save'+oilCost(refit.parts),null,false,'primary')+'</div>','bespoke needle seedBench landingBench mossTools')
+ mossNote()
+ for(const el of $('#shop').querySelectorAll('[data-soil]')){
+  let remembered=false
+  const k=el.dataset.soil
+  const unit=el.dataset.unit
+  el.oninput=()=>{
+   const v=el.type==='color'?el.value:+el.value
+   if(k==='radius')bank.radius=v
+   else{
+    const next=structuredClone(mossEdit().plan)
+    if(k==='angle'){
+     const msg=mossSpacing(next.fronds,bank.j,v)
+     if(msg){el.value=next.fronds[bank.j].angle;return mossNote(msg)}
+    }
+    if(bank.mode==='soil')next[k]=v
+    else next.fronds[bank.j][k]=v
+    keepMoss(next,!remembered);remembered=true
+   }
+   if(el.type==='range')el.previousElementSibling.textContent=v+unit
+   mossNote()
+  }
+  el.onchange=()=>{remembered=false}
+ }
+}
+function mossAbort(){
+ const {bank,i,p}=mossEdit()
+ if(bank.drag){
+  bank.drag=null
+  plantUndergrowth(i)
+ }
+ if(p.ring)p.ring.visible=false
+}
+function mossTouch(e,op){
+ const {i,bank,p,plan,layer}=mossEdit()
+ if(bank.mode!=='soil'||layer.away||bank.drag&&e.pointerId!==bank.drag.id)return
+ if(op==='lost')return mossAbort()
+ const ray=new T.Raycaster()
+ ray.setFromCamera({x:e.clientX*2/innerWidth-1,y:1-e.clientY*2/innerHeight},cabinEye)
+ const hit=ray.intersectObject(p.bed.soil,false)[0]
+ const q=hit&&p.root.worldToLocal(hit.point)
+ const x=q&&Math.round(q.x*1000),z=q&&Math.round(q.z*1000)
+ if(!q||Math.hypot(x,z)>105){
+  const warn=bank.drag||op==='down'
+  mossAbort()
+  if(warn)mossNote('Start and finish inside the ceramic rim.')
+  return
+ }
+ const spin=p.root.rotation.y
+ if(p.mint.stock.visible&&Math.hypot(x+82*Math.sin(spin),z-82*Math.cos(spin))<26){
+  mossAbort();mossNote('Leave the mint roots clear. Try either side of the shoot.');return
+ }
+ if(op==='down'){
+  if(e.button!==0||bank.drag||!e.isPrimary)return
+  if(plan.paths.length>=36)return mossNote('Undo or clear the bed to make room for more strokes.')
+  bank.drag={id:e.pointerId,path:{points:[],radius:bank.radius,erase:bank.trim,planted:true}}
+  $('#view').setPointerCapture(e.pointerId)
+ }
+ const ring=p.ring??=part(p.root,new T.RingGeometry(.967,1,96),new T.MeshBasicMaterial({color:0xffdf9d,transparent:true,opacity:.8,depthTest:false,side:T.DoubleSide}),0,.224,0)
+ ring.rotation.x=-pi/2;ring.scale.setScalar(bank.radius*.001);ring.position.set(q.x,q.y,q.z)
+ ring.visible=op!=='up'
+ if(!bank.drag)return
+ const path=bank.drag.path,pts=path.points,last=pts.at(-1)
+ if(!last||Math.hypot(x-last[0],z-last[1])>=3){
+  if(pts.length>=88)path.points=pts.filter((_,j)=>j%2===0)
+  path.points.push([x,z])
+ }else if(op!=='up')return
+ const next={...plan,paths:[...plan.paths,path]}
+ if(op==='up'){
+  bank.drag=null;keepMoss(next);mossPanel()
+ }else plantUndergrowth(i,next)
 }
 
 // Field sketch on a flattened specimen. Store one coverage nibble per
@@ -106265,7 +106711,7 @@ function homeProjects(){
   iceJob(),
   ownPlaceJob(),
   softNestJob(),
-  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),gentleJob(),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
+  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),glazingJob(edit),sequenceJob(),helloJob(),gentleJob(),underleafJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -161559,6 +162005,7 @@ function fitSelection(id,focus=false){
 }
 const finishDial=(k,name,lo,hi,step,value,factor=1,unit='')=>'<label class="dial">'+name+' <output>'+(step*factor<1&&factor===1?value:Math.round(value*factor))+unit+'</output><input aria-label="'+name+'" data-prop="'+k+'" type="range" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+value+'" data-k="'+factor+'" data-unit="'+unit+'"></label>'
 function refitPanel(){
+ if(refit.view==='moss'&&/^pot[012]$/.test(refit.id))return mossPanel()
  if(refit.view==='velvet'&&seatPanels.has(refit.id))return velvetPanel()
  if(refit.id===lightPrintID)return litShelfCard()
  if(refit.smock)return smockPanel()
@@ -161887,6 +162334,8 @@ function refitCommand(el){
  if(refit?.damask)return el.dataset.cmd==='cancel'?leaveActivity():undefined
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
+ if(r.view==='moss')mossAbort()
+ if(cmd.startsWith('moss')&&/^pot[012]$/.test(id))return mossCommand(cmd)
  if(r.view==='velvet')dropComb()
  if(cmd.startsWith('velvet')&&seatPanels.has(id))return velvetCommand(cmd)
  if(cmd==='caseWear'){
@@ -162296,7 +162745,7 @@ function refitCommand(el){
   const pawReward=pawPrize(r.parts)
   save.interiors=r.parts
   syncLightClock(new Date(Date.now()),true)
-  const reward=[velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist();leaveActivity();tell(storage?(reward||'Cabin design saved'):'Applied for this session · Storage unavailable')
@@ -162743,6 +163192,7 @@ function refitLens(camera){
  }
  if(draft?.napTrial)return knitTrialLens(camera)
  if(refit?.damask)return damaskLens(camera)
+ if(refit?.view==='moss')return mossLens(camera)
  if(refit?.view==='velvet')return velvetLens(camera)
  if(refit?.view==='landing')return landingLens(camera)
  if(keySong)return keySongLens(camera)
@@ -199084,6 +199534,7 @@ function dressSorrel(i){
   mesh.computeBoundingSphere()
  }
  dressFoliage(i,flowerPlan(i).foliage)
+ if(p.bed.bank)plantUndergrowth(i)
 }
 
 // Press the top whorl flat, independent of the time of day. Sample
@@ -209775,19 +210226,21 @@ window.addEventListener('keydown',e=>{
  if(k===' '&&travel)finishTravel(true)
 })
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
-window.addEventListener('blur',()=>{keys.clear();drag=earStroke=null;if(gesture?.guided)gesture.guided.drag=null;if(refit?.view==='velvet')dropComb()})
+window.addEventListener('blur',()=>{keys.clear();drag=earStroke=null;if(gesture?.guided)gesture.guided.drag=null;if(refit?.view==='moss')mossAbort();if(refit?.view==='velvet')dropComb()})
 window.addEventListener('pagehide',persist)
 for(let b of document.querySelectorAll('[data-key]')){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)}
  b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
 $('#view').addEventListener('pointerleave',()=>{
+ if(refit?.view==='moss'&&!refit.bank.drag)mossAbort()
  if(refit?.view==='velvet'&&!refit.velvet.drag)dropComb()
 })
 $('#view').onpointerdown=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'down')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'down')
  if(gesture?.guided&&!panel)return guidePet(e,'down')
+ if(refit?.view==='moss'&&!panel)return mossTouch(e,'down')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'down')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'down')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'down')
@@ -209916,6 +210369,7 @@ $('#view').onpointerup=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'up')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'up')
  if(gesture?.guided&&!panel)return guidePet(e,'up')
+ if(refit?.view==='moss'&&!panel)return mossTouch(e,'up')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'up')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'up')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'up')
@@ -210011,6 +210465,7 @@ $('#view').onlostpointercapture=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'lost')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'lost')
  if(gesture?.guided&&!panel)return guidePet(e,'lost')
+ if(refit?.view==='moss'&&!panel)return mossTouch(e,'lost')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'lost')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'lost')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'lost')
@@ -210082,6 +210537,7 @@ $('#view').onpointermove=e=>{
  if(refit?.view==='jardiniere'&&!panel)return trainCrossFlower(e,'move')
  if(refit?.view==='gardenKeys'&&!panel)return moveGardenKey(e,'move')
  if(gesture?.guided&&!panel)return guidePet(e,'move')
+ if(refit?.view==='moss'&&!panel)return mossTouch(e,'move')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'move')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'move')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'move')
