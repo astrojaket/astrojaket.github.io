@@ -85294,6 +85294,7 @@ function anatomy(k){
    for(let j=0;j<chart.array.length;j++,offset+=2)chart.array[j]=stream.getInt16(offset,true)/30000
    geo.userData.paintSpace=chart
   }
+  animalShapes.forEach(bowlReach)
   const nose=animalShapes[0].nose
   nose.setAttribute('freckleChart',nose.userData.paintSpace)
   // Each volume stores the corresponding point on the alert coat in RGB
@@ -85311,6 +85312,49 @@ function anatomy(k){
  }
  if(k===2&&!animalShapes[k].hip.morphAttributes.position)rabbitKeys(animalShapes[k])
  return animalShapes[k]
+}
+// Lower the sternum separately from the lumbar spine. Bend the last
+// sections of the Blender loft forward into the base of the skull.
+// Build this target before growing guard hairs, also in the coat worker.
+function bowlReach({body:g,face},k){
+ const smooth=T.MathUtils.smoothstep
+ function append(mesh,p){
+  const posed=new T.BufferGeometry().setIndex(mesh.index).setAttribute('position',p)
+  posed.computeVertexNormals()
+  ;(mesh.morphAttributes.position??=[]).push(p)
+  ;(mesh.morphAttributes.normal??=[]).push(posed.attributes.normal)
+ }
+ const p=g.attributes.position.clone()
+ const dog=k===1,hare=k===2
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+  const back=smooth(z,-.285,.102)
+  const blade=smooth(z,-.079,.143)
+  const nape=smooth(z,.052,.242)*smooth(y,.184,.423)
+  const bib=smooth(z,.116,.285)*(1-smooth(y,.188,.395))
+  const ridge=smooth(y,.186,.39)
+  const arch=Math.exp(-(((z+.129)/.135)**2))
+  // The rabbit settles onto folded hocks. The cat reaches furthest
+  // from its shoulders. Retain the retriever's deeper brisket.
+  const curve=hare?.038*arch-.042*blade+.033*Math.exp(-((z/.126)**2))*ridge:dog?-.035*back-.018*blade:-.044*back-.031*blade
+  const withers=Math.exp(-(((z-.129)/.074)**2))*ridge
+  const height=curve*(.56+.44*ridge)-nape*(hare?.081:dog?.091:.081)
+   -withers*(hare?.035:dog?.042:.009)
+  const length=back*(hare?.056:.026)+nape*(dog?.085:hare?.064:.115)
+  const width=1-.069*blade-.143*bib-.062*nape+.064*arch
+  p.setXYZ(i,x*width,y+height+(hare?-.014:.016)*bib,z+length+(hare?.017:-.017)*bib)
+ }
+ append(g,p)
+ if(!k)return
+ // Tuck the extended back of the skull inside the neck. Leave
+ // sockets, muzzle and cheek intact as the jaw turns towards the deck.
+ const q=face.attributes.position.clone()
+ for(let i=0;i<q.count;i++){
+  const x=q.getX(i),y=q.getY(i),z=q.getZ(i)
+  const tuck=smooth(-z,.021,.193)*(1-smooth(y,-.044,.107))
+  q.setXYZ(i,x*(1-.245*tuck),y+.021*tuck,z+(dog?.086:.081)*tuck)
+ }
+ append(face,q)
 }
 // Two muscle shapes on the Blender rest mesh. Generate these before
 // growing the coat so the fur roots follow the changing surface normals.
@@ -87828,7 +87872,7 @@ function startCoats(){
  if(!source||typeof Worker==='undefined'||typeof structuredClone==='undefined')return
  let task,url
  try{
-  const fns=[expandStock,stockBytes,rabbitKeys,anatomy,orbitDistance,earHalfWidth,coatTint,templeFur,coatLayout,growCoat,spinCoats]
+  const fns=[expandStock,stockBytes,rabbitKeys,bowlReach,anatomy,orbitDistance,earHalfWidth,coatTint,templeFur,coatLayout,growCoat,spinCoats]
   const script=new Blob([source.textContent,
    '\nconst T=THREE,V=(...p)=>new T.Vector3(...p),pi=Math.PI,tau=2*pi;let animalShapes,artData;\n',
    fns.join('\n'),'\nonmessage=spinCoats;'],{type:'text/javascript'})
@@ -89372,7 +89416,8 @@ function animal(root,fur,mark,k){
    fur.weltWidth.value=band?.visible ? .026*strap.scale.y : 0
    if(fur.weltWidth.value)fur.toCollar.copy(band.matrixWorld).invert()
   }
-  const [rest,sit=0,brace=0]=ribs.children[0].morphTargetInfluences
+  const weights=ribs.children[0].morphTargetInfluences
+  const rest=weights[0],sit=k===2?0:weights[1],brace=k?0:weights[2]
   fur.poseWeights.set(1-rest-sit-brace,rest+.814*brace,sit+.186*brace,brace)
   if(!k&&fur.scarf.visible){
    // The roll sits above the strap and follows a different plane.
@@ -105139,7 +105184,7 @@ function walkFriend(dt,k){
     w.firstStep.age+=dt
     if(w.firstStep.travel>.26||w.firstStep.age>1.2)w.firstStep=null
    }
-   if(w.goal||w.wait<=0)w.greetTurn=null
+   if(w.goal||w.wait<=0){w.greetTurn=null;w.bowlStand=0}
    const side=typeof gesture!=='undefined'&&gesture?.kind==='teaRun'&&gesture.phase==='walk'
     ?passTray(w,k,dt):gesture?.kind==='cardDrawer'?catalogueLane(w,k):gesture?.kind==='scarfDrawer'?scarfLane(w,k):gesture?.kind==='fobDrawer'?fobLane(w,k):typeof draft!=='undefined'&&draft?.pump?pumpLane(w,k):typeof refit!=='undefined'&&refit?.taking?seedLane(w,k):typeof refit!=='undefined'&&refit?.id==='sheaf'&&refit.reach?dryerLane(w,k):typeof passWalker==='function'&&passWalker(w,k,dt)
    if(side?.depart&&side.depart.u<1){
@@ -105217,7 +105262,7 @@ function walkFriend(dt,k){
    }else if(!w.posed&&!w.atStation&&!(gesture?.kind==='scarfDrawer'&&gesture.invite?.here&&k===save.pet)){
     const next=w.firstStep?w.goal:null
     const dx=(next||cabinEye.position).x-w.x,dz=(next||cabinEye.position).z-w.z
-    if(next||dx*dx+dz*dz<15&&!(w.eating>time)){
+    if(next||dx*dx+dz*dz<15&&!(w.eating||w.bowlStand>time+.43)){
      // Present a three-quarter stance so the far leg stays visible
      // behind a raised paw. Looking round the animal only turns its head.
      const arriving=!next&&typeof lesson!=='undefined'&&lesson?.pet===k&&lesson.phase==='coming'
@@ -105372,12 +105417,13 @@ function walkFriend(dt,k){
  const rock=pivot?.watch?Math.sin(pi*pivot.u*pivot.beats)*smooth(Math.abs(pivot.arc),0,.57):0
  const loadSide=-Math.cos(w.phase-.60)*walking-.71*rock
  for(const layer of torso.children){
+  layer.morphTargetInfluences[k===0?3:k===1?2:1]=0
   layer.morphTargetInfluences[0]=tucked-shoulders
   if(k!==2)layer.morphTargetInfluences[1]=upright*(1-tucked)
   if(!k)layer.morphTargetInfluences[2]=shoulders
  }
  torso.position.y=blend(lift,-.003,tucked)
- torso.rotation.x=0
+ torso.rotation.set(0,0,0)
  head.position.x=sideCurl*quiet
  head.position.y=blend(head.position.y,blend(k===2?.216:k===1?.229:.21,[.1715,.196,.247][k],1-greet),tucked)
  head.position.y+=.0024*breath*quiet+.031*brace-lower
@@ -105436,7 +105482,15 @@ function walkFriend(dt,k){
   }
  }
  const left=w.eating-time,span=w.supperSpan||3
- const dip=courseStep?.fold*.57||w.muzzleDip||(!seated&&w.eating&&!gestureForPet(k)?T.MathUtils.smootherstep(Math.min(span-left,left),0,.54):0)
+ // Hold the final stance through the head lift. Start unloading the
+ // feet only as the animal looks away or begins its next journey.
+ const restingAtBowl=w.bowlStand>time&&!w.goal&&!w.eating
+ const atBowl=!seated&&!air&&(w.eating||restingAtBowl)&&!gestureForPet(k)&&!!room
+ const mealAge=span-left,bowlTime=Math.min(mealAge,left)
+ const braceTime=restingAtBowl?w.bowlStand-time:mealAge
+ const swallow=w.sipping?smooth(mealAge,1.92,2.32)*(1-smooth(mealAge,2.57,2.98)):0
+ if(k)for(const layer of head.children[0].children)layer.morphTargetInfluences[0]=0
+ const dip=courseStep?.fold*.57||w.muzzleDip||(!seated&&w.eating&&!gestureForPet(k)?smooth(bowlTime,0,.54):0)
  for(const {leg,foot,side:s,offset,fore} of legs){
   // During stance the paw moves back in local coordinates at the same
   // rate the root moves forward. Swing clears the floor before return.
@@ -105546,7 +105600,6 @@ function walkFriend(dt,k){
    leg.position.x+=s*.061*tucked;foot.position.x-=s*.061*tucked
    leg.position.z-=.052*tucked;foot.position.z+=.052*tucked
   }
-  if(fore&&w.eating>time)foot.position.z-=.024
   if(!fore){
    const hip=m.body[s>0?1:2]
    const rolled=k===0?.038:k===1?.044:0
@@ -105813,6 +105866,48 @@ function walkFriend(dt,k){
    turnLift+=lift+.076*fold
    foot.position.z+=(fore?-.056:.071)*fold
   }
+  if(atBowl){
+   // Step in diagonal pairs. If the heel straddles the runner,
+   // transfer the whole pad to the bare deck.
+   const start=offset>0?.02:.229
+   const u=smooth(braceTime,start,start+.207)
+   const load=Math.sin(pi*u)
+   const slide=fore?(k===1?.018:.024)*dip:.022*dip
+   leg.position.z+=slide
+   foot.position.z-=slide
+   if(fore){
+    foot.position.x+=s*(.016*dip+(k===1?.019:.007)*u)
+    foot.position.z+=((k===2?-.019:k===1?-.015:-.003)+s*.006)*u
+    leg.position.y+=dip*(k===2?.047:k===1?.072:.052)
+    turnLift+=.024*load
+   }else{
+    // Sample the installed runner in world space. Choose an ankle
+    // position that supports the toes and heel on the same surface.
+    const a=w.angle,c=Math.cos(a),d=Math.sin(a)
+    const x=w.x+.108*s*c-.181*d,z=w.z-.108*s*d-.181*c
+    const edge=runnerGap(room,x,z)
+    const travel=k===2?.08:k===1?.052:.045
+    const advance=edge>-.044&&edge<.045?Math.max(travel,.056+edge):travel
+    foot.position.z+=(advance-.009*s)*u
+    foot.position.x-=s*(k===2?.007:.018)*u
+    turnLift+=.037*load
+    if(u>0&&u<1){
+     const a0=deckPaw(x,z,a,k,false)
+     const dz=advance-.009*s,dx=-s*(k===2?.007:.018)
+     const a1=deckPaw(x+dx*c+dz*d,z-dx*d+dz*c,a,k,false)
+     // Cross the binding at the top of the arc. Release a raised
+     // heel gradually even when the last vertex clears a sharp edge.
+     turnLift+=blend(a0,a1,smooth(u,.42,1))-
+      deckPaw(x+(dx*c+dz*d)*u,z+(-dx*d+dz*c)*u,a,k,false)
+    }
+    const hip=m.body[s>0?1:2]
+    hip.position.x-=s*(k===2?.021:.014)*dip
+    hip.position.z+=.46*advance*u
+    hip.position.y-=dip*(k===2?.018:.021)
+    hip.rotation.x+=dip*(k===2?.084:.18)
+    hip.scale.z+=.073*dip
+   }
+  }
   foot.userData.lift=stretch+turnLift
   foot.userData.solve={stretch,turnLift,release,caught,arch,lead,far,perched,pitch,swing,duty,span,stride:stop?.stride??span*velocity}
  }
@@ -105994,7 +106089,7 @@ function walkFriend(dt,k){
    }else support=Math.max(rugHeight(wx,wz),rugHeight(wx+Math.sin(yaw)*toe*.81,wz+Math.cos(yaw)*toe*.81))
    stamp=!w.sampleLamp&&!w.fittingWalk&&velocity>0&&!air&&far+.119*hop+turnLift<.003&&support>=.064&&typeof pressRunner==='function'
   }
-  const gait=seated?loaded+stretch+turnLift:support+far+.119*hop+turnLift+(sun?stretch:0)
+  const gait=seated?loaded+stretch+turnLift:support+far+.119*hop+turnLift+(sun?stretch:0)+(atBowl&&k===2?(fore?.0044:.0038)*smooth(braceTime,0,.44):0)
   // Preserve the forepaw's last high step until the flight arc
   // clears the lip.
   const tuck=!k&&fore&&overSeat&&w.state==='down'?.052*(1-smooth(t,.277,.429)):0
@@ -106137,6 +106232,12 @@ function walkFriend(dt,k){
    // settles. The planted elbow stays beside the flank.
    const folded=k===1?s*.424:k===0&&s<0?-.365:reach
    upper.rotation.z=blend(slope+reach+(k===0?s*.052*perched:0),folded,tucked)+s*.144*brace
+   if(atBowl){
+    // Roll the humerus inside the shoulder as the neck extends.
+    // Rotate around the elbow and keep the loaded wrist in place.
+    upper.rotation.x-=(k===2?.259:k===1?.127:.193)*dip
+    upper.rotation.z+=s*(k===2?.144:k===1?.091:.112)*dip
+   }
    if(onSofa){
     // Sink the shoulder cap into the coat as the elbow flexes.
     // Rotate about the joint, leaving the loaded wrist stationary.
@@ -106152,7 +106253,7 @@ function walkFriend(dt,k){
    }
   }
  }
- head.rotation.set(!seated&&w.eating>time?.62+.19*Math.sin(time*8):pet?.12+.19*Math.sin(time*7):.04*Math.sin(time*2)-.08*velocity,.21*Math.sin(time*1.16),pet?.27:.03)
+ head.rotation.set(pet?.12+.19*Math.sin(time*7):.04*Math.sin(time*2)-.08*velocity,.21*Math.sin(time*1.16),pet?.27:.03)
  if(w.fittingWalk){
   head.rotation.y=-.46*Math.sin(petAngle)
   head.rotation.x=.032
@@ -106404,29 +106505,32 @@ function walkFriend(dt,k){
  if(m.lap)m.lap.visible=false
  if(w.muzzleDip)lowerMuzzle(m,w,torso,collar)
  if(!seated&&w.eating&&!gestureForPet(k)){
-  const phase=((span-left)*3/span-.3)/.6
+  const phase=(mealAge*3/span-.3)/.6
   const bob=.5+.5*Math.cos(tau*phase)
   if(!w.sipping&&k===save.pet&&typeof takeBite==='function')takeBite(phase)
   if(dip>0){
-   const target=.808+.056*bob
-   head.rotation.set(T.MathUtils.lerp(head.rotation.x,target,dip),head.rotation.y*(1-dip),head.rotation.z*(1-dip))
+   const target=.808+.056*bob-(k===1?.393:.492)*swallow
+   head.rotation.set(T.MathUtils.lerp(head.rotation.x,target,dip),head.rotation.y*(1-dip)-.607*swallow,head.rotation.z*(1-dip)+.059*swallow)
    const muzzle=head.userData.nose.position.clone().multiply(head.scale).applyQuaternion(head.quaternion)
    // The dog's jaw sits lower than the nose. Extend it past the rim.
    // A second biscuit layer clears on the first bite. Leaves settle
    // gradually, so follow them farther into the well with each dip.
    const crown=1-T.MathUtils.smoothstep(phase,.6,1.35)
    const biteHeight=w.sipping?.05+fountain.base.position.y+fountain.pool.position.y+[.035,.055,.033][k]:k===1?.198+.006*crown:k===2?.191-.022*clamp((phase-.5)/3,0,1):.182+.02*crown
-   head.position.y=T.MathUtils.lerp(head.position.y,biteHeight+.012*bob-root.position.y-muzzle.y,dip)
-   head.position.z=T.MathUtils.lerp(head.position.z,(k===1?.523:.501)-muzzle.z,dip)
-   head.position.x+=.011*Math.sin(phase*pi)*dip
-   torso.rotation.x+=(k===2?.308:k===1?.325:.385)*dip
-   torso.position.y-=(k===2?.026:k===1?.05:.077)*dip
+   head.position.y=T.MathUtils.lerp(head.position.y,biteHeight+.012*bob-root.position.y-muzzle.y+.112*swallow,dip)
+   head.position.z=T.MathUtils.lerp(head.position.z,(k===1?.523:k===2&&w.sipping?.475:.501)-muzzle.z-.039*swallow,dip)
+   head.position.x+=(.011*Math.sin(phase*pi)-.026*swallow)*dip
+   if(k)for(const layer of head.children[0].children)layer.morphTargetInfluences[0]=dip*(1-.63*swallow)
+   for(const layer of torso.children)layer.morphTargetInfluences[k===0?3:k===1?2:1]=dip*(1-.316*swallow)
+   torso.rotation.z+=.027*dip*Math.sin(phase*pi)
+   torso.position.y-=dip*(.003+.003*bob)
    for(const item of [collar,m.scarf]){
-    item.rotation.x+=dip*.73;item.position.z+=.033*dip;item.position.y-=.139*dip
+    item.rotation.x+=dip*(.85-.23*swallow);item.position.z+=.059*dip;item.position.y-=(k===1?.102:.125)*dip-.037*swallow
    }
   }
-  if(w.sipping)springSip(m,w,k,dip,span-left)
+  if(w.sipping&&!swallow)springSip(m,w,k,dip,mealAge)
   if(left<=0){
+   w.bowlStand=w.eating+.837
    w.sipping=null
    w.eating=0
    if(typeof petPortion!=='undefined'&&petPortion)petPortion.visible=false
@@ -106561,6 +106665,14 @@ function walkFriend(dt,k){
     ear.rotation.z-=sign*(.069+.12*welcome.blink+.53*swivel)*rising
     ear.rotation.x-=(.048+.135*welcome.blink+.41*swivel)*rising
    }
+  }
+  if(atBowl){
+   // A hanging pinna follows gravity. The cat and rabbit listen
+   // back over one shoulder, taking turns as they pause to swallow.
+   const listen=.5+.5*Math.sin(mealAge*2.79+i*2.3)
+   ear.rotation.x-=dip*(k===1?.59+.046*listen:k===2?.28+.19*listen:.33+.104*listen)
+   ear.rotation.y+=(i?-1:1)*dip*(k===1?.13:.26)*listen
+   ear.rotation.x+=swallow*(k===1?.22:i?.47:.094)
   }
   if(comb&&comb.ear===i){
    const s=i?-1:1,p=comb.press
@@ -141379,6 +141491,7 @@ function springCamera(){
  const edge=easeStep((z-1.805)/.155)
  const [x,y,l,tx,ty,tz]=wall?[-2.075,1.8,v.offset*.01+.055,-2.93,1.75,v.offset*.01]:
   all?[.13,1.6,1.4,-2.6,1.098,1.32]:
+  look&&d.portrait?[-2.029,.488,z-.593,-1.382,.317,z]:
   look?[-1.328,.49,z-.895,-1.293,.315,z]:[-1.286+.222*edge,.578+.038*edge,z+.549-.222*edge,-1.686,.17,z]
  faceRoom(springRoom(),x,y,l,Math.atan2(x-tx,l-tz),Math.atan2(ty-y,Math.hypot(x-tx,l-tz)))
 }
@@ -141446,7 +141559,7 @@ function springPanel(){
   '<small>The stops on each rail keep the feeding mat, doorway and booth clear.</small>':
   '<strong>'+mode+'</strong><div class="springMarks">'+[1,2,3,4].map(i=>'<i class="'+(i<=n?'on':'')+'"></i>').join('')+'</div>'+
   '<small>'+num(voyage.water,1)+' L aboard · 0.5 L per refill</small>'+
-  '<div class="refitNav">'+button('fill','Refill',!!n||busy||loading||voyage.water<.5,!n)+button('call','Invite',!n||busy||loading||dishBusy()||walker.carry||hiddenFriend,!!n)+'</div>'+
+  '<div class="refitNav">'+button('fill','Refill',!!n||busy||loading||voyage.water<.5,!n)+button('call','Invite',!n||busy||loading||dishBusy()||walker.carry||hiddenFriend,!!n)+(d.view==='Watch'?button('angle',d.portrait?'Side view':'Front view'):'')+'</div>'+
   '<small>'+(!n&&voyage.water<.5?'Mine ice or open Supplies for water. ':busy?'You can leave while your companion visits. ':n?'Stay in the galley and '+name+' can stop by for a drink. ':'Press Refill or tap the droplet beside the bowl. ')+
   (life.jobs.includes('stillWater')?'First drink rewarded.':'The first drink earns one yarn and one dye.')+'</small>'
  card('Water station','<div class="refitNav">'+['Bowl','Tank','Room','Watch'].map(view=>button(view,view,!!d.press,view===d.view)).join('')+'</div>'+
@@ -141471,6 +141584,7 @@ function springPanel(){
  for(const b of home.querySelectorAll('[data-spring]'))b.onclick=()=>{
   const action=b.dataset.spring
   switch(action){
+   case 'angle':d.portrait=!d.portrait;break
    case 'fill':return springFill()
    case 'call':d.manual=false;d.view='Watch';return springInvite()
    case 'edit':if(springBusy()||d.press)return;d.edit=true;d.view='Bowl';break
