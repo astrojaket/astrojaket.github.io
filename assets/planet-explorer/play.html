@@ -3877,7 +3877,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">50.0 MB</small>
+ <small id="launchSize">50.1 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -3913,7 +3913,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 50.0 MB'
+   size.textContent=pc+'% of 50.1 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -100284,6 +100284,7 @@ function wingBoards(root,id,col){
 function windowBay(id){
  const root=node(deck),accent=plans[id][2],dark=0x303539
  const entry=node(root)
+ entry.userData.hatch=true
  for(const s of [-1,1]){
   box(entry,wallPaint,s*2.17,1.82,0,2.25,3.64,.18)
   box(entry,dark,s*1.12,1.37,0,.2,2.75,.41)
@@ -100391,6 +100392,7 @@ function configureBays(){
  syncVitrine(order.indexOf('library')+1)
  refreshDecor()
  applyRoom()
+ if(!staging)queueBayFinishes()
 }
 function wingLabel(i){
  const b=berthFor(i)
@@ -187862,6 +187864,52 @@ function doorCone(p,x,z,sign,half,top){
   return a+half-left*d< -l*h||a-half-right*d>r*h||q.y-top-up*d>t*h
  }
 }
+// A fitted room opens only onto the crossway. Test its whole aperture
+// first, even for a large mesh whose bounding sphere crosses a column.
+// Keep the entry surround on the corridor side and leave all light and
+// shadow passes alone. Only apply this to the player and command window.
+function beyondJamb(camera,mirror=false){
+ const p=camera.position
+ if(!save.rooms.length&&!staging||p.y<.08||p.y>3.46)return
+ const command=Math.abs(p.x)<3.38&&p.z<foreDoor
+ if(!command&&(!inGallery(p)||mirror))return
+ const closed=new Set(),openFrame=new Set()
+ const volume=new T.Frustum(),box=new T.Box3()
+ if(!mirror){
+  camera.updateMatrixWorld()
+  volume.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+ }
+ for(const bay of Object.values(bayModels)){
+  if(!bay.visible)continue
+  const {x,z}=bay.position
+  // A ray starting inside the forward cabin cannot leave by the aft
+  // opening and turn back into a forward room on the same wall.
+  if(command&&z===foreDoor){closed.add(bay);continue}
+  if(command){
+   // Opposite hatch projected onto the command doorway, padded at
+   // both ends to retain the reveal at the steepest viewing angle.
+   const t=(foreDoor-p.z)/(z-p.z)
+   if(Math.abs(p.x+(x-p.x)*t)>2.24+1.39*t){
+    closed.add(bay);openFrame.add(bay)
+    continue
+   }
+  }
+  if(mirror)continue
+  box.min.set(x-1.32,-.08,z-.22)
+  box.max.set(x+1.32,2.73,z+.22)
+  if(!volume.intersectsBox(box)){closed.add(bay);openFrame.add(bay)}
+ }
+ if(!closed.size)return
+ return mesh=>{
+  for(let o=mesh;o&&o.parent!==deck;o=o.parent){
+   if(!o.parent?.userData.bay)continue
+   if(!closed.has(o.parent))return false
+   if(!openFrame.has(o.parent))return true
+   return mirror?!o.userData.hatch:o.name==='equipment'
+  }
+  return false
+ }
+}
 function passageSight(p){
  if(p.y<.08||p.y>3.46)return
  // The main cabin has a wider opening than the fitted bays. Deep
@@ -188095,7 +188143,8 @@ function drawFittings(cam,hidden,screened,target=reflected){
  }
 }
 function drawThroughHatch(){
- const hidden=hatchSight(cabinEye),screened=passageSight(cabinEye.position)
+ const jamb=beyondJamb(cabinEye),hatch=hatchSight(cabinEye),screened=passageSight(cabinEye.position)
+ const hidden=jamb&&hatch?m=>jamb(m)||hatch(m):jamb||hatch
  // A fully dark daylight lamp cannot contribute a shadow. Keep its
  // shader slot and texture. Resume live depth on the first lit frame.
  const shadow=roomCover.shadow,auto=shadow.autoUpdate
@@ -188118,7 +188167,8 @@ function reflectedActor(m){
  return false
 }
 function collectGlass(cam,across,patch,farGlass){
- const hidden=hatchSight(cam)
+ const hidden=hatchSight(cam),jamb=!across&&Math.abs(cabinEye.position.x)<3.38&&beyondJamb(cam,true)
+ const exit=jamb&&doorCone(cam.position,0,foreDoor,1,2.06,3)
  const q=cam.position,axis=across?'x':'z'
  const focus=Math.max(reflected.width*cam.projectionMatrix.elements[0],
   reflected.height*cam.projectionMatrix.elements[5])*.5
@@ -188126,7 +188176,13 @@ function collectGlass(cam,across,patch,farGlass){
  deck.updateMatrixWorld()
  deck.traverseVisible(m=>{
   if(!m.isMesh||!m.frustumCulled||!m.layers.isEnabled(0))return
-  if(!glassFrustum.intersectsObject(m)||hidden?.(m))return hideFromGlass(m)
+  if(!glassFrustum.intersectsObject(m)||hidden?.(m)||jamb&&jamb(m))return hideFromGlass(m)
+  if(exit&&!m.isSkinnedMesh&&!m.morphTargetInfluences&&!m.isBatchedMesh){
+   const bounds=m.isInstancedMesh?m:m.geometry
+   if(!bounds.boundingSphere)bounds.computeBoundingSphere()
+   portSphere.copy(bounds.boundingSphere).applyMatrix4(m.matrixWorld)
+   if(exit(portSphere.center,portSphere.radius))return hideFromGlass(m)
+  }
   if(m.isSkinnedMesh||m.morphTargetInfluences||Array.isArray(m.material))return
   const g=m.geometry,mat=m.material
   if(!mat.visible||mat.transparent||!mat.isMeshStandardMaterial&&!mat.isMeshBasicMaterial)return
@@ -188260,6 +188316,65 @@ function deckVariants(visit){
   seen.set(m,mask|bit)
   visit(mesh)
  }
+}
+// Start the finishes of installed rooms while the player is still
+// looking around. A compile queues work, but reading a new program's
+// uniforms before the link completes can stop the entire walk.
+const readyBays=new WeakSet(),bayQueue=[],bayLinks=new Set()
+function queueBayFinishes(){
+ if(!renderer.extensions.has('KHR_parallel_shader_compile'))return
+ for(const id of save.rooms){
+  const bay=bayModels[id]
+  if(!bay||readyBays.has(bay))continue
+  readyBays.add(bay)
+  bayQueue.push({bay,parts:null,i:0})
+ }
+}
+function tendBayFinishes(){
+ if(!(bayLinks.size||bayQueue.length)||staging||finder||refit||petTrial||boarding)return
+ const until=performance.now()+4
+ for(const program of bayLinks){
+  if(!program.program)bayLinks.delete(program)
+  else if(program.isReady()){
+   program.getUniforms()
+   bayLinks.delete(program)
+  }
+  if(performance.now()>=until)return
+ }
+ if(!bayQueue.length||bayLinks.size>=6)return
+ const work=bayQueue[0],bay=work.bay
+ if(!work.parts){
+  // animateHome hides a whole installed bay behind the command wall
+  // and its equipment at distance. Prepare those two levels without
+  // making them visible, but respect hidden fixtures and loose parts.
+  const list=work.parts=[],add=deckVariants(o=>list.push(o))
+  function gather(o){
+   if(!o.visible&&o.name!=='equipment')return
+   if(o.isMesh&&o.layers.test(cabinEye.layers)&&o.material.visible)add(o)
+   for(const child of o.children)gather(child)
+  }
+  for(const child of bay.children)gather(child)
+ }
+ const target=renderer.getRenderTarget(),programs=renderer.info.programs
+ try{
+  renderer.setRenderTarget(wideGlass)
+  deck.onBeforeRender(renderer,deck,cabinEye)
+  const begin=programs.length,end=begin+4
+  renderer.compile({
+   traverseVisible(){},
+   traverse(fn){
+    // Start the material budget after Three has gathered the lights.
+    // A large ship can use the entire earlier slice on traversal alone.
+    const stop=performance.now()+3
+    while(work.i<work.parts.length){
+     fn(work.parts[work.i++])
+     if(programs.length>=end||performance.now()>=stop)break
+    }
+   }
+  },cabinEye,deck)
+  for(let j=begin;j<programs.length;j++)bayLinks.add(programs[j])
+  if(work.i===work.parts.length)bayQueue.shift()
+ }finally{renderer.setRenderTarget(target)}
 }
 // Limit new shader links per frame as well as time on the main thread.
 // On Metal even a nominally asynchronous link check can wait for the
@@ -188519,6 +188634,7 @@ function portraitBounds(uv,sx,sy,w,h,d,side){
 function reflectPort(){
  const p=cabinEye.position
  tendWing()
+ tendBayFinishes()
  prepareWingGlass(p)
  const lateral=inGallery(p)&&Math.abs(p.x)>3.44
  const through=lateral&&mirrorThroughDoor(p)
@@ -188728,11 +188844,11 @@ function keepCabinLights(){
  spares.name='Light reserve'
  deck.add(spares)
  // With the bedroom opposite the galley the shared view exceeds
- // 40 lamps. Reserve that tier before the first cabin compile so the
+ // 44 lamps. Reserve that tier before the first cabin compile so the
  // window can reuse the command, clothing and companion programs.
  // On smaller devices grow to fit only the lights currently needed.
  const lamps=[]
- let capacity=renderer.capabilities.maxFragmentUniforms>=512?44:32
+ let capacity=renderer.capabilities.maxFragmentUniforms>=512?48:32
  deck.onBeforeRender=(renderer,scene,camera)=>{
   // Record where the reserve occurs, even on frames that use no
   // spare slots. New room lamps can be installed on either side.
