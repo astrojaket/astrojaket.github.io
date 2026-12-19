@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "17b997a40832ee51d9805c988c060903c6d0dde98d97aef1e746d6899aabb94b",
+    "title": "At the watering keys",
+    "note": "Press a brass key and watch your explorer reach across the bench. Water falls from the curved spouts, the soil darkens and the float drops in the tank below. Switch to Side view to see your explorer at work.",
+    "tip": "Open Missions → Cabin jobs → A potting bench. On the Water tab, tap the centre key to feed all three pots. The outside keys each feed their own pot and the middle one. Try Undo after a heavy pour. Confirm saves a partly watered tray.",
+    "alt": "A gloved hand presses the centre key as three brass spouts water orange and cream poppies in fluted pots aboard Aster.",
+    "date": "2026-12-19",
+    "build": "17b997a40832",
+    "number": 220,
+    "mb": 49.0,
+    "image": "17b997a40832.jpg"
+  },
+  {
     "sha256": "f155c2b8a785bef42b0d0090fa49de88abe5ffdb059b3035eb5c32e69beac869",
     "title": "A potting bench",
     "note": "Turn a window harvest into a potting bench of your own. Choose the timber, frame and hardware, glaze each pot and clip your pressed flowers above the tray. As the cuttings take up water, the soil darkens and the flowers grow.",
