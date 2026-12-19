@@ -3806,6 +3806,44 @@ body:has(#doing.passage) header{display:none}
  #shop.cartPanel .refitBody small{line-height:1.3}
 }
 #shop.piece #cartMark{width:65%;border-radius:6px;color:white;background:#ffffff0a;border:1px solid var(--edge);padding:6px}
+
+/* The room remains in view behind its sample board. */
+#shop.bayFit,#shop.bayIntro,#shop.bayWait{width:min(342px,calc(100vw - 24px));left:auto;right:var(--pad);bottom:5%;max-height:calc(100dvh - 130px)}
+#shop.bayFit .tiny,#shop.bayIntro .tiny{color:var(--gold);margin:4px 0 10px}
+#shop.bayFit fieldset{padding:0;margin:10px 0 4px;min-width:0;border:0}
+#shop.bayFit fieldset[disabled]{opacity:.55}
+#shop.bayFit label{display:block;font-size:13px}
+#shop.bayFit label span,#shop.bayFit .bayTools,#shop.bayFit .baySamples,#bayWait{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#shop.bayFit output{color:#ffd59a;font:13px monospace}
+#shop.bayFit select{flex:1;min-width:0;padding:8px 6px;font:inherit;font-size:14px;color:#f3f5f6;background:#182837;border:1px solid #aac6d737;border-radius:8px}
+#shop.bayFit #bayPart{flex:1 1 60%}
+#shop.bayFit [data-bay=lens]{flex:0 0 36%;padding:0 4px}
+#shop.bayFit .bayPalette{display:flex;align-items:center;gap:4px;color:#c7d7df;margin:1px 0 6px}
+#shop.bayFit .bayPalette small{margin-right:4px}
+#shop.bayFit .bayPalette button{flex:1;min-width:0;max-width:56px;min-height:30px;background:var(--sample);border:2px solid #13232f;border-radius:7px;box-shadow:inset 0 0 0 1px #ffffff36}
+#shop.bayFit .bayPalette button:is(:focus-visible,:hover){border-color:#8be2d8}
+#shop.bayFit input[type=color]{width:37%;height:36px;padding:2px}
+#shop.bayFit input[type=range]{display:block;width:100%;height:24px;padding:0;margin:0 0 5px;accent-color:#85ded3}
+#shop.bayFit button,#shop.bayIntro button{min-height:37px;font-size:13px}
+#shop.bayFit .bayTools button{flex:auto}
+#shop.bayFit button[aria-pressed=true]{color:var(--gold);border-color:currentColor}
+#shop.bayFit #buy,#shop.bayIntro #buy{gap:8px;border-top:1px solid #94c6d33b;padding-top:10px;margin-top:10px}
+#shop.bayFit #buy button,#shop.bayIntro #buy button{flex:1}
+#shop.bayIntro [data-bay=fit]{display:flex;gap:8px;align-items:center;justify-content:center;width:100%}
+#bayWait{justify-content:start;padding:12px 0;color:#8ae5d9}
+#bayWait svg{width:28px;height:28px}
+#bayWait small{display:block;color:#dee8ef}
+@media(max-width:700px){
+ #shop.bayFit,#shop.bayIntro,#shop.bayWait{width:calc(100vw - 24px);right:12px;bottom:10px;max-height:min(50dvh,425px);padding:11px 13px}
+ #shop.bayFit #buy{position:sticky;bottom:-11px;background:#122333;padding-bottom:8px}
+ #shop.bayFit label{font-size:12px}
+ #shop.bayFit .tiny{margin:0 0 4px}
+ #shop.bayFit .bayPalette{margin:0 0 4px}
+ #shop.bayFit input[type=range]{height:21px;margin:0 0 2px}
+ #shop.bayFit button{min-height:34px}
+ #shop.bayFit #buy{padding-top:5px;margin-top:5px}
+ #shop.bayFit fieldset{margin-top:4px}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -84907,7 +84945,7 @@ function drawCabin(dt){
  curlSteam()
  solarMotion()
  eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(gesture?.guided)eye.setViewOffset(innerWidth,innerHeight,cabinEye.view.offsetX,cabinEye.view.offsetY,innerWidth,innerHeight)
- else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||coveEdit||fountainEdit||oatEdit||hemEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
+ else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||coveEdit||fountainEdit||oatEdit||hemEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit||staging)refitLens(eye)
  if(finder?.tripod&&finder.remaining){
   try{tripodExposure(finder)}finally{cabinEye.position.copy(still)}
   return
@@ -100221,16 +100259,142 @@ function roomMenu(){
  card('Rooms aboard Aster',travel+built+arrive+button('wayOpen','Crossway display cases','sub')+welcome+(choices?'<p>'+(price?'Add a room for '+price+' CR':'First room free · choose a wing room')+'. Preview it before building.</p>'+choices:'<p>All 15 rooms open off the crossway.</p>'),'rooms')
  travelMode(!!save.walkRooms)
 }
+// The editor lives only on the preview card. A cancelled preview is
+// redressed by configureBays from the saved finishes, including cached bays.
+function planBay(id){
+ if(!plans[id]||save.rooms.includes(id))return
+ card(plans[id][0]+' · Preview','<div id="bayWait" role="status">'+icon('rooms')+'<span>Fitting the room<br><small>'+wingLabel(save.rooms.length+1)+' · No credits spent</small></span></div>'+button('rooms','Back'),'bayWait')
+ const wait=$('#bayWait')
+ requestAnimationFrame(()=>setTimeout(()=>{
+  if(!wait.isConnected||mode!=='cabin')return
+  if(panel)return roomMenu()
+  previewBay(id)
+ },0))
+}
 function previewBay(id){
  if(!plans[id]||save.rooms.includes(id))return
  staging=id;configureBays()
- faceRoom(save.rooms.length+1,0,1.57,.37,pi,-.115)
- const price=roomCost()
- card(plans[id][0]+' · Preview','<p>'+plans[id][1]+'</p><p>Opens off the crossway · '+wingLabel(save.rooms.length+1)+'. The bunk stays in the central lounge.</p><div id="buy">'+button('rooms','Back')+button('installBay',price>save.credits?'Need '+(price-save.credits)+' CR':price?'Build · '+price+' CR':'Build free','primary',price>save.credits?'disabled':'')+'</div>','rooms')
+ const berth=save.rooms.length+1,price=roomCost()
+ const zones=(id==='kitchen'?['lower','upper','pull','backrest','table']:[]).concat(['floor','trim','walls','joinery'])
+ const parts=zones.map(k=>fittingsByName.get(id+':'+k)).filter(s=>s?.copies.size)
+ const initial={},design={},undo=[]
+ for(const s of parts)initial[s.id]=design[s.id]=save.interiors?.[s.id]||{}
+ const buy=price>save.credits?'Need '+(price-save.credits)+' CR':price?'Build · '+price+' CR':'Build free'
+ const act=(name,text,extra='')=>'<button class="sub" data-bay="'+name+'" '+extra+'>'+text+'</button>'
+ let active=parts[0],editing=false,close=true,original=false,lastInput
+ const pose=()=>{
+  const views={
+   lower:[.16,1.61,1.71,pi+1.02,-.49],
+   upper:[.16,1.61,1.71,pi+1.02,.318],
+   pull:[.57,1.61,2.53,pi+1.326,-.59],
+   table:[-.76,1.61,2.51,pi-.805,-.395],
+   backrest:[-.94,1.61,3.68,pi-.746,-.303],
+   floor:[.57,1.61,1.04,pi+.442,-.94],
+   trim:[0,1.61,3.79,pi,-.258],
+   walls:[0,1.61,2.78,pi-.92,.056],
+   joinery:[0,1.61,2.32,pi+.87,.08]
+  }
+  faceRoom(berth,...(editing&&close?views[active.id.split(':')[1]]:[0,1.61,.51,pi,-.136]))
+ }
+ function apply(s){
+  const v=(original?initial:design)[s.id]
+  for(const [src,m] of s.copies)applyLayer(m,src,v,s.id)
+  if(s.id==='kitchen:pull')fitGalleyPulls(galleyRig,v)
+  if(s.id.endsWith(':floor'))for(const m of s.targets)joinFloor(m,v)
+  if(s.id==='kitchen:lower'||s.id==='kitchen:upper'){
+   for(const door of galleyRig.doors)if(s.id==='kitchen:'+door.key)cutFront(galleyRig.stock.shaker.attributes.position,door,v)
+  }
+  cabinProbe.dirty=true
+ }
+ function controls(){
+  const key=active.id,v=design[key],m=active.copies.values().next().value
+  const range=(k,label,a,b,val,unit='')=>'<label><span>'+label+'<output>'+val+unit+'</output></span><input type="range" data-fit="'+k+'" min="'+a+'" max="'+b+'" value="'+val+'" data-unit="'+unit+'"></label>'
+  const choices=parts.map(s=>'<option value="'+s.id+'" '+(s===active?'selected':'')+'>'+esc(s.label)+'</option>').join('')
+  const family=active.kind==='soft'?fabricOptions:hardOptions
+  const samples=parts.filter(s=>s!==active).map(s=>{
+   const tint='#'+s.copies.values().next().value.color.getHexString()
+   const name='Match '+esc(s.label)
+   return '<button type="button" data-bay="sample" data-tint="'+tint+'" title="'+name+'" aria-label="'+name+'" style="--sample:'+tint+'"></button>'
+  }).join('')
+  const finish='<option value="">As fitted</option>'+Object.entries(family).map(([k,t])=>'<option value="'+k+'" '+(v.finish===k?'selected':'')+'>'+t+'</option>').join('')
+  const door=key==='kitchen:lower'||key==='kitchen:upper'
+  return '<div class="bayTools"><select id="bayPart" aria-label="Fitting">'+choices+'</select>'+act('lens',close?'Whole room':'Detail')+'</div>'+
+   '<fieldset '+(original?'disabled':'')+'><div class="baySamples"><input type="color" aria-label="Surface colour" data-fit="color" value="#'+m.color.getHexString()+'"><select aria-label="Material" data-fit="finish">'+finish+'</select></div>'+
+   (samples?'<div class="bayPalette"><small>Match</small>'+samples+'</div>':'')+
+   range('rough','Roughness',0,100,Math.round((v.rough??m.roughness)*100),'%')+
+   (door?range('stile','Frame width',22,62,v.stile??37,' mm')+range('inset','Recess',4,21,v.inset??16,' mm'):
+    key==='kitchen:pull'?range('span','Handle length',232,538,v.span??312,' mm'):
+    key.endsWith(':floor')?range('courses','Board rows',13,35,v.courses??21)+range('stagger','Stagger',0,88,v.stagger??64,'%'):
+    range('grain','Grain angle',0,180,v.grain??0,'°'))+
+   '</fieldset><div class="bayTools">'+act('compare',original?'Show my design':'Compare original','aria-pressed="'+original+'"')+act('undo','Undo',undo.length&&!original?'':'disabled')+'</div>'
+ }
+ function draw(){
+  lastInput=null
+  const changed=parts.filter(s=>initial[s.id]!==design[s.id])
+  const title=plans[id][0]+(editing?' · Fit out':' · Preview')
+  card(title,'<div class="tiny">'+wingLabel(berth)+'  /  '+(original?'Original · Comparison':'Room preview')+'</div>'+
+   (editing?controls():'<p>'+plans[id][1]+'</p>'+(parts.length?act('fit',icon('finish')+'Try finishes'):''))+
+   '<div id="buy">'+button('rooms',changed.length?'Discard':'Back')+button('installBay',buy,'primary',original||price>save.credits?'disabled':'')+'</div>',editing?'bayFit':'bayIntro')
+  pose()
+  const box=$('#shop')
+  box.bayChanges=()=>original?null:Object.fromEntries(parts.filter(s=>initial[s.id]!==design[s.id]).map(s=>[s.id,design[s.id]]))
+  if(editing)$('#bayPart').onchange=e=>{
+   active=parts.find(s=>s.id===e.target.value)
+   draw()
+  }
+  box.oninput=e=>{
+   const el=e.target,k=el.dataset.fit
+   if(!k||original)return
+   const key=active.id
+   if(lastInput!==el){
+    undo.push([active,design[key]])
+    if(undo.length>64)undo.shift()
+    lastInput=el
+   }
+   const value=k==='color'||k==='finish'?el.value:Number(el.value)/(k==='rough'?100:1)
+   design[key]={...design[key],[k]:value}
+   if(k==='finish')delete design[key].rough
+   apply(active)
+   if(k==='finish')return draw()
+   if(el.type==='range')el.parentNode.querySelector('output').textContent=el.value+el.dataset.unit
+   box.querySelector('[data-bay=undo]').disabled=false
+   box.querySelector('[data-a=rooms]').textContent='Discard'
+  }
+  box.onchange=()=>{lastInput=null}
+  box.onclick=e=>{
+   const tool=e.target.closest('[data-bay]'),a=tool?.dataset.bay
+   if(!a)return
+   if(a==='sample'&&!original){
+    const picker=box.querySelector('[data-fit=color]')
+    if(picker.value===tool.dataset.tint)return
+    lastInput=null
+    picker.value=tool.dataset.tint
+    picker.dispatchEvent(new Event('input',{bubbles:true}))
+    lastInput=null
+    tell(tool.title)
+    return
+   }
+   if(a==='fit')editing=true
+   if(a==='lens')close=!close
+   if(a==='compare'){
+    original=!original
+    for(const s of parts)if(initial[s.id]!==design[s.id])apply(s)
+   }
+   if(a==='undo'&&undo.length&&!original){
+    const [s,v]=undo.pop()
+    active=s;design[s.id]=v;apply(s)
+   }
+   draw()
+  }
+ }
+ draw()
 }
 function installBay(){
  const cost=roomCost(),id=staging
  if(!id||save.rooms.includes(id)||cost>save.credits)return
+ const changes=$('#shop')?.bayChanges?.()
+ if(changes===null)return
+ if(changes&&Object.keys(changes).length)save.interiors={...save.interiors,...changes}
  save.rooms.push(id);save.credits-=cost;staging='';restorePose=null
  persist();visitBay(save.rooms.length)
  ping(870,.8);tell(plans[id][0]+' connected · walk through the illuminated arch')
@@ -107071,7 +107235,7 @@ function activity(a,el){
  case 'editBearing':editBearing();break
  case 'journey':travelMode(el.dataset.mode==='walk');break
  case 'visit':chooseRoom(+el.dataset.room);break
- case 'previewBay':previewBay(el.dataset.plan);break
+ case 'previewBay':planBay(el.dataset.plan);break
  case 'installBay':installBay();break
  case 'tend':gardenCard(true);break
  case 'lights':changeLight();if(resting&&seatPose?.a==='dine')seatMenu('dine');break
@@ -168986,6 +169150,12 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(staging&&$('#shop.bayFit')){
+  const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
+  const w=small?innerWidth:b.left,h=Math.max(140,(small?b.top:innerHeight)-92)
+  camera.fov=360/pi*Math.atan(innerHeight*Math.max(.71/h,.91/w))
+  return camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-92,innerWidth,innerHeight)
+ }
  if(dishEdit?.watching&&!gesture&&$('#shop')&&!panel)return dinnerLens(camera)
  if(refit?.view==='reedwork')return reedLens(camera)
  if(refit?.view==='watchlight')return watchlightLens(camera)
@@ -180813,7 +180983,10 @@ function dressGalley(d){
  for(const id of ['kitchen:saucier','kitchen:compote'])applyServingBand(id,d[id])
  lightWorktop(d['kitchen:upper'])
  for(const door of r.doors)cutFront(r.stock.shaker.attributes.position,door,d['kitchen:'+door.key]||{})
- const span=((d['kitchen:pull']?.span??312)-312)*.0005
+ fitGalleyPulls(r,d['kitchen:pull'])
+}
+function fitGalleyPulls(r,style){
+ const span=((style?.span??312)-312)*.0005
  if(span===r.span)return
  r.span=span
  const a=r.handles[0].grip.attributes.position,b=r.stock.grip.attributes.position
@@ -187691,35 +187864,76 @@ function mirrorThroughDoor(p){
  const b=berthFor(i),run=Math.abs(p.z-b.z)
  return Math.abs(p.x-b.x)*6.479<1.13*(run+6.479)+2.7*run?i:0
 }
-// Queue the first room's programs together so the driver can link them
-// concurrently. Match the linear offscreen pass and its reserved lamps.
-// Traversing the entire deck here would compile uninstalled fittings too.
-function prepareDeckPrograms(){
- const target=renderer.getRenderTarget()
- try{
-  renderer.setRenderTarget(wideGlass)
-  deck.onBeforeRender(renderer,deck,cabinEye)
-  const wings=new Set(Object.values(bayModels))
-  const current=bayAt(cabinEye.position.z)
-  if(current)wings.delete(bayModels[save.rooms[current-1]])
-  const hidden=current&&hatchSight(cabinEye)
-  if(hidden)deck.updateMatrixWorld(true)
-  const visible={
-   traverseVisible(){}, // Three gathers all lights from the target scene.
-   traverse(fn){
-    // Use the same doorway bounds as the main pass on wing arrivals.
-    // The pilot and pets can move before the first frame.
-    function visit(m){
-     if(!m.visible||wings.has(m))return
-     if(m.isMesh&&m.layers.test(cabinEye.layers)&&m.material.visible&&
-        (!hidden||!hidden(m)||reflectedActor(m)))fn(m)
-     for(const child of m.children)visit(child)
+// Three resolves a whole material for every mesh in compile(). Identical
+// screws, rails and individual stitches share a finish. Visit one of each
+// geometry variant per material, without changing how any mesh is drawn.
+function deckVariants(visit){
+ const seen=new Map()
+ return mesh=>{
+  const {material:m,geometry:g}=mesh
+  if(Array.isArray(m)||mesh.isBatchedMesh||mesh.isSkinnedMesh||mesh.morphTargetInfluences)return visit(mesh)
+  const {tangent,color}=g.attributes
+  const variant=(tangent?1:0)|(color?.itemSize===4?2:0)|
+   (mesh.isInstancedMesh?4|(mesh.instanceColor?8:0)|(mesh.morphTexture?16:0):0)
+  const bit=1<<variant,mask=seen.get(m)||0
+  if(mask&bit)return
+  seen.set(m,mask|bit)
+  visit(mesh)
+ }
+}
+// Limit new shader links per frame as well as time on the main thread.
+// On Metal even a nominally asynchronous link check can wait for the
+// entire submitted queue. Keep the target and all scene state local to
+// each batch. The final room still uses the full set of materials.
+async function prepareDeckPrograms(){
+ const wings=new Set(Object.values(bayModels))
+ const current=bayAt(cabinEye.position.z)
+ if(current)wings.delete(bayModels[save.rooms[current-1]])
+ const hidden=current&&hatchSight(cabinEye)
+ if(hidden)deck.updateMatrixWorld(true)
+ const parts=[],add=deckVariants(m=>parts.push(m))
+ function visit(m){
+  if(!m.visible||wings.has(m))return
+  if(m.isMesh&&m.layers.test(cabinEye.layers)&&m.material.visible&&
+     (!hidden||!hidden(m)||reflectedActor(m)))add(m)
+  for(const child of m.children)visit(child)
+ }
+ visit(deck)
+ const bar=$('#launch progress'),pending=new Set()
+ deck.onBeforeRender(renderer,deck,cabinEye)
+ for(let i=0;i<parts.length;){
+  const target=renderer.getRenderTarget()
+  try{
+   renderer.setRenderTarget(wideGlass)
+   const group={
+    traverseVisible(){}, // Three gathers all lights from the target deck.
+    traverse(fn){
+     const max=renderer.info.programs.length+18,until=performance.now()+44
+     do{fn(parts[i++])}while(i<parts.length&&renderer.info.programs.length<max&&performance.now()<until)
     }
-    visit(deck)
    }
+   for(const m of renderer.compile(group,cabinEye,deck)){
+    const p=renderer.properties.get(m).currentProgram
+    if(p?.program)pending.add(p)
+   }
+  }finally{renderer.setRenderTarget(target)}
+  bar.value=7+.8*i/parts.length
+  await new Promise(requestAnimationFrame)
+ }
+ const total=pending.size
+ while(pending.size){
+  const until=performance.now()+21
+  for(const p of pending){
+   if(!p.program)pending.delete(p)
+   else if(p.isReady()){
+    p.getUniforms()
+    pending.delete(p)
+   }
+   if(performance.now()>=until)break
   }
-  return renderer.compileAsync(visible,cabinEye,deck)
- }finally{renderer.setRenderTarget(target)}
+  bar.value=8-.2*pending.size/total
+  if(pending.size)await new Promise(requestAnimationFrame)
+ }
 }
 // A short lateral step by the sill moves the reflected wearer much
 // further across the glass than a forward stride. Keep the room and
@@ -187880,7 +188094,8 @@ function prepareWingGlass(p){
   deck.onBeforeRender(renderer,deck,cam)
   const subset={
    traverseVisible(){},
-   traverse(fn){
+   traverse(prepare){
+    const fn=deckVariants(prepare)
     deck.traverseVisible(m=>{
      if(!m.isMesh||!m.layers.test(cam.layers)||!m.material.visible)return
      if(m.frustumCulled&&(!volume.intersectsObject(m)||hidden?.(m)))return
