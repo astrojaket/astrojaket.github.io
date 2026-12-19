@@ -2154,6 +2154,9 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.scarfBox .finishLine :is(input,select){max-width:68%;padding:6px;color:#efdec3;border-radius:5px;background:#142127;border:1px solid #76a09775}
 #shop.scarfBox .boxTint{display:flex;align-items:center;justify-content:space-between}
 #shop.scarfBox .boxTint label{display:flex;gap:3px;align-items:center;font-size:12px}
+#shop.scarfBox .fitMeasure{display:grid;grid-template-columns:70px minmax(0,1fr) 31px;gap:7px;align-items:center;font-size:13px;margin:5px 0}
+#shop.scarfBox .fitMeasure input{min-width:0;width:100%;height:23px;accent-color:#83e6de}
+#shop.scarfBox .fitMeasure output{font-variant-numeric:tabular-nums;text-align:right;color:#9bebe2}
 #shop.scarfBox .boxTint input{width:37px;height:32px}
 #shop.scarfBox .kerchiefChart{padding:5px;border-radius:10px;background:#182930}
 #shop.scarfBox .kerchiefChart div{display:flex;justify-content:center;gap:3px}
@@ -105069,6 +105072,7 @@ function walkFriend(dt,k){
      else if(g.fetch){w.route=g.fetch;w.carry=true;w.wait=.38}
      else if(g.portrait)turnToLens(w,g)
      else if(g.sun&&!k&&sunnyDay())arriveSun(w)
+     else if(g.scarfVisit){w.wait=2;w.firstStep=null}
      else if(g.called){w.wait=5;petTime=time;if(w.carry){w.carry=false;bondPoint('Fetch complete')}w.eating=g.bowl?time+3:0;
       if(g.bowl)tell(companion().name+' enjoys a treat')
       const face=g.bowl?berthFor(save.rooms.indexOf('kitchen')+1).yaw-pi/2:Math.atan2(cabinEye.position.x-w.x,cabinEye.position.z-w.z)
@@ -105100,7 +105104,7 @@ function walkFriend(dt,k){
    }else if(side&&side.turn?.u<1){
     pivot=side.turn
     w.angle=pivot.start+pivot.arc*easeStep(pivot.u)
-   }else if(!w.posed&&!w.atStation){
+   }else if(!w.posed&&!w.atStation&&!(gesture?.kind==='scarfDrawer'&&gesture.invite?.here&&k===save.pet)){
     const next=w.firstStep?w.goal:null
     const dx=(next||cabinEye.position).x-w.x,dz=(next||cabinEye.position).z-w.z
     if(next||dx*dx+dz*dz<15&&!(w.eating>time)){
@@ -123663,6 +123667,8 @@ function friendTick(dt){
   if(w.carry)ballToy.position.copy(m.head.getWorldPosition(V())).add(V(Math.sin(g.rotation.y)*.258,-.087,Math.cos(g.rotation.y)*.258))
   else if(!w.route?.fetch&&!w.goal?.bringing&&!w.goal?.fetch)ballToy.visible=false
  }
+ // Keep the next spontaneous game queued until the fitting ends.
+ if(gesture?.kind==='scarfDrawer'&&gesture.invite)return
  if(!chaseEdit&&gesture?.kind!=='firefly'&&!courseEdit&&!ribbonEdit&&gesture?.kind!=='rugRun'&&!brushEdit&&gesture?.kind!=='coatCare'&&!supperEdit&&gesture?.kind!=='supperLift'&&!toyEdit&&gesture?.kind!=='softFetch'&&(typeof finder==='undefined'||!finder?.crew)&&!hiddenFriend&&!resting&&!w.quilt&&!w.goal?.reading&&!w.pouf&&w.bed==null&&time>nextGift&&!w.route&&!w.carry&&!w.eating&&w.goal?.bed==null&&!w.goal?.napping&&!w.goal?.bowl&&!w.goal?.bringing&&!w.goal?.fetch){
   nextGift=time+110
   if(save.pet===1){w.route={x:0,z:-2.34,fetch:petStop(cabinEye.position)};ballToy??=oval(deck,rust,0,0,0,.103,.103,.103);ballToy.visible=true;ballToy.position.set(0,.18,-2.34)}
@@ -198168,8 +198174,85 @@ function openScarves(index){
   slot:0,past:[],zoom:0,pan:0,close:0,look:0,reserved:new Map()})
  layScarves(j)
 }
+// Invite the active companion along its ordinary hatch route. The route
+// holds no reference to the drawer, and carries no call or bonding reward.
+function inviteForScarf(j){
+ if(j.invite)return
+ const sign=Math.sign(j.x)
+ const dest=deckPoint(j.room,j.x-1.49*sign,0,5.18)
+ j.invite={dest,sign}
+ const p=companion(),notes=callScore(p)
+ if(notes.length)playCall(p,save.pet,false,notes)
+ hiddenFriend=false
+ walker.route={x:dest.x,z:dest.z,recall:true,scarfVisit:true}
+ walker.greetTurn=null;walker.wait=0;walker.eating=0
+ if(walker.state==='walk')pickStop()
+}
+function scarfGuest(j,w){
+ const v=j.invite
+ if(!v)return
+ v.here=!w.goal&&!w.route&&w.state==='walk'&&Math.hypot(w.x-v.dest.x,w.z-v.dest.z)<.033
+ if(!v.here)return
+ w.wait=2
+ if(w.greetTurn)return
+ const eye=cabinEye.position
+ const a=Math.atan2(eye.x-w.x,eye.z-w.z)+(j.angle||0)-w.angle
+ const arc=Math.atan2(Math.sin(a),Math.cos(a))
+ if(Math.abs(arc)>.12){
+  w.greetTurn={start:w.angle,arc,beats:Math.max(2,Math.ceil(Math.abs(arc)/.31)),u:0,watch:true}
+ }
+}
+function modelScarf(j){
+ const o=j.data.items[j.slot]
+ const d=j.trying&&!j.original&&o?.cut
+ if(!d&&!j.sample)return
+ const k=save.pet,m=petModels[k],current=companion()
+ const p=d?{...current,...d,scarf:true}:current
+ dyePet(m,p,k)
+ m.scarf.visible=!!p.scarf;mountTag(m)
+ j.sample=!!d
+}
+function lookAtScarf(j,dt){
+ const v=j.invite
+ if(!v)return
+ const dist=Math.hypot(walker.x-v.dest.x,walker.z-v.dest.z)
+ const next=j.trying&&!j.closing&&dist<2.42
+ j.kneel=clamp((j.kneel||0)+(next?1:-1)*(j.quick?1:dt/.96),0,1)
+ const u=j.beside=easeStep(j.kneel)
+ const label=j.status
+ if(label){
+  const where=v.here?(j.original?'Original outfit':'Live fitting'):dist<.4?'Settling in':dist.toFixed(1)+' m away'
+  const message=companion().name+' · '+where
+  if(label.textContent!==message)label.textContent=message
+ }
+ if(!u)return
+ // Feet stay fixed. Sink into a squat, lean over the inside knee,
+ // then follow the remaining angle with the head.
+ const b=berthFor(j.room),side=v.sign*b.sign
+ j.fold=T.MathUtils.lerp(j.fold,.91,u)
+ j.hips.y-=.467*u
+ j.hips.z-=.213*b.sign*u
+ j.hips.x-=.061*side*u
+ const a=j.yaw-v.sign*1.01
+ const eye=V(0,.672,-.121).applyEuler(new T.Euler(-.91,a,0,'YXZ')).add(j.hips)
+ cabinEye.position.lerp(eye,u)
+ const toward=V(walker.x,0,walker.z)
+ const dir=Math.atan2((eye.z-toward.z)*b.sign,Math.max(.17,(eye.x-toward.x)*side))
+ const h=[.427,.513,.442][save.pet]
+ const len=Math.hypot(eye.x-toward.x,eye.z-toward.z)
+ const focus=clamp((j.focus||0)+(j.near?1:-1)*(j.quick?1:dt*4),0,1)
+ j.focus=focus
+ const aim=easeStep(focus)
+ // Track the bib as the companion steps around on planted paws.
+ const yaw=j.yaw-v.sign*(pi/2+clamp(dir,-.26,.98))*u
+ const offset=Math.sin(walker.angle-yaw)*(.203+.092*aim)
+ cabinPose.yaw=yaw-Math.atan2(offset,Math.max(.55,len-.247))*u*easeStep(1-clamp((dist-.02)/.4,0,1))
+ cabinPose.pitch=T.MathUtils.lerp(cabinPose.pitch,-Math.atan2(eye.y-h+.068*aim,Math.max(.42,len-.191-.105*aim)),u)
+ j.distance=len
+}
 function scarfLane(w,k){
  const j=gesture,b=berthFor(j.room)
+ if(k===save.pet&&j.invite)return scarfGuest(j,w)
  const x=(w.x-b.x)*b.sign,z=(w.z-b.z)*b.sign
  if(Math.abs(x)>1.54||z<3.12)return
  if(!j.reserved.has(w))j.reserved.set(w,deckPoint(j.room,-Math.sign(j.x)*(.51+k*.19),0,3.45+k*.15))
@@ -198178,6 +198261,7 @@ function scarfLane(w,k){
 }
 function closeScarves(j,now=false){
  if(gesture!==j)return
+ j.trying=false;modelScarf(j)
  if(now||j.walking||!j.t){
   shiftScarves(j.r,0);gesture=null;cursor=null;keys.clear()
   if(!j.walking){cabinEye.position.copy(j.dest);cabinPose.pitch=j.pitch;cabinPose.yaw=j.yaw}
@@ -198188,7 +198272,7 @@ function closeScarves(j,now=false){
    marlineCommand('marlineOpen')
   }
   if(j.after==='knit')knit()
-  if(j.after==='call')summon()
+  if(j.after==='call'&&!j.invite)summon()
   if(j.notice)tell(j.notice)
   return
  }
@@ -198196,7 +198280,7 @@ function closeScarves(j,now=false){
 }
 function scarfTick(j,dt){
  if(!j.t&&j.petNear&&!j.closing)return
- const t=j.t=clamp(j.t+(j.closing?-1:1)*(j.quick?blanketEnd:dt),0,blanketEnd)
+ const t=j.t=clamp(j.t+(j.closing?(j.kneel?0:-1):1)*(j.quick?blanketEnd:dt),0,blanketEnd)
  if(!t&&j.closing)return closeScarves(j,true)
  const {eyeX,drop,lift}=drawerPose(j,t,-5.281,scarfStroke,(a,y,side)=>{
   const pt=deckPoint(j.room,j.x+side,y,-a)
@@ -198215,6 +198299,7 @@ function scarfTick(j,dt){
  const dist=Math.abs(j.r.pull.getWorldPosition(V()).z-eyeX.z)
  cabinPose.pitch=T.MathUtils.lerp(j.pitch,-Math.atan2(eyeX.y-j.r.y,dist),drop)
  cabinPose.pitch=T.MathUtils.lerp(cabinPose.pitch,-Math.atan2(eyeX.y-.597,.328),lift)
+ lookAtScarf(j,dt)
  if(t===blanketEnd&&!j.edit&&!j.closing){j.edit=true;scarfBoxPanel(j)}
 }
 function scarfBoxLens(j){
@@ -198222,7 +198307,12 @@ function scarfBoxLens(j){
  const h=Math.max(115,mobile?innerHeight*.48-98:innerHeight-127)
  const d=Math.hypot(cabinEye.position.y-.597,.328)
  const fit=Math.max((.81-.54*j.zoom)*innerHeight/w,(.443-.21*j.zoom)*innerHeight/h)
- return T.MathUtils.lerp(mobile?88:68,360/pi*Math.atan(.5*fit/d),j.look)
+ const drawer=T.MathUtils.lerp(mobile?88:68,360/pi*Math.atan(.5*fit/d),j.look)
+ if(!j.beside)return drawer
+ const s=[1,1.21,1.07][save.pet],u=easeStep(j.focus)
+ const span=Math.max((.973-.54*u)*innerHeight/w,(.832-.483*u)*innerHeight/h)
+ const fov=360/pi*Math.atan(.5*s*span/Math.max(.58,Math.min(1.46,j.distance-.198-.076*u)))
+ return T.MathUtils.lerp(drawer,Math.min(128,fov),j.beside)
 }
 function keepScarf(j){
  j.past.push(structuredClone({slot:j.slot,data:j.data}))
@@ -198234,11 +198324,26 @@ function scarfSelect(j,n){
   const a=j.data.items
   ;[a[n],a[j.slot]]=[a[j.slot],a[n]]
  }
- j.slot=n;j.swap=false
+ j.slot=n;j.swap=false;j.original=false
  scarfBoxPanel(j)
 }
 function pickScarfBox(j,e){
  if(!j.edit||!e.isPrimary||e.button>0)return
+ if(j.trying||j.beside){
+  if(!j.sample||!j.invite.here||j.beside<.99)return
+  const scarf=petModels[save.pet].scarf,{panel}=scarf.userData.cut
+  aimRefit(e)
+  const hit=picker.intersectObjects(scarf.children.filter(m=>m.geometry===panel),false)[0]
+  if(!hit)return
+  let r=.024,n=-1
+  const v=V()
+  kerchiefPins.forEach(({index},k)=>{
+   const d=v.fromBufferAttribute(panel.attributes.position,index).applyMatrix4(scarf.matrixWorld).distanceTo(hit.point)
+   if(d<r){n=k;r=d}
+  })
+  if(n>=0)home.querySelector('[data-box=pin'+n+']')?.click()
+  return
+ }
  aimRefit(e)
  const hit=firstCabinSurface(picker)
  let m=hit?.object
@@ -198281,36 +198386,45 @@ function saveScarves(j,wear){
  closeScarves(j)
 }
 function scarfBoxPanel(j){
- layScarves(j)
+ if(!j.data.items[j.slot])j.trying=false
+ layScarves(j);modelScarf(j)
  const items=j.data.items,o=items[j.slot],d=o?.cut
  const pet=companion(),unlocked=life.knits.includes(2)||pet.scarf
- const old=$('#shop.scarfBox .refitBody')?.scrollTop||0
+ const old=j.reframe?0:$('#shop.scarfBox .refitBody')?.scrollTop||0
+ j.reframe=false
  const btn=(k,t,flag='',style='sub')=>'<button class="'+style+'" data-box="'+k+'" '+flag+'>'+t+'</button>'
  const row=(...b)=>'<div class="refitNav">'+b.join('')+'</div>'
  const checked=flag=>'aria-pressed="'+!!flag+'"'
  const colour=(k,label)=>'<label>'+label+'<input type="color" data-fibre="'+k+'" value="'+esc(k==='lining'?j.data.lining:d[k])+'"></label>'
  const dyes=trimSamples()
+ const measure=(k,name,min,max)=>'<label class="fitMeasure">'+name+'<input type="range" data-measure="'+k+'" min="'+min+'" max="'+max+'" value="'+d[k]+'"><output>'+d[k]+'</output></label>'
  const controls=o?
   '<label class="finishLine">Name<input id="parcelName" maxlength="18" value="'+esc(o.name)+'"></label>'+
   '<label class="finishLine">Fabric<select id="parcelFabric"><option value="-1">Plain</option>'+save.textiles.map((t,i)=>'<option value="'+i+'" '+(d.scarfRoll===i?'selected':'')+'>'+esc(t.name||'Cloth '+(i+1))+'</option>').join('')+'</select></label>'+
   '<div class="boxTint">'+colour('scarfDye','Cloth')+colour('hemDye','Edge')+colour('seamDye','Seam')+'</div>'+
   (dyes.length?'<small>Collected colours · Piping</small><div class="pipingDyes">'+dyes.map((c,i)=>btn('sample'+i,'','aria-label="Piping '+esc(c)+'" style="background:'+esc(c)+'"')).join('')+'</div>':'<small>Brush a companion for piping colours.</small>')+
-  '<small>Tap the chart or Inspect and tap the cloth. Tap again to change silk or unpick.</small><div class="kerchiefChart">'+
+  '<small>'+(j.trying?'Tap the scarf or chart.':'Tap the chart or Inspect and tap the cloth.')+' Tap again to change silk or unpick.</small><div class="kerchiefChart">'+
   kerchiefRows.map((count,row)=>'<div>'+kerchiefPins.map(({row:r},k)=>{
    const a=d.scarfSky[k]
    return r===row?btn('pin'+k,a==='-'?'·':'✳','aria-label="Stitch '+(k+1)+'" style="color:'+(a==='-'?'#8b9997':esc(a==='a'?d.starSilk:d.moonSilk))+'"'):''
   }).join('')+'</div>').join('')+'</div>'+
+  '<div class="boxTint">'+colour('starSilk','Sun silk')+colour('moonSilk','Moon silk')+'</div>'+
   row(btn('move',j.swap?'Choose slot':'Move',checked(j.swap)),btn('remove','Empty slot')):
   '<small>'+(unlocked?'Keep a copy of the current scarf with its cloth, seams and stars.':'Knit the pouf, blanket and pet scarf in Needlework to unlock folding.')+'</small>'+
   row(unlocked?btn('store','Fold '+esc(pet.name)+'’s scarf','','primary'):btn('knit','Needlework','','primary'))
  card((j.r.index?'Right':'Left')+' scarf drawer','<div class="refitBody">'+
   row(...items.map((s,k)=>btn('slot'+k,s?esc(s.name||'Scarf'):'Empty '+(k+1),checked(j.slot===k))))+
-  row(btn('detail',j.detail?'Whole tray':'Inspect'),btn('weave','Weave grip'))+
-  controls+'<div class="boxTint">'+colour('lining','Drawer lining')+'</div>'+
+  row(btn('detail',j.detail?'Whole tray':'Inspect'),o?btn('try',j.trying?'Back to tray':'Try on',checked(j.trying),j.trying?'sub':'primary'):btn('weave','Weave grip'))+
+  (j.trying?'<small id="fittingStatus">Calling '+esc(pet.name)+'</small>'+
+   row(btn('compare',j.original?'Show design':'Compare',checked(j.original)),btn('near',j.near?'Full view':'Close up',checked(j.near)))+
+   row(...['Left','Front','Right'].map((v,i)=>btn('pose'+i,v,checked((j.angle||0)===(i-1)*.54))))+
+   measure('scarfDrop','Length',68,112)+measure('scarfBias','Tip offset',-100,100)+measure('scarfPleat','Pleats',0,100):'')+
+  controls+(o&&!j.trying?row(btn('weave','Weave grip')):'')+'<div class="boxTint">'+colour('lining','Drawer lining')+'</div>'+
   '<small>Save &amp; wear calls '+esc(pet.name)+' over. Wear a named scarf with three stars and a collected colour for dye and flax.</small></div>'+
   row(btn('undo','Undo',j.past.length?'':'disabled'),btn('save','Save drawer'))+
   '<div class="refitFoot">'+btn('cancel','Cancel')+btn('wear','Save &amp; wear',o?'':'disabled','primary')+'</div>',
   'bespoke foldStudio scarfBox')
+ j.status=$('#fittingStatus')
  $('#shop.scarfBox .refitBody').scrollTop=old
  $('#shop .close').removeAttribute('data-a')
  $('#shop .close').onclick=()=>closeScarves(j)
@@ -198319,12 +198433,22 @@ function scarfBoxPanel(j){
   let recorded=false
   el.oninput=()=>{
    if(!recorded){keepScarf(j);recorded=true}
-   fn(el.value);layScarves(j);$('[data-box=undo]').disabled=false
+   fn(el.value)
+   if(j.original){
+    const b=$('[data-box=compare]')
+    if(b){b.textContent='Compare';b.setAttribute('aria-pressed','false')}
+    j.original=false
+   }
+   layScarves(j);modelScarf(j);$('[data-box=undo]').disabled=false
   }
   el.onchange=()=>{recorded=false;if(el.id==='parcelName')$('[data-box=slot'+j.slot+']').textContent=o.name||'Scarf'}
  }
  edit($('#parcelName'),v=>o.name=v)
  edit($('#parcelFabric'),v=>d.scarfRoll=+v)
+ for(const el of home.querySelectorAll('[data-measure]'))edit(el,v=>{
+  d[el.dataset.measure]=+v
+  el.nextElementSibling.value=v
+ })
  for(const el of home.querySelectorAll('[data-fibre]'))edit(el,v=>{
   const k=el.dataset.fibre
   if(k==='lining')j.data.lining=v
@@ -198342,11 +198466,18 @@ function scarfBoxPanel(j){
    j.after=cmd;return closeScarves(j)
   }
   if(cmd.startsWith('slot'))return scarfSelect(j,+cmd.slice(4))
-  if(cmd==='undo'){if(j.past.length)Object.assign(j,j.past.pop());j.swap=false}
-  else if(cmd==='detail')j.detail=!j.detail
-  else if(cmd==='move'){j.swap=!j.swap;j.detail=false}
+  if(cmd==='undo'){if(j.past.length)Object.assign(j,j.past.pop());j.swap=false;j.original=false}
+  else if(cmd==='try'){
+   j.reframe=true;j.trying=!j.trying;j.swap=false;j.original=false;j.detail=false
+   if(j.trying)inviteForScarf(j)
+  }
+  else if(cmd==='compare')j.original=!j.original
+  else if(cmd==='near')j.near=!j.near
+  else if(cmd.startsWith('pose'))j.angle=(Number(cmd.slice(4))-1)*.54
+  else if(cmd==='detail'){j.trying=false;j.detail=!j.detail}
+  else if(cmd==='move'){j.swap=!j.swap;j.detail=false;j.trying=false}
   else{
-   keepScarf(j)
+   keepScarf(j);j.original=false
    if(cmd==='store'&&unlocked)items[j.slot]=foldPetScarf(pet)
    if(cmd==='remove')items[j.slot]=null
    if(cmd.startsWith('sample'))d.hemDye=dyes[+cmd.slice(6)]
@@ -214548,7 +214679,8 @@ function poseExplorer(milling=null,dryer=null){
  const readingLamp=job?.kind==='lucent'&&!job.walking
  const watching=job?.windowRest?job:null
  const bedRest=job?.kind==='turnIn'&&!watching?job:null
- const yaw=bedRest?bedRest.heading:job?.kind==='growSwitch'&&!job.walking?0:readingLamp?job.pose.yaw:milling||trying?pi/2:job?.library&&!job.walking&&job.t<3.38?job.yaw:job?.nookStep!=null?job.pose.yaw:writing?pi/2:pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
+ const visiting=job?.kind==='scarfDrawer'&&job.beside
+ const yaw=visiting?job.yaw:bedRest?bedRest.heading:job?.kind==='growSwitch'&&!job.walking?0:readingLamp?job.pose.yaw:milling||trying?pi/2:job?.library&&!job.walking&&job.t<3.38?job.yaw:job?.nookStep!=null?job.pose.yaw:writing?pi/2:pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
  const seated=job?.sit??(seat?1:0),bend=job?.bend||0
  const sitting=(seat||job?.pose)?.a,privateBed=sitting==='privateBed'
  if(typeof setWeight==='function')setWeight(seat||job?.pose,sitting==='windowSet'?easeStep((seated-.71)/.29):0)
@@ -214595,7 +214727,7 @@ function poseExplorer(milling=null,dryer=null){
  // Rest both hands on the lap and blend into the full reach for a stroke.
  const glance=sitting==='sit'&&!operating&&!reading?clamp(cabinPose.yaw-yaw,-1.56,1.56):0
  const twist=job?.kind==='corner'?(job.bookTray?-.385:.385)*job.bend/.23:readingLamp?.36*job.look:job?.library?job.glance||0:reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
- const turn=job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.left?.92:-.92,job.turn||0):twist
+ const turn=visiting?-job.invite.sign*1.01*job.beside:job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.left?.92:-.92,job.turn||0):twist
  e.chest.position.copy(hips);e.chest.rotation.set(unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?job.lean:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
  if(job?.kind==='packet')e.chest.rotation.y+=.2*job.swing
  if(watching)e.chest.rotation.set(watching.angle,yaw+watching.turn,0,'YXZ')
@@ -214691,6 +214823,7 @@ function poseExplorer(milling=null,dryer=null){
   const orientation=new T.Quaternion().setFromEuler(new T.Euler(-1.13+seated*.96,yaw+s*seated*.202,-s*(.64-.42*seated),'YXZ'))
   if(unpacking){
    wrist=local(hips,.338*s,-.03,.122)
+   if(visiting)wrist.lerp(local(hips,.254*s-.254*job.invite.sign,.014,.219+.125*s*job.invite.sign),visiting)
    orientation.setFromEuler(new T.Euler(-.97,yaw+s*.21,-.28*s,'YXZ'))
   }
   if(job?.kind==='cards'&&job.hips){
