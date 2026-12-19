@@ -534,6 +534,16 @@ nav svg{width:21px;height:21px}
 #shop.bespoke .close{width:28px;height:28px}
 .refitNav,.refitFoot,.finishLine,.refitSwatches{display:flex;align-items:center;gap:6px}
 .refitBody{overflow:auto;padding-right:3px;scrollbar-width:thin}
+#shop.oatBake .refitBody{display:grid;gap:9px}
+#shop.oatBake #oatStage{font-size:14px;color:#ffe3b6;font-weight:600}
+#shop.oatBake .refitNav .chosen{background:#17383b;color:#ace8dc;border-color:#528e88}
+#shop.oatBake .refitNav button{padding:6px 3px;min-width:0}
+#shop.oatBake .dial{display:grid;grid-template-columns:76px minmax(0,1fr) 47px;gap:6px;align-items:center;margin:0;padding:0}
+#shop.oatBake .dial input{grid-column:2;grid-row:1;width:100%;height:24px;margin:0}
+#shop.oatBake output{text-align:right}
+#oatBand{height:6px;border-radius:3px;position:relative;margin:0 5px;background:linear-gradient(to right,#b8a380,#c1a069 var(--start),#ce873a var(--start),#ffd095 calc(var(--start) + 14%),#8f4d29 calc(var(--start) + 14%),#4e2519)}
+#oatBand:after{content:"";position:absolute;left:var(--progress);top:-4px;width:3px;height:14px;border-radius:2px;background:white;box-shadow:0 0 0 1px #0008}
+#oatBand:before{content:"";position:absolute;left:var(--start);width:14%;height:10px;border-radius:3px;top:-3px;border:1px solid #ffc772}
 .chartStops .row{margin:5px 0;border-top:1px solid #ffffff20;padding:6px 0}
 .chartStops .row span{margin-right:auto}
 .chartStops small{display:block;color:#a0bfbb;margin-top:4px}
@@ -84394,6 +84404,7 @@ function cancelPreview(){
  if(ribbonEdit){dressBadge(ribbonEdit.k,badgeDyes(ribbonEdit.k));ribbonEdit=null}
  if(courseEdit)closeAgility()
  if(brushEdit){brushEdit=null;dressBrush(groomingDesign());rackBrush()}
+ if(oatEdit){oatEdit=null;showTart()}
  if(supperEdit){supperEdit=null;dressSupper(supperDesign());moveSupper(0,0)}
  if(toyEdit){toyEdit=null;dressToys(fetchKit())}
  globeEdit=null
@@ -84520,6 +84531,7 @@ function drawCabin(dt){
  if(refit?.view==='postRail')postAim()
  if(refit?.view==='sundial')sundialAim()
  if(refit?.id==='receiver')receiverEye()
+ if(oatEdit){oatCamera();oatTick(dt)}
  if(refit?.view==='moss')mossAim()
  if(refit?.view==='velvet')velvetEye()
  if(vitrineEdit)vitrineAim()
@@ -84706,6 +84718,7 @@ function drawCabin(dt){
  if(brushEdit)cabinEye.fov=groomingLens()
  if(gesture?.kind==='coatCare'&&eye.aspect<1)cabinEye.fov=Math.min(105,Math.max(86,360/pi*Math.atan(.485/eye.aspect)))
  if(supperEdit)cabinEye.fov=supperLens()
+ if(oatEdit)cabinEye.fov=oatLens()
  if(gesture?.kind==='supperLift'&&eye.aspect<1)cabinEye.fov=Math.min(104,Math.max(87,360/pi*Math.atan(.516/eye.aspect)))
  if(toyEdit)cabinEye.fov=toyLens()
  if(gesture?.kind==='softFetch'&&eye.aspect<1)cabinEye.fov=Math.min(104,Math.max(86,360/pi*Math.atan(.5/eye.aspect)))
@@ -84815,7 +84828,7 @@ function drawCabin(dt){
  curlSteam()
  solarMotion()
  eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(gesture?.guided)eye.setViewOffset(innerWidth,innerHeight,cabinEye.view.offsetX,cabinEye.view.offsetY,innerWidth,innerHeight)
- else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
+ else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||oatEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit)refitLens(eye)
  if(finder?.tripod&&finder.remaining){
   try{tripodExposure(finder)}finally{cabinEye.position.copy(still)}
   return
@@ -106774,7 +106787,7 @@ function seatMenu(a){
   home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
   return
  }
- home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
+ home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):life.tableMeals?.[0]?.oats?'Eat crumble':'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
 }
 function standUp(){
  unloadRest()
@@ -106857,7 +106870,10 @@ function activity(a,el){
  case 'drinkHere':if(seatPose?.a==='dine')startBreakfastSip();break
  case 'eatHere':if(seatPose?.a==='dine')startSupper();break
  case 'petMeal':
-  if(seatPose?.a==='dine'&&life.snacks&&servePet(save.pet)){summon(true);seatMenu('dine')}
+  if(seatPose?.a==='dine'&&life.snacks&&servePet(save.pet)){
+   if(life.oatShare){life.oatShare.fed=true;const msg=oatReward();persist();if(msg)tell(msg)}
+   summon(true);seatMenu('dine')
+  }
   break
  case 'windowHours':return openWatchRest()
  case 'turnIn':return turnIn()
@@ -108249,6 +108265,7 @@ function homeProjects(){
    text:'Harvest a window planter. Arrange two different cuttings at the table. Choose Print my cup and save the pair.',
    tip:!galleyBuilt?'Install a galley. The first room is free.':!save.pressings?.length?'Plant a seed and light the nine cells.':centreNote(tableFlowers(save.interiors?.[bowlID])),
    actions:[['Window garden',()=>backHome('garden')],galleyBuilt?['Table flowers',edit(bowlID)]:['Rooms +',()=>backHome('rooms')]]},
+  oatJob(galleyBuilt),
   {id:'slowMorning',name:'Slow morning',place:'Galley · Breakfast table',prize:'1 yarn + 1 dye',
    path:'M3 9h14v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM17 10h2a3 3 0 0 1 0 6h-2M2 21h19M7 6l1-3M11 6l1-3',
    text:'Save an inscription on your cup. Sit down for a meal and a sip of coffee at the table on the same day.',
@@ -122256,7 +122273,7 @@ function cook(initialRecipe,after){
   }))),cook)
  }
  if(Number.isInteger(initialRecipe)&&recipes[initialRecipe])return prepare(recipes[initialRecipe])
- page('Kitchen','<p>'+life.fruit+' fruit · '+save.mint+' mint · '+(life.snacks||0)+' pet portions · '+voyage.meals+' meals. Recipes make one meal, plus an extra with mint, and a portion for each pet.</p>'+(save.rooms.includes('kitchen')?row(tap('Whip orchard cream',startWhisk,'primary')):'')+(berryStock()?row(tap('Wild strawberries · '+berryStock(),berryRoute,'primary')):'')+grid(recipes.map(r=>tile(r[0],r[1]+' fruit · '+r[2]+' mint',()=>prepare(r),'garden')))+row(tap(save.rooms.includes('kitchen')?'Bake a fruit tart':'Build a galley to bake',bakery,'primary'),tap('Supplies',stores),tap('Grow fruit',growFruit),tap('Window garden',()=>backHome('garden')),tap('Reef care',reef),tap('Coffee',()=>coffee())),hobbies)
+ page('Kitchen','<p>'+life.fruit+' fruit · '+save.mint+' mint · '+(life.snacks||0)+' pet portions · '+voyage.meals+' meals. Recipes make one meal, plus an extra with mint, and a portion for each pet.</p>'+(save.rooms.includes('kitchen')?row(tap('Make crumble',()=>openApp('oatBake'),'primary'),tap('Whip orchard cream',startWhisk,'primary')):'')+(berryStock()?row(tap('Wild strawberries · '+berryStock(),berryRoute,'primary')):'')+grid(recipes.map(r=>tile(r[0],r[1]+' fruit · '+r[2]+' mint',()=>prepare(r),'garden')))+row(tap(save.rooms.includes('kitchen')?'Bake a fruit tart':'Build a galley to bake',bakery,'primary'),tap('Supplies',stores),tap('Grow fruit',growFruit),tap('Window garden',()=>backHome('garden')),tap('Reef care',reef),tap('Coffee',()=>coffee())),hobbies)
 }
 function saveFlowerHue(hue){
  if(!life.flowers.includes(hue)){if(life.flowers.length>=14)life.flowers.splice(3,1);life.flowers.push(hue)}
@@ -140740,6 +140757,7 @@ function tablewarePanel(){
 
 function remainingSips(){return clamp(life.cupSips??3,0,3)}
 function breakfastSteam(){
+ oatVapour()
  const h=galleyRig.cups.mine
  if(!h.steam){
   const steam=h.steam=part(h.base,vapour.geometry,vapour.material.clone(),0,.143,0)
@@ -140852,37 +140870,15 @@ function advanceBreakfastSip(j,dt){
 // authoritative. Old saves without the recipe queue get an orchard crumble.
 function plateKitchenMeal(serving,recipe){
  const {mix,bowl}=serving
- bowl.userData.use.label=galleyRecipes[recipe][0]+' · Sit to eat'
- potCut(mix);panFruit(mix,false)
- simmerColour(mix,recipe===1?.14:.65,recipe>0)
+ const v=recipe?.oats
+ const key=v?0:recipe
+ bowl.userData.use.label=(v?(v.berry?'Berry crumble':'Apple crumble'):galleyRecipes[key][0])+' · Sit to eat'
+ potCut(mix);panFruit(mix,!!v?.berry)
+ simmerColour(mix,key===1?.14:.65,key>0)
  stirFruit(mix,1,0,.76)
  dressBreakfast(mix,0)
- if(recipe===2)mix.syrup.color.setHex(0x769c3c)
- if(recipe!==0)return
- if(!serving.crumble){
-  const rng=seed(3656)
-  function scatter(parent,n,r,y){
-   const geo=new T.IcosahedronGeometry(1,0)
-   const crumbs=new T.InstancedMesh(geo,new T.MeshStandardMaterial({roughness:.8}),n)
-   const piece=new T.Object3D()
-   for(let i=0;i<n;i++){
-    const angle=tau*rng(),d=Math.sqrt(rng())*r,x=d*Math.cos(angle),z=d*Math.sin(angle)
-    const width=(.0019+.006*rng()**2)*(n<100?.78:1)
-    const lift=.004*rng()+.0021*Math.sin(angle*9+d*63)
-    piece.position.set(x,y+lift+width*.4,z)
-    piece.scale.set(width,width*(.43+rng()*.54),width*(.74+.95*rng()))
-    piece.rotation.set(.9*rng(),rng()*tau,.6*rng())
-    piece.updateMatrix();crumbs.setMatrixAt(i,piece.matrix)
-    const c=new T.Color(0x81370d).lerp(new T.Color(0xffdd90),rng()**1.75)
-    crumbs.setColorAt(i,c.multiplyScalar(.7+lift*69))
-   }
-   parent.add(crumbs)
-   return crumbs
-  }
-  serving.crumble=scatter(mix.root,1024,.147,.004)
-  serving.crumbBite=scatter(serving.bite,32,.017,.013)
- }
- serving.crumble.visible=serving.crumbBite.visible=true
+ if(key===2)mix.syrup.color.setHex(0x769c3c)
+ if(key===0)prepareOats(serving,v||oatDefault)
 }
 
 // Contact for the small gaps between stacked materials. Work in the
@@ -140979,6 +140975,409 @@ function tableLightFrame(r){
  const put=(uniform,z,offset)=>uniform.value.set([b[12]+z*b[8],b[14]+z*b[10],b[13]+z*b[9],offset])
  put(u.spoonTip,-.15,v.x);put(u.spoonGrip,.082,v.z)
 }
+// In the dish, one texel of the saved stencil spans 5 mm before
+// the bowl's scale. Only the mask and recipe travel with the meal.
+let oatEdit
+const oatSide=60,oatDefault={heat:56,grain:54,berry:false}
+function oatStencil(mask){
+ const data=mask?atob(mask):''
+ return Uint8Array.from({length:oatSide**2},(_,n)=>mask?(data.charCodeAt(n>>3)>>(n&7))&1:1)
+}
+function packOats(bits){
+ const out=new Uint8Array(bits.length/8)
+ for(let i=0;i<bits.length;i++)out[i>>3]|=bits[i]<<(i&7)
+ return btoa(String.fromCharCode(...out))
+}
+function oatCell(x,z){
+ return Math.floor((z+.15)*200)*oatSide+Math.floor((x+.15)*200)
+}
+// Bake a height field of the actual exposed fruit triangles. Sticking
+// the flakes to a flat disc leaves the taller apple slices uncoated.
+function oatHeights(mix){
+ const N=160,h=new Float32Array(N*N).fill(-1)
+ mix.root.updateWorldMatrix(true,true)
+ const inverse=mix.root.matrixWorld.clone().invert()
+ const p=V(),q=V(),r=V()
+ function raster(obj){
+  if(!obj.isMesh||obj.isInstancedMesh)return
+  const m=inverse.clone().multiply(obj.matrixWorld)
+  const {attributes:{position},index}=obj.geometry
+  const vertex=(v,i)=>{
+   v.fromBufferAttribute(position,index?index.getX(i):i).applyMatrix4(m)
+   v.x=80+500*v.x;v.z=80+500*v.z
+  }
+  for(let i=0;i<(index||position).count;i+=3){
+   vertex(p,i);vertex(q,i+1);vertex(r,i+2)
+   const ax=q.x-p.x,az=q.z-p.z,bx=r.x-p.x,bz=r.z-p.z,det=ax*bz-az*bx
+   if(Math.abs(det)<1e-7)continue
+   const endX=Math.min(159,Math.max(p.x,q.x,r.x)),endZ=Math.min(159,Math.max(p.z,q.z,r.z))
+   const startX=Math.max(0,Math.ceil(Math.min(p.x,q.x,r.x)))
+   for(let z=Math.max(0,Math.ceil(Math.min(p.z,q.z,r.z)));z<=endZ;z++){
+    for(let x=startX;x<=endX;x++){
+     const a=((x-p.x)*bz-(z-p.z)*bx)/det,b=((z-p.z)*ax-(x-p.x)*az)/det
+     if(a>=-1e-6&&b>=-1e-6&&a+b<=1.000001){
+      const k=z*N+x
+      h[k]=Math.max(h[k],p.y+(q.y-p.y)*a+(r.y-p.y)*b)
+     }
+    }
+   }
+  }
+ }
+ mix.root.traverseVisible(raster)
+ return (x,z)=>Math.max(-.012,h[Math.round(80+500*z)*N+Math.round(80+500*x)])
+}
+// The cradle follows the silver spoon at the bottom of the scoop.
+// Its local origin and slope are shared by the dish and the lifted bite.
+// The rolled spoon is 54 by 82 mm, with the bite pivot 14 mm
+// above the stem. Follow its rim under the fruit and tapered oats.
+function oatPulp(root,mix){
+ const pulp=new T.RingGeometry(.00001,.915,48,14).rotateX(-pi/2)
+ const p=pulp.attributes.position,col=[]
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i),r=Math.hypot(x,z)/.915
+  const y=-.012+.021*(1-r**2.2)+.0013*Math.sin(z*9+x)*Math.cos(x*7)
+  p.setXYZ(i,x*.027*(1+.14*z),y,z*.041)
+  col.push(1.14,.84,.71)
+ }
+ pulp.setAttribute('color',new T.Float32BufferAttribute(col,3))
+ pulp.computeVertexNormals();pulp.computeBoundingSphere()
+ return part(root,pulp,mix.syrup,0,0,0)
+}
+function oatShade(a,bits){
+ const {position:p,color}=a.surface.attributes
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i),j=oatCell(x,z)
+  let n=0
+  if(Math.hypot(x,z)<.146){
+   for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++)n+=bits[j+b*60+c]||0
+  }
+  const l=a.light[i*3]*(1-.064*n)
+  color.setXYZ(i,l,l,l)
+ }
+ color.needsUpdate=true
+}
+function oatVapour(){
+ const a=galleyRig.serving?.oats
+ if(!a?.rack.visible||!vapour)return
+ if(!a.steam){
+  a.steam=part(a.rack,vapour.geometry,vapour.material.clone(),0,.018,0)
+  a.steam.frustumCulled=false
+ }
+ const u=a.steam.material.uniforms
+ u.clock.value=time+5
+ u.wake.value.set(0,0,0)
+ u.amount.value=oatEdit?(oatEdit.high?0:.0024*oatEdit.v.heat):.14
+}
+function oatRig(s){
+ const {mix}=s
+ const rack=node(mix.root)
+ const scoop=node(rack)
+ const spoon=V(0,.014,-.15).applyAxisAngle(V(1,0,0),-.4).add(V(.229,1.001,.34))
+ const point=spoon.sub(pastryStand.position).sub(s.bowl.position).sub(mix.root.position).divideScalar(mix.root.scale.x)
+ scoop.position.copy(point);scoop.rotation.x=-.4
+ const serving=node(scoop)
+ serving.scale.setScalar(1/mix.root.scale.x)
+ oatPulp(serving,mix)
+ const fruit=node(serving)
+ for(const obj of s.bite.children){
+  const piece=obj.clone()
+  piece.position.y-=.002;fruit.add(piece)
+ }
+ const berry=cutBerry(serving);berry.scale.setScalar(.81);berry.rotation.x=.25;berry.position.y=.002
+ const rng=seed(9277)
+ const rock=new T.IcosahedronGeometry(1,1)
+ const knots=rock.attributes.position
+ const tones=[]
+ for(let i=0;i<knots.count;i++){
+  const x=knots.getX(i),y=knots.getY(i),z=knots.getZ(i)
+  const grain=Math.sin(5*x+12*z)*Math.cos(13*y-x)
+  const r=.91+.24*grain+.13*Math.sin(8*x+5*y)
+  knots.setXYZ(i,x*r,y*r,z*r)
+  const light=(.74+.48*y)*(.91+.23*grain)
+  tones.push(light,light,light)
+ }
+ rock.setAttribute('color',new T.Float32BufferAttribute(tones,3))
+ rock.computeVertexNormals()
+ const flake=new T.SphereGeometry(1,9,6)
+ const a=flake.attributes.position,c=[]
+ for(let n=0;n<a.count;n++){
+  const x=a.getX(n),y=a.getY(n),z=a.getZ(n)
+  const bend=.23*Math.abs(x)**2-.15*z
+  const seam=Math.exp(-74*(x+.05*Math.sin(z*5))**2)
+  a.setXYZ(n,x*(1+.11*z),y*.39+bend-.21*seam,z*(1+.1*x))
+  const v=(.77+.23*rng())*(1-.47*seam)*(.73+.27*y)
+  c.push(v,v,v)
+ }
+ flake.setAttribute('color',new T.Float32BufferAttribute(c,3))
+ flake.computeVertexNormals()
+ const grains=[]
+ function batch(geo,root,n){
+  const mat=new T.MeshStandardMaterial({roughness:.76,vertexColors:true})
+  const pile=new T.InstancedMesh(geo,mat,n)
+  pile.frustumCulled=false;root.add(pile)
+  grains.push(pile)
+  return pile
+ }
+ const crumb=batch(rock,rack,3000),oat=batch(flake,rack,1500)
+ const lifted=batch(rock,serving,200),rolled=batch(flake,serving,120)
+ return {rack,scoop,point,serving,fruit,berry,grains,crumb,oat,lifted,rolled,surface:mix.top,light:mix.top.attributes.color.array.slice()}
+}
+function carryOats(s,lift){
+ const a=s?.oats
+ if(!a||!a.rack.visible)return
+ const dest=lift?dessertSpoon.bite:a.scoop
+ if(a.serving.parent===dest)return
+ dest.add(a.serving)
+ a.serving.scale.setScalar(lift?1:1/s.mix.root.scale.x)
+}
+function prepareOats(s,v){
+ const {mix}=s,a=s.oats??=oatRig(s)
+ a.rack.visible=false
+ s.bite.visible=s.berryBite.visible=false
+ a.fruit.visible=!v.berry;a.berry.visible=!!v.berry
+ if(a.source!==!!v.berry){
+  a.source=!!v.berry
+  const h=oatHeights(mix),topping=oatHeights({root:a.serving}),rng=seed(912),stamp=new T.Object3D()
+  const raw=new T.Color(0xfde6ac),edge=new T.Color(0x81320a)
+  a.pieces=[]
+  // Irregular clusters of butter crumbs with rolled grains on top.
+  a.scoop.updateMatrix()
+  const inverse=a.scoop.matrix.clone().invert()
+  for(let k=0;k<1450;k++){
+   const angle=tau*rng(),radius=.143*Math.sqrt(rng()),cx=radius*Math.cos(angle),cz=radius*Math.sin(angle)
+   const width=.003+.0052*rng()**1.44
+   for(let n=0;n<3;n++){
+    const x=cx+(rng()-.5)*.008,z=cz+(rng()-.5)*.008
+    const flake=n===2,side=flake?.0016+.0014*rng():n===1?.0029:width
+    const bit=Math.hypot((x-a.point.x)/.023,(z-a.point.z)/.030)<1
+    const y=h(x,z)
+    const ridge=width*(flake?.82:n===1?.59:.31)+.0008*rng()
+    stamp.position.set(x,y+ridge,z)
+    stamp.rotation.set((rng()-.5)*.88,rng()*tau,(rng()-.5)*1.02,'YXZ')
+    stamp.scale.set(side,side*(flake?.73:.48+.35*rng()),side*(flake?1.73:.85+.5*rng()))
+    stamp.updateMatrix()
+    const matrix=stamp.matrix.clone()
+    if(bit){
+     matrix.premultiply(inverse)
+     matrix.premultiply(new T.Matrix4().makeScale(.886,.886,.886))
+     const e=matrix.elements
+     e[13]=topping(e[12],e[14])+ridge*.55
+    }
+    const pile=bit?(flake?a.rolled:a.lifted):(flake?a.oat:a.crumb)
+    const colour=edge.clone().lerp(raw,flake?.28+.72*rng():.35+.64*rng()**1.5)
+    colour.multiplyScalar((.9+.17*rng())*(flake?.98:1.12)*(1-.36*(radius/.143)**8))
+    a.pieces.push({pile,matrix,colour,index:oatCell(x,z),threshold:flake?0:rng()*94})
+   }
+  }
+ }
+ a.rack.visible=true
+ carryOats(s,false)
+ sprinkleOats(a,v,oatEdit?.bits||oatStencil(v.mask))
+ toastOats(a,v.heat)
+}
+function sprinkleOats(a,v,bits){
+ oatShade(a,bits)
+ for(const b of a.grains)b.count=0
+ for(const {pile,matrix,colour,index,threshold} of a.pieces){
+  if(!bits[index]||threshold>v.grain+13||pile.count>=pile.instanceMatrix.count)continue
+  pile.setMatrixAt(pile.count,matrix);pile.setColorAt(pile.count++,colour)
+ }
+ for(const b of a.grains){
+  b.instanceMatrix.needsUpdate=true
+  if(b.instanceColor)b.instanceColor.needsUpdate=true
+ }
+}
+function toastOats(a,heat){
+ const t=heat/100
+ for(const b of a.grains)b.material.color.setRGB(1.7-1.04*t,1.44-1.32*t,1.08-1.04*t)
+}
+
+// The batch remains a preview until Serve. A recipe is a snapshot,
+// so touching the next batch cannot recolour an earlier serving.
+apps.oatBake=()=>{
+ if(!save.rooms.includes('kitchen'))return backHome('rooms')
+ if(!benchReady())return
+ viewBefore=snapshot()
+ const v={...oatDefault,heat:0,...life.oatRecipe}
+ // Start with a loose rim, leaving the centre for the first stroke.
+ if(!v.mask){
+  const rim=new Uint8Array(oatSide**2)
+  for(let n=0;n<rim.length;n++){
+   const x=n%60-29.5,z=Math.floor(n/60)-29.5
+   rim[n]=+(Math.hypot(x,z)>27+1.35*Math.cos(7*Math.atan2(z,x)))
+  }
+  v.mask=packOats(rim)
+ }
+ if(!berryStock())v.berry=false
+ else if(!orchardStock())v.berry=true
+ oatEdit={v,bits:oatStencil(v.mask),undo:[],width:28,high:true,erase:false,hot:false}
+ showTart();oatTools()
+}
+function oatCamera(){
+ const d=oatEdit,p=d.high?1.395:.49
+ const centre=pastryStand.localToWorld(V(0,.068,0))
+ const eyeAt=pastryStand.localToWorld(V(0,.068+.5*Math.sin(p),.5*Math.cos(p)))
+ standAt(eyeAt.x,eyeAt.y,eyeAt.z,Math.atan2(eyeAt.x-centre.x,eyeAt.z-centre.z),-p)
+}
+function oatLens(){
+ const box=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const w=phone?innerWidth:box.left,h=Math.max(120,(phone?box.top:innerHeight)-110)
+ return 360/pi*Math.atan(Math.max(.365*innerHeight/w,.345*innerHeight/h))
+}
+function rememberOats(d){
+ d.undo.push({v:{...d.v},bits:d.bits.slice()})
+ if(d.undo.length>32)d.undo.shift()
+}
+function pointOats(e,down){
+ const d=oatEdit
+ if(d.hot||!down&&(!d.stroke||d.stroke.id!==e.pointerId))return
+ aimRefit(e)
+ const root=galleyRig.serving.mix.root
+ const local=picker.ray.clone().applyMatrix4(root.matrixWorld.clone().invert())
+ const p=local.intersectPlane(new T.Plane(V(0,1,0),-.009),V())
+ if(!p||Math.hypot(p.x,p.z)>.17){d.stroke=null;return}
+ if(down){
+  rememberOats(d)
+  d.stroke={x:p.x,z:p.z,id:e.pointerId}
+ }
+ const {x,z}=d.stroke
+ const dx=p.x-x,dz=p.z-z,len=dx*dx+dz*dz
+ const rad=d.width*.0005/.886
+ for(let j=0;j<60;j++)for(let i=0;i<60;i++){
+  const a=(i-29.5)*.005-x,b=(j-29.5)*.005-z
+  const u=len?clamp((a*dx+b*dz)/len,0,1):0
+  if((a-u*dx)**2+(b-u*dz)**2<=rad*rad)d.bits[j*60+i]=+!d.erase
+ }
+ d.stroke.x=p.x;d.stroke.z=p.z
+ sprinkleOats(galleyRig.serving.oats,d.v,d.bits)
+ oatReadout()
+}
+function oatScore(v,bits){
+ let all=0,covered=0
+ for(let y=0;y<60;y++)for(let x=0;x<60;x++)if((x-29.5)**2+(y-29.5)**2<=29**2){
+  all++;covered+=bits[y*60+x]
+ }
+ const spread=Math.round(100*covered/all)
+ const target=42+Math.round(v.grain*.23)+(v.berry?9:0)
+ return {spread,target,gold:spread>=24&&Math.abs(v.heat-target)<=7}
+}
+function oatReadout(){
+ const d=oatEdit,{v}=d,{target,spread,gold}=oatScore(v,d.bits)
+ const enough=v.berry?berryStock():orchardStock()
+ const near=Math.abs(v.heat-target)<=7
+ const tag=$('#oatStage')
+ tag.textContent=spread+'% covered · '+(spread<24?'Scatter to cover 24%':v.heat<25?'Toast to at least 25%':near?'Golden':v.heat<target?'Light':'Deep roast')
+ $('#oatUndo').disabled=!d.undo.length||d.hot
+ $('#oatBand').style.setProperty('--start',(target-7)+'%')
+ $('#oatBand').style.setProperty('--progress',v.heat+'%')
+ $('#oatHeat').value=v.heat
+ $('#oatHeat').previousElementSibling.textContent=v.heat+'%'
+ $('#oatGoal').textContent='Golden at '+(target-7)+'–'+(target+7)+'% · '+(d.hot?'Stop when golden':'Toast or set by hand')
+ $('#oatGoal').style.color=gold?'var(--mint)':''
+ $('#oatServe').disabled=d.hot||!enough||spread<24||v.heat<25
+ $('#oatServe').textContent=!enough?'Grow fruit first':(voyage.meals?'Queue':'Serve')+(v.berry?' · 1 berry':' · 1 fruit')
+}
+function oatTick(dt){
+ const d=oatEdit
+ if(!d.hot||document.hidden)return
+ d.t+=dt*12
+ const value=Math.min(100,Math.round(d.t))
+ if(value===d.v.heat)return
+ const before=d.v.heat
+ d.v.heat=value
+ const {target}=oatScore(d.v,d.bits)
+ if(before<target-7&&value>=target-7)ping(624,.33)
+ toastOats(galleyRig.serving.oats,value)
+ if(value===100){d.hot=false;oatTools()}else oatReadout()
+}
+function serveOats(d){
+ const {spread,gold}=oatScore(d.v,d.bits)
+ if(d!==oatEdit||d.hot||spread<24||d.v.heat<25||!(d.v.berry?berryStock():orchardStock()))return
+ const v={...d.v,mask:packOats(d.bits)}
+ life.oatRecipe=v
+ const queue=life.tableMeals??=[]
+ // Leave earlier tarts, compotes and standard recipes in service order.
+ const named=+(life.bakery.served>=0)+(life.compotes?.length||0)
+ while(queue.length<voyage.meals-named)queue.push(0)
+ queue.push({oats:v})
+ voyage.meals++;voyage.cooked++;useFruit(1,v.berry)
+ life.snacks=(life.snacks||0)+aboard().length
+ life.oatShare??={fed:false,tasted:false}
+ leaveActivity()
+ reward(gold?45:35,(gold?'Golden crumble':'Fruit crumble')+(voyage.meals>1?' · Queued':' · At the booth'))
+}
+function oatTools(){
+ const d=oatEdit,{v}=d
+ d.stroke=null
+ const btn=(key,text,current=false,disabled=false)=>'<button class="sub'+(current?' chosen':'')+'" data-oat="'+key+'" '+(disabled?'disabled':'')+'>'+text+'</button>'
+ const dial=(id,title,min,max,value,unit='%')=>'<label class="dial">'+title+'<output>'+value+unit+'</output><input id="oat'+id+'" aria-label="'+title+'" type="range" min="'+min+'" max="'+max+'" value="'+value+'"></label>'
+ card('Orchard crumble','<div class="refitNav">'+btn('apple','Apple · '+orchardStock(),!v.berry,d.hot||!orchardStock())+btn('berry','Berry · '+berryStock(),v.berry,d.hot||!berryStock())+btn('view',d.high?'Side view':'From above')+'</div>'+
+  '<div class="refitBody"><small id="oatStage"></small>'+
+  '<div class="refitNav">'+btn('add','Scatter',!d.erase,d.hot)+btn('remove','Lift',d.erase,d.hot)+btn('empty','Clear',false,d.hot)+btn('fill','Cover',false,d.hot)+'</div>'+
+  '<small>Drag on the fruit to add or lift oats. A thicker crust takes longer to brown.</small>'+
+  dial('Width','Brush',10,72,d.width,' mm')+dial('Grain','Crumb',0,100,v.grain)+dial('Heat','Browning',0,100,v.heat)+
+  '<div id="oatBand" aria-hidden="true"></div><small id="oatGoal"></small><div class="refitNav"><button id="oatUndo" class="sub">Undo</button>'+btn('toast',d.hot?'Stop':'Toast',d.hot)+btn('recall','Last bake',false,d.hot||!life.oatRecipe)+'</div>'+
+  '<small>Serving saves your recipe and sets aside pet food. Golden earns 10 extra credits. '+(voyage.meals?'Earlier meals are served first.':'')+'</small></div>'+
+  '<div class="refitFoot"><button class="sub" id="oatCancel">Cancel</button><button class="primary" id="oatServe"></button></div>','bespoke oatBake')
+ $('#oatCancel').onclick=()=>leaveActivity()
+ $('#oatServe').onclick=()=>serveOats(d)
+ $('#oatUndo').onclick=()=>{Object.assign(d,d.undo.pop());showTart();oatTools()}
+ for(const b of home.querySelectorAll('[data-oat]'))b.onclick=()=>{
+  const k=b.dataset.oat
+  if(k==='view')d.high=!d.high
+  else if(k==='add'||k==='remove')d.erase=k==='remove'
+  else if(k==='toast'){
+   if(!d.hot){rememberOats(d);d.t=0;v.heat=0;toastOats(galleyRig.serving.oats,0)}
+   d.hot=!d.hot
+  }else{
+   rememberOats(d)
+   if(k==='recall'){
+    d.v={...life.oatRecipe};d.bits=oatStencil(d.v.mask)
+    if(!(d.v.berry?berryStock():orchardStock()))d.v.berry=!!berryStock()
+   }else if(k==='apple'||k==='berry')v.berry=k==='berry'
+   else{d.bits.fill(+(k==='fill'));d.erase=k==='fill'}
+   showTart()
+  }
+  oatTools()
+ }
+ for(const [id,key] of [['Width','width'],['Grain','grain'],['Heat','heat']]){
+  const el=$('#oat'+id)
+  el.disabled=d.hot
+  let changing=false
+  el.oninput=()=>{
+   el.previousElementSibling.textContent=el.value+(id==='Width'?' mm':'%')
+   if(id==='Width'){d.width=+el.value;return}
+   if(!changing){rememberOats(d);changing=true}
+   v[key]=+el.value
+   const a=galleyRig.serving.oats
+   if(id==='Heat')toastOats(a,v.heat)
+   else sprinkleOats(a,v,d.bits)
+   oatReadout()
+  }
+  el.onchange=()=>{changing=false}
+ }
+ oatCamera()
+ oatReadout()
+}
+function oatReward(){
+ const a=life.oatShare
+ if(!a?.fed||!a.tasted||life.jobs.includes('oatBake'))return ''
+ life.jobs.push('oatBake')
+ save.loom.yarn++;save.loom.dye+=2
+ return 'A warm bowl · 1 yarn and 2 dye'
+}
+function oatJob(galley){
+ const share=life.oatShare
+ return {id:'oatBake',name:'A warm bowl',place:'Galley · Orchard crumble',prize:'1 yarn + 2 dye',
+  path:'M2 10h20c-1 6-4 9-10 9S3 16 2 10ZM6 21h12M8 7C5 4 10 4 8 2M13 7c-3-3 2-3 0-5M18 7c-3-3 2-3 0-5',
+  text:'Scatter oats over your fruit, toast the topping and serve. Eat your crumble in the booth and feed your companion their own portion at the table.',
+  tip:!galley?'Install a Galley. The first room is free.':!share?'Grow fruit in the seed library or use one from the pantry.':[
+    share.tasted?'Crumble enjoyed':'Eat your hand-finished crumble'+(voyage.meals>1?' after earlier meals':''),
+    share.fed?'Companion fed':'Choose Feed pet at the booth'
+   ].join(' · '),
+  actions:[...(galley?[['Make crumble',()=>openApp('oatBake')],['Take a seat',()=>backHome('dine')]]:[['Rooms +',()=>backHome('rooms')]]),['Grow fruit',()=>openApp('grow')]]}
+}
+
 // Local millimetres above the flower holder. The vase, both settings and
 // the loaded bench share the same pivot when the player faces the window.
 const bowlID='kitchen:flowers'
@@ -167152,7 +167551,7 @@ function refitLens(camera){
  if(ivyEdit||orbitDesk||globeEdit)return globeOffset(camera)
  if(refit?.view==='pressRow')return camera.setViewOffset(innerWidth,innerHeight,...refit.pressOffset,innerWidth,innerHeight)
  if(refit?.view==='wingback')return wingChairLens(camera)
- if(refit?.view==='slipCut'||refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.decal||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
+ if(refit?.view==='slipCut'||refit?.view==='jardiniere'||refit?.view==='gardenKeys'||refit?.view==='sundial'||refit?.view==='mercer'||refit?.view==='sorrel'||refit?.view==='postRail'||refit?.welt||refit?.decal||refit?.wheel||rollDraft?.detail||chaseEdit||nestEdit?.tape||nestEdit?.stars||nestEdit?.lighting||ribbonEdit||courseEdit||brushEdit||supperEdit||oatEdit||toyEdit||flowerEdit?.macro||refit?.view==='wax'||refit?.view==='keyDeck'||draft?.stoolView||draft?.potView||draft?.relicView){
   const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
   camera.setViewOffset(innerWidth,innerHeight,mobile?0:(innerWidth-box.left)/2,mobile?(innerHeight-box.top-92)/2:-32,innerWidth,innerHeight)
   return
@@ -179334,8 +179733,8 @@ function tableCompote(tart){
  const serving=galleyRig?.serving
  if(!serving)return
  if(serving.cloud){serving.cloud.root.visible=false;serving.cloud.bite.visible=false}
- const key=life.compotes?.[0]
- const show=voyage.meals>0&&!tart
+ const key=oatEdit?null:life.compotes?.[0]
+ const show=!!oatEdit||voyage.meals>0&&!tart
  const inspecting=refit?.id==='kitchen:compote'
  if(refit?.id==='kitchen:dishes'){
   if(pastryStand.cake)pastryStand.cake.visible=false
@@ -179349,8 +179748,12 @@ function tableCompote(tart){
  serving.berryBite.visible=show&&key>=6
  const bite=dessertSpoon.bite
  bite.plain.visible=bite.base.visible=!show&&!tart
- if(serving.crumble)serving.crumble.visible=false
- if(serving.crumbBite)serving.crumbBite.visible=false
+ if(serving.oats?.rack.visible){
+  carryOats(serving,false);serving.oats.rack.visible=false
+  const colour=serving.mix.top.attributes.color
+  colour.array.set(serving.oats.light);colour.needsUpdate=true
+ }
+ if(oatEdit)return plateKitchenMeal(serving,{oats:oatEdit.v})
  if(show&&key?.cloud)return plateCloud(serving,key)
  if(show&&key==null)return plateKitchenMeal(serving,life.tableMeals?.[0]??0)
  if(show){
@@ -180497,7 +180900,7 @@ function buildTart(tray){
 function showTart(){
  if(!pastryStand)return
  const book=life.bakery
- const pattern=pastryEdit?.pattern||book.patterns[book.served]
+ const pattern=oatEdit?null:pastryEdit?.pattern||book.patterns[book.served]
  if(typeof tableCompote==='function')tableCompote(pattern)
  if(!pattern&&!pastryStand.cake)return
  const cake=pastryStand.cake??=buildTart(),bite=dessertSpoon.bite
@@ -216684,6 +217087,7 @@ function startSupper(){
 }
 function resetSpoon(j){
  dessertSpoon.position.copy(dessertSpoon.rest);dessertSpoon.rotation.set(dessertSpoon.restTilt,0,0)
+ carryOats(galleyRig?.serving,false)
  dessertSpoon.bite.visible=false
  if(pastryStand.cake)pastryStand.cake.serving.visible=true
  returnTo(j.from)
@@ -216703,6 +217107,7 @@ function taste(j,t,curve,pulse){
  spoon.rotation.y=1.123*lift*(1-lower)
  spoon.rotation.x=spoon.restTilt*(1-pickup+lower)-(breakfastBowl?.40:.157)*scoop*(1-lift)+.23*lift*(1-lower)
  bite.visible=t>=1.33&&t<2.28
+ if(breakfastBowl)carryOats(galleyRig.serving,t>=1.33)
  if(pastryStand.cake)pastryStand.cake.serving.visible=t<1.33
  j.bend=.67*forward
  const p=cabinEye.position
@@ -217713,10 +218118,13 @@ function eat(atTable=false){
  if(!voyage.meals)return openApp('cook')
  if(life.bakery.served>=0)life.bakery.served=-1
  else if(life.compotes?.length){life.compotes.shift();life.platedCuts?.shift()}
- else life.tableMeals?.shift()
+ else{
+  const dish=life.tableMeals?.shift()
+  if(atTable&&dish?.oats&&life.oatShare)life.oatShare.tasted=true
+ }
  voyage.meals--;showTart();voyage.eaten++;voyage.energy=Math.min(100,voyage.energy+60)
  if(atTable)life.mealDay=puzzleDay()
- const bonus=atTable&&[breakfastBonus(),supperGlowBonus()].filter(Boolean).join(' · ')
+ const bonus=atTable&&[oatReward(),breakfastBonus(),supperGlowBonus()].filter(Boolean).join(' · ')
  persist();ping(528,.5)
  if(atTable){seatMenu('dine');tell(bonus||'Meal enjoyed · Energy '+Math.round(voyage.energy)+'%')}
  else stores()
@@ -218976,6 +219384,7 @@ $('#view').onpointerdown=e=>{
  if(nestEdit?.lighting&&!panel)return slideShade(e,true)
  if(gesture?.kind==='firefly'&&!panel)return chaseAim(gesture,e)
  if(courseEdit&&!panel)return dragGate(e,true)
+ if(oatEdit&&!panel)return pointOats(e,true)
  if(supperEdit&&!panel)return pointSupper(e,true)
  if(toyEdit&&!panel)return pickToy(e)
  if(ivyEdit&&!panel)return guideIvy(e,true)
@@ -219105,6 +219514,7 @@ $('#view').onpointerup=e=>{
  if(rollDraft?.detail)return sampleTouch(rollDraft,e,'end')
  if(nestEdit?.drag?.id===e.pointerId){nestEdit.drag=null;return}
  if(courseEdit){courseEdit.drag=null;return}
+ if(oatEdit){oatEdit.stroke=null;return}
  if(supperEdit){supperEdit.stroke=null;return}
  if(refit?.hanging&&!panel)return slideHanging(e,'end')
  if(ivyEdit&&!panel){ivyEdit.touch=null;return}
@@ -219289,6 +219699,7 @@ $('#view').onpointermove=e=>{
  if(nestEdit?.stars&&!panel)return moveStar(e,false)
  if(nestEdit?.lighting&&!panel)return slideShade(e,false)
  if(courseEdit&&!panel)return dragGate(e,false)
+ if(oatEdit&&!panel)return pointOats(e,false)
  if(supperEdit&&!panel)return pointSupper(e,false)
  if(gesture?.cutting&&!panel)return chooseBud(gesture,e,false)
  if(refit?.hanging&&!panel)return slideHanging(e,'move')
