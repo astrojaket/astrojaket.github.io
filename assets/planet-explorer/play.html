@@ -84477,6 +84477,7 @@ function drawCabin(dt){
  const tagLens=petTrial&&coatDetail==='graver'&&frameGraver()
  if(gesture?.kind==='roseglass')roseView(gesture)
  if(gesture?.kind==='starLamp')starLampView(gesture)
+ const inscriptionFov=inscribing()&&inscriptionEye()
  const {yaw,pitch}=cabinPose
  const display=cabinDisplay()
  cabinEye.aspect=eye.aspect;cabinEye.fov=finder?.fov??(tendingPanel()?cellFov():suitDraft?tailorFov():nestEdit?nestFov():pressing?studioFov():folio?readingFov(eye.aspect):lunarEdit?lunarFov():tableGame?tableFov():artEdit?paperFov():clayEdit?clayFov():kiln?kilnFov():groveView?groveFov():reefView?reefFov():brushing?Math.max(save.pet===2?91:79,360/pi*Math.atan(.68/eye.aspect)):eye.aspect<1?84:68)
@@ -84664,6 +84665,7 @@ function drawCabin(dt){
   const fit=Math.max(gesture.halfWidth*1.08/eye.aspect,gesture.halfHeight*1.42,.39)
   cabinEye.fov=T.MathUtils.lerp(cabinEye.fov,360/pi*Math.atan(fit),gesture.reading)
  }
+ if(inscriptionFov)cabinEye.fov=inscriptionFov
  if(vitrineEdit)cabinEye.fov=vitrineEdit.fov
  if(jovSession)cabinEye.fov=jovLens(cabinEye.fov)
  if(refit?.sew?.hardware&&refit.sew.loupe&&!refit.sew.wide)
@@ -107780,6 +107782,11 @@ function homeProjects(){
    text:'Arrange two different harvested cuttings beside your letters. Select one and choose Bookmark. Save the design, then rest for 8 hours in the aft bunk.',
    tip:!save.pressings?.length?'Plant and water the window garden first.':'Different colours or openings count. Your first bookmark of each species also earns a loom dye.',
    actions:[['Bedside flowers',edit('nightGarden')],['Window garden',()=>backHome('garden')]]},
+  {id:'inscribe',name:'Written in glass',place:'Aft bunk · Picture rail',prize:'1 seed and 1 dye',
+   path:'M3 19L8 8L16 14L21 4M3 16V22M1 19H5M8 5V11M5 8H11M16 11V17M13 14H19M21 1V7M18 4H24',
+   text:'Choose a planet or other discovery as the subject of a field print. Choose Etch stars and create your own constellation on the glass. Place at least four stars, then save the design.',
+   tip:save.finds.length?'Choose a survey from Subject. If a photo is on display, choose Show field print first.':'Scan a target in flight first. In its Atlas entry, choose Frame print.',
+   actions:[['Field print',edit('fieldEuropa')],['Atlas',()=>backHome('journal')]]},
   {id:'fieldEdition',name:'Field edition',place:'Aft bunk · Field prints',prize:'1 yarn + 1 seed',
    path:'M4 3H20V21H4ZM7 17H17M17 10A5 5 0 1 1 7 10A5 5 0 1 1 17 10',
    text:'Frame one of your surveys. Write a caption, mount the print on your own woven cloth and save it above the bunk.',
@@ -134786,7 +134793,7 @@ function printGlazing(g){
  const reflection={value:null},strength={value:.03},haze={value:.68}
  const layer=cabinShader({
   transparent:true,depthWrite:false,
-  uniforms:{reflection,strength,haze},
+  uniforms:{reflection,strength,haze,inscription:{value:false},cutting:{value:null},leaf:{value:new T.Color()},frost:{value:.26},railDepth:{value:null},depthFit:{value:new T.Vector2()},travel:{value:V()}},
   vertexShader:`
    varying vec3 sight;
    varying vec2 address,gap;
@@ -134800,8 +134807,13 @@ function printGlazing(g){
   fragmentShader:`
    varying vec3 sight;
    varying vec2 address,gap;
-   uniform sampler2D reflection;
-   uniform float strength,haze;
+   uniform sampler2D reflection,railDepth;
+   uniform vec2 depthFit;
+   uniform vec3 travel;
+   uniform float strength,haze,frost;
+   uniform sampler2D cutting;
+   uniform vec3 leaf;
+   uniform bool inscription;
    void main(){
     vec3 v=normalize(sight);
     float mu=abs(v.z);
@@ -134811,12 +134823,34 @@ function printGlazing(g){
     float bevel=1.-smoothstep(.0003,.0016,abs(d-.004));
     // A second, softer return through 3 mm of crown glass.
     vec2 offset=-v.xy*.006/sqrt(1.51*1.51-1.+mu*mu)/vec2(4.4,1.26);
-    vec3 front=texture2D(reflection,address,haze).rgb;
-    vec3 back=texture2D(reflection,address+offset,haze+.57).rgb;
+    // Reproject from the last complete frame, once for the wall
+    // and once to refine depth near the moving figure.
+    vec2 delta=travel.xy+(address-.5)*travel.z;
+    vec2 at=address;
+    if(dot(delta,delta)>0.){
+     for(int i=0;i<2;i++)at=address+delta*(depthFit.x+depthFit.y*texture2D(railDepth,at).r);
+    }
+    vec3 front=texture2D(reflection,at,haze).rgb;
+    vec3 back=texture2D(reflection,at+offset,haze+.57).rgb;
     float fresnel=strength+(1.-strength)*min(1.,strength*30.)*pow(1.-mu,5.);
     vec3 tint=vec3(.81,.96,.91);
     vec3 light=fresnel*mix(front,back*mix(vec3(1.),tint,.54+rim*.44),.44)+.012*rim*tint+.067*bevel*tint;
     float opacity=min(.97,fresnel+.34*rim+.015);
+    if(inscription){
+     // Millimetre mask in pane coordinates. Opposing slopes pick up
+     // the warm room and the cooler return from the observation glass.
+     vec2 uv=gap/vec2(.844,.974)+.5;
+     vec2 stepUV=vec2(.9/844.,.9/974.);
+     float cut=texture2D(cutting,uv).a;
+     float shoulder=texture2D(cutting,uv+stepUV).a-texture2D(cutting,uv-stepUV).a;
+     vec3 glint=texture2D(reflection,at+vec2(.003,.062),haze+1.4).rgb;
+     vec3 gilded=leaf*(.32+.39*mu+1.65*glint)+vec3(.27,.19,.09)*pow(1.-mu,2.);
+     vec3 silver=vec3(.59,.69,.73)*(.73+.54*front);
+     vec3 face=mix(gilded,silver,frost)*(.86+.46*shoulder);
+     float coat=cut*(.96-.29*frost);
+     light=light*(1.-coat)+face*coat;
+     opacity=mix(opacity,1.,coat);
+    }
     gl_FragColor=vec4(light/opacity,opacity);
    }`
  })
@@ -134834,6 +134868,197 @@ function printGlazing(g){
  }
  return pane
 }
+
+// Hand-cut lines and stars live on the cover glass, independently of
+// the paper or photograph behind it. Store points in millimetres from
+// the top left as [x,y,start of line]. The mask is rebuilt on edits only.
+function markFieldPane(frame,v){
+ const u=frame.pane.material.uniforms,stars=v.railStars||[]
+ u.inscription.value=stars.length>0
+ if(!stars.length){frame.starKey=null;return}
+ u.leaf.value.set(v.starLeaf||'#ffd38a')
+ u.frost.value=(v.starFrost??26)/100
+ const radius=v.starSize??13,line=v.starLine??3
+ const key=JSON.stringify([stars,radius,line])
+ if(key===frame.starKey)return
+ frame.starKey=key
+ if(!frame.burin){
+  frame.burin=canvas(844,974)
+  const map=new T.CanvasTexture(frame.burin.canvas)
+  map.anisotropy=4
+  u.cutting.value=map
+ }
+ const c=frame.burin
+ c.clearRect(0,0,844,974)
+ c.fillStyle=c.strokeStyle='#fff'
+ c.lineWidth=line;c.lineCap='round';c.lineJoin='round'
+ c.beginPath()
+ for(let i=0;i<stars.length;i++){
+  const [x,y,start]=stars[i]
+  if(start||!i)c.moveTo(x,y)
+  else c.lineTo(x,y)
+ }
+ c.stroke()
+ for(const [x,y,start] of stars){
+  const r=radius*(start?1.22:.82)
+  c.clearRect(x-r*.68,y-r*.68,r*1.36,r*1.36)
+  c.beginPath()
+  for(let j=0;j<8;j++){
+   const angle=j*pi/4,rad=j%2?r*.28:r
+   c.lineTo(x+rad*Math.cos(angle),y+rad*Math.sin(angle))
+  }
+  c.closePath();c.fill()
+  if(start){
+   c.beginPath();c.arc(x,y,r*.675,0,2*pi)
+   c.lineWidth=Math.max(1,line*.55);c.stroke()
+  }
+ }
+ u.cutting.value.needsUpdate=true
+}
+function inscribing(){
+ return refit?.view==='inscribe'&&fieldFrames.has(refit.id)
+}
+function inscriptionEye(){
+ const {f}=fieldFrames.get(refit.id)
+ const b=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
+ const w=mobile?innerWidth:b.left,h=mobile?b.top-92:innerHeight-92
+ const dist=Math.max(1.08,.957*innerHeight/Math.max(154,w),1.09*innerHeight/Math.max(158,h))
+ standAt(f.position.x,f.position.y,berth.position.z+4.201-dist,pi,0)
+ return 53.13
+}
+function inscriptionStroke(e,begin){
+ const r=refit,frame=fieldFrames.get(r.id)
+ if(!begin&&r.pick?.burin!==e.pointerId)return true
+ aimRefit(e)
+ const hit=picker.intersectObject(frame.pane,false)[0]
+ const hint=$('#fitNote')
+ if(!hit){
+  if(begin)hint.textContent='Tap inside the glass to add a star.'
+  return true
+ }
+ const x=Math.round(hit.uv.x*844),y=Math.round((1-hit.uv.y)*974)
+ const v=r.parts[r.id]||{},stars=v.railStars||[]
+ const near=Math.max(innerWidth<=700?31:18,(v.starSize??13)*1.52)
+ if(begin){
+  let j=-1,best=near+10
+  for(let i=0;i<stars.length;i++){
+   const d=Math.hypot(stars[i][0]-x,stars[i][1]-y)
+   if(d<best){best=d;j=i}
+  }
+  if(r.starTool==='erase'){
+   if(j<0){hint.textContent='Tap the star to remove it.';return true}
+   recordFinish()
+   const first=stars[j][2]
+   stars.splice(j,1)
+   if(first&&stars[j])stars[j][2]=1
+   markFieldPane(frame,v);inscriptionPanel()
+   return true
+  }
+  if(j<0&&stars.length>=64){hint.textContent='All 64 stars are set. Drag one or choose Erase.';return true}
+  r.pick={burin:e.pointerId,j,dx:j<0?0:stars[j][0]-x,dy:j<0?0:stars[j][1]-y}
+ }
+ const a=r.pick,px=clamp(x+a.dx,32,812),py=clamp(y+a.dy,32,942)
+ if(a.j>=0&&stars[a.j][0]===px&&stars[a.j][1]===py)return true
+ // Leave a finger target for both stars, even at the largest radius.
+ if(stars.some(([sx,sy],i)=>i!==a.j&&Math.hypot(px-sx,py-sy)<49)){
+  hint.textContent='Leave a little more space between stars.'
+  return true
+ }
+ if(!a.marked){recordFinish();a.marked=true}
+ if(a.j<0){
+  a.j=stars.length
+  stars.push([px,py,Number(!a.j||r.starTool==='break')])
+  v.railStars=stars;r.parts[r.id]=v;r.starTool='line'
+ }else{
+  stars[a.j][0]=px;stars[a.j][1]=py
+ }
+ markFieldPane(frame,v)
+ hint.textContent=stars.length+' / 64 stars · Drag to position. Tap for the next star.'
+ return true
+}
+function inscriptionPanel(){
+ const r=refit,{id,parts}=r,v=parts[id]||{},stars=v.railStars||[]
+ const btn=(k,label,extra='')=>button('refit',label,'sub','data-cmd="'+k+'" '+extra)
+ const tool=(key,label)=>btn('printTool',label,'data-tool="'+key+'" aria-pressed="'+((r.starTool||'line')===key)+'"')
+ const tip=r.starTool==='erase'?'Tap a star to erase it.':r.starTool==='break'?'Tap the glass to begin a separate line.':
+  stars.length?'Drag stars to move them. Tap to extend the line.':'Tap the glass to draw your own constellation.'
+ card('Written in glass','<div class="tiny">Frame 0'+(fieldFrames.get(id).i+1)+' · '+stars.length+' / 64 stars</div>'+
+  '<div class="refitNav">'+tool('line','Join')+tool('break','New line')+tool('erase','Erase')+'</div>'+
+  '<div class="refitBody"><div class="wallTools">'+
+  '<div class="refitNav"><label>Leaf <input type="color" data-shade="starLeaf" value="'+esc(v.starLeaf||'#ffd38a')+'"></label>'+btn('day','Daylight')+btn('evening','Lamplight')+'</div>'+
+  finishDial('starSize','Star radius',6,24,1,v.starSize??13,1,' mm')+
+  finishDial('starLine','Stroke',1,7,1,v.starLine??3,1,' mm')+
+  finishDial('starFrost','Frost',0,100,1,v.starFrost??26,1,'%')+
+  '</div><small id="fitNote" aria-live="polite">'+tip+'</small></div>'+
+  '<div class="refitNav">'+btn('printBack','Frame')+btn('printClear','Clear',stars.length?'':'disabled')+btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled'))+'</div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save design'+oilCost(parts),'primary','data-cmd="save"')+'</div>','bespoke deckJoin')
+ for(const input of $('#shop').querySelectorAll('input')){
+  let held=false
+  input.oninput=()=>{
+   if(!held)recordFinish()
+   held=true
+   const {prop,shade,unit}=input.dataset
+   if(prop)input.previousElementSibling.value=input.value+unit
+   const style=parts[id]??={}
+   style[prop||shade]=prop?+input.value:input.value
+   markFieldPane(fieldFrames.get(id),style)
+  }
+  input.onblur=input.onchange=()=>{held=false}
+ }
+}
+function inscriptionPrize(){
+ if(life.jobs.includes('inscribe'))return
+ for(const [id,{i}] of fieldFrames){
+  const v=save.interiors[id]
+  if(!v?.railStars||!save.finds.includes(v.subject)||life.frames[i]&&!v.hidePhoto)continue
+  if(new Set(v.railStars.map(([x,y])=>x+','+y)).size<4)continue
+  life.jobs.push('inscribe');save.seeds++;save.loom.dye++
+  return 'Written in glass · +1 seed and 1 dye'
+ }
+}
+// Clip the glass itself before reflecting the room. An edge-on print
+// often takes up just a sliver of the screen and the gaps between panes
+// are solid oak. Keep the crop in metres on the original shared rail.
+function printCrop(pane,frustum){
+ const {width,height}=pane.geometry.parameters
+ let poly=[]
+ for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]])poly.push(V(x*width/2,y*height/2,0).applyMatrix4(pane.matrixWorld))
+ for(const plane of frustum.planes){
+  if(!poly.length)return
+  const next=[]
+  let a=poly.at(-1),u=plane.distanceToPoint(a)
+  for(const b of poly){
+   const v=plane.distanceToPoint(b)
+   if((u>=0)!==(v>=0))next.push(a.clone().lerp(b,u/(u-v)))
+   if(v>=0)next.push(b)
+   a=b;u=v
+  }
+  poly=next
+ }
+ if(!poly.length)return
+ return new T.Box3().setFromPoints(poly)
+}
+// Only the capture camera looks through these apertures. Shadows,
+// interaction rays and the wearer's direct view retain their own bounds.
+function printSight(cam,crops,d){
+ const p=cam.position,planes=[]
+ for(const {min,max} of crops){
+  const l=(min.x-p.x)/d,r=(max.x-p.x)/d,b=(min.y-p.y)/d,t=(max.y-p.y)/d
+  planes.push([l,r,b,t,Math.hypot(1,l),Math.hypot(1,r),Math.hypot(1,b),Math.hypot(1,t)])
+ }
+ const sphere=new T.Sphere()
+ return m=>{
+  if(!m.isMesh||!m.frustumCulled||m.isSkinnedMesh||m.morphTargetInfluences||m.isBatchedMesh)return false
+  const bound=m.isInstancedMesh?m:m.geometry
+  if(!bound.boundingSphere)bound.computeBoundingSphere()
+  sphere.copy(bound.boundingSphere).applyMatrix4(m.matrixWorld)
+  const a=sphere.center,h=sphere.radius,x=a.x-p.x,y=a.y-p.y,z=p.z-a.z
+  for(const k of planes){
+   if(x>=k[0]*z-h*k[4]&&x<=k[1]*z+h*k[5]&&y>=k[2]*z-h*k[6]&&y<=k[3]*z+h*k[7])return false
+  }
+  return true
+ }
+}
 function reflectPrintRail(){
  if(!fieldFrames.size)return
  const p=cabinEye.position,z=berth.position.z+4.201,d=z-p.z
@@ -134842,15 +135067,29 @@ function reflectPrintRail(){
  const {cam,vp,frustum}=s
  cabinEye.updateMatrixWorld()
  frustum.setFromProjectionMatrix(vp.multiplyMatrices(cabinEye.projectionMatrix,cabinEye.matrixWorldInverse))
- let seen=false
+ const crops=[]
  for(const {pane} of fieldFrames.values()){
+  const u=pane.material.uniforms
+  if(!pane.visible||(!u.strength.value&&!u.inscription.value))continue
   pane.updateWorldMatrix(true,false)
-  if(pane.material.uniforms.strength.value&&frustum.intersectsObject(pane))seen=true
+  const crop=printCrop(pane,frustum)
+  if(crop)crops.push(crop)
  }
- if(!seen)return
+ if(!crops.length)return
  const now=performance.now(),night=cabinEvening(),move=p.distanceToSquared(s.pos)
  const lamp=alcove.lamp.light.intensity
- if(s.target&&s.night===night&&s.lamp===lamp&&now-s.last<(move<.000001?415:78)&&move<.006)return
+ // Leave space for the mip footprint and shifting the view at the
+ // sampled depth. A newly exposed print always gets a fresh capture.
+ const prior=cam.position.z-z,scale=(prior-d)/d
+ const dx=s.pos.x-p.x-p.x*scale,dy=s.pos.y-p.y+(1.83-p.y)*scale
+ const margin=Math.max(Math.abs(dx)+2.2*Math.abs(scale),Math.abs(dy)+.63*Math.abs(scale))
+ if(s.target&&s.night===night&&s.lamp===lamp&&now-s.last<(move<.000001?415:156)&&move<.018&&margin<.139&&
+    crops.every(c=>s.bounds.some(b=>b.containsBox(c.clone().expandByScalar(margin))))){
+  for(const {pane} of fieldFrames.values())pane.material.uniforms.travel.value.set(dx/4.4,dy/1.26,scale)
+  return
+ }
+ s.bounds=crops.map(c=>c.clone().expandByScalar(.16))
+ const apertures=s.bounds.map(b=>b.clone().expandByScalar(.12))
  const target=s.target??=paneTarget(576,166)
  const near=d+.002,k=near/d
  cam.position.set(p.x,p.y,z+d)
@@ -134874,10 +135113,15 @@ function reflectPrintRail(){
   beyondEye.projectionMatrixInverse.copy(beyondEye.projectionMatrix).invert()
   renderer.render(sky,beyondEye);renderer.clearDepth()
   renderer.render(space,beyondEye);renderer.clearDepth()
-  drawFittings(cam,null,null,target)
+  drawFittings(cam,printSight(cam,apertures,d),passageSight(cam.position),target)
  }finally{
   for(const {pane} of fieldFrames.values()){
-   pane.visible=true;pane.material.uniforms.reflection.value=target.texture
+   pane.visible=true
+   const u=pane.material.uniforms
+   u.reflection.value=target.texture
+   u.railDepth.value=target.depthTexture
+   u.travel.value.set(0,0,0)
+   u.depthFit.value.set(1-d/cam.near,d*(1/cam.near-1/cam.far))
   }
   if(dress)showSurveyKit(false)
   renderer.setRenderTarget(original);renderer.shadowMap.autoUpdate=auto
@@ -135384,6 +135628,7 @@ function syncFieldPrints(d){
   const u=frame.pane.material.uniforms
   u.strength.value=(v.reflection??3)/100
   u.haze.value=(v.printHaze??17)*.04
+  markFieldPane(frame,v)
   shapeRails(frame.g,v)
   drawFieldPrint(frame,fieldSubject(id,v),v)
  }
@@ -135412,7 +135657,7 @@ function fieldPrintControls(id,v,select,btn){
  save.textiles.forEach((t,n)=>rolls['r'+n]='Handwoven · '+(n+1))
  const tint=(k,name,c)=>'<label>'+name+' <input type="color" aria-label="'+name+'" data-seam="'+k+'" value="'+esc(v[k]||c)+'"></label>'
  const wide=refit.view==='printRail',o=fieldSubject(id,v),note=framedEntry(o,v)
- return '<div class="shamTools"><div class="refitNav">'+btn('printView',wide?'Close view':'All three frames')+
+ return '<div class="shamTools"><div class="refitNav">'+btn('printStars','Etch stars')+btn('printView',wide?'Close view':'All three frames')+
   (photo?btn('printSwap',show?'Show field print':'Show photo','sub',getPhoto(photo)?'':'disabled'):'')+'</div>'+
   (photo&&!getPhoto(photo)?'<small>Photo unavailable on this browser. Hang a new one from the album.</small>':'')+
   (wide?'<small>Drag a frame along the rail. Leave 4 cm between frames.</small>':'')+
@@ -164792,6 +165037,7 @@ function fitSelection(id,focus=false){
 }
 const finishDial=(k,name,lo,hi,step,value,factor=1,unit='')=>'<label class="dial">'+name+' <output>'+(step*factor<1&&factor===1?value:Math.round(value*factor))+unit+'</output><input aria-label="'+name+'" data-prop="'+k+'" type="range" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+value+'" data-k="'+factor+'" data-unit="'+unit+'"></label>'
 function refitPanel(){
+ if(inscribing())return inscriptionPanel()
  if(refit.id==='filterLight'&&refit.foot!=null)return feetPanel()
  if(refit.id==='seedCase')return seedCasePanel()
  if(refit.id==='sheaf')return sheafPanel()
@@ -165203,7 +165449,15 @@ function refitCommand(el){
  if(bedBooks.includes(id)&&cmd==='letterEye'){letterEye(refit.view!=='letterMacro');return refitPanel()}
  if(id===nightStandID&&cmd.startsWith('night'))return nightCommand(cmd,el)
  if(fieldFrames.has(id)&&cmd.startsWith('print')){
-  if(cmd==='printView')fieldView(r.view!=='printRail')
+  if(cmd==='printStars'){r.view='inscribe';r.starTool='line'}
+  else if(cmd==='printBack'){r.pick=null;fieldView(false)}
+  else if(cmd==='printTool')r.starTool=el.dataset.tool
+  else if(cmd==='printClear'){
+   recordFinish()
+   delete parts[id].railStars
+   markFieldPane(fieldFrames.get(id),parts[id])
+  }
+  else if(cmd==='printView')fieldView(r.view!=='printRail')
   else {
    recordFinish()
    const key=cmd==='printSwap'?'hidePhoto':'hideKeys'
@@ -165563,7 +165817,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),glazingBonus(),tideReward(),stillLifeBonus(),pairBonus(),linenBonus(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -165681,6 +165935,7 @@ function refitCommand(el){
   const locked=keepLightView(key)
   if(!locked)r.lightView=null
   const reshaping=r.needle?.plump&&scatters.has(key)&&!old?.away?r.needle:null
+  if(inscribing()&&r.id!==key)refitView(fittingsByName.get(key).view)
   if(r.view==='slipCut'&&r.id!==key){r.etch=null;refitView(fittingsByName.get(key).view)}
   const switchRoom=fittingsByName.get(r.id).room!==fittingsByName.get(key).room
   if(r.id!==key){
@@ -165766,6 +166021,7 @@ function aimRefit(e){
  picker.far=11
 }
 function selectFitting(e){
+ if(inscribing())return inscriptionStroke(e,true)
  if(shapingDeck())return tracePolish(e,true)
  if(refit.id===pendantID)return gripPendant(e)
  if(refit.damask||refit.decal||refit.joinPage)return
@@ -165857,6 +166113,7 @@ function selectFitting(e){
  }
 }
 function moveFitting(e){
+ if(inscribing())return inscriptionStroke(e,false)
  if(shapingDeck())return tracePolish(e,false)
  if(refit.id===pendantID)return movePendant(e)
  if(refit.id===stepID)return
@@ -165905,6 +166162,12 @@ function moveFitting(e){
  return true
 }
 function chooseFitting(e){
+ if(inscribing()){
+  const changed=refit.pick?.marked
+  refit.pick=null
+  if(changed)inscriptionPanel()
+  return
+ }
  if(shapingDeck()){refit.pick=null;return}
  if(refit.decal)return
  if(refit.id===pendantID)return releasePendant(e)
@@ -166126,7 +166389,7 @@ function refitLens(camera){
   return
  }
  if(refit?.oil?.rub)return rubLens(camera)
- if(bootEdit||refit?.view==='lockerDeck'||refit?.view==='lockerTag'||refit?.view==='lockerGrip'||refit?.paintLight||refit?.view==='quiltCut'||refit?.view==='quiltBed'||refit?.view==='quiltCuff'||refit?.view==='letterMacro'||refit?.view==='bindings'||refit?.view==='nightReader'||refit?.view==='nightBottle'||refit?.view==='nightGarden'||refit?.view==='woodDetail'&&fieldFrames.has(refit.id)||refit?.view==='printRail'||refit?.view==='printProof'||refit?.id===cookRailID||refit?.id===croftID){
+ if(bootEdit||refit?.view==='lockerDeck'||refit?.view==='lockerTag'||refit?.view==='lockerGrip'||refit?.paintLight||refit?.view==='quiltCut'||refit?.view==='quiltBed'||refit?.view==='quiltCuff'||refit?.view==='letterMacro'||refit?.view==='bindings'||refit?.view==='nightReader'||refit?.view==='nightBottle'||refit?.view==='nightGarden'||refit?.view==='woodDetail'&&fieldFrames.has(refit.id)||inscribing()||refit?.view==='printRail'||refit?.view==='printProof'||refit?.id===cookRailID||refit?.id===croftID){
   const el=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
   camera.setViewOffset(innerWidth,innerHeight,mobile?0:(innerWidth-el.left)/2,mobile?(innerHeight-el.top-92)/2:-46,innerWidth,innerHeight)
   return
@@ -175610,6 +175873,7 @@ function laneGap(j,x,z){
  return gap
 }
 function clearPetLine(w,x,z){
+ if(crossesJamb(w,x,z))return false
  const n=Math.ceil(Math.hypot(x-w.x,z-w.z)/.08)
  for(let i=1;i<=n;i++){
   const u=w.x+(x-w.x)*i/n,v=w.z+(z-w.z)*i/n
@@ -175845,7 +176109,22 @@ function gatherWalkers(){
   if(w.state==='walk')neighbours.push(w)
  }
 }
+// A sampled diagonal can miss the narrow corner at the mouth of a
+// hatch. Test both sides of every width transition on the segment.
+const sillDepths=[foreDoor-.47,5.56,7.89,aftDoor+.47]
+function crossesJamb(w,x,z){
+ if(w.z===z)return false
+ for(const at of sillDepths){
+  const t=(at-w.z)/(z-w.z)
+  if(t<0||t>1)continue
+  for(const f of [Math.max(0,t-.000001),Math.min(1,t+.000001)]){
+   if(!walkable(w.x+(x-w.x)*f,w.z+(z-w.z)*f))return true
+  }
+ }
+ return false
+}
 function lineOnDeck(w,x,z){
+ if(crossesJamb(w,x,z))return false
  const n=Math.max(1,Math.ceil(Math.hypot(x-w.x,z-w.z)/.066))
  for(let i=1;i<=n;i++)if(!walkable(w.x+(x-w.x)*i/n,w.z+(z-w.z)*i/n))return false
  return true
@@ -175905,6 +176184,9 @@ function sharedStride(w,g,d,k,dt){
   if(!lineOnDeck(w,end.x,end.z))continue
   // A detour cannot leave its original waypoint behind a bulkhead.
   if(i&&!lineOnDeck(end,g.x,g.z))continue
+  // This frame may end short of the lookahead point. If a neighbour
+  // moves away we resume the direct route from the actual footfall.
+  if(i&&test>advance&&crossesJamb({x:w.x+x*advance,z:w.z+z*advance},g.x,g.z))continue
   score=merit;best={x,z}
  }
  return best||{wait:true}
@@ -183811,7 +184093,7 @@ function drawFittings(cam,hidden,screened,target=reflected){
  const soft=cam!==cabinEye&&target.width<=576
  coatProjection(cam,focal)
  renderer.renderBufferDirect=function(c,s,g,m,o,group){
-  if(c===cabinEye&&(hidden?.(o)||screened?.(o)))return
+  if(c===cam&&(hidden?.(o)||screened?.(o)))return
   const idx=g.index,p=g.attributes.position
   if(c===cam&&m.coatSample){
    const locks=!!g.attributes.radius
