@@ -1234,6 +1234,25 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
 #shop.lapStitch .pinRow label{font-size:12px}
 #shop.lapStitch:has(#pinSize){gap:7px}
 #shop.lapStitch:has(#pinSize) #lapNote{margin:4px 0}
+#shop.bespoke.starThread{width:338px;overflow-y:auto;gap:11px}
+#shop.starThread .routeActions,#shop.starThread .routeTitle{display:flex;align-items:center;gap:9px;justify-content:space-between;min-width:0}
+#shop.starThread button:not(.close){flex:1}
+#shop.starThread [aria-pressed=true]{color:#ffdfa7;background:#67481b80;border-color:#eabc75}
+#shop.starThread .routeActions button{padding-inline:7px}
+.dialog.record [data-a=sewnHome]{margin:9px 8px 8px 0}
+#shop.starThread select{flex:1;min-width:0;font-size:13px;border:1px solid #bad6d54d;border-radius:8px;background:#1e2e37;padding:7px;color:#f1f7f6}
+#shop.starThread .routeActions span,#shop.starThread .routeTitle span{font-size:12px;color:#acd5d2}
+#shop.starThread .routeTitle strong{font-size:18px;color:#ffdfae}
+#shop.starThread small{margin:0;line-height:1.5}
+#shop.starThread #routeTip{color:#acdcd2}
+#shop.starThread .routeActions label{display:flex;align-items:center;gap:9px;font-size:13px}
+#shop.starThread .roseDial{display:grid;align-items:center;grid-template-columns:50px 1fr 52px;gap:8px;font-size:13px}
+#shop.starThread .roseDial output{text-align:right;color:#ffdead}
+#shop.starThread .roseDial input{margin:0;width:100%;accent-color:#ffdb9d}
+#pinSky.threadMap button:after{display:none}
+#pinSky.threadMap button:before{inset:3px;border-color:#fff3c4bd;border-style:dashed}
+#pinSky.threadMap button[aria-pressed=true]:before{inset:0;border-color:#fff5cb;border-style:solid;box-shadow:0 0 5px #5c341e,inset 0 0 3px #5c341e}
+@media(max-width:700px){#shop.bespoke.starThread{width:auto;gap:7px;max-height:48dvh}#shop.starThread button{font-size:12px}#shop.starThread small{font-size:12px}}
 #pinSky{position:fixed;inset:0;pointer-events:none}
 #pinSky button{position:absolute;top:0;left:0;width:36px;height:36px;min-height:0;min-width:0;padding:0;pointer-events:auto;background:none;border:none;box-shadow:none;transition:none;touch-action:manipulation}
 #pinSky button:before,#pinSky button:after{content:"";position:absolute;inset:6px;border:1px solid #ffecac;border-radius:50%;box-shadow:0 0 3px #57350e,inset 0 0 3px #57350e}
@@ -85909,6 +85928,7 @@ function drawCabin(dt){
  focusCrewel()
  focusNeedlework()
  focusSilk()
+ if(refit?.routeSew)placeThreadStars()
  if(refit?.lap?.pins)pinPositions(refit.lap)
  if(refit?.clothPage==='crewel')markCrewel()
  if(refit?.trim?.shape)dropGuide()
@@ -93766,6 +93786,7 @@ function homeAction(a,el){
  case 'raiseGuide':requestLift();break
  case 'stackList':stackPicker();break
  case 'taskSwitch':case 'taskFocus':switchTask(a==='taskFocus');break
+ case 'sewnHome':openStellarThread(+el.dataset.id);break
  case 'carrySeat':stitchAtSeat();break
  case 'readingList':guidePicker();break
  case 'openGuide':{
@@ -108951,7 +108972,7 @@ function seatMenu(a){
   home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('support',seatPose?.recline?'Sit up':'Lean back')+button('fireTouch','Stroke','sub','hidden')+button('fireInvite','Together')+button('sidePortrait','Portrait')+button('woolMove',seatPose?.wool?'Fold away':'Tuck in')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
   return
  }
- home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(!save.interiors?.aftPillow?.away?button('carrySeat','Stitch cushion'):'')+(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+stackButton()+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):tableCrumble()?['Eat crumble · 1/3','Next spoon · 2/3','Finish · 3/3'][spoonCount(tableCrumble())]:'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
+ home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(!save.interiors?.aftPillow?.away?button('carrySeat','Stitch cushion'):'')+(sewnRoutes(save.interiors).length?button('sewnHome','Read stitches'):'')+(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+stackButton()+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):tableCrumble()?['Eat crumble · 1/3','Next spoon · 2/3','Finish · 3/3'][spoonCount(tableCrumble())]:'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
 }
 function standUp(){
  unloadRest()
@@ -110092,7 +110113,7 @@ function homeProjects(){
    text:'Install a bedroom and plant a little garden under glass. Save your design, mist the leaves with 0.15 L of tank water and gather cuttings after 30 seconds.',
    tip:'Pick each numbered spot to shape the planting. Change the grow light and metalwork under Case. Visit again tomorrow for another harvest.',
    actions:fernRoom()?[['Design',()=>openWardian()]]:[['Rooms +',()=>backHome('rooms')]]},
-  foamTask(),flossJob(edit),lapJob(edit),pinLightJob(edit),
+  foamTask(),flossJob(edit),lapJob(edit),pinLightJob(edit),journeyJob(),
   {id:'byTheBook',name:'Coffee corner',place:'Side room · Window mount',prize:'1 dye + daily seed',
    path:'M3 6h14v7q0 6-7 6t-7-6zM17 8h2q5 1 1 5h-3M2 21h20M7 4l-1-2m5 2-1-2',
    text:'Add a bedroom or another room with a wide window mount. Place a seat and confirm. Set a table for 50 CR, change the coffee glaze and confirm. Sit down, lift the cup and sip.',
@@ -138053,7 +138074,7 @@ function tracePaw(e,p,pad){
  return line.points.every(pair=>pair.every(v=>v>=.065&&v<=.935))?line:null
 }
 const needleLimit=1200
-function threadBatch(pad){
+function threadBatch(pad,capacity=needleLimit+1120,sink=1.29){
  // A shared length of two-ply floss. Y runs along the stitch and Z
  // points out of the cover. Both ends dive into the punctures.
  const path=[],shades=[],triangles=[],sides=8,steps=12
@@ -138063,7 +138084,7 @@ function threadBatch(pad){
   for(let k=0;k<sides;k++){
    const a=tau*k/sides,ply=Math.cos(2*a-2*tau*t)
    const r=(.85+.14*ply)*(.62+.38*pull)
-   path.push(r*Math.cos(a),y,r*Math.sin(a)-1.29*(1-pull))
+   path.push(r*Math.cos(a),y,r*Math.sin(a)-sink*(1-pull))
    const light=(.44+.56*pull)*(.84+.16*ply)*(.83+.17*Math.sin(a))
    shades.push(light,light,light)
    if(j<steps){
@@ -138076,7 +138097,7 @@ function threadBatch(pad){
  strand.setAttribute('position',new T.Float32BufferAttribute(path,3))
  strand.setAttribute('color',new T.Float32BufferAttribute(shades,3))
  strand.setIndex(triangles);strand.computeVertexNormals()
- const m=new T.InstancedMesh(strand,new T.MeshStandardMaterial({roughness:.74,vertexColors:true}),needleLimit+1120)
+ const m=new T.InstancedMesh(strand,new T.MeshStandardMaterial({roughness:.74,vertexColors:true}),capacity)
  m.frustumCulled=false;m.receiveShadow=true;m.userData.fibres=true
  pad.frame.add(m)
  return m
@@ -138160,6 +138181,7 @@ function syncNeedle(pad,v){
  const key=JSON.stringify([pad.shape,v.loopTint,v.welt,v.edge,v.teeth,v.boxThread,v.boxPitch,v.boxCross,lines,edit?.adjust||edit?.fold!=null?null:edit?.trail,edit?.progress,edit?.draft])
  if(pad.last===key)return
  pad.last=key
+ compassSilk(pad,lines)
  const batch=pad.batch??=threadBatch(pad),unit=new T.Matrix4(),dye=new T.Color()
  let count=0
  const side=V(),up=V(),centre=V()
@@ -138616,6 +138638,7 @@ function pillowGrip(event,phase){
  }
 }
 function frameScatter(){
+ if(refit.routeSew)return threadView()
  if(refit.lap)return lapFrame(refit.lap)
  const e=refit.needle
  if(e?.floss)return flossFrame(scatters.get(refit.id))
@@ -138842,6 +138865,7 @@ function pinchCoverPointer(pad,v,e,event,phase,point){
  needleCard()
 }
 function needleCard(){
+ if(refit.routeSew)return routeSewPanel()
  const {parts,id,needle:e}=refit,pad=scatters.get(id),v=parts[id]||{}
  if(e.floss)return flossPanel(pad,v,e)
  if(e.rub)return patinaCard(pad,v,e)
@@ -139117,6 +139141,7 @@ function needleCommand(cmd,el){
  e.notice='';needleCard();return true
 }
 function needlePointer(event,phase){
+ if(refit.routeSew)return
  if(refit.lap)return lapPointer(refit.lap,event,phase)
  if(refit.needle.plump)return pillowGrip(event,phase)
  const {id,needle:e}=refit,pad=scatters.get(id),v=refit.parts[id]||{}
@@ -139686,6 +139711,7 @@ function lapCommand(l,cmd){
   if(cmd==='lapKeep'){
    recordFinish()
    const v=refit.parts[pad.id]??={}
+   if(line.catalogue)line.stations=l.stops.map((k,i)=>(l.stops[i+1]??line.points.length)-1)
    if(line.points.length)v.stitches=[...v.stitches||[],line]
    if(l.carry&&l.carry.tint!==l.carry.original)v.loopTint=l.carry.tint
   }
@@ -139923,7 +139949,7 @@ function pinLightJob(edit){
   path:'M3 16L7 7L14 14L21 6M5 7H9M7 5V9M12 14H16M14 12V16M19 6H23M21 4V8M1 16H5M3 14V18',
   text:'Choose a field of stars and draw your own pattern through the lights. Each star shows its distance from the Sun. Neighbours in the sky can be far apart in space.',
   tip:'Join four different stars for one dye. Try a different starting star, or put three or more stars on your wall chart to bring them to the sofa.',
-  actions:[save.interiors?.aftPillow?.away?['Restore aft cushion',edit('aftPillow')]:['Trace stars',edit('aftPillow','pinOpen')],['Wall chart',edit('skyPlate')]]}
+  actions:[save.interiors?.aftPillow?.away?['Restore aft cushion',edit('aftPillow')]:['Trace stars',edit('aftPillow','pinOpen')],['Wall chart',edit('skyPlate')],...(sewnRoutes(save.interiors).length?[['Read stitches',()=>openStellarThread()]]:[])]}
 }
 function pinLightPrize(){
  if(life.jobs.includes('skyNeedle'))return ''
@@ -140026,6 +140052,384 @@ function pinStatus(l){
  const detail=latest.label+' from the Sun'
  if(n>=4)return detail+' · '+(life.jobs.includes('skyNeedle')?n+' stars':'Save for dye')
  return detail+' · '+n+' of 4 stars'
+}
+
+// Keep the waypoint on the original line. Saving a different chart or
+// removing an unrelated line cannot move a survey mark to another star.
+function sewnStars(line){
+ if(!line.punch||!line.catalogue)return []
+ const points=line.stations||line.stars
+ const result=[]
+ for(const [i,id] of line.catalogue.entries()){
+  if(!wallField.has(id)||result.some(p=>p.id===id))continue
+  // Earlier plain running stitches have no stop indices. The two ends
+  // are known, but intermediate lengths cannot be inferred from the IDs.
+  const k=points?.[i]??(i===0?0:i===line.catalogue.length-1?line.points.length-1:-1)
+  const uv=line.points[k]
+  result.push({id,uv,star:byId.get(id)})
+ }
+ return result
+}
+function sewnRoutes(parts){
+ const rows=[]
+ for(const [id,title] of scatterCuts){
+  const v=parts?.[id]
+  if(v?.away)continue
+  for(const [i,line] of (v?.stitches||[]).entries()){
+   const stops=sewnStars(line)
+   if(stops.length)rows.push({id,title,i,line,stops})
+  }
+ }
+ return rows
+}
+function roseWidth(pad,uv){
+ const w=.574*pad.width,h=.604*pad.height
+ return Math.min(64,Math.floor(2000*(Math.min(w*(Math.min(uv[0],1-uv[0])-.009),h*(Math.min(uv[1],1-uv[1])-.009))-.003)))
+}
+function journeyJob(){
+ const lines=sewnRoutes(save.interiors)
+ const ids=new Set(lines.flatMap(row=>row.stops.map(s=>s.id)))
+ const seen=[...ids].filter(id=>surveyed.has(id)).length
+ return {id:'starCompass',name:'Follow the thread',place:'Sofa · Flight & handwork',prize:'1 flax + 1 seed',
+  path:'M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9ZM5 5L9 7M19 5L15 7M19 19L15 17M5 19L9 17',
+  text:'Pick a star on a cushion you embroidered. Fly there and scan it. Come home to stitch a compass rose around its knot.',
+  tip:ids.size?seen+' of '+ids.size+' stars surveyed. Select a surveyed knot to choose its threads, size and direction. Save the first rose for flax and a seed.':'Start with Pinpoints of light. Connect at least two stars and save the cushion.',
+  actions:[...(lines.length?[['Read stitches',()=>openStellarThread()]]:[]),['Pinpoints of light',()=>cabinJobs('skyNeedle')]]}
+}
+function compassPrize(){
+ if(life.jobs.includes('starCompass'))return ''
+ if(!sewnRoutes(save.interiors).some(({line,stops})=>stops.some(p=>p.uv&&found(p.star)&&line.roses?.[p.id])))return ''
+ life.jobs.push('starCompass');save.loom.flax++;save.seeds++
+ return 'Follow the thread · +1 flax · +1 seed'
+}
+function starHomeButton(o){
+ if(!o.star||!found(o)||!sewnRoutes(save.interiors).some(r=>r.stops.some(p=>p.id===o.id)))return ''
+ return button('sewnHome','Back to stitches','sub','data-id="'+o.id+'"')
+}
+async function openStellarThread(starId){
+ if(travel||boarding)return tell('Finish the journey before returning to the sofa.')
+ if(refit)return tell('Save or discard the open design first.')
+ const saved=sewnRoutes(save.interiors)
+ const from=voyage.threadOrigin
+ let index=starId?saved.findIndex(r=>r.stops.some(p=>p.id===starId)):0
+ // A star can be sewn on several cushions. Prefer the line that launched
+ // this flight. A removed line falls back to any remaining occurrence.
+ if(starId&&from?.star===starId){
+  const origin=saved.findIndex(row=>row.id===from.id&&row.i===from.i&&row.line.catalogue.join()===from.path)
+  if(origin!==-1)index=origin
+ }
+ const chosen=saved[index]
+ if(!chosen)return tell('Save a star pattern in Pinpoints of light first.')
+ closePanel()
+ if(!cloth)await boardCabin()
+ else if(mode!=='cabin')enterCabin()
+ if(mode!=='cabin'||boarding)return
+ if(resting)standUp()
+ viewBefore=snapshot()
+ openRefit(chosen.id)
+ const rows=sewnRoutes(refit.parts)
+ const selected=starId?chosen.stops.findIndex(p=>p.id===starId):0
+ refit.needle={trail:-1}
+ refit.routeSew={rows,index,selected,detail:false,edit:false}
+ routeSewPanel()
+}
+function threadStop(){
+ const {rows,index,selected}=refit.routeSew
+ return {...rows[index],p:rows[index].stops[selected]}
+}
+function routeSewPanel(){
+ const r=refit.routeSew,{line,stops,p,id}=threadStop(),star=p.star
+ const seen=found(star),here=dist(star)<6*star.r
+ const buttonFor=(cmd,label,cl='sub',extra='')=>button('refit',label,cl,'data-cmd="route'+cmd+'" '+extra)
+ const marked=line.roses?.[p.id]
+ const distance=wallField.get(p.id).pc*PC/LY
+ const other=stops[r.selected>0?r.selected-1:1]
+ const apart=other?'From the Sun, '+esc(other.star.name)+' and '+esc(star.name)+' appear '+num(star.p.angleTo(other.star.p)*180/pi,1)+'° apart. They are '+num(star.p.distanceTo(other.star.p)/LY,1)+' ly apart in space.':''
+ const menu=(name,label,labels,i)=>'<select id="'+name+'" aria-label="'+label+'">'+labels.map((v,k)=>'<option value="'+k+'"'+(k===i?' selected':'')+'>'+v+'</option>').join('')+'</select>'
+ const covers=menu('routeCover','Saved pattern',r.rows.map(row=>row.title+' · '+(row.i+1)+' · '+esc(row.stops[0].star.name)),r.index)
+ const targets=menu('routeStar','Stitched star',stops.map(s=>esc(s.star.name)+(found(s.star)?' ✓':'')),r.selected)
+ const controls='<div class="routeActions">'+buttonFor('Look',r.detail?'Whole cushion':'Detail','sub',p.uv?'':'disabled')+buttonFor('Light',cabinEvening()?'Daylight':'Evening')+'</div>'
+ const status='<div class="routeTitle"><strong>'+esc(star.name)+'</strong><span>'+num(distance,1)+' ly from the Sun</span></div>'
+ const route=buttonFor('Go',here?(seen?'Read discovery':'Scan in flight'):'Fly to '+esc(star.name),'primary')
+ const message=!p.uv?'This early line has no position for that star. Add a new line to mark it.':!seen?'Scan this star in flight to unlock a compass rose.':marked?'Rose sewn · Adjust its colours or remove it.':'Survey complete · Stitch a rose around this star.'+(solved(star)?' Gold wire unlocked.':' Complete its quiz for gold wire.')
+ const mark=seen&&p.uv?buttonFor('Mark',marked?'Edit rose':'Stitch rose',here?'primary':'sub'):''
+ const body=r.edit?status+controls+roseDials(marked,buttonFor):
+  covers+'<div class="routeActions">'+targets+'<span>'+stops.filter(s=>found(s.star)).length+' / '+stops.length+' surveyed</span></div>'+
+  status+'<small>'+apart+'</small>'+controls+'<small id="routeTip">'+message+'</small>'+
+  '<div class="routeActions">'+route+mark+'</div>'
+ card(r.edit?'Compass rose':'Follow the thread',body,'bespoke starThread')
+ if(r.edit){
+  bindRose(marked)
+  return
+ }
+ $('#routeCover').onchange=e=>{
+  r.index=+e.target.value;r.selected=0;r.detail=false
+  refit.id=r.rows[r.index].id
+  routeSewPanel()
+ }
+ $('#routeStar').onchange=e=>selectThreadStar(+e.target.value)
+ if(r.detail)return
+ const layer=document.createElement('div')
+ layer.id='pinSky';layer.className='threadMap';home.append(layer)
+ for(const [i,s] of stops.entries()){
+  if(!s.uv)continue
+  const b=s.button=document.createElement('button')
+  b.type='button';b.hidden=true;b.dataset.knot=i;b.setAttribute('aria-label',s.star.name)
+  b.setAttribute('aria-pressed',String(r.selected===i))
+  b.innerHTML='<span>'+esc(s.star.name)+'</span>'
+  b.onclick=()=>selectThreadStar(i)
+  layer.append(b)
+ }
+}
+function selectThreadStar(i){
+ const r=refit.routeSew
+ r.selected=i
+ if(!threadStop().p.uv)r.detail=false
+ routeSewPanel()
+}
+function placeThreadStars(){
+ const r=refit.routeSew
+ if(r.edit||r.detail)return
+ cabinEye.updateMatrixWorld()
+ const pad=scatters.get(refit.id)
+ for(const s of r.rows[r.index].stops){
+  if(!s.uv)continue
+  const a=clothPoint(pad,s.uv,.004).applyMatrix4(pad.frame.matrixWorld).project(cabinEye)
+  s.button.style.transform='translate('+((1+a.x)*innerWidth*.5-18)+'px,'+((1-a.y)*innerHeight*.5-18)+'px)'
+  s.button.hidden=false
+ }
+}
+function threadView(){
+ const r=refit.routeSew,pad=scatters.get(refit.id)
+ const uv=r.detail?threadStop().p.uv:[.5,.5]
+ const point=clothPoint(pad,uv).applyQuaternion(pad.frame.quaternion).add(pad.frame.position)
+ const yaw=pad.frame.rotation.y+(r.detail?.285:.075)
+ const d=r.detail?.426:.919,k=r.detail?.34:.543
+ standAt(point.x-d*Math.cos(yaw),point.y+k*d,point.z+d*Math.sin(yaw),yaw-pi/2,-Math.atan(k))
+}
+function threadLens(camera){
+ const bounds=$('#shop').getBoundingClientRect(),top=92,mobile=innerWidth<=700
+ const w=mobile?innerWidth:bounds.left,h=Math.max(125,(mobile?bounds.top:innerHeight)-top)
+ const span=refit.routeSew.detail?Math.max(.20/w,.164/h)/.89:Math.max(.861/w,.784/h)/2.08
+ camera.fov=360/pi*Math.atan(innerHeight*span)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-top,innerWidth,innerHeight)
+}
+function roseDials(mark,buttonFor){
+ if(!mark)return '<small>The rose is lifted. Your original line remains in place.</small><div class="refitFoot">'+buttonFor('Undo','Undo')+buttonFor('Discard','Discard')+buttonFor('Keep','Save','primary')+'</div>'
+ const colour=(key,label)=>'<label>'+label+' <input aria-label="'+label+'" type="color" data-rose="'+key+'" value="'+mark[key]+'"></label>'
+ const dial=(key,label,min,max,unit='')=>'<label class="roseDial">'+label+'<input aria-label="'+label+'" type="range" min="'+min+'" max="'+max+'" data-rose="'+key+'" data-unit="'+unit+'" value="'+mark[key]+'"><output>'+mark[key]+unit+'</output></label>'
+ return '<div class="routeActions">'+colour('silk','Rays')+colour('trim','Border')+'</div>'+
+  dial('span','Width',28,roseWidth(scatters.get(refit.id),threadStop().p.uv),' mm')+dial('points','Points',4,12)+dial('angle','Turn',0,90,'°')+
+  '<div class="routeActions">'+(solved(threadStop().p.star)?buttonFor('Wire','Gold wire','sub','aria-pressed="'+!!mark.wire+'"'):'')+buttonFor('Undo','Undo')+buttonFor('Plain','Remove','sub',refit.routeSew.original?'':'disabled')+'</div>'+
+  '<div class="refitFoot">'+buttonFor('Discard','Discard')+buttonFor('Keep','Save rose','primary')+'</div>'
+}
+function bindRose(mark){
+ const r=refit.routeSew
+ $('#shop [data-cmd=routeUndo]').disabled=!r.past.length
+ for(const input of $('#shop').querySelectorAll('[data-rose]')){
+  let fresh=true
+  input.oninput=()=>{
+   if(fresh)r.past.push({...mark})
+   fresh=false
+   const numeric=input.type==='range'
+   mark[input.dataset.rose]=numeric?+input.value:input.value
+   if(numeric)input.nextElementSibling.value=input.value+input.dataset.unit
+   $('#shop [data-cmd=routeUndo]').disabled=false
+   previewRoses()
+  }
+  input.onchange=()=>{fresh=true}
+ }
+}
+function previewRoses(){
+ const pad=scatters.get(refit.id)
+ syncNeedle(pad,refit.parts[pad.id])
+}
+function routeSewAction(cmd){
+ const r=refit.routeSew,{line,p}=threadStop()
+ if(cmd==='cancel')return leaveActivity()
+ if(cmd==='routeGo'&&!r.edit){
+  const {id,i}=r.rows[r.index]
+  voyage.threadOrigin={id,i,star:p.id,path:line.catalogue.join()}
+  return routeTo(p.star)
+ }
+ if(cmd==='routeLight'){refit.evening=!cabinEvening();lighting()}
+ if(cmd==='routeLook')r.detail=!r.detail
+ if(cmd==='routeMark'&&p.uv&&found(p.star)&&!r.edit){
+  const marks=line.roses??={}
+  r.original=marks[p.id];r.past=[];r.edit=r.detail=true
+  marks[p.id]=r.original?{...r.original}:{silk:'#ffd99b',trim:'#87412b',points:8,span:Math.min(52,roseWidth(scatters.get(refit.id),p.uv)),angle:0}
+  previewRoses()
+ }
+ if(r.edit){
+  if(cmd==='routeWire'&&line.roses?.[p.id]&&solved(p.star)){
+   const m=line.roses[p.id]
+   r.past.push({...m});m.wire=!m.wire;previewRoses()
+  }
+  if(cmd==='routeUndo'&&r.past.length){line.roses[p.id]=r.past.pop();previewRoses()}
+  if(cmd==='routePlain'&&line.roses?.[p.id]){
+   r.past.push(line.roses[p.id])
+   delete line.roses[p.id];previewRoses()
+  }
+  if(cmd==='routeDiscard'){
+   if(r.original)line.roses[p.id]=r.original
+   else delete line.roses[p.id]
+   if(!Object.keys(line.roses).length)delete line.roses
+   previewRoses()
+   r.edit=r.detail=false
+  }
+  if(cmd==='routeKeep'){
+   if(!Object.keys(line.roses).length)delete line.roses
+   return refitCommand({dataset:{cmd:'save'}})
+  }
+ }
+ routeSewPanel()
+}
+// A separate spool prevents decorative stitches from consuming the
+// player's remaining freehand thread. Each stitch dives into the actual
+// deformed triangle at both ends, even over the lip of a hand fold.
+function compassSilk(pad,lines){
+ const lay=threadPressure(pad,lines)
+ if(pad.wire)pad.wire.visible=false
+ const marks=[]
+ for(const line of lines)if(line.roses)for(const p of sewnStars(line)){
+  const m=line.roses[p.id]
+  if(m&&p.uv&&found(p.star))marks.push([m,p.uv,m.wire&&solved(p.star)])
+ }
+ if(!marks.length){
+  if(pad.compass)pad.compass.visible=false
+  return
+ }
+ const capacity=marks.length*384
+ if(pad.compass&&pad.compass.instanceMatrix.count<capacity){
+  releaseSpool(pad.compass)
+  pad.compass=null
+ }
+ const spool=pad.compass??=threadBatch(pad,capacity,2.34)
+ spool.visible=true
+ const matrix=new T.Matrix4(),colour=new T.Color(),mid=V(),side=V(),up=V()
+ let count=0,gold=0
+ const metal=marks.filter(m=>m[2]).length
+ const wire=metal?giltSpool(pad,metal*128):null
+ for(const [m,[u,v],gilt] of marks){
+  const rays=clamp(Math.round(m.points),4,12),radius=Math.min(m.span,roseWidth(pad,[u,v]))/2000
+  if(radius<.005)continue
+  const first=pi*.5-m.angle*pi/180
+  const point=(angle,r,shift=0)=>{
+   const a=Math.cos(angle),b=Math.sin(angle)
+   return [u+(a*r-b*shift)/(.574*pad.width),v+(b*r+a*shift)/(.604*pad.height)]
+  }
+  function silk(a,b,width,dye,lift,foil=false){
+   if(lay)lay(a,b,width)
+   const x=clothPoint(pad,a,lift),y=clothPoint(pad,b,lift)
+   const along=y.clone().sub(x),len=along.length()
+   if(len<1e-6)return
+   const normal=clothPoint(pad,a,.01).sub(x)
+   along.normalize()
+   side.crossVectors(along,normal).normalize()
+   up.crossVectors(side,along).normalize()
+   matrix.makeBasis(side.multiplyScalar(width),along.multiplyScalar(.555*len),up.multiplyScalar(width))
+   matrix.setPosition(mid.lerpVectors(x,y,.5))
+   if(foil){wire.setMatrixAt(gold,matrix);wire.setColorAt(gold++,colour.set(dye))}
+   else{spool.setMatrixAt(count,matrix);spool.setColorAt(count++,colour.set(dye))}
+  }
+  const hub=Math.max(.008,radius*.305)
+  for(let i=0;i<rays;i++){
+   const a=first+tau*i/rays
+   const length=(i%2===1&&rays%2===0?.73:1)*radius
+   const width=.95*hub*Math.sin(pi/rays)
+   const n=clamp(Math.round((length-hub)/.00145),3,18)
+   for(let k=0;k<n;k++){
+    const t=k/n,reach=hub+(length-hub)*t
+    const end=reach+(length-hub)*.57/n
+    const half=width*(1-t)*(.71+.55*Math.sin(t*pi))
+    const w=.00096
+    silk(point(a,reach,-half),point(a,end,half),w,m.silk,.00165)
+   }
+   // A darker laid thread splits the satin leaf, with a small couching
+   // stitch at the end of each of the longer rays.
+   for(let j=0;j<4;j++){
+    const at=t=>point(a,hub+(length-hub)*t/4)
+    silk(at(j),at(j+.95),.00078,m.trim,.00265)
+   }
+   if(length===radius)silk(point(a,radius,-.0012),point(a,radius,.0012),.0011,m.silk,.0021)
+  }
+  for(const [r,n,tint,w] of [[hub,22,m.trim,.0014],[hub+.0018,24,m.silk,.00104],[radius+.002,42,m.trim,.00092]]){
+   for(let i=0;i<n;i++){
+    const at=t=>point(first+tau*t/n,r)
+    silk(at(i),at(i+.94),w,tint,.00172)
+   }
+  }
+  if(gilt){
+   // A pair of narrow gilt cords bound to the surface by radial ties.
+   for(const [r,n] of [[radius+.0043,58],[hub+.0034,30]])for(let i=0;i<n;i++){
+    const a=first+tau*i/n
+    silk(point(a,r),point(a+tau*1.07/n,r),.00104,'#ffcf77',.00252,true)
+    if(r>radius&&i%2===0)silk(point(a,r-.0028),point(a,r+.0017),.00076,'#f9e2ab',.00294,true)
+   }
+  }
+ }
+ if(wire){
+  wire.count=gold;wire.instanceMatrix.needsUpdate=wire.instanceColor.needsUpdate=true
+  wire.computeBoundingSphere()
+ }
+ spool.count=count;spool.instanceMatrix.needsUpdate=spool.instanceColor.needsUpdate=true
+ spool.computeBoundingSphere()
+}
+// Use the same UVs and triangles as the cushion. Only redraw the tiny
+// shadows at the needle holes when the star embroidery itself changes.
+function threadPressure(pad,lines){
+ const sky=lines.filter(l=>l.punch&&l.catalogue)
+ const key=JSON.stringify(sky.map(l=>[l.points,l.stars,l.roses]))
+ if(pad.threadShade?.key===key)return null
+ if(!sky.length){
+  if(pad.threadShade)pad.threadShade.skin.visible=false
+  if(pad.threadShade)pad.threadShade.key=key
+  return null
+ }
+ if(!pad.threadShade){
+  const c=canvas(1024),map=new T.CanvasTexture(c.canvas)
+  // The needle grid starts at the top of the cover (v = 1 on the mesh).
+  // Match lapPointer's conversion between canvas rows and cloth UVs.
+  map.flipY=true
+  const shade=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
+  const skin=part(pad.frame,pad.faces[0].geometry,shade,0,0,0)
+  skin.userData.fibres=true;skin.raycast=()=>{}
+  pad.threadShade={skin,c,map}
+ }
+ const {skin,c,map}=pad.threadShade
+ pad.threadShade.key=key;skin.visible=true
+ c.clearRect(0,0,1024,1024)
+ const scale=1024/(.574*pad.width)
+ c.lineCap='round'
+ const lay=(a,b,r)=>{
+  c.beginPath();c.moveTo(a[0]*1024,a[1]*1024);c.lineTo(b[0]*1024,b[1]*1024)
+  c.lineWidth=scale*r*4.2;c.strokeStyle='rgba(22,9,5,.099)';c.stroke()
+  c.lineWidth=scale*r*2.42;c.strokeStyle='rgba(14,7,4,.22)';c.stroke()
+  c.beginPath();c.arc(a[0]*1024,a[1]*1024,scale*r*.95,0,tau)
+  c.fillStyle='rgba(8,4,2,.28)';c.fill()
+ }
+ for(const l of sky){
+  for(let i=1;i<l.points.length;i++)lay(l.points[i-1],l.points[i],l.size)
+  for(const i of l.stars||[]){
+   const p=l.points[i]
+   if(p)lay(p,p,.0052)
+  }
+ }
+ map.needsUpdate=true
+ return lay
+}
+function giltSpool(pad,count){
+ if(pad.wire&&pad.wire.instanceMatrix.count<count){
+  releaseSpool(pad.wire);pad.wire=null
+ }
+ const spool=pad.wire??=threadBatch(pad,count,2.35)
+ spool.material.roughness=.34
+ spool.material.metalness=.74
+ spool.visible=true
+ return spool
+}
+function releaseSpool(mesh){
+ mesh.removeFromParent();mesh.dispose();mesh.material.dispose();mesh.geometry.dispose()
 }
 
 // Work from the sofa. The cover stays on its frame through pickup,
@@ -182674,6 +183078,7 @@ function refitCommand(el){
  if(refit?.damask)return el.dataset.cmd==='cancel'?leaveActivity():undefined
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
+ if(r.routeSew&&cmd!=='save')return routeSewAction(cmd)
  if((cmd==='branchOpen'||r.oak)&&branchCommand(cmd,el))return
  if((cmd==='stillOpen'||r.still)&&stillCommand(cmd,el))return
  if(r.silkView&&cmd==='useFibre')return tieSilk(el.dataset.col)
@@ -183146,7 +183551,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -183809,6 +184214,7 @@ function refitLens(camera){
  if(refit?.view==='velvet')return velvetLens(camera)
  if(refit?.view==='landing')return landingLens(camera)
  if(keySong)return keySongLens(camera)
+ if(refit?.routeSew)return threadLens(camera)
  if(refit?.lap)return lapLens(camera)
  if(refit?.needle?.floss)return flossLens(camera)
  if(refit?.needle?.rub)return patinaLens(camera)
@@ -239599,7 +240005,7 @@ function record(o,t='Discovery atlas'){
  openPanel('record',esc(o.name),t,'<div class="type">'+esc(o.kind)+' · '+originOf(o)+'</div>'+facts(o)+modeledReadout(o)+'<p>'+o.lesson+'</p>'+
  (solved(o)?'<p class="reward">'+iconWrap('check')+' Quiz complete · 60 CR earned</p>':'<div class="quiz"><div class="tiny">Quiz bonus · 60 CR</div><h3>'+o.question+'</h3><div class="row">'+choices.join('')+'</div><div id="feedback" role="status"></div></div>')+
  row(button('research',voyage.papers[o.id]?'Read paper':'Research · '+paperFee()+' CR','primary','data-id="'+o.id+'"'),found(o)&&(o.id===299||o.star&&o.kind.startsWith('D'))?button('relic',o.id===299?'Design cloud screen':'Design remnant crystal','sub','data-id="'+o.id+'"'):'',found(o)?button('printFind','Frame print','sub','data-id="'+o.id+'"'):'',found(o)?button('miniature','Display in cabin','sub','data-id="'+o.id+'"'):'',canMine(o)?button('extract','Extract water','sub','data-id="'+o.id+'"'):'',o.exo||o.planets?button('system','System','sub','data-id="'+o.id+'"'):'',button('missions','Missions'))+
- orbitReadout(o)+(motion[o.id]?'':button('flyAgain','Cruise to '+esc(o.name),'sub','data-id="'+o.id+'"')));modelState();if($('#state'))refreshState()
+ starHomeButton(o)+orbitReadout(o)+(motion[o.id]?'':button('flyAgain','Cruise to '+esc(o.name),'sub','data-id="'+o.id+'"')));modelState();if($('#state'))refreshState()
 }
 function iconWrap(n){return '<i>'+icon(n)+'</i>'}
 function line(o,a,detail){
