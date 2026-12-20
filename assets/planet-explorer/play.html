@@ -3764,6 +3764,9 @@ body:has(#doing.passage) header{display:none}
  #shop.pets .skyStitches small{font-size:12px;line-height:15px;margin:0}
  #shop.pets #scarfChart button{width:min(10vw,38px);min-height:30px}
 }
+#emberGrid{display:grid;grid-template-columns:repeat(7,7px);grid-auto-rows:7px;padding:4px;border-radius:6px;border:1px dashed currentColor;flex-shrink:0}
+#emberGrid .cross:before{content:"×";display:block;font:700 10px/7px monospace}
+#doing.guided #emberGrid+small{max-width:min(236px,59vw);line-height:1.42;text-align:left}
 #doing.guided{pointer-events:auto;bottom:3%;gap:9px;flex-direction:column;max-width:96vw;padding:10px;border-radius:18px;color:#f0ede3}
 #doing.guided small{font-size:13px;color:#e9dcc0;white-space:normal;text-align:center}
 .pawNav,.pawTools,.pawTools label{display:flex;align-items:center;justify-content:center;gap:7px}
@@ -85748,8 +85751,8 @@ function drawCabin(dt){
   cabinEye.rotation.y-=.536*gesture.bend
   cabinEye.rotation.x+=.342*gesture.bend
  }
- if(seatPose?.a==='window'&&!gesture){
-  const glance=easeStep((Math.abs(yaw-seatPose.yaw)-.82)/.68)*easeStep((-pitch-.09)/.38)
+ if(seatPose?.a==='window'&&(!gesture||gesture.embers)){
+  const glance=(1-(gesture?.turn||0))*easeStep((Math.abs(yaw-seatPose.yaw)-.82)/.68)*easeStep((-pitch-.09)/.38)
   cabinEye.position.addScaledVector(V(-Math.sin(seatPose.yaw),0,-Math.cos(seatPose.yaw)),.188*glance)
   cabinEye.rotation.y+=.32*glance
  }
@@ -93488,6 +93491,7 @@ function homeAction(a,el){
   if(!resting&&!gesture){takeSeat('window');gesture.readByFire=true}
   break
  case 'fireInvite':fireInvite();break
+ case 'fireTouch':startEmbers();break
  case 'fireSwitch':toggleEmbers();break
  case 'hearth':case 'mural':editHearth(a);break
  case 'ceramicShelf':potteryShelf();break
@@ -106745,7 +106749,8 @@ function walkFriend(dt,k){
  const elapsed=w.kneadAt==null?-1:time-w.kneadAt
  const pressing=k===0&&!w.quilt&&!w.pouf&&seated&&!w.bunk&&w.bed==null&&!petTrial&&!gestureForPet(k)&&
   !calling&&elapsed>=0&&(w.sampleSeat||elapsed<4.6)
- const restingHere=!turning&&!pressing&&seated&&!petTrial&&!pet&&(!gestureForPet(k)||goodnight)&&w.wait>.85
+ const byFire=gestureForPet(k)&&gesture.embers
+ const restingHere=!turning&&!pressing&&seated&&!petTrial&&(!pet||byFire)&&(!gestureForPet(k)||goodnight||byFire)&&w.wait>.85
  // Let the reader set the pace. Each pat gets a separate weight
  // transfer, with all four feet planted between turns.
  const reply=!k&&w.quilt&&seated&&!petTrial&&typeof folio!=='undefined'&&!folio?.visit?.back&&folio?.visit?.rhythm
@@ -107827,7 +107832,7 @@ function walkFriend(dt,k){
   head.rotation.x=blend(head.rotation.x,-.29+.064*Math.sin(gesture.t*6.34),scratch)
   head.rotation.z=blend(head.rotation.z,.147,scratch)
  }
- const meeting=typeof gesture!=='undefined'&&gesture?.kind==='company'&&gesture?.pet===k
+ const meeting=!byFire&&typeof gesture!=='undefined'&&gesture?.kind==='company'&&gesture?.pet===k
  const greeting=meeting&&!gesture.left&&k===0
  const lookUp=greeting?smooth(gesture.t,.045,.57)*(1-smooth(gesture.t,3.18,3.74)):0
  const guide=greeting&&gesture.guided
@@ -107872,6 +107877,7 @@ function walkFriend(dt,k){
   head.rotateX((.129+.0144*breath)*quiet)
   if(dream)head.rotateZ(.045*dream.roll-.03*dream.press)
  }
+ if(byFire)greetEmbers(gesture,head)
  if(nap){
   const h=nap.lift,p=nap.touch
   head.position.y+=(.041+.003*breath+.006*p)*h
@@ -108191,6 +108197,17 @@ function walkFriend(dt,k){
    ear.rotation.x-=dip*(k===1?.59+.046*listen:k===2?.28+.19*listen:.33+.104*listen)
    ear.rotation.y+=(i?-1:1)*dip*(k===1?.13:.26)*listen
    ear.rotation.x+=swallow*(k===1?.22:i?.47:.094)
+  }
+  // Swivel the near ear away before the cuff arrives. Keep the
+  // rabbit's longer ear bowls flat against the nape during a pass.
+  if(byFire){
+   const h=smooth(gesture.t,.22,.79),g=gesture.guided
+   if(!k){
+    const side=i?1:-1,nudge=g.press*(.5-.5*side*g.x)
+    ear.rotation.x=blend(ear.rotation.x,i?-1.066-.072*nudge:-.404-.077*nudge,h)
+    ear.rotation.z+=side*((i?.31:.136)+.102*nudge)*h
+   }
+   if(k===2)ear.rotation.x=blend(ear.rotation.x,-1.412+.022*i-.034*g.press,h)
   }
   if(comb&&comb.ear===i){
    const s=i?-1:1,p=comb.press
@@ -108694,7 +108711,7 @@ function seatMenu(a){
  if(a==='ottoman')return readingBar()
  if(a==='windowSet')return nookSeatMenu()
  if(a==='window'){
-  home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('fireInvite','Together')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
+  home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('fireTouch','Stroke','sub','hidden')+button('fireInvite','Together')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
   return
  }
  home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+stackButton()+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):tableCrumble()?['Eat crumble · 1/3','Next spoon · 2/3','Finish · 3/3'][spoonCount(tableCrumble())]:'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
@@ -129279,6 +129296,7 @@ function guideClock(j,dt){
 // Use a fixed composition rather than following every head movement.
 // Portrait screens need more space on the arm side of the image.
 function guidedLens(camera,g){
+ if(gesture.embers)return strokeLens(camera,g)
  const w=innerWidth,h=innerHeight,mix=T.MathUtils.lerp
  const natural=h/(2*Math.tan(camera.fov*pi/360)),wide=Math.min(natural,.795*w)
  const inspect=easeStep(g.zoom),close=Math.min(1.36*w,1.23*h)
@@ -129298,6 +129316,7 @@ function guidedPass(j){
  if(time-(g.sounded??-5)>1.35){companionSound(0);g.sounded=time}
 }
 function guideArrow(j,key){
+ if(j.embers)return emberKey(j,key)
  const g=j.guided
  if(!g.started||g.edit||j.leaving||g.drag)return
  g.aimX=key==='arrowleft'?-1:key==='arrowright'?1:0
@@ -129306,6 +129325,7 @@ function guideArrow(j,key){
  guidedPass(j)
 }
 function guidePet(e,op){
+ if(gesture.embers)return emberPet(gesture,e,op)
  const j=gesture,g=j.guided
  if(g.edit||j.leaving||!g.started)return
  if(op==='down'){
@@ -157527,23 +157547,104 @@ function fireCushion(base,pillow){
  const loft=part(g,stock.loft,cover,0,0,0)
  part(g,stock.boxing,side,0,0,0)
  part(g,stock.cord,edge,0,0,0)
- const c=canvas(768,224),map=texture(c)
+ const c=canvas(768,224),map=texture(c),thread=tagEmbroidery(stock.label)
+ g.add(thread)
  map.anisotropy=8
  part(g,stock.label,finishSurface(new T.MeshStandardMaterial({map,roughness:.8,vertexColors:true,side:T.DoubleSide}),linenMap,.00034),0,0,0)
  shadow(g,0,.013,0,1.208,1.14,.86)
  g.userData.use.point=V(.394,.04,0)
  const origin=stock.loft.attributes,rest=origin.position.clone()
  const top=beddingField(loft.geometry,-.45,.45,-.45,.45)
- fireBed={g,pillow,cover,side,edge,loft,map,c,top,rest,tint:origin.color.clone(),plain:cover.bumpMap}
+ fireBed={g,thread,pillow,cover,side,edge,loft,map,c,top,rest,tint:origin.color.clone(),plain:cover.bumpMap}
  fitFireBed(firePattern())
+}
+// Thread follows the folded Blender label. Sample the exported rows
+// directly so even the backstitches on the curved hem enter the cloth.
+function tagEmbroidery(label){
+ const pos=label.attributes.position
+ const runs=[],steps=8,sides=6
+ for(const y of [16,208])for(let x=17;x<749;x+=18)runs.push([x,y,x+13,y])
+ for(const x of [16,752])for(let y=21;y<202;y+=18)runs.push([x,y,x,y+12])
+ const rim=runs.length
+ for(let i=0;i<49;i++){
+  const u=59+i%7*22,v=45+(i/7|0)*22
+  runs.push([u-9,v-9,u+9,v+9],[u+9,v-9,u-9,v+9])
+ }
+ const points=[],faces=[],colours=[]
+ const seat=(x,y)=>{
+  const row=y*14/224,j=Math.floor(row),a=j*49
+  return V(T.MathUtils.lerp(pos.getX(a),pos.getX(a+49),row-j),.073-y*.066/224,(.5-x/768)*.235)
+ }
+ for(const [n,[x,y,u,v]] of runs.entries()){
+  const a=seat(x,y),b=seat(u,v),side=V(0,a.z-b.z,b.y-a.y).normalize()
+  const turn=n<rim?0:(n-rim)%2
+  for(let j=0;j<=steps;j++){
+   const t=j/steps,h=Math.sin(pi*t)
+   const p=seat(x+t*(u-x),y+t*(v-y))
+   p.x+=-.00036+.00092*(1-(2*t-1)**6)+.00104*turn*h*h
+   for(let k=0;k<sides;k++){
+    const w=k*tau/sides+.54*j,r=(n<rim?.00052:.00072)*(.73+.27*h)
+    const q=p.clone().addScaledVector(side,r*Math.cos(w)),i=points.length/3
+    points.push(q.x+r*Math.sin(w),q.y,q.z)
+    const c=(.55+.45*h**.3)*(.94+.06*Math.cos(w*3))
+    colours.push(c,c,c)
+    if(j){
+     const m=k===sides-1?i+1-sides:i+1
+     faces.push(i-sides,m-sides,m,i-sides,m,i)
+    }
+   }
+  }
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ geo.setAttribute('color',new T.Float32BufferAttribute(colours,3))
+ geo.setIndex(faces);geo.computeVertexNormals()
+ const thread=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.77,side:T.DoubleSide}))
+ const indices=geo.index.array.slice(),stride=steps*sides*6
+ thread.userData.sew=v=>{
+  thread.material.color.set(v.ink)
+  let used=rim*stride
+  for(let i=0;i<49;i++)if(v.rows[i/7|0]&1<<i%7){
+   const first=(rim+2*i)*stride
+   geo.index.array.set(indices.subarray(first,first+stride*2),used)
+   used+=stride*2
+  }
+  geo.index.needsUpdate=true;geo.setDrawRange(0,used)
+ }
+ return thread
+}
+function tagCloth(c,v){
+ c.fillStyle=v.tag;c.fillRect(0,0,768,224)
+ c.save()
+ const rng=seed(3602)
+ for(let i=0;i<224;i+=2){
+  c.fillStyle=i%4?'#160f0942':'#f3dfba17'
+  c.fillRect(0,i,768,1)
+ }
+ for(let i=1;i<768;i+=3){
+  c.fillStyle=rng()<.48?'#08050820':'#fff3d023'
+  c.fillRect(i,0,1,224)
+ }
+ for(let i=0;i<10;i++){
+  c.strokeStyle='rgba(13,8,4,'+(.31-i*.027)+')'
+  c.strokeRect(i+.5,i+.5,767-2*i,223-2*i)
+ }
+ c.strokeStyle='#140a0680';c.setLineDash([13,5]);c.lineWidth=5
+ c.strokeRect(16,17,736,192);c.setLineDash([])
+ c.font='bold 92px serif';c.textBaseline='middle';c.textAlign='center'
+ c.fillStyle='#120b0799';c.fillText(companion().name,477,119,483)
+ c.fillStyle=v.ink;c.fillText(companion().name,476,116,483)
+ for(let i=58;i<170;i+=2){
+  c.fillStyle=i%4?'#180e0a26':'#ffebca23'
+  c.fillRect(225,i,496,1)
+ }
+ c.restore()
+ c.fillStyle=v.ink;c.strokeStyle='#170e09ad'
 }
 function stitchName(r,v){
  const c=r.c
- c.fillStyle=v.tag;c.fillRect(0,0,768,224)
- c.setLineDash([12,6]);c.lineWidth=4;c.strokeStyle=v.ink
- c.strokeRect(16,16,736,192);c.setLineDash([])
- c.fillStyle=v.ink;c.font='bold 91px serif';c.textBaseline='middle';c.textAlign='center'
- c.fillText(companion().name,476,116,483)
+ tagCloth(c,v)
+ r.thread.userData.sew(v)
  for(let y=0;y<7;y++)for(let x=0;x<7;x++)if(v.rows[y]&(1<<x)){
   const u=59+x*22,h=45+y*22
   c.beginPath();c.moveTo(u-8,h-8);c.lineTo(u+8,h+8)
@@ -157637,7 +157738,7 @@ function firesideJob(){
  return {id:'warmSpot',name:'A warm spot',place:'Panoramic lounge · Companion cushion',prize:'1 yarn + 1 dye',
  path:'M4 5Q12 7 20 5Q18 12 20 19Q12 17 4 19Q6 12 4 5ZM8 11L12 15L16 9',
  text:'Sew at least five crosses on the name tag. Save the cushion, take the middle seat and wait for '+esc(companion().name)+' to curl up beside you.',
- tip:'Enjoy a quiet moment together each day for a heart and a seed. A guest can leave when you stand.',
+ tip:'Enjoy a quiet moment together each day for a heart and a seed. Choose Stroke once settled to draw a keepsake for the tag.',
  actions:[...(save.rooms.includes('lounge')?[['Sew cushion',()=>sewFireBed()],['Sit together',sitByFire]]:[['Rooms +',()=>backHome('rooms')]]),['Hand loom',()=>loom({fireBed:true})]]}
 }
 function sitByFire(){
@@ -157681,6 +157782,8 @@ function guestTick(dt){
   if(a.t>=1)delete s.turnFire
  }
  const p=walker.pouf
+ const touch=$('[data-a=fireTouch]')
+ if(touch)touch.hidden=!canStrokeHere()
  const call=$('[data-a=fireInvite]')
  if(call){
   const label=p?.fire?(p.leaving||walker.state==='down'?'Stretching…':p.together?'Let down':'Settling…'):reservedPouf()?.fire?'On the way…':'Together'
@@ -157714,14 +157817,19 @@ function sewFireBed(index){
  const v=structuredClone(firePattern())
  fireSew={v,past:[],i}
  if(save.textiles[index]){fireSew.past.push(structuredClone(v));v.roll=index;v.fitted=true}
- faceRoom(i,-1.003,1.271,1.637,pi/2,-.642)
+ fireInspect(fireSew)
  fitFireBed(v);firePanel()
+}
+function fireInspect(j){
+ if(j.detail&&j.v.fitted)faceRoom(j.i,-1.17,.628,1.637,pi/2,-.155)
+ else faceRoom(j.i,-1.003,1.271,1.637,pi/2,-.642)
 }
 function fireLens(cam){
  const b=$('#shop.fireSew')?.getBoundingClientRect()
  if(!b)return
  const narrow=innerWidth<=700,w=narrow?innerWidth:b.left,h=Math.max(132,(narrow?b.top:innerHeight)-94)
  cam.fov=360/pi*Math.atan(innerHeight*Math.max(1.22/w,1.22/h)/2.01)
+ if(fireSew.detail&&fireSew.v.fitted)cam.fov=360/pi*Math.atan(innerHeight*Math.max(.339/w,.16/h)/.904)
  cam.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-94,innerWidth,innerHeight)
 }
 function sewingUndo(){
@@ -157738,7 +157846,7 @@ function fireLabel(){
   el.setAttribute('aria-pressed',!!(v.rows[i/7|0]&(1<<i%7)))
  }
  const n=fireStitches(v)
- $('#fireCount').textContent=n+' stitches · '+(life.jobs.includes('warmSpot')?'A warm spot complete':n>=5?'Save and sit together.':'Sew at least five crosses.')
+ $('#fireCount').textContent=n+(n===1?' stitch · ':' stitches · ')+(life.jobs.includes('warmSpot')?'A warm spot complete':n>=5?'Save and sit together.':'Sew at least five crosses.')
 }
 function firePanel(){
  const {v,past}=fireSew
@@ -157752,9 +157860,9 @@ function firePanel(){
  save.textiles.map((_,i)=>'<option value="'+i+'">Handwoven '+(i+1)+'</option>').join('')+'</select></label>'+
  '<div class="clayMix">'+(save.textiles[v.roll]?'':colour('base','Top'))+colour('side','Side')+colour('edge','Cord')+colour('tag','Tag')+colour('ink','Thread')+'</div>'+
  dial('give','Give · mm',7,25)+dial('repeat','Weave scale',5,38)+
- '<div class="tiny">Cross stitch · '+esc(companion().name)+'</div>'+
+ '<div class="refitNav"><span class="tiny">Cross stitch · '+esc(companion().name)+'</span>'+key('detail',fireSew.detail?'Cushion':'Tag view')+'</div>'+
  '<div id="firePatch" style="--sewn:'+v.ink+';--cloth:'+v.tag+'">'+Array.from({length:49},(_,i)=>'<button data-cross="'+i+'" aria-label="Row '+(1+(i/7|0))+' column '+(i%7+1)+'"></button>').join('')+'</div>'+
- '<div class="refitNav">'+key('mirror','Mirror')+key('clear','Clear')+'</div><small id="fireCount"></small>':
+ '<div class="refitNav">'+key('mirror','Mirror')+key('clear','Clear')+(companion().emberRows?key('trace','Use keepsake'):'')+'</div><small id="fireCount"></small>':
  '<small>The original pillow returns when you put the cushion away. Your embroidery and fabric stay with the cushion.</small>')+
  '</div><div class="refitFoot">'+key('undo','Undo')+key('cancel','Cancel')+key('save','Save','primary')+'</div>','bespoke kiln ridgeline fireSew')
  $('#shop.fireSew .refitBody').scrollTop=scroll
@@ -157816,14 +157924,172 @@ function fireAction(k){
   if(k==='share')return sitByFire()
   tell(storage?'Cushion saved':'Kept for this session');return
  }
+ if(k==='detail'){j.detail=!j.detail;fireInspect(j);firePanel();return}
  if(k==='undo')j.v=j.past.pop()
  else{
   sewingUndo()
   if(k==='fit')v.fitted=!v.fitted
   if(k==='clear')v.rows.fill(0)
+  if(k==='trace'&&companion().emberRows)v.rows=companion().emberRows.slice()
   if(k==='mirror')v.rows=v.rows.map(row=>parseInt(row.toString(2).padStart(7,'0').split('').reverse().join(''),2))
  }
- fitFireBed(j.v);firePanel()
+ fireInspect(j);fitFireBed(j.v);firePanel()
+}
+
+// Stay in the middle seat. Only the spine and near arm turn towards
+// the companion. All offsets follow the lounge through a berth flip.
+function canStrokeHere(){
+ const p=walker.pouf
+ return seatPose?.a==='window'&&p?.fire&&p.together&&!p.leaving&&walker.state==='seat'&&!walker.route&&!hiddenFriend
+}
+function startEmbers(){
+ if(!canStrokeHere()||gesture||!resting)return
+ if([2,3].includes(companion().wear))return tell('Take off the headwear in Companions to stroke the forehead.')
+ const j=approach({a:'company',label:companion().name},seatPose.p,seatPose.yaw,seatPose.pitch)
+ Object.assign(j,{from:snapshot(),walking:false,sit:1,pet:save.pet,left:true,embers:true,
+  guided:{x:0,y:0,press:0,aimX:0,aimY:0,hold:0,turn:0,paths:[]}})
+ delete seatPose.turnFire
+ strokePanel(j)
+}
+function closeEmbers(j,keep,immediate=false){
+ if(!immediate){
+  if(j.leaving)return
+  j.keep=keep;j.leaving=true;j.guided.drag=null
+  $('#doing').innerHTML='<small>Settling back…</small>'
+  return
+ }
+ returnTo(j.from);gesture=null;keys.clear();seatMenu(snuggle)
+ if(keep){
+  companion().emberRows=emberRows(j.guided);persist()
+  tell('Keepsake saved · Choose Use keepsake when sewing the cushion.')
+ }
+}
+function emberTime(j,dt){
+ const g=j.guided
+ j.t=clamp(j.t+(j.leaving?-dt:dt),0,1.24)
+ if(!g.started&&j.t>=1.18&&!j.leaving){g.started=true;strokeHint(j)}
+ g.turn=easeStep(j.t/.98)
+ const load=!j.leaving&&(g.drag||g.hold>0)
+ const drift=1-Math.exp(-dt*12)
+ g.press+=((load?1:0)-g.press)*drift
+ g.x+=((load?g.aimX:0)-g.x)*drift
+ g.y+=((load?g.aimY:0)-g.y)*drift
+ g.hold=Math.max(0,g.hold-dt)
+}
+function greetEmbers(j,head){
+ const k=j.pet,g=j.guided,h=easeStep(j.t/.79)
+ head.position.y+=h*([.049,.036,.019][k]+.004*g.press-.004*g.y)
+ head.position.z-=h*[.02,.017,.012][k]
+ head.rotation.x=T.MathUtils.lerp(head.rotation.x,-.084-.046*g.press+.063*g.y,h)
+ head.rotation.y+=h*([.342,-.125,-.315][k]+.056*g.x)
+ head.rotation.z=T.MathUtils.lerp(head.rotation.z,.046-.094*g.x,h)
+}
+function emberReach(j,curve){
+ if(j.leaving&&!j.t)return closeEmbers(j,j.keep,true)
+ const k=j.pet,g=j.guided,yaw=seatPose.yaw+pi/2,turn=j.turn=g.turn
+ cabinEye.position.copy(j.from.p).addScaledVector(V(.247,-.03,-.138).applyAxisAngle(upAxis,yaw),turn)
+ cabinPose.yaw=blendAngle(j.from.yaw,yaw+[.411,.25,.31][k],turn)
+ cabinPose.pitch=T.MathUtils.lerp(j.from.pitch,[-.536,-.481,-.414][k],turn)
+ // Aim in skull coordinates so the same point remains clear of
+ // the ear roots as the animal leans and tips its head into the hand.
+ const head=petModels[k].head,crown=head.children[0].children[0]
+ crown.updateWorldMatrix(true,false)
+ const across=g.x,along=g.y,lift=1-g.press
+ const top=crown.userData.brow??=beddingField(crown.geometry,-.4,.4,-.4,.4,true,160)
+ const x=(k?.013:.011)*across,z=[.058,.054,.062][k]+[.011,.019,.011][k]*along
+ const h=top(x,z)
+ if(!Number.isFinite(h)){closeEmbers(j,false,true);return tell('Wait until your companion settles.')}
+ const target=crown.localToWorld(V(x,h+(k?.009:.011)+.012*lift,z))
+ const q=crown.getWorldQuaternion(new T.Quaternion()).multiply(new T.Quaternion().setFromEuler(
+  new T.Euler(k?-.085:-.189,[-.925,-1.51,-1.405][k]-.044*across,k?-.24:-.569,'YXZ')))
+ j.goal={point:target,side:-1,amount:curve(.14,1.14),gentle:true,q,crown,lift,curls:[0,0,0,0],anchor:V(0,-.023,-.149),curl:.122-.026*lift}
+}
+function strokeLens(camera,g){
+ const w=innerWidth,h=innerHeight
+ const f=h/(2*Math.tan(camera.fov*pi/360))
+ camera.fov=360/pi*Math.atan(.5*h/T.MathUtils.lerp(f,Math.min(1.12*h,1.28*w),g.turn))
+ camera.setViewOffset(w,h,0,h*(gesture.pet===1?.111:.051)*g.turn,w,h)
+}
+
+// Record the motion in the seven-by-seven stitch frame. A gesture
+// lives in the draft until Keep pattern. Sewing the tag is separate.
+function emberRows(g){
+ const rows=Array(7).fill(0)
+ for(const path of g.drag?[...g.paths,g.drag.line]:g.paths){
+  let prev=path[0]
+  for(const point of path){
+   const n=Math.max(1,Math.abs(point.x-prev.x),Math.abs(point.y-prev.y))
+   for(let i=0;i<=n;i++){
+    const x=Math.round(T.MathUtils.lerp(prev.x,point.x,i/n))
+    const y=Math.round(T.MathUtils.lerp(prev.y,point.y,i/n))
+    rows[y]|=1<<x
+   }
+   prev=point
+  }
+ }
+ return rows
+}
+function strokeHint(j,text){
+ const g=j.guided,h=$('#pawHint')
+ if(!h||j.leaving)return
+ const rows=emberRows(g),ready=g.paths.length>=3&&fireStitches({rows})>=5
+ h.textContent=text||(!g.started?'Reaching over…':ready?'Keep this pattern to stitch it on the cushion.':g.paths.length>=3?'Try a different direction for five stitches.':g.paths.length+' / 3 · Drag on the forehead or use arrow keys')
+ $('#emberSave').disabled=!ready||!!g.drag
+ $('#emberUndo').disabled=!g.paths.length||!!g.drag
+ for(const [i,el] of [...$('#emberGrid').children].entries())
+  el.classList.toggle('cross',!!(rows[i/7|0]&1<<i%7))
+}
+function strokePanel(j){
+ const bar=$('#doing'),v=firePattern()
+ bar.className='guided'
+ bar.innerHTML='<div class="pawNav"><div id="emberGrid" aria-hidden="true" style="color:'+v.ink+';background:'+v.tag+'">'+'<i></i>'.repeat(49)+'</div><small id="pawHint" role="status"></small></div>'+
+ '<div class="pawNav"><button class="sub" id="emberUndo">Undo</button><button class="primary" id="emberSave">'+(companion().emberRows?'Replace pattern':'Keep pattern')+'</button>'+button('stopUse','Cancel','sub')+'</div>'
+ $('#emberUndo').onclick=()=>{j.guided.paths.pop();strokeHint(j)}
+ $('#emberSave').onclick=()=>closeEmbers(j,true)
+ strokeHint(j)
+}
+function emberPass(j,path){
+ const g=j.guided
+ g.paths.push(path);g.hold=.32
+ if(g.paths.length>48)g.paths.shift()
+ if(time-(g.sound??-10)>.95){g.sound=time;companionSound(j.pet)}
+ strokeHint(j)
+}
+function emberKey(j,key){
+ const g=j.guided
+ if(!g.started||g.drag||j.leaving)return
+ g.aimX=key==='arrowleft'?-1:key==='arrowright'?1:0
+ g.aimY=key==='arrowup'?-1:key==='arrowdown'?1:0
+ emberPass(j,[{x:3,y:3},{x:3+3*g.aimX,y:3+3*g.aimY}])
+}
+function emberPet(j,e,op){
+ const g=j.guided
+ if(!g.started||j.leaving)return
+ if(op==='down'){
+  if(g.drag||e.button!==0||!e.isPrimary)return
+  const head=petModels[j.pet].head
+  const p=head.localToWorld(V(0,.046,.049))
+  const rim=p.clone().addScaledVector(V(1,0,0).applyQuaternion(cabinEye.quaternion),.123).project(cabinEye)
+  p.project(cabinEye)
+  const cx=(1+p.x)*innerWidth/2,cy=(1-p.y)*innerHeight/2,r=Math.max(49,Math.abs(rim.x-p.x)*innerWidth/2)
+  if(Math.hypot(e.clientX-cx,e.clientY-cy)>1.37*r)return strokeHint(j,'Start on the forehead, then drag gently.')
+  g.drag={id:e.pointerId,cx,cy,r,line:[]}
+  $('#view').setPointerCapture(e.pointerId)
+ }
+ const d=g.drag
+ if(!d||d.id!==e.pointerId)return
+ if(op==='lost'){g.drag=null;strokeHint(j);return}
+ g.aimX=clamp((e.clientX-d.cx)/d.r,-1,1)
+ g.aimY=clamp((e.clientY-d.cy)/d.r,-1,1)
+ const x=Math.round(3+3*g.aimX),y=Math.round(3+3*g.aimY)
+ if(!d.line.length||d.line.at(-1).x!==x||d.line.at(-1).y!==y){
+  d.line.push({x,y});strokeHint(j,'Lift to finish this stroke')
+ }
+ if(op==='up'){
+  g.drag=null
+  if(d.line.length<2)return strokeHint(j,'Try a longer stroke or use the arrow keys.')
+  emberPass(j,d.line)
+ }
 }
 
 // Keep a lift tied to the actual tray, saucer and seat. The clear
@@ -230610,7 +230876,7 @@ function poseExplorer(milling=null,dryer=null){
  // Rest both hands on the lap and blend into the full reach for a stroke.
  const glance=sitting==='sit'&&!operating&&!reading?clamp(cabinPose.yaw-yaw,-1.56,1.56):0
  const twist=job?.kind==='corner'?(job.bookTray?-.385:.385)*job.bend/.23:readingLamp?.36*job.look:job?.library?job.glance||0:reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
- const turn=visiting?-job.invite.sign*1.01*job.beside:job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.left?.92:-.92,job.turn||0):twist
+ const turn=visiting?-job.invite.sign*1.01*job.beside:job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.embers?.57:job.left?.92:-.92,job.turn||0):twist
  e.chest.position.copy(hips);e.chest.rotation.set(pressingTap||unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?job.lean:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
  if(job?.kind==='packet')e.chest.rotation.y+=.2*job.swing
  if(watching)e.chest.rotation.set(watching.angle,yaw+watching.turn,0,'YXZ')
@@ -230721,7 +230987,7 @@ function poseExplorer(milling=null,dryer=null){
   if(atSill)wrist.x+=s*.054*job.t
   // Settle onto the fabric only once the boots are planted. Let a reach
   // take over from the supported pose without snapping the wrist up.
-  const lap=((privateBed||sitting==='sleep')&&!job?.nap?easeStep((seated-.70)/.29):seatLoadFactor)*(1-rest)*(1-(reading?.visit?.f||0))
+  const lap=((privateBed||sitting==='sleep'||sitting==='window')&&!job?.nap?easeStep((seated-.70)/.29):seatLoadFactor)*(1-rest)*(1-(reading?.visit?.f||0))
   if(lap&&privateBed&&!reading){
    // Work in the tilted thigh frame so the glove stays on the pad even
    // with one heel on a runner. The finger solver follows the quilting.
@@ -230784,7 +231050,11 @@ function poseExplorer(milling=null,dryer=null){
      wrist.z+=.089*lift
     }
    }
-   if(goal.gentle){
+   if(job.embers){
+    const arc=Math.sin(pi*goal.amount)
+    wrist.y+=.133*arc
+    wrist.addScaledVector(forward,-.041*arc)
+   }else if(goal.gentle){
     const arc=Math.sin(pi*goal.amount)
     wrist.y+=(job.nap?.179:job.pet===1&&!job.left?.162:.128)*arc
     // Sweep around the cheek so the glove clears the eyes on the way back.
@@ -230917,6 +231187,7 @@ function poseExplorer(milling=null,dryer=null){
    const target=job.nap?right.clone().multiplyScalar(.84).addScaledVector(forward,-.42).addScaledVector(upAxis,-.26):job.left?V(.35,-.155,.89):V(.83,-.155,.415)
    pole.normalize().lerp(target.normalize(),goal.amount)
   }
+  if(reaching&&job.embers)pole.lerp(forward.clone().multiplyScalar(-.97).addScaledVector(upAxis,-.48).addScaledVector(right,-.62),goal.amount)
   if(reaching&&passing)pole.set(.78,-.94,-s*.54).addScaledVector(V(0,0,1).applyQuaternion(orientation),.51*goal.amount)
   if(rest&&s<0){
    // Lift above the side welt before carrying the glove across. The
@@ -231086,7 +231357,7 @@ function poseExplorer(milling=null,dryer=null){
   if(readKey)easeDigits(l,curl,readKey.amount,false)
   else if(free||pointing||fittingFree)easeDigits(l,pointing?.38:curl,pointing?goal.amount:0,!!fitting)
   // The other glove stays supported when the torso turns for a visit.
-  const handRest=job?.kind==='company'&&sitting==='sit'&&!reaching?lap:0
+  const handRest=job?.kind==='company'&&(sitting==='sit'||job.embers)&&!reaching?lap:0
   restOnQuilt(l,watching?(1-watching.release)*lap:!job&&!reading&&!lounge&&!trying&&!reaching?lap:handRest,e.work)
   if(!claspGuide(l,reading)&&l.pad.visible)fitThumb(l)
  }
@@ -231593,6 +231864,7 @@ function stopUse(immediate=false){
  if(j.kind==='sillRise')return finishSill()
  if(j.kind==='textileLift'||j.kind==='rackReturn')resetLift()
  if(j.kind==='collect')releaseVolume(j)
+ if(j.embers)return closeEmbers(j,false,immediate)
  if(j.kind==='company')return endCompany(j,false)
  if(j.kind==='headwear'){
   if(immediate){
@@ -231733,6 +232005,7 @@ function updateUse(dt){
  }else if(j.kind==='collect'&&j.returning)j.t=Math.max(0,j.t-dt*1.35)
  else if(j.night)j.t=Math.min(j.t+dt,j.library?windowBookEnd:nightEnd)
  else if(j.slowCup)slowCupTime(j,dt)
+ else if(j.embers)emberTime(j,dt)
  else if(j.kind==='company')visitTime(j,dt)
  else j.t+=dt
  if(j.dose){advanceDose(j,dt);if(!gesture)return}
@@ -231755,6 +232028,7 @@ function updateUse(dt){
  if(j.kind==='textileLift'||j.kind==='rackReturn')return liftMotion(j,curve,pulse,finish)
  if(j.kind==='collect')return moveVolume(j,curve,finish)
  if(j.kind==='headwear')return carryHeadwear(j)
+ if(j.embers)return emberReach(j,curve)
  if(j.kind==='company')return seatedStroke(j,t,curve,pulse)
  if(j.kind==='supper'){
   taste(j,t,curve,pulse)
