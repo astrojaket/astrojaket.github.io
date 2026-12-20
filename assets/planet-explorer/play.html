@@ -1225,6 +1225,26 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
 #shop.cupStitch .flossPair .dial{min-width:0;margin:3px 0}
 #shop.cupStitch .flossPair input{min-width:0}
 #shop.cupStitch .flossSource select{font-size:13px;color:#e6ecef;background:#1a2833;border:1px solid #90acb550;border-radius:6px}
+#shop.bespoke.lapStitch{overflow-y:auto}
+#shop.lapStitch .pinRow{display:flex;align-items:center;gap:10px}
+#shop.lapStitch .pinRow label{white-space:nowrap;margin:0}
+#shop.lapStitch .pinRow select{min-width:0;width:100%;height:34px;padding:0 7px;font-size:12px;letter-spacing:0;border:1px solid #b9d7dd4a;color:#e2eeec;border-radius:7px;background:#192a32}
+#shop.lapStitch .pinRow select:disabled{opacity:.75}
+#shop.lapStitch #pinSize{flex:0 0 32%;width:32%;min-width:0;accent-color:#ffdc9a;margin:0}
+#shop.lapStitch .pinRow label{font-size:12px}
+#shop.lapStitch:has(#pinSize){gap:7px}
+#shop.lapStitch:has(#pinSize) #lapNote{margin:4px 0}
+#pinSky{position:fixed;inset:0;pointer-events:none}
+#pinSky button{position:absolute;top:0;left:0;width:36px;height:36px;min-height:0;min-width:0;padding:0;pointer-events:auto;background:none;border:none;box-shadow:none;transition:none;touch-action:manipulation}
+#pinSky button:before,#pinSky button:after{content:"";position:absolute;inset:6px;border:1px solid #ffecac;border-radius:50%;box-shadow:0 0 3px #57350e,inset 0 0 3px #57350e}
+#pinSky button:after{inset:15px;background:#ffffea;box-shadow:0 0 7px 2px #ffda77}
+#pinSky button.done:not(:hover):not(:focus-visible):before{border:1px dashed #ffecc0ba;inset:4px}
+#pinSky button.done:after{display:none}
+#pinSky button span{display:none;position:absolute;bottom:34px;left:50%;transform:translateX(-50%);width:max-content;background:#10212be8;color:#fff4d5;padding:6px 9px;border:1px solid #ffdfa459;border-radius:7px;font-size:12px}
+#pinSky button:hover,#pinSky button:focus-visible{z-index:3}
+#pinSky button:focus-visible span{display:block}
+@media(hover:hover){#pinSky button:hover span{display:block}}
+@media(max-height:640px){#shop.bespoke.lapStitch{gap:5px;padding:10px}#shop.lapStitch #lapNote{min-height:20px;margin:0}}
 #shop .lapTools{display:flex;gap:8px;align-items:center}
 #shop.lapStitch .lapTools [aria-pressed=true]{color:#ffdfb2;border-color:#d5a770;background:#65492973}
 #shop #lapNote{min-height:36px;line-height:1.4;color:#b4f2e2}
@@ -85889,6 +85909,7 @@ function drawCabin(dt){
  focusCrewel()
  focusNeedlework()
  focusSilk()
+ if(refit?.lap?.pins)pinPositions(refit.lap)
  if(refit?.clothPage==='crewel')markCrewel()
  if(refit?.trim?.shape)dropGuide()
  if(brushing||gesture?.phase==='coat'){cabinEye.updateMatrixWorld();guideBrush(brushing||gesture)}
@@ -110071,7 +110092,7 @@ function homeProjects(){
    text:'Install a bedroom and plant a little garden under glass. Save your design, mist the leaves with 0.15 L of tank water and gather cuttings after 30 seconds.',
    tip:'Pick each numbered spot to shape the planting. Change the grow light and metalwork under Case. Visit again tomorrow for another harvest.',
    actions:fernRoom()?[['Design',()=>openWardian()]]:[['Rooms +',()=>backHome('rooms')]]},
-  foamTask(),flossJob(edit),lapJob(edit),
+  foamTask(),flossJob(edit),lapJob(edit),pinLightJob(edit),
   {id:'byTheBook',name:'Coffee corner',place:'Side room · Window mount',prize:'1 dye + daily seed',
    path:'M3 6h14v7q0 6-7 6t-7-6zM17 8h2q5 1 1 5h-3M2 21h20M7 4l-1-2m5 2-1-2',
    text:'Add a bedroom or another room with a wide window mount. Place a seat and confirm. Set a table for 50 CR, change the coffee glaze and confirm. Sit down, lift the cup and sip.',
@@ -130054,7 +130075,8 @@ function projectSofaLight(animal,materials,shade){
  if(u.seatSky.value.x<.001)return
  const field=sofaAperture??=cushionAperture()
  const {eye,target,pads,covers,shell,source}=field
- const stamp=underPads.userData.key+'@'+portBlind.centre
+ const moved=refit?.lap?.pad.frame.matrix.elements
+ const stamp=underPads.userData.key+'@'+portBlind.centre+(moved?'@'+moved.join(','):'')
  if(!animal&&stamp===field.stamp)return
  field.stamp=animal?null:stamp
  eye.position.set(.32,portBlind.centre,-4.43)
@@ -137048,8 +137070,8 @@ function clothPressure(feet,x,z){
  }
  return {load,press,ridge}
 }
-function loadLooseCovers(feet){
- for(const j of [0,1,3]){
+function loadLooseCovers(feet,pans){
+ for(const j of pans){
   const seat=sofaSeats[j],{geometry:g,userData:data}=seat,p=g.attributes.position
   const {widthSegments:w,depthSegments:d,width,depth}=g.parameters
   const start=g.index.getX(g.groups[2].start),end=start+(w+1)*(d+1)
@@ -137105,11 +137127,12 @@ function panBend(seat){
 }
 function pressBlankets(windowThrow,loaded){
  const feet=loaded.map(looseFoot)
- loadLooseCovers(feet)
+ const pans=windowThrow?[0,1,3]:[3]
+ loadLooseCovers(feet,pans)
  const weight=(x,z)=>clothPressure(feet,x,z).press
  const hems=[],profiles=sofaSeats.map(panBend)
  for(const root of [windowThrow,throwRug]){
-  if(!root.visible)continue
+  if(!root?.visible)continue
   const {sheet,base,wrap=[63,63]}=root.userData.drape
   const g=sheet.geometry,{position:p,color:t}=g.attributes
   for(let k=0;k<p.count;k++){
@@ -137161,8 +137184,8 @@ function pressBlankets(windowThrow,loaded){
   if(root===windowThrow)quiltSurface(root,weight)
   hems.push(bedHem(root))
  }
- shadeThrowEdges(hems)
- for(const i of [0,1,3]){
+ if(windowThrow)shadeThrowEdges(hems)
+ for(const i of pans){
   const seat=sofaSeats[i],{position:p,color:c}=seat.geometry.attributes
   const source=seat.userData.unloaded??=c.clone()
   for(let k=0;k<p.count;k++){
@@ -138926,7 +138949,11 @@ function startNeedle(pad,pet=null,pair=false,nap=false,plump=null,guide=null){
 function needleCommand(cmd,el){
  const {id,parts,needle:e}=refit,pad=scatters.get(id)
  const v=parts[id]||{}
- if(cmd==='carryOpen'&&!v.away){startCarry();return true}
+ if((cmd==='carryOpen'||cmd==='pinOpen')&&!v.away){
+  startCarry()
+  if(cmd==='pinOpen'&&refit?.lap)pinField(refit.lap,0)
+  return true
+ }
  if(cmd==='lapOpen'&&!v.away){lapBegin(pad,e,v);return true}
  if(flossCommand(cmd,el,pad,e,v))return true
  if(cmd==='patinaOpen'&&!v.away&&cushionHide(pad,v)){
@@ -139580,10 +139607,11 @@ function lapBegin(pad,e,v){
 }
 function lapPanel(l){
  const key=(cmd,name,cl='sub')=>button('refit',name,cl,'data-cmd="lap'+cmd+'"')
- card('A quiet stitch','<div class="lapTools"><label class="finishLine">Thread<input aria-label="Thread colour" id="lapInk" type="color" value="'+l.line.color+'"></label>'+
+ card(l.pins?'Pinpoints of light':'A quiet stitch','<div class="lapTools"><label class="finishLine">Thread<input aria-label="Thread colour" id="lapInk" type="color" value="'+l.line.color+'"></label>'+
   button('refit','Stars','sub','data-cmd="lapStars" aria-pressed="'+!!l.line.stars+'"')+key('Light',cabinEvening()?'Daylight':'Evening')+'</div>'+
-  (l.carry?'<label class="finishLine">Leather loop <input aria-label="Leather loop colour" id="loopTint" type="color" value="'+l.carry.tint+'"></label>':'')+
+  '<div class="pinRow">'+(l.carry?'<label class="finishLine">Leather loop <input aria-label="Leather loop colour" id="loopTint" type="color" value="'+l.carry.tint+'"></label>':'')+pinControls(l)+'</div>'+pinTools(l)+
   '<small id="lapNote" role="status"></small><div class="refitFoot">'+key('Back','Discard')+key('Undo','Undo')+key('Keep',l.carry?'Save':'Return','primary')+'</div>','bespoke lapStitch')
+ pinButtons(l)
  if(l.carry)$('#loopTint').oninput=ev=>{l.carry.tint=ev.target.value;dressLoop(l.pad);lapNote(l)}
  $('#lapInk').oninput=ev=>{l.line.color=ev.target.value;syncNeedle(l.pad,refit.parts[l.pad.id]||{})}
  lapNote(l)
@@ -139593,7 +139621,16 @@ function lapCanSave(l){
 }
 function lapNote(l,note){
  const count=l.line.points.length
- $('#lapNote').textContent=note||(l.queue.length?'Sewing · '+(count-1)+' stitches':!count?'Tap the cloth to start a line.':(count-1)+' stitches · '+(count<7?'Tap another spot. First six earn yarn.':'Tap to extend or return the cushion.'))
+ $('#skyCloth').disabled=!!l.stops.length
+ if(l.pins){
+  $('#pinSize').disabled=!!l.stops.length
+  $('#pinPick').disabled=!!l.queue.length||l.t<1
+ }
+ for(const p of l.pins||[]){
+  p.button.disabled=!!l.queue.length
+  p.button.classList.toggle('done',l.line.catalogue.includes(p.id))
+ }
+ $('#lapNote').textContent=note||(l.queue.length?'Sewing · '+(count-1)+' stitches':l.pins?pinStatus(l):!count?'Tap the cloth to start a line.':(count-1)+' stitches · '+(count<7?'Tap another spot. First six earn yarn.':'Tap to extend or return the cushion.'))
  $('#shop [data-cmd=lapUndo]').disabled=!count
  $('#shop [data-cmd=lapKeep]').disabled=!lapCanSave(l)
 }
@@ -139604,6 +139641,7 @@ function lapEnd(l){
   const {color}=l.pad.faces[0].geometry.attributes
   color.copyArray(l.untouched);color.needsUpdate=true
  }
+ l.spring?.reset()
  if(l.carry)dressLoop(l.pad)
  frame.matrixAutoUpdate=true;frame.updateMatrix();frame.updateMatrixWorld(true)
  refit.needle.draft=l.savedDraft
@@ -139625,6 +139663,7 @@ function lapCommand(l,cmd){
  if(cmd==='lapUndo'){
   const prev=l.stops.pop()??0
   l.queue=[];l.u=0;line.points.length=prev
+  if(line.catalogue)line.catalogue.length=l.stops.length
   if(line.stars)line.stars.length=l.stops.length
   l.at=line.points.at(-1)||[.685,.48]
   syncNeedle(pad,refit.parts[pad.id]||{});lapNote(l);return
@@ -139658,19 +139697,29 @@ function lapCommand(l,cmd){
 function lapPointer(l,event,phase){
  if(phase!=='down'||l.queue.length||l.returning||l.carry&&l.carry.motion!==false)return
  if(l.t<1)return lapNote(l,'Settling the cushion…')
+ if(l.pins&&l.stops.length)return lapNote(l,'Tap a light to extend the pattern. Undo to the start to move it.')
  aimRefit(event)
  const uv=picker.intersectObject(l.pad.faces[0],false)[0]?.uv
  if(!uv)return lapNote(l,'Tap the cushion inside its stitched edge.')
- const end=[uv.x,1-uv.y],{line,pad}=l
+ if(l.pins){
+  placeField(l,uv.x,1-uv.y)
+  return lapNote(l,'Tap a light or choose a star by name.')
+ }
+ lapRun(l,[uv.x,1-uv.y])
+}
+function lapRun(l,end,pin){
+ if(l.queue.length||l.returning||l.t<1)return
+ const {line,pad}=l
  const start=line.points.at(-1)
  const dx=start?(end[0]-start[0])*.574*pad.width:0,dy=start?(end[1]-start[1])*.604*pad.height:0
  const distance=Math.hypot(dx,dy),n=Math.max(1,Math.round(distance/line.pitch))
  if(end.some(c=>c<.108||c>.892))return lapNote(l,'Stay inside the seam.')
- if(start&&distance<.005)return lapNote(l,'Tap a little farther along the cloth.')
+ if(start&&distance<.005)return lapNote(l,pin?'Too close to this knot. Choose another star.':'Tap a little farther along the cloth.')
  if(line.points.length+n+(line.stars?4*(l.stops.length+1):0)>l.limit)return lapNote(l,'End of this thread. Return the cushion or undo a run.')
  const points=Array.from({length:n},(_,i)=>start?end.map((v,k)=>T.MathUtils.lerp(start[k],v,(i+1)/n)):end)
  if(points.some(p=>lapWrist(l,lapPoint(l,p)).wrist.distanceTo(explorer.limbs[1].upper.position)>.572||p[0]<.274&&p[1]<.66))
   return lapNote(l,'Out of reach. Try closer to the centre or your right hand.')
+ if(pin)line.catalogue.push(pin.id)
  l.stops.push(line.points.length);l.u=0;l.queue=points
  if(line.stars)line.stars[l.stops.length-1]=line.points.length+n-1
  lapNote(l)
@@ -139703,7 +139752,11 @@ function lapMove(l,dt){
    const cmd=l.returning
    l.finished=true;l.returning=null;lapCommand(l,cmd);frameScatter();return
   }
- }else l.t=l.reduced?1:Math.min(1,l.t+dt/.86)
+ }else{
+  const moving=l.t<1
+  l.t=l.reduced?1:Math.min(1,l.t+dt/.86)
+  if(moving&&l.t===1&&l.pins)lapNote(l)
+ }
  const up=easeStep(l.t),tilt=.399-.087*(1-up)
  const face=upAxis.clone().multiplyScalar(-Math.cos(tilt)).addScaledVector(ahead,Math.sin(tilt))
  const along=ahead.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(upAxis,Math.sin(tilt))
@@ -139820,6 +139873,7 @@ function braceDigits(l){
  arm.fingers.forEach((f,i)=>flexFinger(f,-1,i,l.curls[i]))
 }
 function lapTouch(l){
+ liftWeight(l)
  if(!l.carry?.motion)braceDigits(l)
  const {pad,kit}=l
  const tip=kit.tool.position
@@ -139828,6 +139882,15 @@ function lapTouch(l){
  const {color,position}=pad.faces[0].geometry.attributes
  l.untouched??=color.array.slice()
  const contacts=[[tip,.009,.72]]
+ // Integrate the handle along its changing centreline. At the two
+ // brass feet the contact remains dark as the strap lifts free.
+ if(pad.pull){
+  const {spine}=pad.pull
+  for(let i=0;i<spine.length;i+=2){
+   contacts.push([spine[i].clone().applyMatrix4(pad.frame.matrixWorld),.024,.44])
+  }
+  contacts.push([spine.at(-1).clone().applyMatrix4(pad.frame.matrixWorld),.017,.89])
+ }
  for(const arm of explorer.limbs){
   arm.hand.updateWorldMatrix(true,true)
   const point=(root,x,y,z,r,strength)=>contacts.push([root.localToWorld(V(x,y,z)),r,strength])
@@ -139851,6 +139914,118 @@ function lapTouch(l){
   color.setXYZ(i,l.untouched[3*i]*value,l.untouched[3*i+1]*value,l.untouched[3*i+2]*value)
  }
  color.needsUpdate=true
+}
+
+// Decorative joins only. Keep the HYG identities with the stitches so
+// the design survives a new wall chart without granting a survey.
+function pinLightJob(edit){
+ return {id:'skyNeedle',name:'Pinpoints of light',place:'Sofa · Stellar embroidery',prize:'1 dye',
+  path:'M3 16L7 7L14 14L21 6M5 7H9M7 5V9M12 14H16M14 12V16M19 6H23M21 4V8M1 16H5M3 14V18',
+  text:'Choose a field of stars and draw your own pattern through the lights. Each star shows its distance from the Sun. Neighbours in the sky can be far apart in space.',
+  tip:'Join four different stars for one dye. Try a different starting star, or put three or more stars on your wall chart to bring them to the sofa.',
+  actions:[save.interiors?.aftPillow?.away?['Restore aft cushion',edit('aftPillow')]:['Trace stars',edit('aftPillow','pinOpen')],['Wall chart',edit('skyPlate')]]}
+}
+function pinLightPrize(){
+ if(life.jobs.includes('skyNeedle'))return ''
+ const complete=scatterCuts.some(([id])=>{
+  const v=save.interiors?.[id]
+  return !v?.away&&v?.stitches?.some(s=>s.punch&&s.catalogue&&new Set(s.catalogue.filter(k=>wallField.has(k))).size>=4)
+ })
+ if(!complete)return ''
+ life.jobs.push('skyNeedle');save.loom.dye++
+ return 'Pinpoints of light · +1 dye'
+}
+function pinChoices(){
+ const fields=skyThreads.map(([name])=>name+' field')
+ if(chartEmbroidery(save.interiors?.skyPlate))fields.push('My wall chart')
+ return fields
+}
+function pinField(l,index){
+ l.field=index
+ if(index<0){l.pins=null;delete l.line.catalogue;return}
+ const {pad}=l
+ const stars=index===skyThreads.length?mapDots(save.interiors.skyPlate).map(s=>[s,s.x,-s.y]):
+  [...new Set(skyThreads[index])].map((name,i)=>{
+   const row=hyg.find(s=>s[1]===name)
+   return [wallField.get(1000000+row[0]),...skyTemplate(index)[i]]
+  })
+ // Keep north up and preserve aspect in the cloth's flat pattern,
+ // regardless of which cushion is on the lap.
+ const box=new T.Box2().setFromPoints(stars.map(([,x,y])=>new T.Vector2(x,y)))
+ const centre=box.getCenter(new T.Vector2()),size=box.getSize(new T.Vector2())
+ const scale=Math.min(.468*.574*pad.width/size.x,.537*.604*pad.height/size.y)
+ l.pins=stars.map(([star,x,y])=>({
+  id:star.id,label:star.name+' · '+(star.pc*PC/LY).toFixed(1)+' ly',
+  uv:[.55+scale*(x-centre.x)/(.574*pad.width),.49+scale*(y-centre.y)/(.604*pad.height)]
+ }))
+ l.line.catalogue=[]
+ l.pinScale=100
+ for(const p of l.pins)p.pattern=[p.uv[0]-.55,p.uv[1]-.49]
+ placeField(l,.55,.49)
+}
+function placeField(l,x,y){
+ const zoom=l.pinScale*.01
+ const wide=Math.max(...l.pins.map(p=>Math.abs(p.pattern[0])))*zoom
+ const tall=Math.max(...l.pins.map(p=>Math.abs(p.pattern[1])))*zoom
+ // Maintain clearance to the bracing glove and the two leather tabs.
+ l.pinX=clamp(x,.287+wide,.824-wide)
+ l.pinY=clamp(y,.163+tall,.817-tall)
+ for(const p of l.pins)p.uv=[l.pinX+zoom*p.pattern[0],l.pinY+zoom*p.pattern[1]]
+}
+function pinTools(l){
+ if(!l.pins)return ''
+ return '<div class="pinRow"><label for="pinSize">Size</label><input type="range" id="pinSize" min="50" max="110" value="'+l.pinScale+'">'+
+  '<select id="pinPick" aria-label="Stitch to a star"><option value="">Stitch to…</option>'+
+  l.pins.map((p,i)=>'<option value="'+i+'">'+esc(p.label)+'</option>').join('')+'</select></div>'
+}
+function pinControls(l){
+ const choices=['Freehand',...pinChoices()]
+ return '<select aria-label="Stitch guide" id="skyCloth">'+choices.map((name,i)=>'<option value="'+(i-1)+'"'+(i-1===(l.field??-1)?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select>'
+}
+function pinButtons(l){
+ $('#skyCloth').onchange=ev=>{
+  if(l.stops.length)return
+  pinField(l,+ev.target.value)
+  lapPanel(l)
+ }
+ if(!l.pins)return
+ $('#pinSize').oninput=e=>{
+  l.pinScale=+e.target.value;placeField(l,l.pinX,l.pinY)
+ }
+ $('#pinPick').onchange=e=>{
+  const p=l.pins[e.target.value]
+  e.target.value=''
+  if(p)lapRun(l,p.uv,p)
+ }
+ const layer=document.createElement('div')
+ layer.id='pinSky'
+ home.append(layer)
+ for(const [i,p] of l.pins.entries()){
+  const b=document.createElement('button')
+  b.hidden=true;b.type='button';b.dataset.pin=i;b.setAttribute('aria-label',p.label)
+  b.innerHTML='<span>'+esc(p.label)+'</span>'
+  b.onclick=()=>lapRun(l,p.uv,p)
+  p.button=b;layer.append(b)
+ }
+}
+function pinPositions(l){
+ if(!l.pins||l.returning||l.carry&&l.carry.motion!==false)return
+ cabinEye.updateMatrixWorld()
+ for(const p of l.pins){
+  const b=p.button
+  if(!b?.isConnected)continue
+  const v=lapPoint(l,p.uv,.004).project(cabinEye)
+  b.style.transform='translate('+((1+v.x)*innerWidth*.5-18)+'px,'+((1-v.y)*innerHeight*.5-18)+'px)'
+  b.hidden=l.t<1||l.returning!=null
+ }
+}
+function pinStatus(l){
+ const ids=l.line.catalogue,n=new Set(ids).size
+ const latest=l.pins.find(p=>p.id===ids.at(-1))
+ if(!latest)return 'Tap the cloth to move the guide. Tap a light to start sewing.'
+ const detail=latest.label+' from the Sun'
+ if(n>=4)return detail+' · '+(life.jobs.includes('skyNeedle')?n+' stars':'Save for dye')
+ return detail+' · '+n+' of 4 stars'
 }
 
 // Work from the sofa. The cover stays on its frame through pickup,
@@ -139898,7 +140073,7 @@ function loopParts(pad){
  seams.frustumCulled=false;root.add(seams)
  const brass=new T.MeshStandardMaterial({color:0xb78a51,metalness:.62,roughness:.43})
  const ends=[-1,1].map(()=>part(root,new T.CylinderGeometry(.008,.008,.0045,24),brass,0,0,0))
- return {root,leather,web,seams,runs,n,ends}
+ return {root,leather,web,seams,runs,n,ends,spine:Array.from({length:runs+1},()=>V())}
 }
 function loopColour(pad){
  const v=(refit?.parts||save.interiors)?.[pad.id]
@@ -139934,6 +140109,7 @@ function dressLoop(pad,l){
   const f=mid?(i-5)/9:i<5?i/5:(i-14)/5
   const at=mid?gripStart.clone().lerp(gripEnd,f):i<5?a.clone().lerp(gripStart,f):gripEnd.clone().lerp(b,f)
   if(!mid)at.z+=.009*Math.sin(pi*f)*(1-taut)
+  k.spine[i].copy(at)
   const along=mid?cross:i<5?gripStart.clone().sub(a).normalize():b.clone().sub(gripEnd).normalize()
   const side=normal.clone().cross(along).normalize(),up=along.clone().cross(side)
   for(let j=0;j<n;j++){
@@ -139969,8 +140145,9 @@ function carryView(l,u){
  const mid=V(1.858,1.383,1.042)
  mid.lerp(V(1.964,1.359,.76),phase(.30,.495))
  eye.lerp(mid,1-back).lerp(c.from.p,1-head)
- standAt(eye.x,eye.y,eye.z,4.133+(1-head)*Math.atan2(Math.sin(turn),Math.cos(turn))+(l.yaw-4.133)*back,
-  T.MathUtils.lerp(c.from.pitch,-1.01,head)-.169*back+.826*phase(.316,.506)*(1-phase(.674,.89)))
+ const release=phase(.298,.426)*(1-phase(.447,.60))
+ standAt(eye.x,eye.y,eye.z,4.133+.36*release+(1-head)*Math.atan2(Math.sin(turn),Math.cos(turn))+(l.yaw-4.133)*back,
+  T.MathUtils.lerp(c.from.pitch,-1.01,head)-.169*back-.456*release+.826*phase(.316,.506)*(1-phase(.674,.89)))
 }
 function carryStep(l,dt){
  const {carry:c,pad}=l
@@ -140079,6 +140256,87 @@ function foldLoopDigits(l){
   flexFinger(finger,-1,i,T.MathUtils.lerp(.30,T.MathUtils.lerp(curl,l.curls?.[i]??.16,c.rest),c.reach))
  }
 }
+// Sample the same seat and wool cuts twice, under the seated explorer,
+// first with the scatter in place, then without it. Keep only vertices
+// that changed. The shoulders of the fitted back lose light more slowly
+// than the contact strip under the bottom seam.
+function sofaRelease(l){
+ const loaded=[...scatters.values()].filter(p=>p.frame.visible)
+ const remaining=loaded.filter(p=>p!==l.pad)
+ const seat=sofaSeats[3],panel=sofaBacks.get('bolster3')
+ const checked=throwRug.visible
+ const inputs=()=>{
+  const pan=seat.geometry.attributes,attrs=[pan.position,pan.normal,pan.color]
+  if(checked){
+   const d=throwRug.userData.drape
+   for(const m of [d.sheet,d.back,d.binding]){
+    const {position,normal,color}=m.geometry.attributes
+    attrs.push(position,normal,color)
+   }
+   attrs.push(d.thread.instanceMatrix)
+  }
+  return attrs
+ }
+ const full=inputs().map(a=>a.array.slice())
+ const back=panel.face.geometry.attributes.color
+ const tone=back.array.slice()
+ const shadow=underPads.image.data.slice(),key=underPads.userData.key
+ // Rebind only the aft blanket. Never rebuild the window quilt or
+ // disturb the sleeping animal's foam while moving a loose cushion.
+ const solve=pads=>{
+  pressBlankets(null,pads)
+  if(checked)pressChecks(1)
+ }
+ solve(remaining)
+ const springs=inputs().map((attr,i)=>springDelta(attr,full[i],attr.array))
+ const backlight=springDelta(back,tone,panel.clearTone.array)
+ cushionShadows(remaining)
+ const skirt=springDelta(underPads,shadow,underPads.image.data)
+ underPads.userData.key=key
+ const foot=looseFoot(l.pad)
+ return {
+  springs,skirt,backlight,foot,
+  reset(){
+   // The binding builds its own seated morph buffers and guide rails.
+   if(checked)solve(loaded)
+   else for(const s of springs)s.set(0)
+   backlight.set(0);skirt.set(0)
+  }
+ }
+}
+function springDelta(attr,loaded,clear){
+ const address=[],a=[],b=[]
+ for(let i=0;i<loaded.length;i++){
+  if(loaded[i]===clear[i])continue
+  address.push(i);a.push(loaded[i]);b.push(clear[i])
+ }
+ const data=attr.array||attr.image.data
+ const indices=new Uint32Array(address),start=new Float32Array(a),end=new Float32Array(b)
+ let last
+ return {set(t){
+  if(t===last)return
+  last=t
+  for(let i=0;i<indices.length;i++)data[indices[i]]=start[i]+(end[i]-start[i])*t
+  if(indices.length)attr.needsUpdate=true
+ }}
+}
+function liftWeight(l){
+ if(l.pad.j!==2)return
+ const s=l.spring??=sofaRelease(l)
+ const frame=l.pad.frame
+ // Use the actual rise of the lower welt. On a reverse reach the wool
+ // must be below that welt before the final few mm of compression.
+ const rise=Math.max(0,frame.matrix.elements[13]-frame.position.y)
+ const lifted=l.carry?T.MathUtils.smoothstep(l.carry.at,.28,.447):1
+ const gap=l.carry?Math.max(Math.min(rise,.5),.5*lifted):.5
+ const rebound=l.carry?T.MathUtils.smoothstep(gap,0,.116+.106*s.foot.strength):1
+ const pressure=1-Math.exp(-gap/.034)
+ const wall=1-Math.exp(-gap/.105)
+ for(const a of s.springs)a.set(rebound)
+ s.skirt.set(pressure)
+ s.backlight.set(wall)
+}
+
 // Botanical surfaces share the same atlas across all planters. Petioles,
 // creases and the blade's curl are geometry so leaves catch the cabin light.
 let gardenKit
@@ -182888,7 +183146,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
