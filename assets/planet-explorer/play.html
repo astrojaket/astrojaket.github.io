@@ -4006,6 +4006,30 @@ body:has(#doing.passage) header{display:none}
  #pickedDots button{width:34px;height:34px}
 }
 @media(max-width:370px){#location .tiny{display:none}}
+
+#shop.bespoke .walkFoot button{min-width:0;padding:3px 4px;line-height:1.2;font-size:13px}
+#shop.bespoke .walkFoot .primary{flex:1.3}
+#shop.bespoke .walkFoot [data-cmd=walkPreview]{border-color:#9ed6cc70;color:var(--mint);flex:1.2}
+#shop.finishWalk{width:max-content;max-width:calc(100vw - 24px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;left:50%;bottom:23px;transform:translateX(-50%);padding:11px;background:#081824f2;border-color:#8fb9bc59;box-shadow:0 7px 28px #010b1673;border-radius:16px}
+.walkHeading{display:grid;gap:3px;max-width:175px;margin:0 10px 0 6px}
+.walkHeading b{font-size:13px;color:var(--mint);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.walkHeading small{font-size:11px}
+.walkPair{display:flex;align-items:center;padding:3px;border:1px solid #aacbd733;border-radius:11px;background:#040e18}
+#shop.finishWalk button{min-height:35px;padding:0 14px;font-size:13px;white-space:nowrap;border-radius:8px}
+#shop.finishWalk button[aria-pressed=false]{color:#bacad5}
+#shop.finishWalk button[aria-pressed=true]{background:#25434c;color:#bef7ef;box-shadow:inset 0 0 0 1px #8ddcca71}
+#shop.finishWalk [data-look=reset]{padding:0 9px;color:#e6c79c}
+#shop.finishWalk svg{width:19px;height:19px}
+@media(max-width:760px){
+ #shop.finishWalk{bottom:12px;gap:6px;padding:8px;width:353px}
+ #shop.finishWalk button{padding:0 11px}
+ .walkHeading{order:1;margin:0 auto 0 4px;max-width:126px}
+ #shop.finishWalk [data-look=reset],#shop.finishWalk .primary{order:2}
+ #shop.finishWalk+#walk{bottom:130px}
+ .walkPair{flex:auto}
+ .walkPair button{flex:1}
+}
+@media(max-width:365px){#shop.finishWalk button{padding:0 6px}.walkHeading{max-width:92px}}
 </style></head>
 <body>
 <div id="launch">
@@ -84880,6 +84904,7 @@ function decorate(){
  applyRoom()
 }
 function cancelPreview(){
+ if(typeof refit!=='undefined'&&refit?.walkPreview)refit=refit.walkPreview.editor
  if(typeof checkDraft!=='undefined'&&checkDraft){checkDraft=null;applySofaWeight(0)}
  if(keySong)closeQuietKeys()
  if(wayEdit)closeWayCase()
@@ -85295,7 +85320,7 @@ function drawCabin(dt){
  soilDetail(cabinEye)
  resolveBindings(cabinEye)
  const phase=display.trial?time*5.7:explorer.phase
- const sway=matchMedia('(prefers-reduced-motion: reduce)').matches||finder||$('#shop')?0:
+ const sway=matchMedia('(prefers-reduced-motion: reduce)').matches||finder||$('#shop:not(.finishWalk)')?0:
   display.sway*(display.trial?1:panel==='viewTune'?0:explorer.pace)
  const still=cabinEye.position.clone()
  if(explorer.lounge&&(!explorer.lounge.reduce||explorer.lounge.preview)&&!(refit?.view==='armTry'&&refit.backFit)){
@@ -85314,7 +85339,7 @@ function drawCabin(dt){
   const lean=easeStep(gesture.t/.7)*(1-easeStep((gesture.t-1.6)/.5))
   cabinEye.position.addScaledVector(V(-Math.sin(yaw),0,-Math.cos(yaw)),.095*lean)
  }
- if(!gesture&&!seatPose&&!finder&&!$('#shop')){
+ if(!gesture&&!seatPose&&!finder&&!$('#shop:not(.finishWalk)')){
   const tilt=easeStep((-pitch-.72)/.56)
   cabinEye.position.addScaledVector(V(-Math.sin(yaw),0,-Math.cos(yaw)),.122*tilt)
  }
@@ -92240,6 +92265,9 @@ function cabinMenu(){
  home.innerHTML='<div id="hotspots"></div><div id="location"><span class="tiny" id="roomName">'+esc(areaName(cabinEye.position))+'</span><button id="labelBtn" data-a="labels">'+(save.labels?'Hide labels':'Show labels')+'</button><button id="pickFinish" data-a="pickFinish" aria-pressed="false" title="Pick finish (G)">'+icon('dropper')+'<span>Pick finish</span></button><div id="finishTools"></div></div><div id="useLabel"  hidden></div><div id="sight"></div><div id="cabinBar"><div><div class="tiny">Home · Aster</div><small>'+(matchMedia('(pointer:coarse)').matches?'Drag to look':'WASD · Drag · Click or E')+'</small></div>'+button('rooms','Rooms +','primary')+button('custom','Decorate','sub')+button('pets',esc(companion().name)+' ♥','sub')+button('call','Call pet','sub')+button('computer','Computer','sub')+button('stores','Supplies','sub')+button('app','Hobbies','sub','data-app="hobbies"')+button('turn','Turn around','sub')+'</div><div id="walk">'+button('walk','▲','sub','data-dir="w"')+button('walk','▼','sub','data-dir="s"')+'</div>'
  const tools=['rooms','finish','paw','call','terminal','supplies','game','turn']
  home.querySelectorAll('#cabinBar button').forEach((b,i)=>b.insertAdjacentHTML('afterbegin',icon(tools[i])))
+ bindWalkButtons()
+}
+function bindWalkButtons(){
  for(let b of home.querySelectorAll('[data-dir]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.dir)}
   b.onlostpointercapture=()=>keys.delete(b.dataset.dir)
@@ -94255,6 +94283,7 @@ function buildSill(){
  for(let i=0;i<3;i++){
   const root=node(deck,-.13+i*.38,.668,-4.08)
   root.userData.slot=i
+  root.userData.sillPlant=true
   const bed=windowCeramic(root,i)
   settleCompost(bed)
   const crown=node(root,0,.202,0)
@@ -101109,7 +101138,7 @@ function cabinSpeed(v){
  return Number.isFinite(v?.speedCM)?clamp(v.speedCM,90,178)/100:1.78
 }
 function walkInside(dt){
- if($('#shop')||panel)return
+ if($('#shop:not(.finishWalk)')||panel)return
  if(resting){
   if(typeof seatPose!=='undefined'&&seatPose){
    cabinPose.yaw=clamp(cabinPose.yaw+(Number(keys.has('arrowleft'))-Number(keys.has('arrowright')))*dt*1.63,seatPose.yaw-1.56,seatPose.yaw+1.56)
@@ -163094,12 +163123,14 @@ function volumeCommand(cmd){
 
 // The seal, compression plate and brass bead follow the same raked die.
 // All measurements in Observation.blend are relative to the aperture centre.
+const portSurround=[]
 function pressurePort(){
  portShadow()
  const port=node(deck,0,1.852,-4.17),stock=sewnStock(artData.reveal)
  const finish=(color,roughness,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness,vertexColors:true})
  const insert=finish(0xc89355,.29,.76)
  const bay=node(deck,0,1.852,-4.17)
+ portSurround.push(bay,port)
  const backing=finish(0x25262b,.6,.33)
  part(bay,stock.backSeal,backing,0,0,0).name='port_backSeal'
  // Blind blades span 4.78 metres and retract into the top of this pocket.
@@ -170901,6 +170932,68 @@ function refitView(view){
  }[view]
  standAt(x,y,z,yaw,pitch)
 }
+// Keep the complete workshop session parked while the player walks.
+// Each comparison gets its own material state. Neither side can mutate
+// the saved finishes or the editor's undo stack.
+function startFinishWalk(){
+ if(!refit||refit.walkPreview||!$('#shop.bespoke'))return
+ const editor=refit
+ const invalid=$('#hexDye')
+ if(invalid&&!invalid.reportValidity())return
+ const room=fittingsByName.get(editor.id).room
+ const index=save.rooms.indexOf(room)+1
+ const start=editor.walkSpot?.room===room?editor.walkSpot:viewBefore
+ const p=start?.p
+ const same=p&&bayAt(p.z,p.x)===index&&(index||inGallery(p)===!!room)
+ const walkPreview={editor,close:snapshot(),scroll:$('.refitBody')?.scrollTop||0,saved:false}
+ refit={walkPreview,id:'couch',view:'front',evening:!!cabinEvening(),parts:structuredClone(editor.parts)}
+ keys.clear();drag=cursor=focusItem=pressStart=null
+ if(same&&walkable(p.x,p.z)&&Math.abs(p.y-1.61)<.04)returnTo(start)
+ else if(index)faceRoom(index,0,1.61,.6,pi,-.14)
+ else if(room)standAt(0,1.61,6.55,pi,-.14)
+ else pose('front')
+ walkPreview.entry=snapshot()
+ const opt=(k,label,key)=>'<button data-a="finishWalk" data-look="'+k+'" title="'+label+' ('+key+')">'+label+'</button>'
+ home.innerHTML='<section id="shop" class="finishWalk" aria-label="Room view">'+
+  '<div class="walkHeading"><b id="roomName">'+esc(areaName(cabinEye.position))+'</b><small>'+(matchMedia('(pointer:coarse)').matches?'Drag to look':'WASD · Drag to look')+'</small></div>'+
+  '<div class="walkPair">'+opt('saved','Saved','V')+opt('draft','Draft','V')+'</div>'+
+  '<div class="walkPair">'+opt('day','Day','L')+opt('evening','Evening','L')+'</div>'+
+  '<button data-a="finishWalk" data-look="reset" aria-label="Starting view" title="Starting view">'+icon('focus')+'</button>'+
+  '<button data-a="finishWalk" data-look="return" class="primary">Back to edit</button></section>'+
+  '<div id="walk">'+button('walk','▲','sub','data-dir="w" aria-label="Walk forward"')+button('walk','▼','sub','data-dir="s" aria-label="Walk back"')+'</div>'
+ bindWalkButtons()
+ applyFinishWalk()
+}
+function applyFinishWalk(){
+ const r=refit,w=r.walkPreview
+ const selected=[w.saved?'saved':'draft',r.evening?'evening':'day']
+ for(const b of home.querySelectorAll('.walkPair button'))b.setAttribute('aria-pressed',String(selected.includes(b.dataset.look)))
+ finishCabin();lighting();lastGlint=wallGlazing.last=-Infinity
+}
+function finishWalkAction(k){
+ const r=refit,w=r?.walkPreview
+ if(!w)return
+ if(k==='reset'){keys.clear();returnTo(w.entry);return}
+ if(k==='return'){
+  keys.clear();drag=cursor=pressStart=null
+  refit=w.editor;refit.walkSpot={...snapshot(),room:fittingsByName.get(refit.id).room}
+  returnTo(w.close)
+  finishCabin();lighting();lastGlint=wallGlazing.last=-Infinity
+  refitPanel()
+  const body=$('.refitBody')
+  if(body)body.scrollTop=w.scroll
+  return
+ }
+ if(k==='day'||k==='evening'){
+  if(r.evening===(k==='evening'))return
+  r.evening=k==='evening'
+ }else if(k==='saved'||k==='draft'){
+  if(w.saved===(k==='saved'))return
+  w.saved=k==='saved'
+  r.parts=structuredClone(w.saved?save.interiors||{}:w.editor.parts)
+ }else return
+ applyFinishWalk()
+}
 function openRefit(initial,pictureLight=false,plateIndex=0,bed){
  refit={pictureLight,plateIndex,parts:structuredClone(save.interiors||{}),id:'couch',past:[],view:'front'}
  const i=bayAt(cabinEye.position.z)
@@ -171455,7 +171548,7 @@ function refitPanel(){
   (s.spin?range('spin','Rotation',-s.spin,s.spin,.003,v.spin||0,180/pi,'°'):'')+
   '<div class="refitNav">'+btn('undo','Undo','sub','id="undoFinish" '+(refit.past.length?'':'disabled'))+btn('reset','Reset part')+(s.root&&!fieldFrames.has(id)&&!budRails.has(id)?btn('store',v.away?'Restore':'Store'):'')+'</div>'+
   '<small id="fitNote">'+(s.axis?'Drag this piece along its rail or use the slider.':'Choose a part above or tap it in the room.')+'</small></div>'+
-  '<div class="refitFoot">'+btn('cancel','Cancel')+btn('save',(parts.vinePot?.snip?'Save & cut':'Save design')+oilCost(parts),'primary')+'</div>','bespoke')
+  '<div class="refitFoot walkFoot">'+btn('cancel','Cancel')+btn('walkPreview','Room view')+btn('save',(parts.vinePot?.snip?'Save & cut':'Save design')+oilCost(parts),'primary')+'</div>','bespoke')
  const shop=$('#shop')
  if(id==='pathLight'&&innerWidth<=700){
   const body=shop.querySelector('.refitBody')
@@ -171591,6 +171684,8 @@ function sampleKneading(){
  return {sampleSeat:true,state:'seat',x:1.99,z:sofaPetZ,angle:-.55,phase:0,wait:10,bed:null,bunk:false,kneadAt:time}
 }
 function refitCommand(el){
+ if(el.dataset.cmd==='walkPreview')return startFinishWalk()
+ if(refit?.walkPreview)return
  if(refit?.damask)return el.dataset.cmd==='cancel'?leaveActivity():undefined
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
@@ -182439,7 +182534,7 @@ function watchSteps(dt){
  const j=footTraffic
  j.near.length=0
  const route=gesture?.kind==='roomWalk'
- const canWalk=(!gesture||route)&&!panel&&!resting&&!staging&&!petTrial&&!$('#shop')&&!finder&&!scopeView
+ const canWalk=(!gesture||route)&&!panel&&!resting&&!staging&&!petTrial&&!$('#shop:not(.finishWalk)')&&!finder&&!scopeView
  const v=canWalk&&(route?gesture.dir:walkInput(cabinPose.yaw+walkTurn(dt)))
  j.active=!!v&&v.lengthSq()>0
  j.paused=canWalk&&!j.active
@@ -191452,6 +191547,9 @@ function collectGlass(cam,across,patch,farGlass){
    if(exit(portSphere.center,portSphere.radius))return hideFromGlass(m)
   }
   if(m.isSkinnedMesh||m.morphTargetInfluences||Array.isArray(m.material))return
+  // The tiny geometry inside a flower or woven pot reads as a single
+  // silhouette and can occlude the cat. Keep it intact in both passes.
+  for(let n=m;n&&n!==deck;n=n.parent)if(n.userData.sillPlant)return
   const g=m.geometry,mat=m.material
   if(!mat.visible||mat.transparent||!mat.isMeshStandardMaterial&&!mat.isMeshBasicMaterial)return
   if(!g.boundingSphere)g.computeBoundingSphere()
@@ -191737,6 +191835,21 @@ async function prepareDeckPrograms(firstPaint){
 // its depth together, then draw the moving subjects at this step's
 // virtual eye. The room is always sampled from its original capture.
 let splitPort=false,walkingMirror,restingGlass=false,lastSubject=-Infinity
+// The virtual lens always faces the glass. If the whole aperture
+// (including the border used for parallax) was inside the sight cone,
+// turning the head cannot expose an uncaptured part of the room.
+// Test at the original capture only. A partial capture stays partial.
+let fullPort=false
+const portCorner=V(),lastCrewGaze=new T.Quaternion()
+function coversPort(pane,c){
+ const {width,height}=pane.geometry.parameters
+ const scale=.5/pane.material.uniforms.paneScale.value
+ for(let i=0;i<4;i++){
+  portCorner.set(c.x+(i&1?width:-width)*scale,c.y+(i&2?height:-height)*scale,c.z)
+  if(!glassFrustum.containsPoint(portCorner))return false
+ }
+ return true
+}
 function makeWalkingMirror(){
  const target=paneTarget(reflected.width,reflected.height)
  const eye=new T.PerspectiveCamera(),quadEye=new T.OrthographicCamera(-1,1,1,-1,0,1)
@@ -191811,12 +191924,16 @@ function walkReflection(pane,q,c,d,reach){
   deck.traverseVisible(m=>{if(m.isLight)include(m)})
   body.traverseVisible(include)
   for(const pet of petModels)pet?.root.traverseVisible(include)
-  // A depth discontinuity behind a slender stem can sample the wall
-  // instead of a petal. Resolve all three crowns in the live depth pass.
-  for(const bed of planters)if(bed.root.visible)bed.crown.traverseVisible(include)
+  // Preserve MSAA coverage where the cat passes a planter rim. Reprojecting
+  // even the opaque pots can put a background texel in front of a whisker.
+  for(const bed of planters)bed.root.traverseVisible(include)
+  // The thin bead across the aperture also crosses the pots. Its
+  // fractional coverage needs the same samples as the live ceramics.
+  for(const root of portSurround)root.traverseVisible(include)
   renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear()
   renderer.render(copy,quadEye)
   drawFittings(eye,null,null,target)
+  lastCrewGaze.copy(cabinEye.quaternion)
  }finally{
   for(const m of active)m.layers.disable(2)
   active.length=0
@@ -191988,7 +192105,7 @@ function reflectPort(){
   reflected=commandGlass
   film.paneScale.value=8/9
  }else reflected=close?(nearGlass??=paneTarget(1280,448)):wideGlass
- const walking=(!gesture||gesture.kind==='roomWalk')&&!finder&&!refit&&!draft&&!brushing&&!sillRig
+ const walking=(!gesture||gesture.kind==='roomWalk')&&!finder&&(!refit||refit.walkPreview)&&!draft&&!brushing&&!sillRig
  // Keep the long walking approach on the single-image warp. Once the
  // eye settles, the wearer and cat can move against the same room.
  const cam=reflectionEye,t=performance.now()
@@ -192001,11 +192118,16 @@ function reflectPort(){
  // Keep the settled room through that step if the entire shift fits
  // inside the pane border. Reproject once from its original depth,
  // drawing moving subjects at the new pose without any lag.
+ // The farthest depth travels only 1 - near/far of the shift at
+ // infinity. Use the same bound as the depth correction in the shader.
+ const edgeMotion=fullPort?1-(cam.near-.016)/cam.far:1
+ const withinPane=advance<(fullPort?.084:.061)*d&&
+    (lateralStep+advance*(Math.abs(q.x)+2.48)/d)*edgeMotion<.245&&
+    (Math.abs(q.y-cam.position.y)+advance*(Math.abs(q.y-c.y)+1.18)/d)*edgeMotion<.118
  if(restingGlass&&separate&&d>2.4&&explorer.gait&&explorer.pace>.095&&
     lastPane===pane&&lastGlassLens.equals(cabinEye.projectionMatrix)&&t-lastGlint<960&&
-    Math.abs(lastGlassGaze.dot(cabinEye.quaternion))>Math.cos(.5*Math.min(.045,lastGlassTurn))&&
-    advance<.061*d&&lateralStep+advance*(Math.abs(q.x)+2.48)/d<.245&&
-    Math.abs(q.y-cam.position.y)+advance*(Math.abs(q.y-c.y)+1.18)/d<.118){
+    (fullPort||Math.abs(lastGlassGaze.dot(cabinEye.quaternion))>Math.cos(.5*Math.min(.045,lastGlassTurn)))&&
+    withinPane){
   walkReflection(pane,q,c,d,reach)
   lastSubject=t
   return
@@ -192033,11 +192155,11 @@ function reflectPort(){
   const still=mirror?50:silver?50:id?150:quality===2?100:quality===0?260:184
   // Limit every turn against the original capture, never the last
   // displayed frame. A hand, zoom, or new view needs its own capture.
-  const glance=turn>0&&lastGlassTurn>0&&alignment>Math.cos(.5*Math.min(turn,lastGlassTurn))
+  const glance=turn>0&&lastGlassTurn>0&&(fullPort||alignment>Math.cos(.5*Math.min(turn,lastGlassTurn)))
   if(settled&&glance&&t-lastGlint<840&&walkingMirror.eye.position.distanceToSquared(q)<.000025){
    // Limit the delay for moving subjects independently. Other changes
    // such as blind edits and a new camera invalidate the whole image.
-   if(t-lastSubject>=still*.75){
+   if(t-lastSubject>=still*.75||Math.abs(lastCrewGaze.dot(cabinEye.quaternion))<.99997){
     walkReflection(pane,q,c,d,reach)
     lastSubject=t
    }
@@ -192081,6 +192203,7 @@ function reflectPort(){
    return
   }
  }
+ fullPort=live&&d>=3.75&&coversPort(pane,c)
  portMirror.makeScale(across?-1:1,1,across?1:-1)
  portMirror.setPosition(across?2*c.x:0,0,across?0:2*c.z)
  glassFrustum.setFromProjectionMatrix(portView.multiply(portMirror))
@@ -192099,7 +192222,8 @@ function reflectPort(){
   body.visible=crew;blind.visible=false
   if(live){
    for(const pet of petModels)if(pet?.root.visible)foreground.push(pet.root)
-   for(const bed of planters)if(bed.root.visible&&bed.crown.visible)foreground.push(bed.crown)
+   for(const bed of planters)if(bed.root.visible)foreground.push(bed.root)
+   for(const root of portSurround)if(root.visible)foreground.push(root)
    for(const root of foreground)root.visible=false
   }
   if(dress){
@@ -218390,7 +218514,7 @@ function pickBlock(e){
 // The draft lives on its panel and vanishes on any exit without Save.
 const viewStock={angle:0,sway:100,smooth:100,walking:85,glass:1,fineFur:false}
 function freeView(){
- return mode==='cabin'&&!resting&&!gesture&&!finder&&!scopeView&&!$('#shop')&&!seatPose
+ return mode==='cabin'&&!resting&&!gesture&&!finder&&!scopeView&&!$('#shop:not(.finishWalk)')&&!seatPose
 }
 function cabinDisplay(){
  const panelView=panel==='viewTune'?$('.viewTune'):null
@@ -222718,14 +222842,14 @@ function walkCycle(dt){
  const d=delta.length()
  e.previous.copy(p)
  const retreat=gesture?.kind==='curtainPull'&&gesture.phase==='back'||['teaSwitch','lampPull'].includes(gesture?.kind)&&['in','back'].includes(gesture.phase)
- const walking=!resting&&!$('#shop')&&d>1e-5&&d<.7&&dt>0&&(!gesture||gesture.walking||retreat)
+ const walking=!resting&&!$('#shop:not(.finishWalk)')&&d>1e-5&&d<.7&&dt>0&&(!gesture||gesture.walking||retreat)
  settleExplorer(e,dt,walking)
  const approachSofa=(windowWalk(gesture)||gesture?.kind==='seat'&&['sit','readSeat'].includes(gesture.pose?.a))&&gesture.walking
  if(approachSofa&&gesture.plant>0&&!gesture.plants){
   gesture.plants=e.limbs.map(({boot,s})=>({p:boot.position.clone(),yaw:boot.rotation.y+.1*s,
    lift:e.gait?.steps[s>0?1:0]?.lift??0}))
  }
- const walkingFree=(!gesture||gesture.kind==='roomWalk'||retreat||approachSofa&&!gesture.plants)&&!resting&&!seatPose&&!$('#shop')&&!finder&&!scopeView&&!staging&&Math.abs(p.y-1.61)<.025&&d<.42
+ const walkingFree=(!gesture||gesture.kind==='roomWalk'||retreat||approachSofa&&!gesture.plants)&&!resting&&!seatPose&&!$('#shop:not(.finishWalk)')&&!finder&&!scopeView&&!staging&&Math.abs(p.y-1.61)<.025&&d<.42
  if(!walkingFree)e.gait=null
  else if(dt>0)placeBoots(e,p,delta,cabinPose.yaw,dt)
  if(walking){e.phase+=d*tau/(walkingFree?.98:1.39);e.stepDir.copy(delta.normalize())}
@@ -222757,7 +222881,7 @@ function poseExplorer(milling=null,dryer=null){
  const springKey=fountainEdit?.hand||dishEdit?.hand
  const pressingTap=cartVisit?.hand
  const e=explorer,job=springKey||pressingTap||dryer||milling||writing||rubbing|| (operating?panelPose():grooming?brushing:lounge||gesture?.kind==='roomWalk'?null:gesture),eye=fittingMark?fittingMark.eye:trying?fittingEye():cabinEye.position
- e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!springKey&&!pressingTap&&!dryer&&!milling&&!trying&&!fittingMark&&!job?.bookTray&&job?.kind!=='lucent'&&$('#shop')&&refit?.view!=='shadeSelf'&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
+ e.root.visible=!(job?.reduced&&job.kind==='portion'||finder&&!finder.self||(!springKey&&!pressingTap&&!dryer&&!milling&&!trying&&!fittingMark&&!job?.bookTray&&job?.kind!=='lucent'&&$('#shop:not(.finishWalk)')&&refit?.view!=='shadeSelf'&&!(refit?.view==='silverFace'&&refit.id==='kitchen:glass')&&!writing&&!rubbing&&!grooming&&!reading&&!operating&&!fitting&&!lounge?.preview)||scopeView||staging)
  if(e.kit&&!atSill&&!(['pump','packet','dryReach','filterCare','vial','transplant'].includes(job?.kind)&&job.side))showSurveyKit(false)
  // The workshop hides the body while testing the supported cloth.
  if(typeof checkDraft!=='undefined'&&checkDraft)applySofaWeight(checkDraft.pressure)
@@ -225549,6 +225673,7 @@ function guide(){
  <p>${storage?'Progress saves automatically in this browser. Local file saves may depend on the file path.':'Browser storage unavailable. Progress lasts for this session only.'}</p></div>`)
 }
 function dispatch(a,el){
+ if(a==='finishWalk')return finishWalkAction(el.dataset.look)
  if(a==='pickFinish')return setFinishTool(pickingFinish()?null:'edit')
  if(a==='startSample')return setFinishTool('sample')
  if(a==='finishTool')return setFinishTool(el.dataset.tool)
@@ -225849,6 +225974,11 @@ window.addEventListener('keydown',e=>{
   if(k==='g'||pickingFinish()&&k==='escape'){e.preventDefault();if(!e.repeat)setFinishTool(pickingFinish()?null:'edit');return}
   if(pickingFinish()&&k==='e'){e.preventDefault();if(!e.repeat)editFinishAt(cursor?.x??innerWidth/2,cursor?.y??innerHeight/2);return}
  }
+ if(!panel&&refit?.walkPreview&&['escape','v','l'].includes(k)){
+  e.preventDefault()
+  if(!e.repeat)finishWalkAction(k==='escape'?'return':k==='v'?(refit.walkPreview.saved?'draft':'saved'):refit.evening?'day':'evening')
+  return
+ }
  if(k==='escape'){
   if(panel)closePanel()
   else if(folio?.clip)lanternAction('lightBack')
@@ -226083,7 +226213,7 @@ $('#view').onpointerdown=e=>{
  if(petTrial&&coatDetail==='graver')return engraveTag(e,true)
  if(markTrial&&markTrial.mode!=='turn')return startInk(e)
  sweep=false
- if(refit){refit.pick=null;selectFitting(e)}
+ if(refit&&!refit.walkPreview){refit.pick=null;selectFitting(e)}
  pressStart=[e.clientX,e.clientY];e.target.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]
 }
 $('#view').onpointerup=e=>{
@@ -226184,7 +226314,7 @@ $('#view').onpointerup=e=>{
   if(eyeDetail==='nose'&&drag&&pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6)dotNose(e)
   drag=pressStart=null;return
  }
- if(refit){chooseFitting(e);drag=pressStart=null;return}
+ if(refit){if(!refit.walkPreview)chooseFitting(e);drag=pressStart=null;return}
  if(finder?.focus&&pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6)pickFocus(e.clientX,e.clientY)
  else if(quiet){if(pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6)wake()}
  else if(!finder&&drag&&pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6){
@@ -226383,7 +226513,7 @@ $('#view').onpointermove=e=>{
   }
   turnCompanion((e.clientX-drag[0])*.012);drag=[e.clientX,e.clientY];return
  }
- if(refit&&moveFitting(e))return
+ if(refit&&!refit.walkPreview&&moveFitting(e))return
  let x=(e.clientX-drag[0])*.0035,y=(e.clientY-drag[1])*.0035
  drag=[e.clientX,e.clientY]
  if(finder?finder.inside:mode==='cabin'){cabinPose.yaw+=x
