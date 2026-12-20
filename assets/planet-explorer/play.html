@@ -166,6 +166,8 @@ body:has(#overlay:not([hidden])) #clock,body:has(#home:not([hidden])) #clock{dis
 }
 #cabinBar{left:50%;transform:translateX(-50%);gap:10px;white-space:nowrap;padding:14px}
 #cabinBar>div{margin-right:8px}
+#cabinBar.inspectBook small{color:#bdcedb;font-size:13px;margin:0 5px}
+@media(max-width:520px){#cabinBar.inspectBook small{flex-basis:100%;text-align:center}}
 #cabinBar button{font-size:14px;padding:0 15px}
 #shop{width:330px;max-height:calc(100dvh - 150px);bottom:6%;padding:17px}
 #shop .scroll{max-height:31vh}
@@ -93459,6 +93461,8 @@ function homeAction(a,el){
  case 'takeArm':takeFromArm();break
  case 'stitchArm':takeFromArm(true);break
  case 'keeper':keeperCommand(el.dataset.keep);break
+ case 'armView':viewJacket(folio?.arm);break
+ case 'armOpen':if(folio?.arm?.inspect)releaseJacket(folio.arm);break
  case 'armSkip':if(armTransit())folio.arm.quick=true;break
  case 'armBack':if(armTransit())returnToArm(folio.arm);break
  case 'favouriteGuide':if(seatPose?.a==='ottoman')readGuide(seatCopy()?.favourite);break
@@ -112128,11 +112132,62 @@ function restoreGuide(j){
 function guideLiftSteps(j){
  const ramp=(a,b)=>easeStep((j.t-a)/(b-a))
  return {glance:ramp(0,.81),slide:ramp(.65,1.98),rise:ramp(2.04,3.48),across:ramp(3.58,5.02),
-  grasp:ramp(5.08,5.88),lift:ramp(5.89,6.53),open:ramp(6.49,8.01),read:ramp(6.68,liftTime)}
+  grasp:ramp(5.08,5.88),lift:ramp(5.89,6.53),open:ramp(6.94,8.06),read:ramp(6.68,liftTime)}
+}
+// Park on the pickup pose so the player can see the actual jacket.
+// Seeking changes only the lift clock. It must never return the loan,
+// sign a ribbon, or award credit.
+const jacketRest=5.975
+function viewJacket(j){
+ if(!j?.carrier||j.back||folio.turn||folio.pull||folio.comparing)return
+ j.ready=false
+ j.inspect=true
+ j.quick=matchMedia('(prefers-reduced-motion: reduce)').matches
+ folio.opening=j
+ armStrip(j)
+}
+function releaseJacket(j){
+ j.inspect=false;j.drag=null
+ j.quick=matchMedia('(prefers-reduced-motion: reduce)').matches
+ armStrip(j)
+}
+function jacketPointer(j,e,phase){
+ if(!j?.inspect)return
+ if(phase==='down'){
+  if(j.drag||!e.isPrimary||e.button!==0||j.t!==jacketRest)return
+  const ray=new T.Raycaster()
+  ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+  if(!ray.intersectObject(j.mesh.jacket,false).length)return
+  const edge=x=>j.mesh.jacket.localToWorld(V(x,0,0)).project(cabinEye).x
+  const width=Math.abs(edge(.143)-edge(-.143))*innerWidth*.5
+  j.drag={id:e.pointerId,x:e.clientX,span:Math.min(innerWidth*.37,width*.91),f:0}
+  e.currentTarget.setPointerCapture(e.pointerId)
+  return
+ }
+ const d=j.drag
+ if(!d||d.id!==e.pointerId)return
+ if(phase!=='cancel')d.f=clamp((d.x-e.clientX)/d.span,0,1)
+ if(phase==='move')return
+ j.drag=null
+ if(phase==='up'&&d.f>=.53)releaseJacket(j)
+}
+function moveLiftClock(j,dt){
+ if(!j.inspect){
+  j.t=clamp(j.t+(j.back?-1:1)*(j.quick?liftTime:dt),0,liftTime)
+  if(liftTime-j.t<1e-6)j.t=liftTime
+  return
+ }
+ const f=j.quick?0:j.drag?.f||0
+ const target=f<.29?T.MathUtils.lerp(jacketRest,6.94,f/.29):T.MathUtils.lerp(6.94,liftTime,(f-.29)/.71)
+ const step=j.quick?liftTime:dt*(j.t<jacketRest?1:j.drag?3:1.45)
+ j.t=Math.abs(target-j.t)<=step?target:j.t+Math.sign(target-j.t)*step
+ const hint=$('#jacketHint')
+ const label=j.drag?(j.drag.f>=.53?'Release to open':'Keep sliding left'):
+  j.t===jacketRest?'Drag the cover left':'Bringing the cover into view…'
+ if(hint&&hint.textContent!==label)hint.textContent=label
 }
 function driveGuide(j,dt){
- j.t=clamp(j.t+(j.back?-1:1)*(j.quick?liftTime:dt),0,liftTime)
- if(liftTime-j.t<1e-6)j.t=liftTime
+ moveLiftClock(j,dt)
  const {glance,slide,rise,across,grasp,lift,open,read}=guideLiftSteps(j)
  const {carrier:r,mesh,centre,orientation:q}=j
  const retract=easeStep((across-.51)/.49)
@@ -112175,7 +112230,7 @@ function driveGuide(j,dt){
    tell('Within reach · +1 flax and 1 dye'+(fileNotice?' · '+fileNotice:''))
   }
   if(j.after)j.after()
- }else if(!j.back&&j.t>=liftTime){
+ }else if(!j.inspect&&!j.back&&j.t>=liftTime){
   j.ready=true;folio.opening=null
   readerBar()
  }
@@ -112234,6 +112289,24 @@ function liftWristX(s,t){
  const left=.082-.018*Math.sin(pi*t)+.111*easeStep((t-.47)/.53)
  return s>0?right:-left
 }
+// The left palm slips around the spine and rests on the closed cover
+// before lifting it. Follow the turning board in its own frame. Only
+// the binding thickness scales on the rack, never the hand or its arc.
+function followBinding(j,local){
+ const span=j.file?fileDepth:1,t=j.open
+ const slip=easeStep((j.t-5.98)/.41),roll=easeStep((j.t-6.18)/.57)
+ const land=easeStep((j.t-6.54)/.4)
+ const spin=pi*(1-t),c=Math.cos(spin),s=Math.sin(spin)
+ const along=.083+.11*easeStep((t-.19)/.81)
+ const back=.0335+.0435*span,spine=-.1455*(1-t)
+ const x=spine-along*c-back*s,z=.035*span*t+along*s-back*c
+ local.x=T.MathUtils.lerp(local.x,spine-.113,slip)
+ local.x=T.MathUtils.lerp(local.x,x,land)
+ local.z-=.014*Math.sin(pi*slip)
+ local.z=T.MathUtils.lerp(local.z,z,roll)+.029*Math.sin(pi*land)
+ local.y-=.023*slip*(1-land)+.009*land*(1-easeStep(t/.25))
+ return spin*roll
+}
 function claspPattern(l,g){
  const root=node(l.hand),cuts=[]
  root.scale.set(-l.s,-1,1)
@@ -112266,19 +112339,25 @@ function claspGuide(l,reading){
  const lift=easeStep(near/.155)*easeStep((1-near)/.11)
  // Lift both pads before the front cover starts swinging. Settle the
  // right thumb first, followed by the left as the last leaf lands.
- const off=easeStep((j.t-6.19)/.29)*(1-easeStep(s>0?(open-.5)/.41:(j.t-7.91)/.235))
+ const off=s<0?easeStep((j.t-5.96)/.255)*(1-easeStep((open-.045)/.245)):
+  easeStep((j.t-6.36)/.34)*(1-easeStep((open-.31)/.41))
  const stretch=easeStep((pick-.22)/.51)
- const pressure=easeStep((pick-.92)/.08)*(1-off)*(1-lift)
+ // Hook just inside the projecting lip. Leave the paper clear
+ // until the two boards separate and the pad can slide onto it.
+ const hook=s<0?easeStep((j.t-6.69)/.25)*(1-easeStep((open-.073)/.18)):0
+ const pressure=easeStep((pick-.92)/.08)*(1-off*(1-hook))*(1-lift)
  const span=j.file?fileDepth:1
  // Calibrated at the two different curled corners of make_folio.py.
  const paper=s<0?.037:.03635
- const gap=.0335+span*T.MathUtils.lerp(.0872,paper,easeStep((open-.1)/.85))
- const raise=off*(s<0?.009:.006)+lift*.014
- const retreat=off*(s<0?.68:.46)+lift*.16
+ const clear=s<0?easeStep((j.t-6.17)/.54):easeStep((open-.02)/.34)
+ const edge=T.MathUtils.lerp(.048,paper,easeStep((open-.65)/.35))
+ const gap=.0335+span*T.MathUtils.lerp(T.MathUtils.lerp(.0872,edge,clear),.0072,hook)
+ const raise=off*(1-hook)*(s<0?.009:.006)+lift*.009
+ const retreat=off*(1-hook)*(s<0?.63:.46)+lift*.243
  const wing=1-stretch
  const height=gap-.080+raise+wing*(.050-gap)+Math.min(.032,.32*(1-pick))*stretch
- if(grip.height===height&&grip.retreat===retreat&&grip.pressure===pressure&&grip.wing===wing)return true
- Object.assign(grip,{height,retreat,pressure,wing})
+ if(grip.height===height&&grip.retreat===retreat&&grip.pressure===pressure&&grip.wing===wing&&grip.near===near)return true
+ Object.assign(grip,{height,retreat,pressure,wing,near})
  // Longitudinal stretch is confined to the web and proximal phalanx.
  // The toe stays round at rest and spreads under load. Clamp the soft
  // facing against the plane of the board only after it clears the lip.
@@ -112292,9 +112371,11 @@ function claspGuide(l,reading){
   const bend=axis*wing
   const high=T.MathUtils.lerp(pos,Math.max(pos,gap),pad*pressure)
   const heel=.003*easeStep((y-.020)/.012)*(1-easeStep((y-.04)/.02))
-  const z0=z+.002*crease-.039*bend+heel
-  out.set(x+axis*(.011*off+.008*wing)+pad*pressure*(x-.044)*.077,
+  const z0=z+.002*crease-.039*bend+heel+.008*toe*hook
+  out.set(x+axis*(.011*off+.008*wing+.014*lift*Math.sin(pi*near))+pad*pressure*(x-.044)*.077,
    high+axis*((cos-1)*(high-.018)-sin*z0),z0+axis*(sin*(high-.018)+(cos-1)*z0))
+  // Abduct the thumb past the cuff as the page rolls over.
+  out.x+=.021*lift*easeStep((y-.008)/.036)
   // Round the web around the lower edge of the board. Keep this
   // correction below the thumb pad even on a thin, open edition.
   const web=easeStep((out.y-.019)/.013)*(1-easeStep((out.y-.043)/.009))*(1-easeStep((y-.052)/.019))
@@ -154496,11 +154577,17 @@ function takeFromArm(stitch=false){
  moveBookArm(j,0)
 }
 function armStrip(j){
- home.innerHTML='<div id="cabinBar">'+button('armSkip',j.back?'Finish return':'Skip lift','sub')+
+ if(j.inspect){
+  home.innerHTML='<div id="cabinBar" class="inspectBook"><small id="jacketHint" role="status">Bringing the cover into view…</small>'+
+   button('armOpen','Open book','chosen')+button('armBack','Put back','sub')+'</div>'
+  return
+ }
+ home.innerHTML='<div id="cabinBar">'+(j.carrier&&!j.back?button('armView','View cover','chosen'):'')+button('armSkip',j.back?'Finish return':'Skip lift','sub')+
  (j.back?'':button('armBack','Put back'))+'</div>'
 }
 function returnToArm(j,after){
  if(j.back)return
+ j.inspect=false;j.drag=null
  j.back=true;j.after=after
  if(j.work){j.work.open=false;drawKeeper(j.rack.keeper,j.seat.keeper)}
  j.quick=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -213034,10 +213121,20 @@ function trimEndpaper(c,right,binding){
 // A hand-sized shadow map would still miss the narrow contact patch
 // of a pinch. Evaluate two tapered pads at the actual paper surface,
 // including the emitting print, the underside of a turn and the cover.
+const coverFingers=Array.from({length:4},()=>new T.Vector4())
 const bookPads=Array.from({length:4},()=>new T.Vector4(0,0,0,0))
 function trackBookPads(){
- bookPads[0].w=0
+ bookPads[0].w=coverFingers[0].w=0
  if(!explorer.root.visible||!explorer.limbs[0].pad.visible)return
+ // The left fingertips sweep across the foil during opening.
+ // Track the distal joints so the contact darkens as each one lands.
+ const j=folio?.opening
+ if(j?.carrier&&j.t>6.36&&j.t<7.96){
+  for(const [i,{tip}] of explorer.limbs[0].fingers.entries()){
+   const v=tip.localToWorld(V(0,-.003,-.031))
+   coverFingers[i].set(v.x,v.y,v.z,.010)
+  }
+ }
  for(const {pad,s,clasp} of explorer.limbs){
   if(clasp?.root.visible){
    clasp.root.updateWorldMatrix(true,false)
@@ -213056,7 +213153,15 @@ function trackBookPads(){
 function pageContact(shader){
  receiveLantern(shader)
  shader.uniforms.bookPads={value:bookPads}
- shader.fragmentShader='uniform vec4 bookPads[4];\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+ shader.uniforms.coverFingers={value:coverFingers}
+ shader.fragmentShader='uniform vec4 bookPads[4],coverFingers[4];\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  if(coverFingers[0].w>0.){
+   for(int i=0;i<4;i++){
+    vec3 centre=(viewMatrix*vec4(coverFingers[i].xyz,1.)).xyz;
+    float gap=max(0.,distance(-vViewPosition,centre)-coverFingers[i].w);
+    outgoingLight*=1.-.49*exp2(-gap*174.)-.18*exp2(-gap*60.);
+   }
+  }
   if(bookPads[0].w>0.){
    for(int i=0;i<4;i+=2){
     vec3 a=(viewMatrix*vec4(bookPads[i].xyz,1.)).xyz;
@@ -213276,6 +213381,7 @@ function readerBar(){
  home.innerHTML='<div id="shop" class="fieldBook"><div id="bookAnswer" role="status">'+
  (done?'Finished · '+esc(o.name)+' · Binding available':esc(o.question))+'</div><div class="row">'+
  (seatPose.a==='ottoman'?cmd('clip','Reading light'):'')+
+ (folio.arm?.carrier?button('armView','View cover','sub'):'')+
  (life.duets?.[o.id]?cmd('duet','Play tune'):'')+
  (done&&seatPose.a==='readSeat'?cmd('bookCoffee','Coffee & print','chosen'):'')+
  (done&&seatPose.a==='ottoman'?cmd('saveSeat',seatCopy()?.favourite===o.id?life.seatDay===puzzleDay()?'Bookmarked':'Bookmark again':'Bookmark here','chosen'):'')+
@@ -221884,10 +221990,12 @@ function gripVolume(j,s,wrist,q){
  // Turn the gloves palm-up on the reader's side of the carrier before
  // sliding the fingertips under its overhanging rear board.
  if(j.file)local.z+=.45*(.0435-.035*t)
+ const follow=s<0&&j.carrier&&j.seat?followBinding(j,local):0
  if(j.carrier&&j.seat)local.y-=.161*(1-easeStep((j.grasp-.68)/.29))
  local.z-=(j.carrier&&j.seat?.04:.36)*(1-j.grasp)*easeStep((j.grasp-.65)/.21)
  wrist.lerp(local.applyQuaternion(j.orientation).add(j.centre),j.grasp)
  const grip=j.orientation.clone().multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),pi/2))
+ if(follow)grip.multiply(new T.Quaternion().setFromAxisAngle(V(0,0,-1),follow))
  if(roll)grip.multiply(new T.Quaternion().setFromAxisAngle(upAxis,s*.26*roll))
  q.slerp(grip,j.grasp)
 }
@@ -231369,6 +231477,7 @@ $('#view').onpointerdown=e=>{
  if(groveView)return groveDown(e)
  if(gesture?.kind==='starLamp')return
  if(folio?.clip)return pointLantern(e,'down')
+ if(folio?.arm?.inspect)return jacketPointer(folio.arm,e,'down')
  if(folio&&!armTransit())return takeLeaf(folio,e)
  if(folio)return
  if(polishing)return brushStone(e,true)
@@ -231451,6 +231560,7 @@ $('#view').onpointerup=e=>{
  if(fieldRead)return fieldStylus(e,'up')
  if(gesture?.kind==='curtainPull'){gesture.pointer=null;return}
  if(folio?.clip)return pointLantern(e,'up')
+ if(folio?.arm?.drag)return jacketPointer(folio.arm,e,'up')
  if(folio?.pull)return pullLeaf(folio,e,true)
  if(gesture?.kind==='lucent'&&gesture.drag)return lampTouch(gesture,e,'end')
  if(gesture?.kind==='flatfile'&&gesture.drag)return fileTouch(gesture,e,'end')
@@ -231560,6 +231670,7 @@ $('#view').onlostpointercapture=e=>{
  if(fieldRead)return fieldStylus(e,'lost')
  if(gesture?.kind==='curtainPull')gesture.pointer=null
  if(folio?.clip)return pointLantern(e,'lost')
+ if(folio?.arm?.drag)return jacketPointer(folio.arm,e,'cancel')
  if(folio?.pull)return pullLeaf(folio,e,true,true)
  if(gesture?.kind==='lucent'&&gesture.drag)return lampTouch(gesture,e,'end')
  if(gesture?.kind==='flatfile'&&gesture.drag)return fileTouch(gesture,e,'end')
@@ -231643,6 +231754,7 @@ $('#view').onpointermove=e=>{
  if(fieldRead)return fieldStylus(e,'move')
  if(gesture?.kind==='curtainPull')return pullPointer(gesture,e,false)
  if(folio?.clip)return pointLantern(e,'move')
+ if(folio?.arm?.drag)return jacketPointer(folio.arm,e,'move')
  if(folio?.pull)return pullLeaf(folio,e)
  if(gesture?.kind==='lucent'&&gesture.drag)return lampTouch(gesture,e,'move')
  if(gesture?.kind==='flatfile'&&gesture.drag)return fileTouch(gesture,e,'move')
