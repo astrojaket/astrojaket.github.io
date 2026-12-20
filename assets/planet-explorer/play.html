@@ -109833,7 +109833,7 @@ function homeProjects(){
    text:'Freshen the bedroom cuttings with 0.10 L of water. Open three blooms to dye a cord and choose a surveyed world for the enamel.',
    tip:'Use Save & tend flowers to fit the vase. Tap the dominant colour first. Save and look for Bedside dyes at the Hand loom. Return after a new survey, a window harvest or a night away.',
    actions:save.rooms.includes('bedroom')?[['Tend flowers',()=>openApp('bloomBath')],['Window garden',()=>backHome('garden')],['Hand loom',()=>loom()]]:[['Rooms +',()=>backHome('rooms')]]},
-  guideLiftJob(),folioFileJob(),changeViewJob(),taskJob(),flaskMission(),plateMission(edit,here),sampleMission(here,groom),solJob(edit),hearthSongJob(),claySkyJob(),veilJob(),firesideJob(),quiltJob(),hushJob(),sofaFileJob(),woolJob(),channelJob(),supportJob(),glowJob(),vistaJob(edit),
+  guideLiftJob(),folioFileJob(),changeViewJob(),taskJob(),flaskMission(),plateMission(edit,here),sampleMission(here,groom),solJob(edit),hearthSongJob(),claySkyJob(),veilJob(),firesideJob(),quiltJob(),hushJob(),sofaFileJob(),woolJob(),channelJob(),supportJob(),glowJob(),vistaJob(edit),spreadJob(edit),
   readingRoundJob(),
   fieldFrameJob(),
   tableSprayJob(),
@@ -159397,7 +159397,7 @@ function surveyLegend(b,plan,entry){
  map.needsUpdate=true
 }
 function vistaCommands(plan,slot,print,btn){
- const body=frameSubject(print),on=plan.recordSlot===slot
+ const body=frameSubject(print),on=plan.linked?plan.recordSlot===0:plan.recordSlot===slot
  const enabled=!!body&&!!getPhoto(print.id)
  const caption=enabled?esc(designation(body)+' · '+fieldMetric(body)):'Keep a Sky camera print of a surveyed world to add its data.'
  return '<div class="refitNav">'+btn('mountRecord',on?'Remove plate':'Fit survey plate',enabled||on?'':'disabled')+
@@ -159410,7 +159410,7 @@ function vistaCommands(plan,slot,print,btn){
 function vistaLens(cam){
  const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
  const w=Math.max(160,small?innerWidth:b.left),h=Math.max(120,(small?b.top:innerHeight)-96)
- const e=refit.mount,angle=Math.abs(e.angle||0)*pi/180
+ const e=refit.mount||{join:true},angle=Math.abs(e.angle||0)*pi/180
  const span=e.join?Math.max(.394/w,.277/h)/1.65:e.plate?Math.max(1.96/w,.42/h)/1.65:
   Math.max(2.56/w,1.28/h)/(2.17-.86*Math.sin(angle))
  cam.fov=360/pi*Math.atan(innerHeight*.5*span)
@@ -159448,6 +159448,82 @@ function vistaOverlap(etch){
  if(!etch)return false
  const x=Math.max(0,Math.abs(etch.x)-908),y=Math.max(0,Math.abs(etch.y+360)-51)
  return Math.hypot(x,y)<etch.size*.5+3
+}
+
+// Keep both crops, including independent album references. The title,
+// glazing, pressing, corner hardware and timber stay on the physical frame.
+function spreadLayout(p,slot=0){
+ const q=p.panes[slot]
+ for(const pane of p.panes){
+  for(const k of ['photo','coast','x','y','zoom','tooth','gloss','toner'])pane[k]=q[k]
+  pane.fill=true
+ }
+}
+function switchSpread(link){
+ const edit=refit.mount
+ const current=picturePlan(refit.parts[vistaID],vistaID)
+ if(!!current.linked===link)return
+ updateMount((p,q)=>{
+  const {count,panes,recordSlot,gap,edge}=p
+  const other=p.alternate
+  p.alternate=structuredClone({count,panes,recordSlot,gap,edge})
+  p.linked=link
+  if(other)Object.assign(p,other)
+  else if(link){
+   p.count=Math.max(2,count)
+   p.recordSlot=recordSlot===edit.slot?0:-1
+   spreadLayout(p,edit.slot)
+  }
+  edit.slot=0;edit.plate=edit.paper=false;edit.fresh=true
+  edit.page=link?2:0
+ })
+}
+function clearAlternate(v,id){
+ const a=v.mount?.alternate
+ if(!a)return
+ if(a.panes[a.recordSlot]?.photo===id)a.recordSlot=-1
+ for(const p of a.panes)if(p.photo===id)p.photo=0
+}
+// Cut each opening from the same physical rectangle. Positions include
+// gaps, mitred fillets and the thickness of linen on each side, so straight
+// edges remain collinear through unequal cuts. UV1 stays local to the paper.
+function spreadCrop(pane,aspect,w,h){
+ const {span,spec,x}=pane
+ const fullW=Math.max(span.w,span.h*aspect)*spec.zoom/100,fullH=fullW/aspect
+ const u=span.w/fullW,v=span.h/fullH
+ const left=(1-u)*spec.x/100,bottom=(1-v)*(1-spec.y/100)
+ return {u:w/fullW,v:h/fullH,left:left+(.5*(span.w-w)+x)/fullW,
+  bottom:bottom+.5*(span.h-h)/fullH,crop:[u,v,left,bottom]}
+}
+function refreshPrint(board,pane){
+ if(!pane.span)return mountPrint(board,pane)
+ // Only the first aperture owns a texture or render target. An album
+ // decode updates all of its cuts together, even after a resize.
+ for(const cut of board.panels)if(cut.span){
+  cut.image.material.map=pane.image.material.map
+  mountPrint(board,cut)
+ }
+}
+function spreadJob(edit){
+ return {id:'oneHorizon',name:'One horizon',place:'Panoramic lounge · Picture frame',prize:'1 flax + 2 yarn',
+ path:'M2 5H7V19H2ZM10 3H14V21H10ZM17 5H22V19H17ZM2 15L9 9L15 15L19 11L22 14',
+ text:'Stretch one picture across two or three panels. Choose a crop and add a linen border to at least one panel.',
+ tip:'Drag the view on any panel. Adjust widths to keep the subject away from the gaps. Your individual prints are kept separately.',
+ actions:save.rooms.includes('lounge')?[['Frame panorama',edit(vistaID,'mountSpread')],['Hand loom',()=>loom()]]:[['Rooms +',()=>backHome('rooms')]]}
+}
+function spreadReward(r){
+ if(r.id!==vistaID||!save.rooms.includes('lounge')||life.jobs.includes('oneHorizon'))return ''
+ const v=r.parts[vistaID],m=picturePlan(v,vistaID)
+ if(v?.away||!m.linked||m.count<2||!m.panes.slice(0,m.count).some(p=>p.liner>0))return ''
+ life.jobs.push('oneHorizon');save.loom.flax++;save.loom.yarn+=2
+ return 'One horizon · +1 flax and 2 yarn'
+}
+
+function vistaMitreEye(flip){
+ const g=deck.getObjectByName(frameSites[vistaID])
+ const c=g.localToWorld(V((flip?1:-1)*1.065,-.376,.052))
+ const n=g.getWorldDirection(V())
+ return standAt(c.x+n.x*1.65,1.61,c.z,Math.sign(n.x)*pi/2,Math.atan2(c.y-1.61,1.65))
 }
 
 // The three lamp centres are measured along the room's z axis.
@@ -173846,7 +173922,13 @@ function tideOption(id,v,select,element){
 function chooseWallPrint(value){
  const v=refit.parts[refit.id]||{}
  recordFinish()
- changeFinish(value==='tide'?{photo:0,coast:v.coast||tideDesign(refit.id)}:{photo:+value,coast:value==='0'?null:wallDesign(v,refit.id)})
+ const patch=value==='tide'?{photo:0,coast:v.coast||tideDesign(refit.id)}:{photo:+value,coast:value==='0'?null:wallDesign(v,refit.id)}
+ if(refit.id===vistaID&&v.mount&&v.photo!==patch.photo){
+  patch.mount=structuredClone(v.mount)
+  if(patch.mount.recordSlot===0)patch.mount.recordSlot=-1
+  if(patch.mount.linked)for(const p of patch.mount.panes.slice(1))Object.assign(p,{photo:patch.photo,coast:patch.coast})
+ }
+ changeFinish(patch)
 }
 function tideTools(s,btn,tab){
  const active=refit.mount.page??0
@@ -173996,7 +174078,8 @@ const frameSites={gallery:'gallery','bedroom:portrait':'suiteFrame','lounge:vist
 const pictureBoards=new WeakMap()
 function picturePlan(v={},site){
  const m=v.mount||{}
- const count=clamp(m.count||1,1,3)
+ const linked=site===vistaID&&!!m.linked
+ const count=clamp(m.count||1,linked?2:1,3)
  const panes=Array.from({length:3},(_,i)=>{
   const s=m.panes?.[i]||{}
   return {photo:(i?s.photo:v.photo)||0,coast:i?s.coast:wallDesign(v,site),weight:s.weight??100,fill:s.fill??count>1,
@@ -174004,7 +174087,8 @@ function picturePlan(v={},site){
    toner:s.toner??0,tooth:s.tooth??36,gloss:s.gloss??23,
    liner:clamp(s.liner??0,0,36),tint:s.tint??'#e6d9c2',cloth:s.cloth??-1}
  })
- return {count,panes,...(site==='lounge:vista'?{...vistaTrim(m),recordSlot:m.recordSlot??-1,plateColour:m.plateColour??'#243436'}:{}),...(m.etch?{etch:m.etch}:{}),glazed:m.glazed??true,coating:m.coating??53,diffusion:m.diffusion??16,thickness:m.thickness??3,seal:m.seal??'#443b34',edge:m.edge??68,gap:m.gap??42,caption:m.caption||'',
+ if(linked)spreadLayout({panes})
+ return {count,panes,...(site===vistaID?{linked,alternate:m.alternate,...vistaTrim(m),recordSlot:m.recordSlot??-1,plateColour:m.plateColour??'#243436'}:{}),...(m.etch?{etch:m.etch}:{}),glazed:m.glazed??true,coating:m.coating??53,diffusion:m.diffusion??16,thickness:m.thickness??3,seal:m.seal??'#443b34',edge:m.edge??68,gap:m.gap??42,caption:m.caption||'',
   card:m.card??'#c2b9aa',line:m.line??'#c4a475'}
 }
 // A continuous mitred section with a chamfer, raised fillet and recessed
@@ -174086,11 +174170,13 @@ function mountPrint(board,pane){
  const ratio=aspect*h/w
  const sx=spec.fill?1:Math.min(1,ratio)
  const sy=spec.fill?1:Math.min(1,1/ratio)
+ const cut=pane.span&&spreadCrop(pane,aspect,w,h)
  const u=spec.fill?Math.min(1,1/ratio)*100/spec.zoom:1
  const v=spec.fill?Math.min(1,ratio)*100/spec.zoom:1
  const left=(1-u)*spec.x/100,bottom=(1-v)*(1-spec.y/100)
  const uv=image.geometry.attributes.uv
- for(let i=0;i<4;i++)uv.setXY(i,left+(i%2)*u,bottom+(i<2?v:0))
+ const box=cut||{left,bottom,u,v}
+ for(let i=0;i<4;i++)uv.setXY(i,box.left+(i%2)*box.u,box.bottom+(i<2?box.v:0))
  uv.needsUpdate=true
  image.position.set(x,y,board.z+.003)
  image.scale.set(sx*w/board.width,sy*h/board.height,1)
@@ -174105,10 +174191,11 @@ function mountPrint(board,pane){
  }
  lip.trim.position.copy(image.position)
  lip.fit(sx*w+2*band,sy*h+2*band)
- pane.crop=[u,v,left,bottom]
+ pane.crop=cut?.crop||[u,v,left,bottom]
 }
 function assignPrint(board,pane,id,scene){
  const {image}=pane
+ if(pane.borrowed){image.material.map=board.stock;pane.borrowed=false}
  if(scene&&!id){
   if(image.userData.id)image.material.map.dispose()
   image.userData.id=0
@@ -174127,11 +174214,11 @@ function assignPrint(board,pane,id,scene){
  const tex=new T.TextureLoader().load(src,t=>{
   // A delayed decode cannot replace the next selection or defeat Undo.
   if(image.material.map!==t)return
-  mountPrint(board,pane);redraw=true
+  refreshPrint(board,pane);redraw=true
  },undefined,()=>{
   if(image.material.map!==tex)return
   tex.dispose();image.material.map=board.stock;image.userData.id=0
-  mountPrint(board,pane);redraw=true
+  refreshPrint(board,pane);redraw=true
  })
  tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4
  image.material.map=tex
@@ -174174,14 +174261,19 @@ function hangPrints(root,variant,style={},site){
  const gap=plan.gap*.001,edge=plan.edge*.001-.007,foot=entry?.102:caption?.066:0
  const free=b.w-edge*2-gap*(count-1),h=b.h-2*edge-foot
  const scale=free/panes.slice(0,count).reduce((n,q)=>n+q.weight,0)
+ const span=plan.linked?{w:b.w-2*edge,h}:null
  let left=-b.w/2+edge
  b.panels.forEach((pane,i)=>{
   const used=i<count
   pane.image.visible=pane.lip.trim.visible=used
   if(!used)pane.liner.trim.visible=false
   const spec=panes[i],w=spec.weight*scale
-  Object.assign(pane,{spec,w,h,x:left+w/2,y:foot*.5})
-  assignPrint(b,pane,used?spec.photo:0,used&&spec.coast)
+  Object.assign(pane,{spec,w,h,x:left+w/2,y:foot*.5,span:used?span:null})
+  const own=used&&(!span||i===0)
+  assignPrint(b,pane,own?spec.photo:0,own&&spec.coast)
+  if(used&&span&&i){
+   pane.borrowed=true;pane.image.material.map=b.panels[0].image.material.map
+  }
   if(used)mountPrint(b,pane)
   left+=w+gap
  })
@@ -174190,6 +174282,7 @@ function discardFramedPrint(id){
  for(const key of [...Object.keys(frameSites),...save.rooms.map(entryEdit)]){
   const v=save.interiors?.[key]
   if(!v)continue
+  if(key===vistaID)clearAlternate(v,id)
   if(key===vistaID&&v.mount?.recordSlot>=0&&picturePlan(v,key).panes[v.mount.recordSlot]?.photo===id)v.mount.recordSlot=-1
   if(v.photo===id)delete v.photo
   for(const p of v.mount?.panes||[])if(p.photo===id)p.photo=0
@@ -174206,12 +174299,7 @@ function activeMount(){
 function inspectMount(){
  const b=activeMount(),panel=$('#shop')
  if(!b||!panel)return
- if(refit.mount.join){
-  const dir=refit.mount.flip?1:-1
-  const c=b.g.localToWorld(V(dir*1.065,-.376,.052))
-  const n=b.g.getWorldDirection(V())
-  return standAt(c.x+n.x*1.65,1.61,c.z,Math.sign(n.x)*pi/2,Math.atan2(c.y-1.61,1.65))
- }
+ if(refit.mount.join)return vistaMitreEye(refit.mount.flip)
  if(refit.mount.frost){
   const c=b.g.getWorldPosition(V())
   const n=b.g.getWorldDirection(V())
@@ -174249,6 +174337,7 @@ function updateMount(change,record=true){
  const v=refit.parts[refit.id]??={}
  const plan=picturePlan(v,refit.id)
  change(plan,plan.panes[refit.mount.slot])
+ if(plan.linked)spreadLayout(plan,refit.mount.slot)
  v.photo=plan.panes[0].photo
  v.coast=plan.panes[0].coast
  delete plan.panes[0].photo
@@ -174274,7 +174363,8 @@ function tryLandscape(print,id='gallery'){
   recordFinish()
   if(v?.away)changeFinish({away:false})
   if(existing<0)updateMount((plan,p)=>{
-   p.photo=print.id;p.x=p.y=50;p.zoom=100;p.fill=false
+   if(plan.linked||plan.recordSlot===refit.mount.slot)plan.recordSlot=-1
+   p.photo=print.id;p.x=p.y=50;p.zoom=100;p.fill=!!plan.linked
   },false)
  }
  mountPanel()
@@ -174373,6 +174463,7 @@ function frostFit(v){
  const lounge=refit?.id==='lounge:vista'
  const w=(lounge?1104:925)-Math.ceil(v.size*.5),h=(lounge?394:434)-Math.ceil(v.size*.5)
  if(Math.abs(v.x)>w||Math.abs(v.y)>h)return 'Keep the flower inside the seal. Move it towards the centre or reduce its size.'
+ if(lounge&&vistaOverlap(v)&&refit.parts[vistaID]?.mount?.alternate?.recordSlot>=0)return 'Leave space for the plate in the other layout. Move the flower higher.'
  if(lounge&&vistaOverlap(v)&&vistaRecord(picturePlan(refit.parts[vistaID],vistaID)))return 'Leave the survey plate clear. Move the flower higher or to one side.'
  if(Math.abs(v.x)<490+v.size*.5&&v.y-v.size*.5<(lounge?-320:-350))return 'Leave the title clear. Move the flower higher or to one side.'
 }
@@ -174524,7 +174615,7 @@ function mountPanel(){
  if(edit.optics)return glazingPanel(plan)
  edit.slot=Math.min(edit.slot,count-1)
  if(!vistaRecord(plan))edit.plate=false
- const q=panes[edit.slot]
+ const q=panes[edit.slot],linked=plan.linked
  const btn=(key,label,attr='')=>button('refit',label,'sub','data-cmd="'+key+'" '+attr)
  const tab=(key,label,i,on)=>btn(key,label,'data-i="'+i+'" aria-pressed="'+on+'"')
  const dial=(key,label,lo,hi,unit='%')=>finishDial(key,label,lo,hi,1,q[key]??plan[key],1,unit)
@@ -174544,15 +174635,16 @@ function mountPanel(){
     '<small>Zero tone preserves the original colours. The album copy stays untouched.</small>':'')
  const positions=count===2?['Left','Right']:['Left','Centre','Right']
  card('Picture framing'+(count>1?' · '+positions[edit.slot]:''),
-  '<div class="refitNav">'+[1,2,3].map(n=>tab('mountCount',n+(n===1?' print':' prints'),n,count===n)).join('')+'</div>'+
+  (id===vistaID?'<div class="refitNav">'+tab('mountSeparate','Individual',0,!linked)+tab('mountSpread','Panorama',1,linked)+'</div>':'')+
+  '<div class="refitNav">'+(linked?[2,3]:[1,2,3]).map(n=>tab('mountCount',n+(linked?' panels':n===1?' print':' prints'),n,count===n)).join('')+'</div>'+
   '<div class="refitBody">'+(count>1?'<div class="refitNav">'+panes.slice(0,count).map((p,i)=>tab('mountSelect',positions[i],i,edit.slot===i)).join('')+'</div>':'')+
   proof+'<label class="finishLine">Print<select id="mountPhoto"><option value="0">'+(id==='lounge:vista'?'Afterglow':'Ridgeline')+'</option><option value="tide" '+(coast?'selected':'')+'>Tidal light</option>'+picks+'</select></label>'+
   '<label class="finishLine">Title<input type="text" id="mountText" placeholder="Leave blank for none" maxlength="36" value="'+esc(plan.caption)+'"></label>'+
   (id===vistaID?vistaCommands(plan,edit.slot,print,btn):'')+
   (coast?tideTools(coast,btn,tab):'')+
   (coast&&edit.page!==2?'<small id="fitNote" role="status"></small>':
-  '<div class="refitNav">'+tab('mountCrop','Whole print',0,!q.fill)+tab('mountCrop','Crop to fill',1,q.fill)+'</div>'+
-  '<small id="fitNote" role="status">'+(!life.photos.length?'Keep a photo or painting in the studio to add it here.':q.fill?'Drag a print to move the crop. Zoom in for more travel.':'Tap a print to select it. The whole image fits inside its mount.')+'</small>'+
+  (linked?'':'<div class="refitNav">'+tab('mountCrop','Whole print',0,!q.fill)+tab('mountCrop','Crop to fill',1,q.fill)+'</div>')+
+  '<small id="fitNote" role="status">'+(linked?'Drag any panel to move the whole view. Width and linen apply to the selected panel.':!life.photos.length?'Keep a photo or painting in the studio to add it here.':q.fill?'Drag a print to move the crop. Zoom in for more travel.':'Tap a print to select it. The whole image fits inside its mount.')+'</small>'+
   (q.fill?dial('zoom','Zoom',100,300)+dial('x','Across',0,100)+dial('y','Down',0,100):'')+
   (count>1?dial('weight','Relative width',45,190):'')+
   '<div class="tiny">Print lining</div>'+
@@ -174564,7 +174656,7 @@ function mountPanel(){
   '<div class="tiny">Shared mount</div><div class="mountTints">'+dyes+'</div>'+
   (count>1?dial('gap','Gap',30,112,' mm'):'')+
   dial('edge','Border',36,148,' mm')+
-  (life.jobs.includes('printPair')?'':'<small>Hang two different album prints together for one dye and one flax on your first pair.</small>'))+'</div>'+
+  (linked?(life.jobs.includes('oneHorizon')?'':'<small>Line a panel with linen and save for flax and yarn.</small>'):life.jobs.includes('printPair')?'':'<small>Hang two different album prints together for one dye and one flax on your first pair.</small>'))+'</div>'+
   '<div class="refitNav">'+btn('mountExit','Frame finish')+(id===vistaID?btn('mountJoin','Corners'):'')+btn('undo','Undo','id="undoFinish" '+(refit.past.length?'':'disabled'))+'</div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save design'+oilCost(parts),'primary','data-cmd="save"')+'</div>','bespoke printBench')
  $('.printBench .refitBody').scrollTop=keep
@@ -174576,7 +174668,7 @@ function mountPanel(){
   const value=e.target.value
   edit.page=0
   updateMount((p,q)=>{
-   if(p.recordSlot===edit.slot)p.recordSlot=-1
+   if(p.linked||p.recordSlot===edit.slot)p.recordSlot=-1
    q.photo=value==='tide'?0:+value
    if(value==='tide')q.coast||=tideDesign(id+'-'+edit.slot)
    if(value==='0')q.coast=null
@@ -174612,13 +174704,16 @@ function mountPanel(){
 }
 function mountCommand(cmd,el){
  const i=+el.dataset.i
- if(cmd==='mountJoin'){
+ if(cmd==='mountSpread'||cmd==='mountSeparate'){
+  if(!refit.mount){displayPhoto();refit.mount={slot:0}}
+  switchSpread(cmd==='mountSpread')
+ }else if(cmd==='mountJoin'){
   refit.mount.join=!refit.mount.join
   refit.mount.plate=refit.mount.paper=false
  }else if(cmd==='mountFlip')refit.mount.flip=!refit.mount.flip
  else if(cmd==='mountKeys')updateMount(p=>p.hideKeys=!p.hideKeys)
  else if(cmd==='mountRecord'){
-  const slot=refit.mount.slot,v=picturePlan(refit.parts[vistaID],vistaID)
+  const v=picturePlan(refit.parts[vistaID],vistaID),slot=v.linked?0:refit.mount.slot
   if(v.recordSlot!==slot&&vistaOverlap(v.etch)){
    $('#fitNote').textContent='Move the flower above the survey plate in Glass → Etch glass.'
    return
@@ -174667,7 +174762,7 @@ function mountCommand(cmd,el){
   refit.mount=null;refitView(fittingsByName.get(refit.id).view)
  }else if(cmd==='mountCount'){
   updateMount(p=>{
-   for(let n=p.count;n<i;n++)if(!p.panes[n].photo&&!p.panes[n].coast){
+   for(let n=p.count;!p.linked&&n<i;n++)if(!p.panes[n].photo&&!p.panes[n].coast){
     p.panes[n].photo=life.photos.find(a=>!p.panes.slice(0,n).some(q=>q.photo===a.id))?.id||0
     p.panes[n].fill=true
    }
@@ -174696,7 +174791,9 @@ function dragPrint(e,phase){
   const pane=b.panels[m.slot],q=pane.spec
   if(!q.photo&&q.coast&&(m.page??0)===0){
    e.target.setPointerCapture(e.pointerId)
-   m.drag={id:e.pointerId,sky:true,at:hit.uv,bearing:q.coast.bearing,altitude:q.coast.altitude}
+   m.drag={id:e.pointerId,sky:true,
+    plane:new T.Plane().setFromNormalAndCoplanarPoint(hit.object.getWorldDirection(V()),hit.point),
+    origin:b.g.worldToLocal(hit.point.clone()),bearing:q.coast.bearing,altitude:q.coast.altitude}
    return
   }
   if(!q.fill||!q.photo&&q.coast&&m.page!==2)return
@@ -174708,10 +174805,12 @@ function dragPrint(e,phase){
   const d=m.drag,pane=b.panels[m.slot],[u,v]=pane.crop
   if(d.sky){
    aimRefit(e)
-   const at=picker.intersectObject(pane.image,false)[0]?.uv
-   if(!at)return
-   const bearing=clamp(Math.round(d.bearing+(at.x-d.at.x)*100),6,94)
-   const altitude=clamp(Math.round(d.altitude+(at.y-d.at.y)*100),38,94)
+   // Project beyond the starting opening so a drag can cross a mullion.
+   const hit=picker.ray.intersectPlane(d.plane,V())
+   if(!hit)return
+   const delta=b.g.worldToLocal(hit).sub(d.origin)
+   const bearing=clamp(Math.round(d.bearing+100*u*delta.x/(pane.span?.w??b.width*pane.image.scale.x)),6,94)
+   const altitude=clamp(Math.round(d.altitude+100*v*delta.y/(pane.span?.h??b.height*pane.image.scale.y)),38,94)
    if(bearing===pane.spec.coast.bearing&&altitude===pane.spec.coast.altitude)return
    updateMount((p,q)=>{q.coast={...q.coast,bearing,altitude}},!d.moved);d.moved=true
    for(const k of ['bearing','altitude']){
@@ -174722,8 +174821,8 @@ function dragPrint(e,phase){
    return
   }
   const shift=(span,extent,delta)=>span>.9999?0:Math.round(100*span*delta/((1-span)*extent*d.scale))
-  const x=clamp(d.x+shift(u,b.width*pane.image.scale.x,d.px-e.clientX),0,100)
-  const y=clamp(d.y+shift(v,b.height*pane.image.scale.y,d.py-e.clientY),0,100)
+  const x=clamp(d.x+shift(u,pane.span?.w??b.width*pane.image.scale.x,d.px-e.clientX),0,100)
+  const y=clamp(d.y+shift(v,pane.span?.h??b.height*pane.image.scale.y,d.py-e.clientY),0,100)
   if(x===pane.spec.x&&y===pane.spec.y)return
   updateMount((p,q)=>{q.x=x;q.y=y},!d.moved);d.moved=true
   for(const k of ['x','y']){
@@ -174888,7 +174987,7 @@ function surfaceFamily(id,family){
  if(!family&&id===sundialID)return 'linen'
  if(!family&&mercerIndex(id)>=0)return 'linen'
  if(!family&&(sofaBacks.has(id)||seatPanels.has(id)||id==='seatCord'))return 'linen'
- const wing={inkWood:'timber',inkFelt:'linen',comparator:'timber',gemWood:'timber',samplePad:'linen',gemCloth:'linen',sill:'timber',nightShelf:'timber',portrait:'timber',nightPanel:'timber',sinkRail:'timber',coffeeGrip:'timber',coffeeSide:'timber',orchardGrip:'timber',potGrip:'timber',stirrer:'timber',labTop:'timber',labBinding:'hide',labMat:'hide',clubTrim:'timber',clubWall:'timber',baize:'hide',chessLight:'timber',chessDark:'timber',chessBorder:'timber',frameWood:'timber',printTop:'timber',benchTop:'timber',yarnCloth:'linen',loomRail:'timber',loomPad:'hide',acoustic:'linen',firePanels:'timber',daySeat:'hide',dayBack:'hide',dayThrow:'linen',dayPillow:'linen',tripod:'timber',berths:'timber',denDoors:'timber',bedLiner:'linen',petOak:'timber',towels:'linen',consoleCase:'timber',ribs:'timber',speakers:'timber',hiDoors:'timber',player:'timber',absorb:'linen',pad:'hide',tufts:'hide',wings:'timber',archive:'timber',panels:'timber',writing:'timber',bolster:'linen',tankBase:'timber',tankDoors:'timber',settee:'timber',salon:'hide',salonBack:'hide',accentPad:'linen',down:'linen',sheets:'linen',cuff:'linen',shams:'linen',farSham:'linen',cases:'linen',drape:'linen',headboard:'hide',base:'timber',scarf:'linen',straps:'hide',former:'timber',jersey0:'linen',jersey1:'linen',jersey2:'linen',carcass:'timber',floor:'timber',joinery:'timber',table:'timber',upper:'timber',bench:'hide',backrest:'hide',tableLinen:'linen',napkin:'linen',matBand:'linen',fabric:'linen',rug:'linen'}
+ const wing={vista:'timber',inkWood:'timber',inkFelt:'linen',comparator:'timber',gemWood:'timber',samplePad:'linen',gemCloth:'linen',sill:'timber',nightShelf:'timber',portrait:'timber',nightPanel:'timber',sinkRail:'timber',coffeeGrip:'timber',coffeeSide:'timber',orchardGrip:'timber',potGrip:'timber',stirrer:'timber',labTop:'timber',labBinding:'hide',labMat:'hide',clubTrim:'timber',clubWall:'timber',baize:'hide',chessLight:'timber',chessDark:'timber',chessBorder:'timber',frameWood:'timber',printTop:'timber',benchTop:'timber',yarnCloth:'linen',loomRail:'timber',loomPad:'hide',acoustic:'linen',firePanels:'timber',daySeat:'hide',dayBack:'hide',dayThrow:'linen',dayPillow:'linen',tripod:'timber',berths:'timber',denDoors:'timber',bedLiner:'linen',petOak:'timber',towels:'linen',consoleCase:'timber',ribs:'timber',speakers:'timber',hiDoors:'timber',player:'timber',absorb:'linen',pad:'hide',tufts:'hide',wings:'timber',archive:'timber',panels:'timber',writing:'timber',bolster:'linen',tankBase:'timber',tankDoors:'timber',settee:'timber',salon:'hide',salonBack:'hide',accentPad:'linen',down:'linen',sheets:'linen',cuff:'linen',shams:'linen',farSham:'linen',cases:'linen',drape:'linen',headboard:'hide',base:'timber',scarf:'linen',straps:'hide',former:'timber',jersey0:'linen',jersey1:'linen',jersey2:'linen',carcass:'timber',floor:'timber',joinery:'timber',table:'timber',upper:'timber',bench:'hide',backrest:'hide',tableLinen:'linen',napkin:'linen',matBand:'linen',fabric:'linen',rug:'linen'}
  return (family?{timber:'timber',hide:'hide',linen:'linen',hand:'linen',twill:'linen'}[family]:originalScans[id]||wing[id.split(':')[1]])||''
 }
 function mappedShader(shader){
@@ -175046,7 +175145,7 @@ function tuneGalleyFinish(m,id,v){
 // Keep the grain fixed in the stock when a drawer travels or a door swings.
 // Coordinate order is width across the board, depth, then length along it.
 // A fourth coordinate gives adjacent boards different cuts from the same log.
-const sawnParts=new Set(['gallery','slats','ledge','sillWood','worktop','lockers','drawers','games:clubTrim','games:chessBorder','kitchen:table','gallery:gemWood','bedroom:nightPanel','bedroom:nightShelf','bedroom:base','bedroom:carcass'])
+const sawnParts=new Set(['lounge:vista','gallery','slats','ledge','sillWood','worktop','lockers','drawers','games:clubTrim','games:chessBorder','kitchen:table','gallery:gemWood','bedroom:nightPanel','bedroom:nightShelf','bedroom:base','bedroom:carcass'])
 function layBoard(m,id,index){
  if(!sawnParts.has(id)&&id!=='games:cards')return
  let g=m.geometry
@@ -175059,7 +175158,7 @@ function layBoard(m,id,index){
  const dims=new T.Box3().setFromBufferAttribute(p).getSize(V()).multiply(m.scale)
  const order=[0,1,2].sort((a,b)=>dims.getComponent(b)-dims.getComponent(a))
  let [along,across,depth]=order
- if(id==='gallery'||m.userData.portrait)[along,across,depth]=[0,1,2]
+ if(id==='gallery'||id===vistaID||m.userData.portrait)[along,across,depth]=[0,1,2]
  else if(desk||id==='kitchen:table')[along,across,depth]=[2,0,1]
  else if(door||id==='drawers')[along,across,depth]=[0,1,2]
  else if(g.type==='LatheGeometry')[along,across,depth]=[1,0,2]
@@ -175301,6 +175400,7 @@ function timberView(id,close){
  if(id==='bedroom:base')return faceRoom(fernRoom(),1.005,.912,3.672,-1.64,-.060)
  if(id==='bedroom:nightShelf')return faceRoom(fernRoom(),2.289,1.487,2.885,-1.52,-.245)
  if(id==='bedroom:nightPanel')return faceRoom(fernRoom(),2.257,1.841,3.422,-1.666,-.27)
+ if(id===vistaID)return vistaMitreEye(false)
  if(id==='gallery')return cornerView()
  if(id==='gallery:gemWood')return faceRoom(save.rooms.indexOf('gallery')+1,1.372,.757,2.52+displayX(refit.gem??0)-.073,-1.698,-.126)
  if(id==='slats')return sightBoard()
@@ -180308,7 +180408,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -180905,6 +181005,7 @@ function refitLens(camera){
  if(bathEdit)return bathLens(camera)
  if(memoryRailEdit)return memoryRailEdit.lens(camera)
  if(refit?.mount?.frost&&$('#shop'))return frostLens(camera)
+ if(refit?.id===vistaID&&!refit.mount&&refit.view==='woodDetail'&&$('#shop'))return vistaLens(camera)
  if(refit?.id===vistaID&&(refit.mount?.plate||refit.mount?.optics||refit.mount?.join)&&$('#shop'))return vistaLens(camera)
  if(refit?.oak)return oakLens(camera)
  if(refit?.magnify&&herbarium.has(refit.id)&&$('#shop'))return specimenLens(camera)
