@@ -4268,6 +4268,11 @@ body:has(#doing.passage) header{display:none}
 #pairTools input{width:0;flex:1;accent-color:#83e5dc;min-width:0;height:22px}
 #pairTools button[hidden]{display:none}
 #pairTools button{flex:1;white-space:nowrap;padding:5px;min-height:37px}
+#pairTools #pairWhistle,#pairTools #pairTight{flex:0 0 auto;min-height:30px;padding:3px 10px;border-color:#74c6bd88;color:#b9f4ea}
+#pairTools #pairWhistle:before{content:'♫';margin-right:6px;color:#ffda97}
+#pairTools .pairLine:has(#pairTight:not([hidden])) strong{display:none}
+#pairTools #pairHint{margin-left:auto;line-height:1.2;padding:1px 0}
+@media(max-width:450px){#pairTools #pairHint{font-size:12px}#pairTools #pairWhistle,#pairTools #pairTight{padding:3px 7px}#pairTools #pairWhistle:before{display:none}}
 #pairHint{font-size:13px;color:#8be1d9;text-align:right;overflow-wrap:anywhere}
 @media(max-width:700px){
  #pairGuide{width:min(96%,calc((100dvh - 319px)*.91));aspect-ratio:.91}
@@ -85807,7 +85812,7 @@ function drawCabin(dt){
  const phase=display.trial?time*5.7:explorer.phase
  const sway=matchMedia('(prefers-reduced-motion: reduce)').matches||finder||$('#shop:not(.finishWalk)')?0:
   display.sway*(display.trial?1:panel==='viewTune'?0:explorer.pace)
- if(seatPose?.portrait&&!panel&&$('#pairView'))return sidePortraitFrame(seatPose.portrait)
+ if(seatPose?.portrait&&!panel&&$('#pairView'))return sidePortraitFrame(seatPose.portrait,dt)
  const still=cabinEye.position.clone()
  if(supportAngle(seatPose))supportShift(cabinEye.position,seatPose.yaw,supportAngle(seatPose))
  if(explorer.lounge&&(!explorer.lounge.reduce||explorer.lounge.preview)&&!(refit?.view==='armTry'&&refit.backFit)){
@@ -106865,7 +106870,8 @@ function walkFriend(dt,k){
   m.settle+=clamp(goal-m.settle,-dt*2.2,dt*1.37)
  }
  const fold=T.MathUtils.smootherstep(m.settle,0,1)
- const dream=!k&&!petTrial&&dozingPaw(w,dt,(onSofa||w.pouf?.fire)&&restingHere&&!welcome&&!calling&&!gestureForPet(k)&&fold>.98,fold)
+ const listening=listenByFire(dt,k,fold)
+ const dream=!k&&!petTrial&&dozingPaw(w,dt,!listening&&(onSofa||w.pouf?.fire)&&restingHere&&!welcome&&!calling&&!gestureForPet(k)&&fold>.98,fold)
  const nestPress=w.quilt&&seated&&!petTrial&&!k
  if(nestPress)w.replyWeight=clamp((w.replyWeight??0)+(reply?1:-1)*dt*3.4,0,1)
  else w.replyWeight=0
@@ -107112,6 +107118,7 @@ function walkFriend(dt,k){
     }
    }
   }
+  if(listening&&fore)listeningPaw(listening,s,leg,foot)
   // Fan the rear toes away from the forefeet. Draw them back under
   // the folded thigh during the curl and gather them before takeoff.
   if(onSofa&&!fore){
@@ -107599,6 +107606,7 @@ function walkFriend(dt,k){
  }
  const onBunk=w.bunk&&!petTrial&&typeof bunkQuilt!=='undefined'&&bunkQuilt
  if(fireRest)settleCoat(m,k,w.pouf,fireRest)
+ if(listening)listeningChest(listening,m)
  if(onBunk)loadBunk(m,seated?1:air?1-smooth(t,.21,.38):0,tucked)
  if(w.quilt&&!petTrial)pressNightQuilt(seated?1:air?1-smooth(t,.19,.375):0,m,tucked,air?t:0)
  if(!petTrial&&w.bed!=null)pressDen(w.bed,seated?1:air?1-smooth(t,.134,.293):0,tucked)
@@ -107979,6 +107987,7 @@ function walkFriend(dt,k){
  }
  if(fireRest)layCheek(head,k,w.pouf,fireRest,byFire&&gesture)
  if(byFire)greetEmbers(gesture,head)
+ if(listening)listeningHead(listening,m)
  if(nap){
   const h=nap.lift,p=nap.touch
   head.position.y+=(.041+.003*breath+.006*p)*h
@@ -108129,6 +108138,7 @@ function walkFriend(dt,k){
    if(typeof petPortion!=='undefined'&&petPortion)petPortion.visible=false
   }
  }
+ if(listening)blink=blend(blink,blend([.094,.056,.031][k],1,listening.blink),listening.eyes)
  swingTag(m,k,tucked,1-upright,w.phase,velocity,leap,dt)
  if(m.scarf.visible)drapeScarf(m,k,dt,tucked,1-upright,dip,leap,brace,lower)
  const night=typeof cabinEvening==='function'?cabinEvening():save.dim
@@ -108193,6 +108203,7 @@ function walkFriend(dt,k){
    look.x=blend(look.x,clamp(tracking*aim.x,-.32,.32),lookUp||gaze||rising||nap.lift)
    look.y=blend(look.y,clamp(.64*aim.y,-.21,.26),lookUp||gaze||rising||nap.lift)
   }
+  if(listening)listeningEye(listening,eye,look)
  }
  for(const [i,ear] of m.ears.entries()){
   ear.rotation.x=.12*Math.sin(time*14+i)*Math.max(0,Math.cos(time*1.5+i*3))**13
@@ -108301,6 +108312,7 @@ function walkFriend(dt,k){
   }
   // Swivel the near ear away before the cuff arrives. Keep the
   // rabbit's longer ear bowls flat against the nape during a pass.
+  if(listening)listeningEar(listening,i,ear)
   if(byFire){
    const h=smooth(gesture.t,.22,.79),g=gesture.guided
    if(!k){
@@ -108326,7 +108338,7 @@ function walkFriend(dt,k){
    ear.rotation.z+=side*(k===1?.15:.12)*perk
   }
  }
- if(k===2)head.userData.nose.scale.y=1+.122*(1-fold)*Math.sin(23*time)
+ if(k===2)head.userData.nose.scale.y=1+.122*(1-fold+(quietMotion.matches?0:(listening?.turn||0)))*Math.sin(23*time)
  if(courseStep){
   const {fold,tail:clear,lift:leap,flight}=courseStep
   if(fold){
@@ -159915,7 +159927,7 @@ function sidePortraitJob(){
  return {id:'byYourSide',name:'By your side',place:'Panoramic lounge · Sofa',prize:'1 heart + 2 yarn',
   path:'M3 7H7L9 4H15L17 7H21V20H3ZM8 13A4 4 0 1 0 16 13A4 4 0 1 0 8 13M17 10H19',
   text:'Sit with '+esc(companion().name)+' and keep a portrait of the two of you on the sofa.',
-  tip:'Give your companion time to curl up. Choose a gaze and frame both faces. A solo print can go in your album too.',
+  tip:'Frame both faces. Whistle or play your saved call. Capture during Eye contact to weave or line a frame in their iris colours. Close-up frames just your companion. Choose Both for this job.',
   actions:save.rooms.includes('lounge')?[...(firePattern().fitted?[['Sit for portrait',()=>{
    sitByFire()
    if(gesture?.kind==='seat')gesture.portrait=true
@@ -159923,10 +159935,10 @@ function sidePortraitJob(){
 }
 function openSidePortrait(last){
  if(seatPose?.a!=='window'||gesture||folio)return
- const j=seatPose.portrait={look:last?.look??false,zoom:last?.zoom??43,bearing:last?.bearing??0,rise:last?.rise??last?.height??0}
+ const j=seatPose.portrait={tight:!!last?.tight,mix:+!!last?.tight,look:last?.look??false,zoom:last?.zoom??43,bearing:last?.bearing??0,rise:last?.rise??last?.height??0}
  const dial=(k,label,a,b)=>'<label>'+label+'<input data-pose="'+k+'" type="range" min="'+a+'" max="'+b+'" value="'+j[k]+'"></label>'
  home.innerHTML='<div id="pairView"><div id="pairGuide"></div><div id="pairTools">'+
-  '<div class="pairLine"><strong>By your side</strong><span role="status" id="pairHint"></span></div>'+
+  '<div class="pairLine"><strong>By your side</strong><button class="sub" id="pairWhistle" hidden>Whistle</button><button class="sub" id="pairTight" hidden>Close-up</button><span role="status" id="pairHint"></span></div>'+
   '<div class="pairLine">'+dial('zoom','Zoom',0,100)+dial('bearing','Angle',-25,25)+dial('rise','Height',-35,42)+'</div>'+
   '<div class="pairLine"><button class="sub" id="pairExit">Back</button><button class="sub" id="pairLook">Look over</button>'+
   '<button class="sub" id="pairCall">Invite</button><button class="sub" id="pairStroke" hidden>Stroke</button><button class="primary" id="pairTake">Capture</button></div></div></div>'
@@ -159934,10 +159946,13 @@ function openSidePortrait(last){
  $('#pairExit').onclick=exitSidePortrait
  if(j.look)$('#pairLook').textContent='Face lens'
  $('#pairLook').onclick=e=>{j.look=!j.look;e.currentTarget.textContent=j.look?'Face lens':'Look over'}
+ j.learned=callLearned(callScore(companion()))
+ $('#pairWhistle').onclick=whistleForPortrait
+ $('#pairTight').onclick=()=>{j.tight=!j.tight}
  $('#pairCall').onclick=()=>{if(!reservedPouf()?.fire)fireInvite()}
  $('#pairStroke').onclick=()=>{
   if(gesture?.sideShot){gesture.backToLens=true;return closeEmbers(gesture,false)}
-  if(gesture||!canStrokeHere()||seatPose.recline)return
+  if(gesture||seatPose.whistle||!canStrokeHere()||seatPose.recline)return
   const view=$('#pairView')
   startEmbers()
   if(!gesture?.embers)return
@@ -159952,15 +159967,28 @@ function exitSidePortrait(){
  delete seatPose.portrait
  seatMenu('window')
 }
-function sidePortraitFrame(j){
+function sidePortraitFrame(j,dt){
  const room=save.rooms.indexOf('lounge')+1,cam=cabinEye
  const rect=$('#pairGuide').getBoundingClientRect()
  const aspect=rect.width/rect.height
- const dx=j.bearing*pi/180,y=1.29+j.rise*.01
- const span=(aspect<1.22?2.44:3.97)-(aspect<1.22?.81:2.34)*j.zoom*.01
- const centre=2.55-.451*clamp((3.83-span)/1.41,0,1)
- const focus=deckPoint(room,-2.07,1.096+.047*j.zoom*.01,centre)
- const eyePos=deckPoint(room,-2.07+3.31*Math.cos(dx),y,centre+3.31*Math.sin(dx))
+ const settled=canStrokeHere(),model=petModels[save.pet]
+ if(!settled)j.tight=false
+ const goal=+j.tight
+ j.mix=quietMotion.matches?goal:clamp(j.mix+Math.sign(goal-j.mix)*dt*2.85,0,1)
+ const close=easeStep(j.mix),zoom=.01*j.zoom
+ const wide=(aspect<1.22?2.44:3.97)-(aspect<1.22?.81:2.34)*zoom
+ const extra=close&&save.pet===2?portraitHeadroom(model):0
+ const span=T.MathUtils.lerp(wide,(.84-.381*zoom+extra*1.12)*Math.max(1,aspect),close)
+ const middle=2.55-.451*clamp((3.83-wide)/1.41,0,1)
+ const centre=j.centre=T.MathUtils.lerp(middle,1.67,close)
+ const focus=deckPoint(room,-2.07,1.096+.047*zoom,middle)
+ if(close){
+  const cheek=model.head.getWorldPosition(V())
+  const target=cheek.lerp(model.root.getWorldPosition(V()),.18-.115*zoom)
+  target.y+=.57*extra-.022*(1-zoom)
+  focus.lerp(target,close)
+ }
+ const eyePos=pairCameraCentre(j,centre)
  const old=cam.position.clone(),q=cam.quaternion.clone(),fov=cam.fov
  const view=cam.view?.enabled?{...cam.view}:null
  try{
@@ -159984,16 +160012,33 @@ function sidePortraitFrame(j){
    const v=p.clone().project(cam),x=(1+v.x)*innerWidth/2,y=(1-v.y)*innerHeight/2
    return depth>0&&x>rect.left+radius&&x<rect.right-radius&&y>rect.top+radius&&y<rect.bottom-radius
   }
-  const settled=canStrokeHere(),named=companion().name
-  const ready=settled&&visible(helm.getWorldPosition(V()),.145)&&visible(petModels[save.pet].head.getWorldPosition(V()),.123)
-  const tip=gesture?.leaving?'Settling back…':gesture?.sideShot&&gesture.guided.press<=.55?'Reaching over…':ready?'Together with '+named:settled?'Zoom out to include both faces':reservedPouf()?.fire?'Waiting for '+named+' to settle':'Solo portrait'
+  const named=companion().name
+  const face=settled&&visible(model.head.getWorldPosition(V()),.123)
+  const ready=face&&visible(helm.getWorldPosition(V()),.145)
+  const tight=$('#pairTight')
+  tight.hidden=!settled
+  const scale=j.tight?'Both':'Close-up'
+  if(tight.textContent!==scale)tight.textContent=scale
+  $('#pairLook').hidden=j.tight
+  const call=seatPose.whistle,whistle=$('#pairWhistle')
+  whistle.hidden=!settled||!!gesture
+  whistle.disabled=!!call?.release
+  const label=call?'Hush':j.learned?'Play call':'Whistle'
+  if(whistle.textContent!==label)whistle.textContent=label
+  const awake=!!face&&listeningReady(j,model,visible)
+  const response=awake?'Eye contact · '+named:call?.release||call?.t>7.11?'Settling back…':
+   call?.t>2&&model.eyes.some(o=>o.userData.closed>.38)?'Blinking…':'Listening…'
+  const tip=gesture?.leaving?'Settling back…':gesture?.sideShot&&gesture.guided.press<=.55?'Reaching over…':
+   face&&call?response:face&&j.tight?'Close-up · '+named:ready?'Together with '+named:
+   settled?'Zoom out to include both faces':reservedPouf()?.fire?'Waiting for '+named+' to settle':'Solo portrait'
   if($('#pairHint').textContent!==tip)$('#pairHint').textContent=tip
   const reach=gesture?.sideShot===j
   $('#pairCall').hidden=!!reservedPouf()?.fire||!firePattern().fitted
   const stroke=$('#pairStroke')
   stroke.hidden=!reach&&(!settled||!!seatPose.recline||[2,3].includes(companion().wear))
   if(stroke.textContent!==(reach?'Rest':'Stroke'))stroke.textContent=reach?'Rest':'Stroke'
-  $('#pairTake').disabled=stroke.disabled=!!gesture?.leaving
+  $('#pairTake').disabled=!!gesture?.leaving
+  stroke.disabled=!!call||!!gesture?.leaving
   if(gesture?.leaving)j.take=false
   if(j.take){
    j.take=false
@@ -160002,8 +160047,8 @@ function sidePortraitFrame(j){
    const w=Math.round(Math.min(1200,1080*aspect,rect.width*sx))
    const ctx=canvas(w,Math.round(w/aspect))
    ctx.drawImage(screen,rect.left*sx,rect.top*sy,rect.width*sx,rect.height*sy,0,0,w,ctx.canvas.height)
-   const side={together:!!ready,stroke:reach&&gesture.guided.press>.55,pet:save.pet,look:j.look,zoom:j.zoom,bearing:j.bearing,height:j.rise}
-   const shot={image:ctx.canvas,side,date:when(save.t),title:ready?'By your side · '+named:'At home · Aster',
+   const side={awake,tight:j.tight,together:!!ready,stroke:reach&&gesture.guided.press>.55,pet:save.pet,look:j.look,zoom:j.zoom,bearing:j.bearing,height:j.rise}
+   const shot={image:ctx.canvas,side,awake,portrait:awake?save.pet:null,date:when(save.t),title:awake?'Eye contact · '+named:ready?'By your side · '+named:face&&j.tight?'Close-up · '+named:'At home · Aster',
     meta:'Panoramic lounge · '+(seatPose.recline?'Reclining':'Seated')+' · '+j.bearing+'°'}
    ping(880,.1)
    if(reach){gesture.shot=shot;closeEmbers(gesture,false)}
@@ -160019,11 +160064,163 @@ function sidePortraitFrame(j){
 }
 function keepSidePortrait(d,print){
  print.side=d.side
+ const pet=save.pets[d.side.pet],rewards=[]
  if(d.side.together&&!life.jobs.includes('byYourSide')){
-  life.jobs.push('byYourSide');save.loom.yarn+=2;save.pets[d.side.pet].bond++
-  tell('By your side · +1 ♥ and 2 yarn')
- }else tell('Saved to album')
+  life.jobs.push('byYourSide');save.loom.yarn+=2;pet.bond++
+  rewards.push('+1 ♥ and 2 yarn')
+ }
+ if(d.side.awake){
+  if(!life.jobs.includes(alertJob(d.side.pet))){
+   life.jobs.push(alertJob(d.side.pet));save.loom.dye++;pet.bond++
+   rewards.push('+1 ♥ and 1 dye')
+  }
+  pet.eyeThreads=print.eyeThreads
+ }
+ tell((d.side.awake?'Eye colours at the loom':rewards.length?'By your side':'Saved to album')+
+  (rewards.length?' · '+rewards.join(' · '):''))
  persist()
+}
+
+// The lens lives across the aisle, in the same bay coordinates as the sofa.
+// Use that optical centre for the shoulders, skull and each separate socket.
+function pairCameraCentre(j,centre){
+ const room=save.rooms.indexOf('lounge')+1,dx=j.bearing*pi/180
+ return deckPoint(room,-2.07+3.31*Math.cos(dx),1.29+j.rise*.01,centre+3.31*Math.sin(dx))
+}
+function whistleForPortrait(){
+ const seat=seatPose
+ if(!seat?.portrait||!canStrokeHere()||gesture)return
+ if(seat.whistle){
+  if(seat.whistle.song===callChime)callChime=null
+  seat.whistle.release=true
+  return
+ }
+ seat.whistle={pet:save.pet,t:0,fade:1,lens:pairCameraCentre(seat.portrait,seat.portrait.centre??2.1)}
+ const notes=callScore(companion())
+ if(callLearned(notes)){
+  playCall(companion(),save.pet,false,notes)
+  seat.whistle.song=callChime
+  return
+ }
+ if(!audioReady())return
+ // Two short breath-shaped notes, through the existing mute and master bus.
+ const base=[740,622,830][save.pet]
+ for(const [offset,pitch,end] of [[0,.89,1],[.2,1.18,1.11]]){
+  const o=ac.createOscillator(),gain=ac.createGain(),at=ac.currentTime+offset
+  o.frequency.setValueAtTime(base*pitch,at)
+  o.frequency.exponentialRampToValueAtTime(base*end,at+.124)
+  gain.gain.setValueAtTime(0,at)
+  gain.gain.linearRampToValueAtTime(.025,at+.043)
+  gain.gain.exponentialRampToValueAtTime(.00001,at+.23)
+  o.connect(gain);gain.connect(mixer.master)
+  o.start(at);o.stop(at+.24)
+ }
+}
+function listenByFire(dt,k,fold){
+ const seat=seatPose,w=seat?.whistle
+ if(!w||k!==w.pet)return null
+ if(!canStrokeHere()||gesture||petTrial){delete seat.whistle;return null}
+ const j=seat.portrait
+ if(!j){
+  w.release=true
+  if(w.song===callChime)callChime=null
+ }
+ if(w.release)w.fade=Math.max(0,w.fade-dt*1.36)
+ else if(!panel)w.t+=dt
+ if(!w.fade||w.t>=8.6){delete seat.whistle;return null}
+ const t=w.t,s=T.MathUtils.smootherstep
+ const f=s(w.fade,0,1)*fold
+ const arc=(a,b,c,d)=>s(t,a,b)*(1-s(t,c,d))
+ const blink=quietMotion.matches?0:arc(3.12,3.34,3.42,3.82)
+ // First unload the chin, then swing the muzzle. Lower the chin last.
+ const neck=arc(.13,.97,7.17,8.56)*f
+ const turn=arc(.36,1.34,7.03,8.13)*f
+ const eyes=arc(.16,.68,7.18,7.98)*f
+ const brace=arc(.16,.89,7.48,8.48)*f
+ const reach=arc(.48,1.24,6.97,7.91)*f
+ const cock=quietMotion.matches?0:arc(.86,1.66,2.66,3.52)-.48*arc(3.52,4.42,5.85,6.81)
+ const ear=i=>arc(i?.136:.016,i?.74:.45,i?7.31:7.65,i?8.04:8.49)*f
+ w.load=Math.round(20*reach)
+ if(j)w.lens=pairCameraCentre(j,j.centre??2.1)
+ return {k,t,neck,turn,eyes,brace,reach,cock,blink,ear,lens:w.lens}
+}
+function listeningPaw(q,s,leg,foot){
+ // The near elbow draws under the chest. The opposite paw rolls forward
+ // across the surface, before the normal toe contact solve runs.
+ const {k,reach,brace}=q
+ const push=s>0?reach:0
+ const dz=[.016,.021,.009][k]*brace
+ leg.position.z+=dz
+ leg.position.y+=(s>0?.012:.007)*brace
+ foot.position.z+=[.031,.026,.019][k]*push-dz
+ foot.position.x+=[.017,.014,.009][k]*push
+ foot.rotation.y+=[.23,.139,.11][k]*push
+}
+function listeningChest(q,m){
+ const {k,brace,turn}=q
+ const ribs=m.body[0]
+ ribs.rotation.x-=[.049,.052,.039][k]*brace
+ ribs.rotation.z+=.026*turn
+ ribs.position.y+=[.005,.006,.003][k]*brace
+ for(const item of [m.items[0],m.scarf]){
+  item.position.y+=[.044,.041,.032][k]*brace
+  item.rotation.x-=.293*brace
+  item.rotation.y+=(!k?.54:.14)*turn
+ }
+}
+function listeningHead(q,m){
+ const {k,t,neck,turn,blink,cock,lens}=q
+ const h=m.head
+ const still=quietMotion.matches
+ h.position.y+=neck*([.111,.089,.103][k]-.008*blink+(still?0:.003*Math.sin(t*2.87)))
+ h.position.z-=[.026,.045,.027][k]*neck
+ h.position.x+=[.065,.041,.017][k]*turn
+ const d=m.root.worldToLocal(lens.clone()).sub(h.position)
+ // Keep one of the rabbit's laterally mounted eyes slightly nearer the lens.
+ const yaw=clamp(Math.atan2(d.x,d.z)+(k===2?.167:0),-.84,.98)
+ const pitch=clamp(-Math.atan2(d.y,Math.hypot(d.x,d.z)),-.51,.11)
+ const tilt=[-.076,.185,-.065][k]*cock
+ const r=new T.Euler(pitch+.041*blink,yaw,tilt,'YXZ')
+ h.quaternion.slerp(new T.Quaternion().setFromEuler(r),turn)
+}
+function listeningEye(q,eye,look){
+ const a=eye.worldToLocal(q.lens.clone()).normalize()
+ const nudge=quietMotion.matches?0:.019*Math.tanh(6*Math.sin(q.t*2.36))
+ look.x=T.MathUtils.lerp(look.x,clamp([.32,.39,.21][q.k]*a.x+nudge,-.27,.27),q.eyes)
+ look.y=T.MathUtils.lerp(look.y,clamp(.55*a.y,-.21,.24),q.eyes)
+}
+function listeningEar(q,i,ear){
+ const {k,t,blink}=q,s=i?1:-1
+ const a=q.ear(i)
+ const twitch=quietMotion.matches?0:Math.sin(11*t+i)*Math.exp(-3*(t-4.67-.21*i)**2)
+ // Hold the ear bases in the sockets under fitted headwear.
+ const covered=[2,3].includes(companion().wear)
+ const amount=a*(covered?.12:1)
+ ear.rotation.x+=amount*([.304,-.18,i?1.15:.898][k]-.069*blink+.07*twitch)
+ ear.rotation.y+=s*amount*([.34,-.137,-.21][k]+.13*twitch)
+ ear.rotation.z+=s*amount*([-.109,.19,i?.07:.134][k]+.046*twitch)
+}
+// Allow for the fitted length and the current swivel of the longer ears.
+// Use the uninflated pinna shell. A little margin covers the guard hairs.
+function portraitHeadroom(model){
+ const pt=V(),y=model.head.getWorldPosition(pt).y
+ let top=y
+ for(const ear of model.ears){
+  const shell=ear.children[0],p=shell.geometry.attributes.position
+  shell.updateWorldMatrix(true,false)
+  for(let i=0;i<p.count;i+=3){
+   pt.fromBufferAttribute(p,i).applyMatrix4(shell.matrixWorld)
+   top=Math.max(top,pt.y)
+  }
+ }
+ return Math.max(0,top-y-.162)
+}
+function listeningReady(j,model,visible){
+ const w=seatPose.whistle
+ if(!w||w.release||w.t<1.19||w.t>7.11)return false
+ const front=model.head.getWorldDirection(V())
+ const toward=pairCameraCentre(j,j.centre).sub(model.head.getWorldPosition(V())).normalize()
+ return front.dot(toward)>.94&&model.eyes.every(o=>o.userData.closed<=.38&&visible(o.getWorldPosition(V()),.029))
 }
 
 // The three lamp centres are measured along the room's z axis.
@@ -160412,7 +160609,9 @@ function fireContact(g,x,z,base){
 function pressFireBed(p,k,weight,tuck){
  const a=fireBed
  if(!a||a.g.userData.fireSurface!==p)return
- if(weight===p.pressure&&tuck===p.tuck&&p.heading===walker.angle&&!(walker.poufAge<knitSitEnd))return
+ const shift=seatPose?.whistle?.pet===k?seatPose.whistle.load||0:0
+ if(weight===p.pressure&&tuck===p.tuck&&p.heading===walker.angle&&p.shift===shift&&!(walker.poufAge<knitSitEnd))return
+ p.shift=shift
  p.heading=walker.angle;p.tuck=tuck;p.pressure=weight
  const {loft,rest,tint}=a,{position:pos,color}=loft.geometry.attributes
  if(!weight){
@@ -160433,9 +160632,9 @@ function pressFireBed(p,k,weight,tuck){
     const r=((dx-l.x)**2+(dz-l.z)**2)/.052
     if(r<1)press=Math.max(press,l.depth*(1-r)**4)
    }
-   // The contact pass already projects the animated heel and toe.
-   // Tint only the broad hollow under the resting body.
-   const b=tint.getX(i)*(1-weight*fade*.49*body)
+   // The cloth under each paw receives less diffuse light. Keep this
+   // narrower than the body hollow and let the hem retain its colour.
+   const b=tint.getX(i)*(1-weight*fade*.49*body)*(1-.48*weight*tuck*heel*heel)
    color.setXYZ(i,b,b,b);pos.setY(i,rest.getY(i)-fade*press)
   }
  }
