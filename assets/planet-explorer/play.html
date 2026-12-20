@@ -4058,6 +4058,15 @@ body:has(#doing.passage) header{display:none}
 #shop.threadBox .refitNav button{min-width:0;overflow-wrap:anywhere}
 #shop.threadBox #threadPrompt{font-size:14px;color:#f3daae}
 #shop.threadBox .threadGift{color:var(--mint)}
+
+#doing.binderBar #coverMaker{border:1px solid #bba47a80;background:#091626;color:#ffdfab;border-radius:8px;padding:4px 7px;width:min(176px,34vw);font:16px Georgia,serif}
+#doing.binderBar .stampTools input[type=range]{min-width:0}
+@media(max-width:490px){
+ #doing.binderBar .watchRow{gap:4px}
+ #doing.binderBar .watchRow button{padding:7px 6px}
+ #doing.binderBar label{min-width:0}
+ #doing.binderBar .stampTools label{font-size:11px;column-gap:1px}
+}
 </style></head>
 <body>
 <div id="launch">
@@ -153811,7 +153820,7 @@ function traceStep(j,a){
 // The lower bearing is fixed to the headboard. The saddle rides on three links.
 // Its origin follows the fold of Folio.blend, bottom of the front board.
 let nightNest
-const jacketStock={hide:'#28494a',foil:'#f1c887',edge:'#ae6744',name:'Window journal',gilt:2,diameter:148,rotation:0,skyDie:null}
+const jacketStock={hide:'#28494a',foil:'#f1c887',edge:'#ae6744',name:'Window journal',gilt:2,diameter:148,rotation:0,skyDie:null,maker:'',patina:24,polish:38}
 function jacketStyle(){return {...jacketStock,...life.nightBinding}}
 function makeNightNest(walnut,brass){
  const stock=sewnStock(artData.journalrest)
@@ -153901,6 +153910,66 @@ function parkNightBook(){
  foldVolume(mesh,0);spine.visible=true
  dressJacket(jacketStyle())
 }
+// Keep the leather grain stable while pressing a new title or changing
+// the stamp. One tile contains raised pores, fine cuts and broken creases.
+function bindingGrain(){
+ const tile=canvas(384,512),rnd=seed(8105)
+ for(let i=0;i<11500;i++){
+  const x=rnd()*384,y=rnd()*512,w=.8+rnd()*3
+  tile.fillStyle=i%2?'#00000050':'#ffffff34'
+  tile.fillRect(x,y,w,1.5)
+ }
+ for(let i=0;i<660;i++){
+  const x=rnd()*384,y=rnd()*512
+  tile.beginPath();tile.moveTo(x,y)
+  tile.bezierCurveTo(x+2,y-4,x+7,y+1,x+12*rnd(),y-7*rnd())
+  tile.strokeStyle=i%2?'#00000038':'#ffffff29';tile.lineWidth=.68;tile.stroke()
+ }
+ return tile.canvas
+}
+function toolBinding(g,v,colour,bump,foil){
+ const wear=v.patina*.01
+ // The rubbed areas follow the turn-in and thumb at the fore-edge.
+ // Metalness and roughness have separate channels in the finish map.
+ if(colour){
+  g.save()
+  g.globalAlpha=wear
+  for(const [x,y,r] of [[-16,10,235],[747,25,170],[760,989,218],[793,625,234],[112,1052,169]]){
+   const a=g.createRadialGradient(x,y,0,x,y,r)
+   a.addColorStop(0,'#f9c388c7');a.addColorStop(.6,'#c97b462d');a.addColorStop(1,'#71351200')
+   g.fillStyle=a;g.fillRect(0,0,768,1024)
+  }
+  g.restore()
+ }
+ g.save()
+ g.globalAlpha=colour ? .38+wear*.23 : bump ? .92 : .27
+ nightNest.grain??=bindingGrain()
+ g.fillStyle=g.createPattern(nightNest.grain,'repeat')
+ g.fillRect(0,0,768,1024)
+ g.restore()
+ // Saddle stitching with a recessed track and raised centres.
+ g.save()
+ g.lineJoin='round';g.lineCap='round'
+ g.beginPath();g.roundRect(20,20,728,984,16);g.moveTo(64,24);g.lineTo(64,1000)
+ g.lineWidth=7;g.strokeStyle=colour?'#160b0763':bump?'#333333':'#00ad00';g.stroke()
+ g.setLineDash([9,6]);g.lineWidth=3.5
+ g.strokeStyle=colour?v.edge:bump?'#dedede':'#00bf00';g.stroke()
+ g.lineWidth=1;g.strokeStyle=colour?'#ffe5b880':bump?'#ffffff':'#009400';g.stroke()
+ g.restore()
+ if(!v.gilt)return
+ // A small hot-tool impression in each corner. Stay clear of the
+ // widest die and the title and mirror the decoration across the boards.
+ for(const x of [-1,1])for(const y of [-1,1]){
+  g.save();g.translate(411+260*x,512+413*y);g.scale(-x,-y)
+  g.strokeStyle=g.fillStyle=foil;g.lineWidth=3
+  g.beginPath();g.moveTo(-9,52);g.lineTo(-9,-9);g.lineTo(52,-9);g.stroke()
+  g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(19,2,24,24);g.quadraticCurveTo(2,19,0,0);g.fill()
+  for(const a of [0,pi/2]){
+   g.rotate(a);g.beginPath();g.arc(37,a?-5:5,3,0,tau);g.fill()
+  }
+  g.restore()
+ }
+}
 function dressJacket(v){
  const {mesh,c,height,finish,spine}=nightNest
  const key=JSON.stringify(v)
@@ -153917,20 +153986,16 @@ function dressJacket(v){
  }
  for(const g of [c,height,finish]){
   const map=g===c,random=seed(8105)
+  const rough=Math.round(198-1.05*v.polish)
   g.save()
-  g.fillStyle=map?v.hide:g===finish?'#009804':'#858585';g.fillRect(0,0,768,1024)
+  g.fillStyle=map?v.hide:g===finish?'rgb(0,'+rough+',4)':'#858585';g.fillRect(0,0,768,1024)
   if(map){
    const glaze=g.createLinearGradient(0,0,768,0)
    for(const [t,col] of [[0,'#130a0377'],[.037,'#fff4e12c'],[.069,'#1b08059d'],[.08,'#fcf6ea29'],[.13,'#00000000'],[.97,'#00000000'],[1,'#10090580']])glaze.addColorStop(t,col)
    g.fillStyle=glaze;g.fillRect(0,0,768,1024)
   }
-  for(let n=0;n<44000;n++){
-   g.fillStyle=map?(n%2?'#0c070724':'#eddec81b'):g===finish?(n%2?'#008604':'#00a404'):(n%2?'#aaaaaa':'#636363')
-   g.fillRect(random()*768,random()*1024,random()*3+1,1.8)
-  }
-  const foil=map?v.foil:g===finish?'#005b58':'#323232'
-  g.strokeStyle=map?v.edge:g===finish?'#00ca00':'#d3d3d3';g.lineWidth=3;g.setLineDash([8,5])
-  g.strokeRect(85,27,654,970);g.setLineDash([])
+  const foil=map?v.foil:g===finish?'#006089':'#323232'
+  toolBinding(g,v,map,g===height,foil)
   g.lineWidth=2.8;g.strokeStyle=foil
   for(let i=0;i<v.gilt;i++)g.strokeRect(106+9*i,54+9*i,610-18*i,916-18*i)
   g.translate(411,427)
@@ -153965,7 +154030,7 @@ function dressJacket(v){
   }
   g.restore()
   g.fillStyle=foil
-  g.textAlign='center';g.font='bold 28px monospace';g.fillText('A S T E R    /    0 1',0,-264)
+  g.textAlign='center';g.font='bold 28px monospace';g.fillText(v.maker?.trim()||'A S T E R    /    0 1',0,-264,386)
   g.font='italic 61px Georgia';g.fillText(v.name||'Window journal',0,335,518)
   g.font='bold 26px monospace';g.fillText(note?(note.title||'WINDOW')+'  /  12°':'S T E L L A R    F I E L D S',0,423,518)
   g.restore()
@@ -154018,13 +154083,16 @@ function bindNightBar(j){
  const options=pages.map((p,i)=>'<option value="'+i+'"'+(v.skyDie?.i===p.i?' selected':'')+'>'+String(i+1).padStart(2,'0')+' · '+esc(p.title||'Window light')+'</option>').join('')
  const stamp='<label>Sky stamp<select id="skyDie" aria-label="Sky stamp"><option value="compass">Compass</option>'+options+'</select></label>'+
   slider('diameter','Width',96,168,' mm')+slider('rotation','Turn',-180,180,'°')
+ const tools='<label>Maker’s mark<input type="text" id="coverMaker" maxlength="22" placeholder="ASTER / 01" value="'+esc(v.maker)+'"></label>'+
+  slider('patina','Wear',0,100,'%')+slider('polish','Polish',0,100,'%')
  const jacket=
   '<input aria-label="Cover title" type="text" maxlength="24" id="nightTitle" value="'+esc(v.name)+'" placeholder="Window journal">'+
   colour('hide','Leather')+colour('foil','Foil')+colour('edge','Thread')
  home.innerHTML='<div id="doing" class="turnBar watchBar binderBar">'+
   (b.plate&&!pages.length?'<small>Save a page in Sky view to stamp its stars here.</small>':'')+
-  '<div class="watchRow'+(b.plate?' stampTools':'')+'">'+(b.plate?stamp:jacket)+'</div><div class="watchRow">'+
-  button('nightPageStamp',b.plate?'Cover':'Sky stamp')+(b.plate?'':button('nightPageLines','Rules · '+v.gilt))+button('nightPageUndo','Undo','sub',b.history.length?'':'disabled')+
+  '<div class="watchRow'+(b.plate||b.tools?' stampTools':'')+'">'+(b.plate?stamp:b.tools?tools:jacket)+'</div><div class="watchRow">'+
+  button('nightPageStamp',b.plate?'Cover':'Sky stamp')+button('nightPageTools',b.tools?'Cover':'Finish')+
+  (b.plate||b.tools?'':button('nightPageLines','Rules · '+v.gilt))+button('nightPageUndo','Undo','sub',b.history.length?'':'disabled')+
   button('nightPageClose','Cancel')+button('nightPageBind','Keep','primary')+'</div></div>'
  const changed=()=>{
   dressJacket(v)
@@ -154043,7 +154111,7 @@ function bindNightBar(j){
    if(input.dataset.stamp){
     v[input.dataset.stamp]=Number(input.value)
     input.previousElementSibling.textContent=input.value+input.dataset.unit
-   }else v[input.dataset.caseink||'name']=input.value
+   }else v[input.dataset.caseink||(input.id==='coverMaker'?'maker':'name')]=input.value
    changed()
   }
   input.onchange=()=>{before=false}
@@ -154051,7 +154119,8 @@ function bindNightBar(j){
 }
 function bindNightChoice(j,a){
  const b=j.journal
- if(a==='nightPageStamp')b.plate=!b.plate
+ if(a==='nightPageStamp'){b.plate=!b.plate;b.tools=false}
+ else if(a==='nightPageTools'){b.tools=!b.tools;b.plate=false}
  else if(a==='nightPageLines'){
   b.history.push({...b.binding})
   b.binding.gilt=(b.binding.gilt+1)%4
@@ -209536,7 +209605,8 @@ function readingCuts(mesh,o,binding){
 }
 function prepareGuide(o,journal=false){
  const id=o.id,mesh=journal?nightNest.mesh:openFolioMesh()
- mesh.hasJacket=false
+ // The window journal owns a permanent jacket. Loose guides attach one on pickup.
+ mesh.hasJacket=journal
  foldVolume(mesh,1)
  if(mesh.leaf)resetLeaf(mesh)
  mesh.root.scale.setScalar(1)
