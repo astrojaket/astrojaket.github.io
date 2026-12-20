@@ -4164,6 +4164,11 @@ body:has(#doing.passage) header{display:none}
 #shop.bathStudio .refitFoot [hidden]{display:none}
 
 #shop.memoryRailStudio .pipingDyes button[aria-pressed=true]{outline:2px solid #a4f4e0;outline-offset:1px}
+#shop.readingSet #cornerPad{width:100%;max-width:100%}
+#shop.readingSet .tryLift{display:flex;align-items:center;font-size:13px;gap:9px;color:#e7eded;min-height:36px}
+#shop.readingSet .tryLift input{flex:1;min-width:0;width:6em;accent-color:#85ded2}
+#shop.readingSet .tryLift output{min-width:4ch;color:#ffdb9a;text-align:right}
+#shop.readingSet .refitNav button[disabled]{opacity:.48}
 </style></head>
 <body>
 <div id="launch">
@@ -109681,7 +109686,7 @@ function homeProjects(){
    text:'Freshen the bedroom cuttings with 0.10 L of water. Open three blooms to dye a cord and choose a surveyed world for the enamel.',
    tip:'Use Save & tend flowers to fit the vase. Tap the dominant colour first. Save and look for Bedside dyes at the Hand loom. Return after a new survey, a window harvest or a night away.',
    actions:save.rooms.includes('bedroom')?[['Tend flowers',()=>openApp('bloomBath')],['Window garden',()=>backHome('garden')],['Hand loom',()=>loom()]]:[['Rooms +',()=>backHome('rooms')]]},
-  guideLiftJob(),folioFileJob(),
+  guideLiftJob(),folioFileJob(),changeViewJob(),
   readingRoundJob(),
   fieldFrameJob(),
   tableSprayJob(),
@@ -112084,7 +112089,7 @@ function liftGeometry(o,seat){
  const side=Math.sign(seat.x)
  return {front:side*(seat.x-o.x)-.121,left:side*(o.z-seat.z),height:.039+.502*placementScale(seat)+.755}
 }
-function liftProblem(o,seat=guideLiftSeat(o)){
+function liftProblem(o,seat=guideLiftSeat(o),pieces=life.furniture){
  if(!seat)return 'Choose Pair lift beside a reading seat in a side room.'
  const {front,left}=liftGeometry(o,seat)
  if(Math.abs(placementScale(o)-.76)>.0001||Math.abs(Math.sin(o.angle*pi/2)+Math.sign(seat.x))>.00001||
@@ -112094,7 +112099,7 @@ function liftProblem(o,seat=guideLiftSeat(o)){
  // drawer stroke and the region swept as the tray crosses the lap.
  const rect=[[-.17,.17],[left+.182,.17],[left+.182,.893],[-.17,.893]]
  const side=Math.sign(seat.x)
- for(const q of life.furniture){
+ for(const q of pieces){
   if(q.id===o.id||q.id===seat.id||q.room!==o.room)continue
   const f=shapeOf(q),p=f.points.map(([x,z])=>[side*(q.z+z-seat.z),side*(seat.x-q.x-x)-.121])
   if(!separated(rect,p,0,0)&&!separated(p,rect,0,0))return 'Move '+pieceName(q)+' away from the book lift.'
@@ -112186,10 +112191,8 @@ function moveLiftClock(j,dt){
   j.t===jacketRest?'Drag the cover left':'Bringing the cover into view…'
  if(hint&&hint.textContent!==label)hint.textContent=label
 }
-function driveGuide(j,dt){
- moveLiftClock(j,dt)
- const {glance,slide,rise,across,grasp,lift,open,read}=guideLiftSteps(j)
- const {carrier:r,mesh,centre,orientation:q}=j
+function moveGuideCarrier(j,{slide,rise,across}){
+ const r=j.carrier
  const retract=easeStep((across-.51)/.49)
  const travel=.672-j.front
  const out=travel*slide-.238*retract
@@ -112197,11 +112200,17 @@ function driveGuide(j,dt){
   const height=j.height-.317-(.039+.2808-fileDrop+fileHalf)
   // The outer supports must have returned before moving across the lap.
   const home=easeStep((rise-.33)/.64)
-  runFolioFile(r,j.index,out,height*rise,j.left*across,home).getWorldPosition(centre)
+  return runFolioFile(r,j.index,out,height*rise,j.left*across,home)
  }else{
   runGuideLift(r,out,(j.height-.317-(.039+.2518+.07252))*rise,j.left*across)
-  r.slot.getWorldPosition(centre)
+  return r.slot
  }
+}
+function driveGuide(j,dt){
+ moveLiftClock(j,dt)
+ const steps=guideLiftSteps(j),{glance,slide,rise,across,grasp,lift,open,read}=steps
+ const {carrier:r,mesh,centre,orientation:q}=j
+ moveGuideCarrier(j,steps).getWorldPosition(centre)
  r.slot.getWorldQuaternion(q)
  q.multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),-pi/2))
  const rest=V(),end=new T.Quaternion()
@@ -112223,12 +112232,15 @@ function driveGuide(j,dt){
  if(j.t<1e-6&&j.back){
   const done=j.tied&&life.read.includes(j.edition)
   const fileNotice=done&&j.file&&finishFileTrip(j)
+  const viewNotice=done&&useReadingSet(j.seat,volumeTable(folio.loan),'read')
+  if(viewNotice)persist()
   closeGuide(true)
   if(fileNotice)tell(fileNotice)
   if(done&&!life.jobs.includes('guideLift')){
    life.jobs.push('guideLift');save.loom.flax++;save.loom.dye++;persist()
    tell('Within reach · +1 flax and 1 dye'+(fileNotice?' · '+fileNotice:''))
   }
+  if(viewNotice)tell(viewNotice)
   if(j.after)j.after()
  }else if(!j.inspect&&!j.back&&j.t>=liftTime){
   j.ready=true;folio.opening=null
@@ -116186,9 +116198,137 @@ function turnGrip(){
  }
 }
 
+// Resolve installed pairs by saved identity. A table without a lift is
+// paired by the same cup reach test used when the seat is occupied.
+function readingSets(){
+ const sets=[]
+ for(const table of life.furniture){
+  if(table.kind!=='table'||table.room<=0)continue
+  const seat=table.bookLift?guideLiftSeat(table):coffeePartner(table)
+  if(!seat||seat.room<=0)continue
+  sets.push({seat,table,cup:!!coffeeReach(seat,table)})
+ }
+ return sets
+}
+function moveReadingSet(sets=readingSets()){
+ if(sets.length===1)return openRoomPair(sets[0])
+ page('Move a reading corner',row(...sets.map(p=>tap(esc(roomName(p.seat.room))+' · Seat '+p.seat.id+' & table '+p.table.id,()=>openRoomPair(p)))))
+}
+// Preserve a user's local cup, cloth and book settings. Turning around
+// the aisle reverses both offsets as well as the furniture headings.
+function cornerBounds(items,area){
+ let [a,b,c,d]=[-Infinity,Infinity,-Infinity,Infinity]
+ for(const o of items){
+  const [l,r,f,h]=padBounds(shapeOf(o),area,o)
+  a=Math.max(a,l-o.x);b=Math.min(b,r-o.x)
+  c=Math.max(c,f-o.z);d=Math.min(d,h-o.z)
+ }
+ return [a,b,c,d]
+}
+function shiftReadingSet(items,dx,dz){
+ for(const o of items){o.x+=dx;o.z+=dz}
+}
+function aimReadingSet(items,room,area){
+ const [seat,table]=items,flip=Math.sign(area[0])!==Math.sign(seat.x)
+ const dx=table.x-seat.x,dz=table.z-seat.z
+ for(const o of items){
+  o.room=room
+  if(flip)o.angle=(o.angle+2)%4
+ }
+ seat.x=flip?-seat.x:seat.x
+ table.x=seat.x+(flip?-dx:dx)
+ table.z=seat.z+(flip?-dz:dz)
+ const [a,b,c,d]=cornerBounds(items,area)
+ if(a>b||c>d)return false
+ shiftReadingSet(items,clamp(0,a,b),clamp(0,c,d))
+ return true
+}
+function pairConflict(pair,items,all){
+ const [seat,table]=items
+ const fit=table.bookLift&&liftProblem(table,seat,all)
+ if(fit)return fit.startsWith('Use Pair')?'Lift misaligned. Undo the table adjustment or restore the spacing.':fit
+ if(pair.cup&&!coffeeReach(seat,table))return 'Cup out of reach. Bring the table closer or restore the spacing.'
+ // Don't park in a working neighbour's deployment path.
+ for(const q of all){
+  if(q.room!==seat.room||!q.bookLift||q.id===table.id)continue
+  const other=guideLiftSeat(q)
+  if(other&&!liftProblem(q,other)&&liftProblem(q,other,all))return 'Leave space for the lift at seat '+other.id+'.'
+ }
+ return ''
+}
+function findReadingSpace(pair,items,area,all){
+ const [a,b,c,d]=cornerBounds(items,area)
+ if(a>b||c>d)return false
+ const nx=Math.max(1,Math.ceil((b-a)/.04)),nz=Math.max(1,Math.ceil((d-c)/.04))
+ const moves=[]
+ for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++)moves.push([T.MathUtils.lerp(a,b,i/nx),T.MathUtils.lerp(c,d,j/nz)])
+ moves.sort(([x,z],[u,v])=>x*x+z*z-u*u-v*v)
+ const start=items.map(o=>[o.x,o.z])
+ function offset(x,z){items.forEach((o,i)=>{o.x=start[i][0]+x;o.z=start[i][1]+z})}
+ for(const [x,z] of moves){
+  offset(x,z)
+  if(!items.some(o=>obstruction(o,all))&&!pairConflict(pair,items,all))return true
+ }
+ offset(0,0)
+ return false
+}
+function testCornerLift([seat,table],travel){
+ if(!table.bookLift)return
+ const carrier=fitting(table).userData.tea.guideLift
+ const j={...liftGeometry(table,seat),carrier,index:0,file:table.bookRack,t:travel*.0502}
+ moveGuideCarrier(j,guideLiftSteps(j))
+}
+function saveReadingSet(pair,[seat,table]){
+ const moved=seat.room!==pair.seat.room||seat.x*pair.seat.x<0
+ // Only write the four placement fields. No equipment, charges or stock
+ // should be replaced by the preview copy.
+ for(const o of [seat,table]){
+  const target=life.furniture.find(q=>q.id===o.id)
+  Object.assign(target,{room:o.room,x:o.x,z:o.z,angle:o.angle})
+ }
+ if(moved&&table.bookLift&&coffeeReach(seat,table)&&!life.jobs.includes('changeOfView')){
+  life.changedView={seat:seat.id,table:table.id,room:seat.room,side:Math.sign(seat.x)}
+ }
+ clearDraft();persist();visitBay(seat.room)
+ const z=(seat.z+table.z)/2
+ faceRoom(seat.room,0,1.61,clamp(z,.55,5.45),-Math.sign(seat.x)*pi/2,-.42)
+ tell('Reading corner moved · '+roomName(seat.room))
+}
+function currentView(pair){
+ const v=life.changedView
+ return v&&v.seat===pair.seat.id&&v.table===pair.table.id&&v.room===pair.seat.room&&v.side===Math.sign(pair.seat.x)
+}
+function useReadingSet(seat,table,activity){
+ if(!seat||!table||!currentView({seat,table})||!coffeeReach(seat,table)||table.bookLift!==seat.id||liftProblem(table,seat))return ''
+ const v=life.changedView
+ v[activity]=true
+ if(!v.sip||!v.read)return 'A change of view · '+(v.sip?'Return a guide with a ribbon':'Take a sip here')
+ delete life.changedView
+ if(life.jobs.includes('changeOfView'))return ''
+ life.jobs.push('changeOfView')
+ save.loom.flax+=2;save.loom.dye++
+ return 'A change of view · +2 flax and 1 dye'
+}
+function changeViewJob(){
+ const sets=readingSets().filter(p=>p.table.bookLift&&p.cup)
+ const pair=sets.find(currentView),state=pair&&life.changedView
+ const ready=life.furniture.some(q=>q.reader&&q.room>0)
+ return {id:'changeOfView',name:'A change of view',place:'Reading corner · Side table & book lift',prize:'2 flax + 1 dye',
+  path:'M2 13h9v5H2zM3 18v3m7-3v3M14 11h8v2h-8zm1 2v8m6-8v8M3 6h17m-4-3 4 3-4 3M7 3 3 6l4 3',
+  text:'Move a seat and its table across the aisle or into another room. In the new spot, take a sip and return a guide with a ribbon.',
+  tip:state?'Seat '+state.seat+' · '+roomName(state.room)+' · '+(state.sip?'Coffee tasted':'Lift cup and sip')+' · '+(state.read?'Ribbon tied':'Read and tie a ribbon'):
+   sets.length?'Choose a different window, test the lift, then save both pieces. Keep the cup in reach.':
+   !ready?'Add a bedroom and make a reading seat.':'Pair a book lift with a seat and a reachable cup. A new side table costs 50 CR.',
+  actions:[...(pair?[['Sit down',()=>{closePanel();if(mode!=='cabin')enterCabin();if(resting)standUp();takeReadingSeat(pair.seat)}]]:[]),
+   ...(sets.length?[['Move together',()=>moveReadingSet(sets)]]:!save.rooms.length?[['Add room',()=>backHome('rooms')]]:!ready?[['Make seat',()=>coffeeProject('seat')]]:[['Fit lift',()=>prepareGuideLift()]]),
+   ['Home catalogue',arrange]]}
+}
+
 // One transaction per mount. Keep the committed objects live (a plant can
 // keep growing during an edit), and only write back the placement and finish fields.
-function openRoomPair(){
+function openRoomPair(selection){
+ const pair=selection?.seat&&selection?.table?selection:null
+ let travel=0
  if(mode!=='cabin'){if(travel)finishTravel(true);enterCabin()}
  if(resting)standUp()
  closePanel()
@@ -116221,13 +116361,13 @@ function openRoomPair(){
  const price=()=>items.reduce((s,o)=>s+(fresh(o)?designs[o.kind][1]:0),0)
  const affected=()=>linked?items:[current()]
  const scene=()=>life.furniture.filter(o=>!items.some(q=>q.id===o.id)).concat(items)
- const saveStep=()=>structuredClone({items,index,linked})
+ const saveStep=()=>structuredClone({items,index,linked,room,pad})
  function checkpoint(step=saveStep()){
   history.push(step);if(history.length>60)history.shift()
   future.length=0
  }
  function restore(s){
-  items=s.items;index=s.index;linked=s.linked;draw(true);menu()
+  items=s.items;index=s.index;linked=s.linked;room=s.room;pad=s.pad;layout();draw(true);menu()
  }
  // Inspect the foot facing the aisle. Leave mount coordinates and
  // collision in the room even when the nearer furniture is hidden.
@@ -116331,8 +116471,8 @@ function openRoomPair(){
   if(lathe)return inspectFoot(current())
   if(draft.workLamp)draft.workLamp.intensity=0
   const [a,b,c,d]=mount(),x=(a+b)/2,z=(c+d)/2,side=Math.sign(x)
-  const tall=items.some(o=>o.kind==='lamp')
-  const y=wide?1.43:2.24,focus=tall?.61:.27,dx=wide?1.84:1.52
+  const tall=pair||items.some(o=>o.kind==='lamp')
+  const y=wide?1.43:2.24,focus=tall?.61:.27,dx=pair?2.08:wide?1.84:1.52
   faceRoom(room,x-dx*side,y,z,-side*pi/2,-Math.atan2(y-focus,dx))
   distance=Math.hypot(y-focus,dx)
   span=(d-c+.36)*(wide?1.25:1.27)
@@ -116351,12 +116491,15 @@ function openRoomPair(){
   for(const g of [panel,...loops]){g.geometry.dispose();g.material.dispose()}
  }
  function start(){
-  items=structuredClone(life.furniture.filter(o=>onPad(o)&&Object.hasOwn(stock,o.kind)))
-  index=0;linked=false;history.length=future.length=0
+  if(pair){room=pair.seat.room;pad=padIndex(pair.seat)}
+  items=pair?structuredClone([pair.seat,pair.table]):structuredClone(life.furniture.filter(o=>onPad(o)&&Object.hasOwn(stock,o.kind)))
+  index=0;linked=!!pair;history.length=future.length=0
+  layout();refreshDecor();shown.clear();draw(true);menu()
+ }
+ function layout(){
   root.position.copy(deckPoint(room,0,0,0));root.rotation.y=room?berthFor(room).yaw:0
   const [a,b,c,d]=mount()
   panel.position.set((a+b)/2,.056,(c+d)/2);panel.scale.set(b-a,d-c,1)
-  refreshDecor();shown.clear();draw(true);menu()
  }
  function draw(materials=false){
   const all=scene(),[a,b,c,d]=mount()
@@ -116374,6 +116517,13 @@ function openRoomPair(){
    if(issue&&!invalid)invalid=issue
    outline(i+1,shapeOf(o).points.map(([x,z])=>[x+o.x,z+o.z]),issue?0xff7366:i===index?0xffdc8a:linked?0x98ffe1:0x91a5ab)
   })
+  if(pair){
+   invalid=invalid||pairConflict(pair,items,all)
+   const {x,width:w,z,depth:h}=readingStrip(items[0])
+   outline(3,[[x-w/2,z-h/2],[x-w/2,z+h/2],[x+w/2,z+h/2],[x+w/2,z-h/2]],invalid?0xff7366:0x89ffe4)
+   if(invalid)travel=0
+   testCornerLift(items,travel)
+  }
   shortfall=price()>save.credits?'Preview free · Earn '+(price()-save.credits)+' more CR to save.':''
   status()
  }
@@ -116385,7 +116535,10 @@ function openRoomPair(){
    life.jobs.includes('turning')?(linked?'Editing all footstools on this mount.':'Editing the selected footstool only.'):
    stools().some(carved)?'Save corner for 1 yarn and 1 dye.':
    mobile()&&closeFoot?'Twist the flutes, then choose Stool & trim for enamel.':'Twist the flutes and use a collected enamel colour.'
-  note.textContent=msg||invalid||shortfall||tip||(o?(linked?'Linked · ':'')+Math.round(o.angle*90)+'° · '+Math.round(1000*o.x)+' / '+Math.round(1000*o.z)+' mm':'Start with two free footstools.')
+  const slide=$('#cornerLift')
+  if(slide){slide.disabled=!!invalid;slide.value=travel;slide.nextElementSibling.value=travel+'%'}
+  const services=pair?[coffeeReach(...items)?'Cup in reach':'No cup',pair.table.bookLift?'Lift clear':'','Aisle clear'].filter(Boolean).join(' · '):''
+  note.textContent=msg||invalid||shortfall||services||tip||(o?(linked?'Linked · ':'')+Math.round(o.angle*90)+'° · '+Math.round(1000*o.x)+' / '+Math.round(1000*o.z)+' mm':'Start with two free footstools.')
   note.classList.toggle('bad',!!(msg||invalid||shortfall))
   const locked=!!invalid||!items.length||!!grip
   $('[data-corner=walkPreview]').disabled=locked
@@ -116463,6 +116616,7 @@ function openRoomPair(){
    if(!hit)return
    let obj=hit.object
    while(obj&&!shown.has(obj))obj=obj.parent
+   if(pair&&!linked&&obj!==fitting(items[1]))return
    const start=raycast.ray.intersectPlane(floor,V())
    if(!obj||!start)return
    index=items.findIndex(o=>fitting(o)===obj)
@@ -116503,6 +116657,7 @@ function openRoomPair(){
  function commit(){
   draw()
   if(grip||invalid||shortfall||!items.length)return
+  if(pair)return saveReadingSet(pair,items)
   for(const o of items){
    if(fresh(o)){o.id=life.next;acquireFurniture(o,designs[o.kind][1])}
    else{
@@ -116520,10 +116675,67 @@ function openRoomPair(){
   clearDraft();persist();nav();cabinMenu()
   tell(turn&&gift?'Both jobs · +1 yarn · +1 flax · +2 dye':turn?'Turned by hand · +1 yarn · +1 dye':gift?'A corner of our own · +1 flax · +1 dye':'Corner saved')
  }
+ function destinations(){
+  return save.rooms.flatMap((_,i)=>pads(i+1).flatMap((area,j)=>{
+   if(area[3]-area[2]<1.1)return []
+   return [{room:i+1,pad:j,area,label:roomName(i+1)+' · '+(area[0]<0?'Left':'Right')}]
+  }))
+ }
+ function relocate(r,p,spacing=false){
+  if(grip)return
+  checkpoint()
+  if(spacing){
+   const [s,t]=items,k=Math.sign(s.x*pair.seat.x)
+   t.x=s.x+k*(pair.table.x-pair.seat.x)
+   t.z=s.z+k*(pair.table.z-pair.seat.z)
+  }
+  room=r;pad=p;index=0;linked=true
+  const area=mount()
+  if(aimReadingSet(items,r,area)&&(!spacing&&r===history.at(-1).room&&p===history.at(-1).pad||
+     items.some(o=>obstruction(o,scene()))||pairConflict(pair,items,scene())))findReadingSpace(pair,items,area,scene())
+  layout();draw(true);menu()
+ }
+ function pairMenu(scroll,row,btn){
+  const spots=destinations(),other=spots.find(d=>d.room===room&&d.area[0]*mount()[0]<0)
+  const opts=spots.map(d=>'<option value="'+d.room+'-'+d.pad+'" '+(d.room===room&&d.pad===pad?'selected':'')+'>'+esc(d.label)+'</option>').join('')
+  card('Move reading corner','<div class="refitBody"><select id="cornerPad" aria-label="Location">'+opts+'</select>'+
+   row(btn('across','Other side',!other),btn('find','Find space'),btn('view',wide?'Guides':'Hide guides'))+
+   '<small>Drag or shift 20 mm</small>'+
+   row(btn('both','Both pieces',false,'aria-pressed="'+linked+'"'),btn('tableOnly','Table only',false,'aria-pressed="'+!linked+'"'))+
+   row(...['left','up','down','right'].map((k,i)=>btn('arrow'+k,['←','↑','↓','→'][i],false,'aria-label="Shift '+k+'"')))+
+   row(btn('spacing','Restore spacing'))+
+   (pair.table.bookLift?'<label class="tryLift">Test lift<input id="cornerLift" type="range" min="0" max="100" value="'+travel+'"><output>'+travel+'%</output></label>':'')+
+   '</div><small id="cornerNote" role="status"></small>'+
+   row(btn('undo','Undo',!history.length),btn('redo','Redo',!future.length),btn('walkPreview','Room view'))+
+   '<div class="refitFoot">'+button('cancel','Cancel','sub')+btn('save','Save both',false,'class="primary"')+'</div>',
+   'bespoke foldStudio pairStudio readingSet')
+  $('#shop .refitBody').scrollTop=scroll
+  $('#cornerPad').onchange=e=>relocate(...e.target.value.split('-').map(Number))
+  const slide=$('#cornerLift')
+  if(slide)slide.oninput=()=>{travel=+slide.value;draw()}
+  for(const b of home.querySelectorAll('[data-corner]'))b.onclick=()=>{
+   if(grip)return
+   const k=b.dataset.corner
+   if(k==='across'&&other)relocate(room,other.pad)
+   if(k==='find'||k==='spacing')relocate(room,pad,k==='spacing')
+   if(k==='both'||k==='tableOnly'){linked=k==='both';index=linked?0:1;draw();menu()}
+   if(k.startsWith('arrow'))nudge(k)
+   if(k==='view'){wide=!wide;camera();menu()}
+   if(k==='walkPreview')walkCorner()
+   if(k==='undo'||k==='redo')undoRedo(k)
+   if(k==='save')commit()
+  }
+  status()
+ }
+ function undoRedo(cmd){
+  const [to,from]=cmd==='undo'?[future,history]:[history,future]
+  if(from.length){to.push(saveStep());restore(from.pop())}
+ }
  function menu(){
   const scroll=$('#shop.pairStudio')?.classList.contains('turning')===lathe?$('.pairStudio .refitBody').scrollTop:0,o=current()
   const btn=(cmd,label,no=false,extra='')=>'<button data-corner="'+cmd+'" '+(no?'disabled ':'')+extra+'>'+label+'</button>'
   const row=(...cells)=>'<div class="refitNav">'+cells.join('')+'</div>'
+  if(pair)return pairMenu(scroll,row,btn)
   const opts=[0,...save.rooms].flatMap((_,i)=>pads(i).map((p,j)=>
    '<option value="'+i+'-'+j+'" '+(i===room&&j===pad?'selected':'')+'>'+esc(roomName(i))+' · '+(j+1)+'</option>')).join('')
   const pieces=items.map((q,i)=>lathe&&q.kind!=='stool'?'':'<option value="'+i+'" '+(i===index?'selected':'')+'>'+esc(designs[q.kind][0])+' · '+(fresh(q)?'new '+(i+1):q.id)+'</option>').join('')
@@ -116568,11 +116780,7 @@ function openRoomPair(){
    const cmd=b.dataset.corner
    if(cmd==='walkPreview')return walkCorner()
    if(cmd in stock)return add(cmd)
-   if(cmd==='undo'||cmd==='redo'){
-    const [to,from]=cmd==='undo'?[future,history]:[history,future]
-    if(from.length){to.push(saveStep());restore(from.pop())}
-    return
-   }
+   if(cmd==='undo'||cmd==='redo')return undoRedo(cmd)
    if(cmd==='lathe'||cmd==='place'){
     lathe=cmd==='lathe';closeFoot=true
     if(items.length!==stools().length)linked=false
@@ -116608,7 +116816,7 @@ function editPiece(root){
  const piece=life.furniture.find(o=>o.id===root.userData.piece)
  if(piece?.kind==='trolley'&&piece.room>=0)return trolleyVisit(piece)
  if(piece?.reader&&piece.room>=0)return page(esc(pieceName(piece))+' · '+piece.id,
-  row(tap('Sit &amp; read',()=>takeReadingSeat(piece),'primary'),tap('Edit seat',()=>planner(structuredClone(piece),true))))
+  row(tap('Sit &amp; read',()=>takeReadingSeat(piece),'primary'),tap('Edit seat',()=>planner(structuredClone(piece),true)),...readingSets().filter(q=>q.seat===piece).map(q=>tap('Move with table '+q.table.id,()=>openRoomPair(q)))))
  if(piece&&piece.room>=0)planner(structuredClone(piece),true)
 }
 function padIndex(o){
@@ -119176,7 +119384,7 @@ function refreshDecor(){
 function arrange(){
  if(mode!=='cabin')enterCabin()
  const items=life.furniture.map(o=>tap(esc(pieceName(o))+' · '+(o.room<0?'Stored':roomName(o.room)),()=>planner({...structuredClone(o),room:o.room<0?bayAt(cabinEye.position.z):o.room})))
- page('Home catalogue',row(tap('Arrange together',openRoomPair),tap('Folding rule',openRule),...(save.rooms.includes('bedroom')?[tap('Keepsake shelf',()=>openApp('memoryRail')),tap('Linen cabinet',placePress)]:[]),tap('Workshop',()=>backHome('custom')),tap('Hand loom',loom),tap('Textile locker',()=>{closePanel();lowerTextiles()}),tap('Keepsakes',()=>backHome('collection')),tap('Rooms +',()=>backHome('rooms')),tap('Prints',studio),...(save.rooms.includes('workshop')?[tap('Pottery studio',potteryShelf)]:[]))+
+ page('Home catalogue',row(tap('Arrange together',openRoomPair),...(readingSets().length?[tap('Move reading corner',()=>moveReadingSet())]:[]),tap('Folding rule',openRule),...(save.rooms.includes('bedroom')?[tap('Keepsake shelf',()=>openApp('memoryRail')),tap('Linen cabinet',placePress)]:[]),tap('Workshop',()=>backHome('custom')),tap('Hand loom',loom),tap('Textile locker',()=>{closePanel();lowerTextiles()}),tap('Keepsakes',()=>backHome('collection')),tap('Rooms +',()=>backHome('rooms')),tap('Prints',studio),...(save.rooms.includes('workshop')?[tap('Pottery studio',potteryShelf)]:[]))+
  (items.length?'<h3>Move or store</h3>'+row(...items):'')+'<h3>Make & place</h3><small>Surveys unlock new designs here and matching palettes under Finishes.</small>'+grid(Object.entries(designs).filter(([kind])=>kind!=='stoneware'&&kind!=='linenPress').map(([kind,[name,cost,limit]],i)=>{
   if(kind==='trolley')return tile(name,'35 CR · Tea service',()=>newTrolley(),'cabin',i)
   if(kind==='potBench')return tile(name,'Build · 1 dye',()=>planner(freshBench(bayAt(cabinEye.position.z)),true),'cabin',i)
@@ -155288,7 +155496,8 @@ function finishCorner(j,drink){
   if(seat?.favourite!=null&&life.bookCoffeeDay!==puzzleDay()){
    life.bookCoffeeDay=puzzleDay();save.seeds++;note+=' · +1 seed'
   }
-  saveCornerPour(j,n-1);ping(390,.3);tell(note)
+  const view=useReadingSet(seat,j.o,'sip')
+  saveCornerPour(j,n-1);ping(390,.3);tell(view||note)
  }
  readingBar()
 }
