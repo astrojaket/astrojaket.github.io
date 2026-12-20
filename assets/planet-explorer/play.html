@@ -79542,7 +79542,10 @@ class WebGLRenderer {
 
 				} else if ( object.isMesh || object.isLine || object.isPoints ) {
 
-					if ( ! object.frustumCulled || _frustum.intersectsObject( object ) ) {
+					// Planet Explorer: apply the camera's optional doorway test before
+					// uploading and sorting geometry. Children and shadow passes remain independent.
+					if ( ( ! object.frustumCulled || _frustum.intersectsObject( object ) ) &&
+						( ! camera.screenedByDoor || ! camera.screenedByDoor( object ) ) ) {
 
 						const geometry = objects.update( object );
 						const material = object.material;
@@ -191507,9 +191510,10 @@ function prepareReflectionPose(){
  else explorer.root.updateMatrixWorld(true)
 }
 // Keep the packed depth of stationary fittings between steps. Three
-// still selects the casters every frame. Only the forward daylight map
-// uses this layer, and only during a free walk. Track the actual draws,
-// so clipping, hiding a part or moving it invalidates its old silhouette.
+// still selects the casters every frame. Both orientations share one
+// layer. A change of bay or light direction invalidates the projection.
+// Track the actual draws so clipping, hiding a part or moving it
+// invalidates its old silhouette, including on guided room walks.
 let daylightPlate
 function makeDaylightPlate(){
  const fixed=new T.WebGLRenderTarget(1,1,{magFilter:T.NearestFilter,minFilter:T.NearestFilter})
@@ -191577,6 +191581,19 @@ function makeDaylightPlate(){
  }
  return {collect,finish,reset(){parts.length=0;size=0}}
 }
+// Only screen the main view. Keep custom render hooks in the late path
+// so their side effects and all independent child draws are preserved.
+function ordinaryFitting(o){
+ return o.isMesh&&o.onBeforeRender===T.Object3D.prototype.onBeforeRender&&
+  o.onAfterRender===T.Object3D.prototype.onAfterRender&&!Array.isArray(o.material)&&
+  o.material?.onBeforeRender===T.Material.prototype.onBeforeRender
+}
+function doorScreen(hidden,screened){
+ return o=>ordinaryFitting(o)&&(hidden?.(o)||screened?.(o))
+}
+function walkDepth(shadow){
+ return shadow.radius>0||!!behindStop
+}
 function drawFittings(cam,hidden,screened,target=reflected){
  if(!deck.matrixWorldAutoUpdate&&cam!==cabinEye&&cam!==reflectionEye)explorer.root.updateMatrixWorld(true)
  const direct=renderer.renderBufferDirect
@@ -191585,7 +191602,10 @@ function drawFittings(cam,hidden,screened,target=reflected){
  const soft=cam!==cabinEye&&target.width<=576
  coatProjection(cam,focal)
  const shadow=roomCover.shadow,setTarget=renderer.setRenderTarget
- const cache=cam===cabinEye&&shadow.radius>0&&shadow.autoUpdate&&shadow.map&&freeView()&&renderer.shadowMap.autoUpdate
+ const previous=cam.screenedByDoor
+ const early=cam===cabinEye&&(hidden||screened)?doorScreen(hidden,screened):null
+ const cache=cam===cabinEye&&walkDepth(shadow)&&shadow.autoUpdate&&shadow.map&&
+  (freeView()||gesture?.kind==='roomWalk')&&renderer.shadowMap.autoUpdate
  let pending=false
  if(cache){
   daylightPlate??=makeDaylightPlate()
@@ -191603,7 +191623,7 @@ function drawFittings(cam,hidden,screened,target=reflected){
    if(daylightPlate.collect(o,g,m,group))return
    return direct.call(this,c,s,g,m,o,group)
   }
-  if(c===cam&&(hidden?.(o)||screened?.(o)))return
+  if(c===cam&&(!early||!ordinaryFitting(o))&&(hidden?.(o)||screened?.(o)))return
   const idx=g.index,p=g.attributes.position
   if(c===cam&&m.coatSample){
    const locks=!!g.attributes.radius
@@ -191647,8 +191667,10 @@ function drawFittings(cam,hidden,screened,target=reflected){
   }
   return direct.call(this,c,s,g,m,o,group)
  }
+ if(early)cam.screenedByDoor=early
  try{renderer.render(deck,cam)}
  finally{
+  if(early)cam.screenedByDoor=previous
   renderer.renderBufferDirect=direct
   renderer.setRenderTarget=setTarget
   if(pending)daylightPlate.reset()
