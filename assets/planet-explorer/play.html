@@ -4069,6 +4069,14 @@ body:has(#doing.passage) header{display:none}
 }
 
 #shop.tailor .passReading{padding:10px 12px;border-left:2px solid #b3dfd6;background:#99d1ca0e;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+
+#shop.memoryRailStudio .dial{display:grid;grid-template-columns:82px minmax(0,1fr) 58px;gap:6px;font-size:13px}
+#shop.memoryRailStudio .dial input{grid-area:1/2;width:100%;height:24px;min-width:0;margin:0}
+#shop.memoryRailStudio .dial output{text-align:right;font-size:12px;white-space:nowrap;color:#ffe1ae}
+#shop.memoryRailStudio .refitNav:first-child button{font-size:12px}
+#shop.memoryRailStudio .refitNav:first-child button:first-child{flex:.72}
+#shop.memoryRailStudio #cornerNote{min-height:3em;padding:3px 0}
+#shop.memoryRailStudio .refitBody>small{font-size:12px}
 </style></head>
 <body>
 <div id="launch">
@@ -84946,6 +84954,7 @@ function decorate(){
  applyRoom()
 }
 function cancelPreview(){
+ if(memoryRailEdit){memoryRailEdit=null;showMemoryRail()}
  if(typeof refit!=='undefined'&&refit?.walkPreview){
   const w=refit.walkPreview
   if(w.piece)draft=w.piece.editor
@@ -100897,6 +100906,7 @@ function configureBays(){
  // A preview may create the counter before the room is committed.
  // Return the brush to its field case on cancellation, including cached bays.
  if(brushKit?.field&&!brushEdit&&!brushing&&gesture?.kind!=='coatCare')rackBrush()
+ if(order.includes('bedroom')&&life.memoryRail)showMemoryRail()
  orientCove()
  configureGallery(order.length)
  syncVitrine(order.indexOf('library')+1)
@@ -109297,6 +109307,16 @@ function homeProjects(){
    text:'Set the angle of your parked journal and save the design. Save a star observation in it to earn yarn and dye.',
    tip:'Choose Parked to adjust the lean or turn. With On request the tray waits for you to open Journal or Binding. Try Wind down → Find a star → Journal → Save page.',
    actions:save.rooms.includes('bedroom')?[['Fit stand',edit(restArmID)],['Wind down',visitWatchRest]]:[['Rooms +',()=>backHome('rooms')]]},
+  {id:'memoryRail',name:'From the window',place:'Private bedroom · Keepsake shelf',prize:'1 seed + 1 dye',
+   path:'M2 17h20M5 17v4m14-4v4M9 5h9v12H9zM3 11h4l-1 6H4zM5 11V6m-2-1h4',
+   text:'Survey a world and give its field print a caption. Save it beside cuttings on the bedroom shelf.',
+   tip:'Choose Field print, select your survey and write a caption. Return to Shelf to change the wood, width or height. Space evenly separates the pieces.',
+   actions:save.rooms.includes('bedroom')?[['Keepsake shelf',()=>openApp('memoryRail')],['Arrange together',openRoomPair]]:[['Rooms +',()=>backHome('rooms')]]},
+  {id:'memoryRailHarvest',name:'Clay and petals',place:'Private bedroom · Keepsake shelf',prize:'2 dye',
+   path:'M7 9h10l-1 3c5 6 1 9-4 9s-9-3-4-9zM12 9V4m0 3q-6 0-6-5 6 0 6 5m0 1q6 0 6-5-6 0-6 5',
+   text:'Harvest a window flower and fire your own pottery. Save a cutting beside a miniature of your pot.',
+   tip:'Under Cuttings, select a centre stem from your harvest. Under Stoneware, select a fired shape. Your original stays where you put it.',
+   actions:[...(save.rooms.includes('bedroom')?[['Keepsake shelf',()=>openApp('memoryRail')]]:[]),['Window garden',()=>backHome('garden')],...(save.rooms.includes('workshop')?[['Pottery studio',potteryShelf]]:[]),['Rooms +',()=>backHome('rooms')]]},
   {id:'fieldPass',name:'Close to home',place:'Private bedroom · Field reader',prize:'1 seed + 1 yarn',
    path:'M3 5h18v14H3zM7 9v6M10 9h8m-8 3h5m-5 3h8',
    text:'Carry a survey in your name pocket. Choose a journal entry, turn the page to read it on your jacket and choose Wear.',
@@ -109900,6 +109920,7 @@ function coverScale(o){
 // A turned piece has its own footprint including its flutes and rolled lip.
 const outlineKey=o=>o.vessel?'stoneware:'+o.id+(o.stand?':stand':''):o.kind
 function furnitureHull(root){
+ let top=-Infinity
  root.updateMatrixWorld(true)
  const local=root.matrixWorld.clone().invert(),points=[],p=V(),instance=new T.Matrix4()
  root.traverse(m=>{
@@ -109910,11 +109931,14 @@ function furnitureHull(root){
    if(m.isInstancedMesh){m.getMatrixAt(j,instance);transform.multiply(instance)}
    for(let i=0;i<a.count;i++){
     p.fromBufferAttribute(a,i).applyMatrix4(transform)
+    top=Math.max(top,p.y)
     points.push([p.x,p.z])
    }
   }
  })
- return deckOutline(points)
+ const hull=deckOutline(points)
+ hull.top=top
+ return hull
 }
 function deckOutline(points){
  points.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
@@ -110004,6 +110028,7 @@ function obstruction(o,pieces=life.furniture){
  if(o.kind==='potBench'&&-Math.sign(o.x)*Math.sin(o.angle*pi/2)<.86)return 'Turn the pots towards the aisle. Choose Face aisle in Move.'
  if(o.kind==='linenPress'&&pressIssue(o))return pressIssue(o)
  const f=shapeOf(o)
+ if(life.memoryRail&&memoryRailConflict(life.memoryRail,o,f))return 'Keep clear of the keepsake shelf. Move towards the aisle or raise the shelf.'
  const perch=typeof reservedPouf==='function'&&reservedPouf()
  if(perch&&blocksJump(o,perch))return 'Keep the jump clear. Call your companion down first.'
  if(o.reader){
@@ -116922,7 +116947,7 @@ function refreshDecor(){
 function arrange(){
  if(mode!=='cabin')enterCabin()
  const items=life.furniture.map(o=>tap(esc(pieceName(o))+' · '+(o.room<0?'Stored':roomName(o.room)),()=>planner({...structuredClone(o),room:o.room<0?bayAt(cabinEye.position.z):o.room})))
- page('Home catalogue',row(tap('Arrange together',openRoomPair),tap('Folding rule',openRule),...(save.rooms.includes('bedroom')?[tap('Linen cabinet',placePress)]:[]),tap('Workshop',()=>backHome('custom')),tap('Hand loom',loom),tap('Textile locker',()=>{closePanel();lowerTextiles()}),tap('Keepsakes',()=>backHome('collection')),tap('Rooms +',()=>backHome('rooms')),tap('Prints',studio),...(save.rooms.includes('workshop')?[tap('Pottery studio',potteryShelf)]:[]))+
+ page('Home catalogue',row(tap('Arrange together',openRoomPair),tap('Folding rule',openRule),...(save.rooms.includes('bedroom')?[tap('Keepsake shelf',()=>openApp('memoryRail')),tap('Linen cabinet',placePress)]:[]),tap('Workshop',()=>backHome('custom')),tap('Hand loom',loom),tap('Textile locker',()=>{closePanel();lowerTextiles()}),tap('Keepsakes',()=>backHome('collection')),tap('Rooms +',()=>backHome('rooms')),tap('Prints',studio),...(save.rooms.includes('workshop')?[tap('Pottery studio',potteryShelf)]:[]))+
  (items.length?'<h3>Move or store</h3>'+row(...items):'')+'<h3>Make & place</h3><small>Surveys unlock new designs here and matching palettes under Finishes.</small>'+grid(Object.entries(designs).filter(([kind])=>kind!=='stoneware'&&kind!=='linenPress').map(([kind,[name,cost,limit]],i)=>{
   if(kind==='trolley')return tile(name,'35 CR · Tea service',()=>newTrolley(),'cabin',i)
   if(kind==='potBench')return tile(name,'Build · 1 dye',()=>planner(freshBench(bayAt(cabinEye.position.z)),true),'cabin',i)
@@ -138152,13 +138177,13 @@ function pagePrintPrize(){
 function drawFieldPrint(frame,o,v){
  const {i,c,plate}=frame,cloth=save.textiles[v.matRoll],paper=v.sheet||'#efdfbf',ink=v.typeInk||'#202b30'
  const note=framedEntry(o,v)
- const key=JSON.stringify([o.id,note?.id,v.notePage,v.modelOnly,cloth,paper,ink,v.caption,v.rollAngle,v.enlarge,v.matWidth,found(o),!!voyage.papers[o.id]])
+ const key=JSON.stringify([o.id,note?.id,v.notePage,v.modelOnly,cloth,paper,ink,v.caption,v.rollAngle,v.enlarge,v.matWidth,v.matColour,found(o),!!voyage.papers[o.id]])
  if(frame.key===key)return
  frame.key=key
  c.fillStyle=paper;c.fillRect(0,0,844,974)
  const band=v.matWidth??32
  if(band){
-  c.fillStyle=cloth?c.createPattern(loomTexture(v.matRoll).image,'repeat'):['#53473d','#32484b','#723e29'][i]
+  c.fillStyle=cloth?c.createPattern(loomTexture(v.matRoll).image,'repeat'):v.matColour||['#53473d','#32484b','#723e29'][i]
   c.fillRect(0,0,844,974)
   c.shadowColor='#130e09';c.shadowBlur=10;c.shadowOffsetY=2
   c.fillStyle=paper;c.fillRect(band,band,844-band*2,974-band*2)
@@ -172973,6 +172998,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(memoryRailEdit)return memoryRailEdit.lens(camera)
  if(refit?.mount?.frost&&$('#shop'))return frostLens(camera)
  if(refit?.oak)return oakLens(camera)
  if(refit?.magnify&&herbarium.has(refit.id)&&$('#shop'))return specimenLens(camera)
@@ -226636,6 +226662,327 @@ const symbols={
  game:['M6 2h12l2 9-2 2 2 3v6H4v-6l2-3-2-2zM5 12h14','M8 5h8v4H8zm0 11h3m4 0h1']
 }
 
+// A removable display spanning the last two pressure ribs. Shelf dimensions,
+// offsets and the centres of the three captive feet are saved in millimetres.
+let memoryRail, memoryRailEdit
+const memoryRailNames=['Cuttings','Field print','Stoneware']
+function newMemoryRail(){
+ return {fitted:true,shift:0,height:1430,width:896,wood:'#b0784e',metal:'#dcaa64',felt:'#465a50',
+  pieces:[
+   {x:-274,on:true,bodyTint:'#315954',dip:'#dbd6b5',rise1:224},
+   {x:0,on:true,subject:save.finds.at(-1)??699,caption:'',mat:'#334a49'},
+   {x:274,on:true,bodyTint:'#94492d',dip:'#507576',turnPot:0}
+  ]}
+}
+function memoryRailConflict(v,o,f){
+ if(!v?.fitted||o.room<=0||save.rooms[o.room-1]!=='bedroom'||o.z<4||o.x>=0)return false
+ f??=shapeOf(o)
+ const z=5.11-v.shift/1000,half=v.width/2000
+ if(o.x+f.left> -2.731||o.z+f.back<z-half-.012||o.z+f.front>z+half+.012)return false
+ // Allow a low pot under the shelf. Reserve the working envelope of
+ // movable arms and drawers even when stowed.
+ const top=outlines.get(outlineKey(o))?.top
+ return hasBookArm(o)||o.kind==='linenPress'||top==null||.05+top*placementScale(o)+.024>(v.height-213)/1000
+}
+function memoryRailIssue(v){
+ if(!v.fitted)return ''
+ if(Math.abs(v.shift)+v.width/2>623)return 'Past the rail. Centre the shelf or shorten it.'
+ const used=[]
+ for(const [i,p] of v.pieces.entries())if(p.on){
+  const r=[107,138,91][i]
+  if(Math.abs(p.x)+r>v.width/2-10)return memoryRailNames[i]+' overhangs the end. Space evenly or widen the shelf.'
+  for(const q of used)if(Math.abs(q.x-p.x)<r+q.r+8)return memoryRailNames[q.i]+' and '+memoryRailNames[i].toLowerCase()+' overlap. Slide apart or space evenly.'
+  used.push({x:p.x,r,i})
+ }
+ const piece=life.furniture.find(o=>memoryRailConflict(v,o))
+ if(piece)return 'Above '+pieceName(piece)+'. Slide away, raise the shelf or move the floor piece.'
+ return ''
+}
+function makeMemoryRail(){
+ const root=usable(node(bayModels.bedroom,-2.867,0,5.11),'Arrange keepsake shelf','app')
+ root.rotation.y=pi/2;root.userData.app='memoryRail'
+ const g=node(root),wood=woodPaint.clone(),metal=new T.MeshStandardMaterial({metalness:.62,roughness:.32})
+ const felt=finishSurface(new T.MeshStandardMaterial({map:linenMap,roughness:.91}),linenMap,.00038)
+ // Flush shoes on the structural ribs carry an extruded channel.
+ mill(root,graphite,0,-.081,-.112,1.472,.079,.024,.005)
+ for(const s of [-1,1]){
+  mill(root,seam,s*.7115,-.081,-.116,.085,.146,.012,.005)
+  mill(root,graphite,s*.7115,-.081,-.104,.081,.14,.015,.005)
+  for(const t of [-1,1])bedBolt(root,metal,s*.7115,-.081+t*.046,-.096,1.13,s*.9+t*.27)
+  mill(root,metal,0,-.081+s*.03,-.099,1.338,.003,.003,.001)
+ }
+ mill(root,seam,0,-.081,-.099,1.336,.016,.005,.002)
+ const plank=node(g)
+ mill(plank,wood,0,0,.009,1,.058,.225,.009)
+ mill(plank,seam,0,.029,.006,.982,.002,.201,.001)
+ mill(plank,felt,0,.0305,.006,.977,.002,.196,.001)
+ mill(plank,seam,0,-.005,.121,.998,.008,.003,.001)
+ mill(plank,metal,0,-.005,.122,.996,.004,.003,.001)
+ // Raised fiddle retains the pads when the ship manoeuvres.
+ mill(plank,wood,0,.033,.115,1,.02,.014,.004)
+ mill(plank,metal,0,.043,.115,.998,.002,.009,.001)
+ const shade=shadow(plank,0,-.076,-.13,1.69,.49,1.05)
+ shade.rotation.x=0;shade.raycast=()=>{}
+ const ends=[-1,1].map(s=>{
+  const foot=node(g)
+  const brace=node(foot,-s*.061)
+  shelfStay(brace,0,metal)
+  mill(brace,graphite,0,-.16,-.108,.084,.128,.021,.006)
+  mill(foot,graphite,0,.005,.009,.018,.073,.229,.005)
+  for(const y of [-.009,.024])bedBolt(foot,metal,0,y,.123,.64,s*.74)
+  return foot
+ })
+ const places=memoryRailNames.map((_,i)=>{
+  const holder=node(g,0,.0315,.007)
+  if(i===1){
+   const easel=node(holder,0,.022,.025)
+   mill(holder,wood,0,.009,0,.222,.018,.125,.006)
+   mill(holder,metal,0,.009,.062,.206,.003,.003,.001)
+   for(const s of [-1,1])mill(holder,graphite,s*.084,.022,.026,.022,.017,.041,.004)
+   shadow(holder,0,.0004,0,.37,.21,.94)
+   easel.rotation.x=-.194
+   mill(easel,wood,0,.153,0,.269,.309,.019,.005)
+   for(const s of [-1,1]){
+    mill(easel,metal,s*.129,.153,.011,.005,.301,.004,.001)
+    mill(easel,metal,0,.153+s*.148,.011,.256,.005,.004,.001)
+   }
+   const c=canvas(844,974),map=texture(c)
+   map.anisotropy=4
+   const mat=new T.MeshStandardMaterial({map,roughness:.76,emissiveMap:map,emissive:0x484039})
+   const plate=part(easel,new T.PlaneGeometry(.248,.286),mat,0,.153,.01)
+   return {i:1,c,plate,holder}
+  }
+  const size=i?.087:.076
+  shadow(holder,0,.0004,0,.228,.215,.93)
+  turned(holder,metal,0,0,0,[[0,0],[size,0],[size+.002,.004],[size,.009],[size-.004,.009],[size-.005,.006],[0,.006]])
+  tube(holder,graphite,0,.006,0,size-.005,.004)
+  const crown=node(holder)
+  crown.scale.setScalar(.77)
+  return {holder,crown,base:node(holder,0,.008,0),stems:[]}
+ })
+ root.traverse(m=>{if(m.isMesh&&!m.material.transparent)m.castShadow=m.receiveShadow=true})
+ return {root,g,wood,metal,felt,plank,ends,places}
+}
+function showMemoryRail(v=life.memoryRail){
+ if(!v?.fitted){if(memoryRail)memoryRail.root.visible=false;return}
+ const {root,g,wood,metal,felt,plank,ends,places}=memoryRail??=makeMemoryRail()
+ root.visible=true
+ root.position.y=v.height/1000
+ g.position.x=v.shift/1000
+ root.userData.use.point=V(g.position.x,0,.123)
+ plank.scale.x=v.width/1000
+ ends.forEach((m,i)=>m.position.x=(2*i-1)*(v.width/2000-.009))
+ wood.color.set(v.wood);metal.color.set(v.metal);felt.color.set(v.felt)
+ v.pieces.forEach((p,i)=>{
+  const r=places[i]
+  r.holder.visible=p.on
+  if(!p.on)return
+  r.holder.position.x=p.x/1000
+  if(i===1){
+   drawFieldPrint(r,byId.get(p.subject)||byId.get(699),{caption:p.caption,matWidth:38,matColour:p.mat})
+  }else if(i===0){
+   dressVase(r,{...p,flower1:p.bloom||{kind:0,tint:'#ff9053'},flower0:{kind:1,tint:'#ffe7bb'},flower2:{kind:2,tint:'#f2ab76'},
+    across0:-68,across2:70,rise0:p.rise1-49,rise2:p.rise1-80},67,172)
+  }else{
+   const vase=p.vase||{...starterBud(),height:299,radii:[92,119,150,159,148,117,96,92,103],line:56,flutes:44}
+   dressVase(r,{...p,vase,flower1:{empty:true}},83,213)
+   r.pool.visible=false
+  }
+ })
+}
+
+// Keep all draft changes outside the save. Reuse the real furniture and
+// the same optics from both wings, even while the bedroom is being edited.
+apps.memoryRail=()=>{
+ const room=save.rooms.indexOf('bedroom')+1
+ if(!room)return backHome('rooms')
+ closePanel()
+ viewBefore=snapshot()
+ let v=structuredClone(life.memoryRail||newMemoryRail()),focus=-1,wide=false,active=null
+ const before=[],after=[]
+ const selected=()=>focus<0?v:v.pieces[focus]
+ const remember=()=>{
+  before.push({v:structuredClone(v),focus})
+  if(before.length>48)before.shift()
+  after.length=0
+ }
+ function camera(){
+  const z=5.11-(v.shift+(focus<0?0:selected().x))/1000
+  if(wide||!v.fitted)faceRoom(room,-.49,1.62,4.79,pi/2+.125,-.136)
+  else faceRoom(room,-1.356,v.height/1000+.391,z,pi/2,-.174)
+ }
+ // Project the grab onto a vertical plane through the picked surface.
+ // The plane stays in the room while the board moves under the pointer.
+ let grip
+ const ray=new T.Raycaster()
+ function pointer(e,phase){
+  if(!v.fitted||panel)return
+  ray.setFromCamera({x:e.clientX*2/innerWidth-1,y:1-e.clientY*2/innerHeight},cabinEye)
+  if(phase==='down'){
+   if(grip||e.button!==0)return
+   const hit=firstCabinSurface(ray,true)
+   let m=hit?.object,i=-1
+   for(;m&&m!==memoryRail.root;m=m.parent){
+    const k=memoryRail.places.findIndex(r=>r.holder===m)
+    if(k>=0)i=k
+   }
+   if(!m)return
+   const anchor=hit.point,normal=V(1,0,0)
+   grip={i,id:e.pointerId,anchor,plane:new T.Plane().setFromNormalAndCoplanarPoint(normal,anchor),
+    x:e.clientX,y:e.clientY,start:i<0?v.shift:v.pieces[i].x,height:v.height,changed:false}
+   e.target.setPointerCapture(e.pointerId)
+   return
+  }
+  if(grip?.id!==e.pointerId)return
+  const {i,anchor,plane,start,height}=grip
+  if(phase!=='lost'&&(grip.changed||Math.hypot(e.clientX-grip.x,e.clientY-grip.y)>4)){
+   const pos=ray.ray.intersectPlane(plane,V())
+   if(pos){
+    if(!grip.changed){remember();grip.changed=true}
+    const x=start-Math.round(1000*(pos.z-anchor.z)*berthFor(room).sign)
+    if(i<0){
+     v.shift=clamp(x,-310,310)
+     v.height=clamp(height+Math.round(1000*(pos.y-anchor.y)),1290,1840)
+    }else v.pieces[i].x=clamp(x,-550,550)
+    draw()
+    for(const el of home.querySelectorAll('.memoryRailStudio [data-prop]')){
+     el.value=selected()[el.dataset.prop]
+     el.parentElement.querySelector('output').textContent=el.value+el.dataset.unit
+    }
+    if(!memoryRailIssue(v))$('#cornerNote').textContent=i<0?
+     'Offset '+v.shift+' mm · Height '+v.height+' mm':memoryRailNames[i]+' · '+v.pieces[i].x+' mm from centre'
+   }
+  }
+  if(phase==='up'||phase==='lost'){
+   if(!grip.changed&&phase==='up'){focus=i;wide=false}
+   grip=null
+   menu()
+  }
+ }
+ memoryRailEdit={pointer,lens(cam){
+  const b=$('#shop')?.getBoundingClientRect()
+  if(!b)return
+  const small=innerWidth<=700,w=small?innerWidth:b.left,h=small?b.top:innerHeight
+  const [span,height,d]=wide||!v.fitted?[2.76,2.36,2.45]:focus<0?[1.66,.91,1.52]:[.62,.69,1.51]
+  cam.fov=360/pi*Math.atan(Math.max(span/Math.max(130,w-24),height/Math.max(120,h-108))*innerHeight/(2*d))
+  cam.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h-64)/2,innerWidth,innerHeight)
+ }}
+ function draw(){
+  showMemoryRail(v);if(!grip)camera()
+  const warning=memoryRailIssue(v),msg=$('#cornerNote')
+  msg.classList.toggle('bad',!!warning)
+  msg.textContent=warning||(!v.fitted?'All three designs stay with the stored shelf.':
+   (!life.jobs.includes('memoryRail')?'Caption a survey and display it beside cuttings to earn a seed and dye.':
+    !life.jobs.includes('memoryRailHarvest')?'Pair a harvested bloom with your own fired pot for two dyes.':'Fits the rail · Changes stay in preview until saved.'))
+  $('[data-railpiece=save]').disabled=!!warning
+  $('[data-railpiece=undo]').disabled=!before.length
+  $('[data-railpiece=redo]').disabled=!after.length
+ }
+ function saveShelf(){
+  if(memoryRailIssue(v))return
+  life.memoryRail=v
+  const [stem,print,pot]=v.pieces,prizes=[]
+  if(v.fitted&&stem.on&&print.on&&print.caption.trim()&&found(byId.get(print.subject))&&!life.jobs.includes('memoryRail')){
+   life.jobs.push('memoryRail');save.seeds++;save.loom.dye++
+   prizes.push('+1 seed · +1 dye')
+  }
+  if(v.fitted&&stem.on&&stem.bloom&&pot.on&&pot.vase&&!life.jobs.includes('memoryRailHarvest')){
+   life.jobs.push('memoryRailHarvest');save.loom.dye+=2;prizes.push('+2 dye')
+  }
+  persist();leaveActivity()
+  tell(prizes.join(' · ')||(v.fitted?'Shelf fitted':'Shelf stored'))
+ }
+ function menu(){
+  active=null
+  const p=selected()
+  const dial=(k,name,min,max,unit=' mm')=>finishDial(k,name,min,max,1,p[k],1,unit)
+  const tint=(k,name)=>'<label>'+name+'<input type="color" aria-label="'+name+'" data-colour="'+k+'" value="'+p[k]+'"></label>'
+  const btn=(id,name,extra='')=>'<button data-railpiece="'+id+'" '+extra+'>'+name+'</button>'
+  const line=(...parts)=>'<div class="refitNav">'+parts.join('')+'</div>'
+  const choice=(key,title,options,at)=>'<label>'+title+'<select aria-label="'+title+'" id="'+key+'">'+options.map(([id,label])=>'<option value="'+id+'" '+(id===at?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'
+  const flowers=flowerChoices(p).filter(b=>b.kind<3)
+  const pots=life.furniture.filter(o=>o.vessel)
+  let tools=''
+  if(v.fitted&&focus<0){
+   tools='<small>Drag the shelf or a piece. Tap a piece to edit it.</small>'+dial('shift','Offset',-310,310)+dial('height','Height',1290,1840)+dial('width','Width',620,1240)+
+    line(btn('centre','Centre'),btn('space','Space evenly'))+
+    tint('wood','Timber')+tint('metal','Inlay & rims')+tint('felt','Wool liner')
+  }else if(v.fitted){
+   tools=line(btn('on',p.on?'Lift off':'Set out'),btn('space','Space evenly'))
+   if(p.on){
+    tools+=dial('x','Position',-550,550)
+    if(focus===1){
+     const worlds=[...new Set([...save.finds,699])].map(id=>byId.get(id)).filter(Boolean)
+     tools+=choice('shelfWorld','Subject',worlds.map(o=>[o.id,o.name+(found(o)?'':' · archive')]),p.subject)+
+      '<label>Caption<input type="text" data-caption maxlength="38" value="'+esc(p.caption)+'" placeholder="Name this memory"></label>'+tint('mat','Mount')+
+      '<small>Model plates use your surveys. Saturn is also available from the archive.</small>'
+    }else{
+     if(!focus)tools+=choice('shelfBloom','Centre stem',[[-1,'Copper poppy'],...flowers.map((b,i)=>[i,flowerLabel(b)])],flowers.findIndex(b=>sameFlower(b,p.bloom)))+
+      (!flowers.length?'<small>Harvest window flowers to collect different cuttings.</small>':'')+dial('rise1','Stem',175,286)
+     else tools+=choice('shelfPot','Shape',[['home','Fluted jar'],...(p.vase?[['copy',p.vase.name+' · copy']]:[]),...pots.map(o=>[o.id,o.vessel.name+' · '+o.id])],p.vase?'copy':'home')+
+      (!pots.length?'<small>Fire a pot in the workshop to display a miniature here.</small>':'')+dial('turnPot','Turn',-180,180,'°')
+     tools+=tint('bodyTint','Clay')+tint('dip','Glaze')
+    }
+   }
+  }
+  card('Keepsake shelf','<div class="refitBody">'+
+   (v.fitted?line(...['Shelf',...memoryRailNames].map((s,i)=>btn(i,s,'aria-pressed="'+(focus===i-1)+'"'))):'')+
+   tools+(focus<0?line(btn('fitted',v.fitted?'Store shelf':'Fit shelf')):'')+
+   '</div><small id="cornerNote" role="status"></small>'+
+   line(btn('undo','Undo'),btn('redo','Redo'),btn('view',wide?'Close up':'Aisle view'))+
+   '<div class="refitFoot">'+button('cancel','Cancel','sub')+btn('save',v.fitted?'Save shelf':'Save storage','class="primary"')+'</div>',
+   'bespoke foldStudio pairStudio memoryRailStudio')
+  const body=$('.memoryRailStudio')
+  for(const el of body.querySelectorAll('input')){
+   el.oninput=()=>{
+    if(active!==el){remember();active=el}
+    if(el.dataset.prop){
+     p[el.dataset.prop]=+el.value
+     el.parentElement.querySelector('output').textContent=el.value+el.dataset.unit
+    }else p[el.dataset.colour||'caption']=el.value
+    draw()
+   }
+   el.onchange=el.onblur=()=>{active=null}
+  }
+  for(const el of body.querySelectorAll('select'))el.onchange=()=>{
+   remember()
+   if(el.id==='shelfWorld')p.subject=+el.value
+   else if(el.id==='shelfBloom')p.bloom=structuredClone(flowers[+el.value]||null)
+   else if(el.value!=='copy'){
+    p.vase=structuredClone(pots.find(o=>String(o.id)===el.value)?.vessel||null)
+    p.bodyTint=p.vase?.base||'#94492d';p.dip=p.vase?.upper||'#507576'
+   }
+   menu()
+  }
+  for(const el of body.querySelectorAll('[data-railpiece]'))el.onclick=()=>{
+   if(grip)return
+   const cmd=el.dataset.railpiece
+   if(cmd==='save')return saveShelf()
+   if(cmd==='undo'||cmd==='redo'){
+    const [src,dst]=cmd==='undo'?[before,after]:[after,before]
+    if(!src.length)return
+    dst.push({v,focus});({v,focus}=src.pop())
+   }else if(cmd==='view')wide=!wide
+   else if(Number.isInteger(+cmd)){focus=+cmd-1;wide=false}
+   else{
+    remember()
+    if(cmd==='fitted')v.fitted=!v.fitted
+    if(cmd==='on')p.on=!p.on
+    if(cmd==='centre')v.shift=0
+    if(cmd==='space'){
+     const items=v.pieces.filter(q=>q.on)
+     if(items.length===3)v.width=Math.max(820,v.width)
+     const stride=(v.width-300)/Math.max(1,items.length-1)
+     items.forEach((q,i)=>q.x=Math.round((i-(items.length-1)/2)*stride))
+    }
+   }
+   menu()
+  }
+  draw()
+ }
+ menu()
+}
+
 const paths={
  dropper:'m4 16 10-10 4 4L8 20l-5 1zM12 4l8 8m-5-5 4-4a2 2 0 0 1 3 3l-4 4M7 13h7',
  portraitDay:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
@@ -227556,6 +227903,7 @@ $('#view').onpointerdown=e=>{
  if(pressing)return playKeyAt(e)
  if(draft?.pickMoon)return draft.pickMoon(e)
  if(draft?.pickBloom)return draft.pickBloom(e)
+ if(memoryRailEdit)return memoryRailEdit.pointer(e,'down')
  if(draft?.pair)return draft.pair.pointer(e,'down')
  if(draft?.arranging)return sprayPointer(e,'down')
  if(draft?.artMove)return draft.artMove.pointer(e,'down')
@@ -227637,6 +227985,7 @@ $('#view').onpointerup=e=>{
  if(groveView){if(groveView.drag?.id===e.pointerId)groveView.drag=null;return}
 
  if(polishing){polishing.drag=null;return}
+ if(memoryRailEdit)return memoryRailEdit.pointer(e,'up')
  if(draft?.pair)return draft.pair.pointer(e,'up')
  if(draft?.arranging)return sprayPointer(e,'up')
  if(draft?.artMove)return draft.artMove.pointer(e,'up')
@@ -227728,6 +228077,7 @@ $('#view').onlostpointercapture=e=>{
  if(rollDraft?.detail)return sampleTouch(rollDraft,e,'lost')
  if(nestEdit?.drag?.id===e.pointerId)nestEdit.drag=null
  if(courseEdit)courseEdit.drag=null
+ if(memoryRailEdit)return memoryRailEdit.pointer(e,'lost')
  if(draft?.pair)return draft.pair.pointer(e,'lost')
  if(draft?.arranging)return sprayPointer(e,'lost')
  if(draft?.artMove)return draft.artMove.pointer(e,'lost')
@@ -227851,6 +228201,7 @@ $('#view').onpointermove=e=>{
  if(refit?.needle)return needlePointer(e,'move')
  if(polishing)return brushStone(e)
  if(mode==='cabin')cursor=!drag&&!$('#shop')&&e.pointerType==='mouse'?{x:e.clientX,y:e.clientY}:null
+ if(memoryRailEdit)return memoryRailEdit.pointer(e,'move')
  if(draft?.pair)return draft.pair.pointer(e,'move')
  if(draft?.arranging)return sprayPointer(e,'move')
  if(draft?.artMove)return draft.artMove.pointer(e,'move')
