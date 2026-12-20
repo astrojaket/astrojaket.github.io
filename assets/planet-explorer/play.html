@@ -85492,7 +85492,7 @@ function cancelPreview(){
 }
 function leaveActivity(){
  const returnSheet=refit?.spiceBack
- const watchSeat=jovSession&&seatPose?.a==='sit'
+ const watchSeat=(jovSession||refit?.seatedStitch)&&seatPose?.a==='sit'
  if(jovSession)viewBefore=jovSession.from
  const readingInBed=seatPose?.a==='privateBed'&&typeof fieldRead!=='undefined'&&fieldRead?.book.id
  cursor=null;focusItem=null
@@ -85571,7 +85571,11 @@ function drawCabin(dt){
  if(draft?.napTrial)knitTrialCamera(draft.o,draft.napOverhead)
  if(refit?.damask)damaskView()
  if(refit?.needle)frameScatter()
- if(refit?.lap)lapMove(refit.lap,dt)
+ if(refit?.lap){
+  const l=refit.lap
+  if(l.carry&&(l.carry.motion!==false||l.returning))carryStep(l,dt)
+  else lapMove(l,dt)
+ }
  updateCellMotion(dt);sprayMint(dt)
  if(!sillRig)liftRests()
  if(sillRig)advanceSill(dt)
@@ -93741,6 +93745,7 @@ function homeAction(a,el){
  case 'raiseGuide':requestLift();break
  case 'stackList':stackPicker();break
  case 'taskSwitch':case 'taskFocus':switchTask(a==='taskFocus');break
+ case 'carrySeat':stitchAtSeat();break
  case 'readingList':guidePicker();break
  case 'openGuide':{
   const id=+el.dataset.id
@@ -100508,6 +100513,7 @@ function arriveSill(slot){
  sillRig={x,bend:0,look:0,zoom:0,entry:0,side:false,walkIn:true}
 }
 function sillClose(){
+ if(refit?.lap?.carry)return lapCommand(refit.lap,'lapBack')
  if(typeof draft!=='undefined'&&draft?.pump?.walk){
   if(draft.pump.depart)return draft.pump.depart()
   return benchReturn(leaveActivity,'Changes discarded')
@@ -108924,7 +108930,7 @@ function seatMenu(a){
   home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('support',seatPose?.recline?'Sit up':'Lean back')+button('fireTouch','Stroke','sub','hidden')+button('fireInvite','Together')+button('sidePortrait','Portrait')+button('woolMove',seatPose?.wool?'Fold away':'Tuck in')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
   return
  }
- home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+stackButton()+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):tableCrumble()?['Eat crumble · 1/3','Next spoon · 2/3','Finish · 3/3'][spoonCount(tableCrumble())]:'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
+ home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(!save.interiors?.aftPillow?.away?button('carrySeat','Stitch cushion'):'')+(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+stackButton()+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):tableCrumble()?['Eat crumble · 1/3','Next spoon · 2/3','Finish · 3/3'][spoonCount(tableCrumble())]:'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
 }
 function standUp(){
  unloadRest()
@@ -138124,10 +138130,11 @@ function cornerFloss(pad,v){
  position.needsUpdate=normal.needsUpdate=color.needsUpdate=true
 }
 function syncNeedle(pad,v){
+ if(pad.j===2&&!refit?.lap?.carry)dressLoop(pad)
  syncCupThread(pad,v)
  const edit=refit?.id===pad.id?refit.needle:null
  const lines=v.stitches||[]
- const key=JSON.stringify([pad.shape,v.welt,v.edge,v.teeth,v.boxThread,v.boxPitch,v.boxCross,lines,edit?.adjust||edit?.fold!=null?null:edit?.trail,edit?.progress,edit?.draft])
+ const key=JSON.stringify([pad.shape,v.loopTint,v.welt,v.edge,v.teeth,v.boxThread,v.boxPitch,v.boxCross,lines,edit?.adjust||edit?.fold!=null?null:edit?.trail,edit?.progress,edit?.draft])
  if(pad.last===key)return
  pad.last=key
  const batch=pad.batch??=threadBatch(pad),unit=new T.Matrix4(),dye=new T.Color()
@@ -138919,6 +138926,7 @@ function startNeedle(pad,pet=null,pair=false,nap=false,plump=null,guide=null){
 function needleCommand(cmd,el){
  const {id,parts,needle:e}=refit,pad=scatters.get(id)
  const v=parts[id]||{}
+ if(cmd==='carryOpen'&&!v.away){startCarry();return true}
  if(cmd==='lapOpen'&&!v.away){lapBegin(pad,e,v);return true}
  if(flossCommand(cmd,el,pad,e,v))return true
  if(cmd==='patinaOpen'&&!v.away&&cushionHide(pad,v)){
@@ -139536,7 +139544,7 @@ function lapJob(edit){
   path:'M3 8Q6 6 10 8L14 10M3 8L4 18L16 20L17 14M8 16L18 3Q23 1 20 6L8 16ZM17 6L19 4M2 13Q9 11 10 16T21 17',
   text:'Take a cushion onto your lap. Pick a thread colour and tap the cloth to start a line. Add points to guide the punch needle.',
   tip:'Work six stitches, return the cushion and save. Use your yarn to embroider a coffee drawing in Cup to cushion.',
-  actions:[pad?['Stitch by hand',edit(pad,'lapOpen')]:['Restore cushion',edit('centrePillow')],['Cup to cushion',()=>cabinJobs('cupFloss')]]}
+  actions:[pad?['Stitch by hand',edit(pad,'lapOpen')]:['Restore cushion',edit('centrePillow')],...(!save.interiors?.aftPillow?.away?[['Lift aft cushion',edit('aftPillow','carryOpen')]]:[]),['Cup to cushion',()=>cabinJobs('cupFloss')]]}
 }
 function lapPrize(){
  if(life.jobs.includes('lapStitch')||!scatterCuts.some(([id])=>!save.interiors?.[id]?.away&&save.interiors?.[id]?.stitches?.some(l=>l.punch&&l.points.length>=7)))return ''
@@ -139574,15 +139582,20 @@ function lapPanel(l){
  const key=(cmd,name,cl='sub')=>button('refit',name,cl,'data-cmd="lap'+cmd+'"')
  card('A quiet stitch','<div class="lapTools"><label class="finishLine">Thread<input aria-label="Thread colour" id="lapInk" type="color" value="'+l.line.color+'"></label>'+
   button('refit','Stars','sub','data-cmd="lapStars" aria-pressed="'+!!l.line.stars+'"')+key('Light',cabinEvening()?'Daylight':'Evening')+'</div>'+
-  '<small id="lapNote" role="status"></small><div class="refitFoot">'+key('Back','Discard')+key('Undo','Undo')+key('Keep','Return','primary')+'</div>','bespoke lapStitch')
+  (l.carry?'<label class="finishLine">Leather loop <input aria-label="Leather loop colour" id="loopTint" type="color" value="'+l.carry.tint+'"></label>':'')+
+  '<small id="lapNote" role="status"></small><div class="refitFoot">'+key('Back','Discard')+key('Undo','Undo')+key('Keep',l.carry?'Save':'Return','primary')+'</div>','bespoke lapStitch')
+ if(l.carry)$('#loopTint').oninput=ev=>{l.carry.tint=ev.target.value;dressLoop(l.pad);lapNote(l)}
  $('#lapInk').oninput=ev=>{l.line.color=ev.target.value;syncNeedle(l.pad,refit.parts[l.pad.id]||{})}
  lapNote(l)
+}
+function lapCanSave(l){
+ return !l.queue.length&&(l.line.points.length>=2||!l.line.points.length&&l.carry?.tint!==l.carry?.original)
 }
 function lapNote(l,note){
  const count=l.line.points.length
  $('#lapNote').textContent=note||(l.queue.length?'Sewing · '+(count-1)+' stitches':!count?'Tap the cloth to start a line.':(count-1)+' stitches · '+(count<7?'Tap another spot. First six earn yarn.':'Tap to extend or return the cushion.'))
  $('#shop [data-cmd=lapUndo]').disabled=!count
- $('#shop [data-cmd=lapKeep]').disabled=count<2||l.queue.length>0
+ $('#shop [data-cmd=lapKeep]').disabled=!lapCanSave(l)
 }
 function lapEnd(l){
  l.kit.tool.visible=l.kit.trail.visible=false
@@ -139591,6 +139604,7 @@ function lapEnd(l){
   const {color}=l.pad.faces[0].geometry.attributes
   color.copyArray(l.untouched);color.needsUpdate=true
  }
+ if(l.carry)dressLoop(l.pad)
  frame.matrixAutoUpdate=true;frame.updateMatrix();frame.updateMatrixWorld(true)
  refit.needle.draft=l.savedDraft
  delete refit.lap
@@ -139616,7 +139630,13 @@ function lapCommand(l,cmd){
   syncNeedle(pad,refit.parts[pad.id]||{});lapNote(l);return
  }
  if(cmd==='lapBack'||cmd==='lapKeep'){
-  if(cmd==='lapKeep'&&(line.points.length<2||l.queue.length))return
+  if(cmd==='lapKeep'&&!lapCanSave(l))return
+  if(l.carry&&!l.finished){
+   if(l.carry.motion===false)l.carry.finish=l.kit.tool.position.clone()
+   l.returning=cmd
+   lapCarryBar(l)
+   return
+  }
   if(!l.reduced&&!l.finished){
    l.returning=cmd
    for(const el of $('#shop').querySelectorAll('button,input'))el.disabled=true
@@ -139627,14 +139647,16 @@ function lapCommand(l,cmd){
   if(cmd==='lapKeep'){
    recordFinish()
    const v=refit.parts[pad.id]??={}
-   v.stitches=[...v.stitches||[],line]
+   if(line.points.length)v.stitches=[...v.stitches||[],line]
+   if(l.carry&&l.carry.tint!==l.carry.original)v.loopTint=l.carry.tint
   }
   syncNeedle(pad,refit.parts[pad.id]||{})
+  if(l.carry)return cmd==='lapKeep'?refitCommand({dataset:{cmd:'save'}}):leaveActivity()
   needleCard()
  }
 }
 function lapPointer(l,event,phase){
- if(phase!=='down'||l.queue.length||l.returning)return
+ if(phase!=='down'||l.queue.length||l.returning||l.carry&&l.carry.motion!==false)return
  if(l.t<1)return lapNote(l,'Settling the cushion…')
  aimRefit(event)
  const uv=picker.intersectObject(l.pad.faces[0],false)[0]?.uv
@@ -139798,10 +139820,10 @@ function braceDigits(l){
  arm.fingers.forEach((f,i)=>flexFinger(f,-1,i,l.curls[i]))
 }
 function lapTouch(l){
- braceDigits(l)
+ if(!l.carry?.motion)braceDigits(l)
  const {pad,kit}=l
  const tip=kit.tool.position
- if(l.lastTip?.equals(tip))return
+ if(!l.carry?.motion&&l.lastTip?.equals(tip))return
  l.lastTip=tip.clone()
  const {color,position}=pad.faces[0].geometry.attributes
  l.untouched??=color.array.slice()
@@ -139831,6 +139853,232 @@ function lapTouch(l){
  color.needsUpdate=true
 }
 
+// Work from the sofa. The cover stays on its frame through pickup,
+// stitching and replacement. A moving loop takes the twist at the welt.
+function stitchAtSeat(){
+ if(gesture||!resting||seatPose?.a!=='sit'||refit)return
+ if(explorer.lounge)return tell('Finish relaxing first.')
+ if(save.interiors?.aftPillow?.away)return tell('Restore the aft cushion in Decorate first.')
+ viewBefore=snapshot()
+ openRefit('aftPillow')
+ startCarry()
+}
+function startCarry(){
+ const pad=scatters.get('aftPillow')
+ if(refit.id!==pad.id||refit.parts[pad.id]?.away)return
+ refit.seatedStitch=seatPose?.a==='sit'
+ lapBegin(pad,null,refit.parts[pad.id]||{})
+ const l=refit.lap
+ if(!l){leaveActivity();return}
+ pad.frame.updateMatrix()
+ const tint=loopColour(pad)
+ l.carry={at:0,tint,original:tint,home:pad.frame.matrix.clone(),from:refit.seatedStitch?viewBefore:{p:l.seat.p,yaw:l.yaw,pitch:-.52}}
+ l.t=1
+ lapCarryBar(l)
+}
+function lapCarryBar(l){
+ const title=l.returning?'Putting the cushion back':'Taking the aft cushion'
+ const stop=button('refit','Put back','sub','data-cmd="lapBack"')
+ card(title,l.returning?'<small>Settling the cover against the backrest…</small>':stop,'bespoke lapStitch')
+ if(l.returning)$('#shop .close').disabled=true
+}
+function loopParts(pad){
+ const root=node(pad.frame),runs=19,n=12
+ const web=new T.BufferGeometry(),indexes=[]
+ for(let i=0;i<runs;i++)for(let j=0;j<n;j++){
+  const a=i*n+j,b=i*n+(j+1)%n
+  indexes.push(a,b,a+n,a+n,b,b+n)
+ }
+ for(const key of ['position','color'])web.setAttribute(key,new T.BufferAttribute(new Float32Array((runs+1)*n*3),3))
+ web.setIndex(indexes)
+ const leather=new T.MeshStandardMaterial({roughness:.61,vertexColors:true,side:T.DoubleSide})
+ const wrap=part(root,web,leather,0,0,0)
+ wrap.frustumCulled=false
+ const seams=new T.InstancedMesh(new T.CylinderGeometry(.00079,.00079,1,6),new T.MeshStandardMaterial({color:0xffdfa9,roughness:.8}),2*runs)
+ seams.frustumCulled=false;root.add(seams)
+ const brass=new T.MeshStandardMaterial({color:0xb78a51,metalness:.62,roughness:.43})
+ const ends=[-1,1].map(()=>part(root,new T.CylinderGeometry(.008,.008,.0045,24),brass,0,0,0))
+ return {root,leather,web,seams,runs,n,ends}
+}
+function loopColour(pad){
+ const v=(refit?.parts||save.interiors)?.[pad.id]
+ return v?.loopTint||v?.welt||'#935035'
+}
+function dressLoop(pad,l){
+ const k=pad.pull??=loopParts(pad)
+ const {web,seams,leather,n,runs,ends}=k
+ const c=l?.carry
+ const tint=refit?.lap?.carry?.tint||loopColour(pad)
+ if(!c&&k.tint===tint&&k.version===pad.faces[0].geometry.attributes.position.version&&!k.working)return
+ k.version=pad.faces[0].geometry.attributes.position.version;k.working=!!c
+ k.tint=tint;leather.color.set(tint)
+ const [a,b]=[.76,.39].map(v=>clothPoint(pad,[.896,v],.004))
+ const centre=clothPoint(pad,[.896,.575],0)
+ const axis=b.clone().sub(a).normalize()
+ const normal=V(-1,0,0)
+ const taut=c?.taut||0
+ const hand=c?.q
+ const cross=axis.clone()
+ if(c){
+  const inv=c.rotation.clone().invert()
+  cross.lerp(V(1,0,0).applyQuaternion(hand).applyQuaternion(inv),taut).normalize()
+ }
+ centre.x=Math.min(centre.x,a.x,b.x)-.022-.084*taut
+ centre.z+=.021*taut
+ const gripStart=centre.clone().addScaledVector(cross,-.057),gripEnd=centre.clone().addScaledVector(cross,.057)
+ const {position,color}=web.attributes
+ const m=new T.Matrix4(),q=new T.Quaternion(),dir=V()
+ let prior
+ for(let i=0;i<=runs;i++){
+  const mid=i>=5&&i<=14
+  const f=mid?(i-5)/9:i<5?i/5:(i-14)/5
+  const at=mid?gripStart.clone().lerp(gripEnd,f):i<5?a.clone().lerp(gripStart,f):gripEnd.clone().lerp(b,f)
+  if(!mid)at.z+=.009*Math.sin(pi*f)*(1-taut)
+  const along=mid?cross:i<5?gripStart.clone().sub(a).normalize():b.clone().sub(gripEnd).normalize()
+  const side=normal.clone().cross(along).normalize(),up=along.clone().cross(side)
+  for(let j=0;j<n;j++){
+   const angle=tau*j/n,rounded=mid?taut:0
+   const x=(.015-.003*rounded)*Math.cos(angle),y=(.0045+.0075*rounded)*Math.sin(angle)
+   const v=at.clone().addScaledVector(side,x).addScaledVector(up,y)
+   const shade=(.73+.24*Math.sin(angle))*(mid?1:.73)
+   position.setXYZ(i*n+j,v.x,v.y,v.z);color.setXYZ(i*n+j,shade,shade,shade)
+  }
+  const here=[-1,1].map(s=>at.clone().addScaledVector(side,s*.0095).addScaledVector(up,.004+.004*taut))
+  if(prior)for(let j=0;j<2;j++){
+   dir.subVectors(here[j],prior[j])
+   const length=dir.length()
+   m.compose(prior[j].clone().lerp(here[j],.5),q.setFromUnitVectors(upAxis,dir.normalize()),V(1,length*.68,1))
+   seams.setMatrixAt(2*(i-1)+j,m)
+  }
+  prior=here
+ }
+ for(let i=0;i<2;i++){
+  ends[i].position.copy(i?b:a).addScaledVector(normal,.007)
+  ends[i].rotation.z=pi/2
+ }
+ seams.instanceMatrix.needsUpdate=true
+ position.needsUpdate=color.needsUpdate=true;web.computeVertexNormals()
+ if(c)c.grip=centre.applyMatrix4(pad.frame.matrixWorld)
+}
+function carryView(l,u){
+ const c=l.carry
+ const phase=(a,b)=>easeStep((u-a)/(b-a))
+ const head=phase(0,.24),back=phase(.41,.838)
+ const eye=l.seat.p.clone().addScaledVector(l.ahead,.042)
+ const turn=c.from.yaw-4.133
+ const mid=V(1.858,1.383,1.042)
+ mid.lerp(V(1.964,1.359,.76),phase(.30,.495))
+ eye.lerp(mid,1-back).lerp(c.from.p,1-head)
+ standAt(eye.x,eye.y,eye.z,4.133+(1-head)*Math.atan2(Math.sin(turn),Math.cos(turn))+(l.yaw-4.133)*back,
+  T.MathUtils.lerp(c.from.pitch,-1.01,head)-.169*back+.826*phase(.316,.506)*(1-phase(.674,.89)))
+}
+function carryStep(l,dt){
+ const {carry:c,pad}=l
+ const d=l.returning?-1:1
+ c.at=l.reduced?(d>0?1:0):clamp(c.at+d*dt/3.8,0,1)
+ const u=c.at,phase=(a,b)=>easeStep((u-a)/(b-a))
+ const frame=pad.frame
+ if(!c.lap){
+  fitLap(l)
+  l.t=1
+  lapMove(l,0)
+  c.lap=frame.matrix.clone()
+  c.park=l.kit.tool.position.clone()
+ }
+ if(l.returning&&u===0){
+  l.finished=true
+  const cmd=l.returning
+  l.returning=null
+  lapCommand(l,cmd)
+  return
+ }
+ if(u===1&&d>0){
+  if(c.motion!==false){c.motion=false;lapMove(l,0);lapPanel(l);dressLoop(pad)}
+  return
+ }
+ c.motion=true
+ const settle=phase(.73,.913),travel=phase(.394,.784)
+ c.reach=phase(.038,.275)
+ c.grasp=phase(.261,.315)*(1-phase(.771,.804))
+ c.taut=phase(.16,.283)*(1-phase(.801,.89))
+ c.rest=phase(.803,1)
+ c.spin=phase(.366,.81)
+ const start=V().setFromMatrixPosition(c.home),end=V().setFromMatrixPosition(c.lap)
+ const p=start.clone().lerp(end,travel)
+ const swing=phase(.402,.548)*(1-phase(.623,.833))
+ p.x-=.128*phase(.42,.644)*(1-phase(.719,.897))
+ p.z+=swing*(1.599-p.z)+(.04+.04*clamp(pad.frame.rotation.y/.22,0,1))*phase(.275,.374)*(1-phase(.394,.494))
+ p.y=T.MathUtils.lerp(start.y,1.167,phase(.28,.457))
+ p.y=T.MathUtils.lerp(p.y,end.y,phase(.575,.91))
+ const arm=sofaArms.get('aftArm')
+ const rise=arm.lift.position.y-.639+.17*Math.max(0,arm.pad.scale.y-1)
+ p.y+=rise*phase(.43,.53)*(1-phase(.716,.835))
+ const yaw=pad.frame.rotation.y
+ const rot=c.rotation=new T.Quaternion().setFromEuler(new T.Euler(0,T.MathUtils.lerp(yaw,l.yaw-1.5*pi,c.spin),-1.172*phase(.535,.824),'YXZ'))
+ rot.slerp(new T.Quaternion().setFromRotationMatrix(c.lap),settle)
+ frame.matrix.compose(p,rot,V(1,1,1))
+ frame.updateMatrixWorld(true)
+ c.q=new T.Quaternion().setFromEuler(new T.Euler(-.125+.91*phase(.28,.501)*(1-phase(.598,.7))-.67*phase(.66,.79),3.667-2.3*c.spin,-1.21+.3*c.spin,'YXZ'))
+ dressLoop(pad,l)
+ // Let the loop twist between the two tabs as the elbow swings round.
+ // Avoid folding the wrist sharply around the loaded handle.
+ const down=forwardAxis.clone().applyQuaternion(c.q)
+ const line=c.grip.clone().sub(elbowTrack(u)).normalize()
+ const rad=down.angleTo(line)
+ if(rad>.54){
+  const relax=new T.Quaternion().setFromUnitVectors(down,line)
+  c.q.premultiply(new T.Quaternion().slerp(relax,.76*(1-.54/rad)))
+  dressLoop(pad,l)
+ }
+ carryView(l,u)
+ const idle=l.seat.p.clone().addScaledVector(l.right,.208).addScaledVector(l.ahead,.231)
+ idle.y=.922
+ const tip=idle.lerp(c.finish||c.park,phase(.879,1))
+ tip.y+=.136*Math.sin(pi*phase(.879,1))
+ l.etch.writer=lapWrist(l,tip)
+ l.kit.tool.position.copy(tip)
+ l.kit.tool.quaternion.setFromUnitVectors(upAxis,l.etch.writer.axis)
+ l.kit.trail.visible=false
+}
+// World-space elbow guides for the seated swing. The arm solve
+// projects the interpolated pole onto the reachable circle each frame.
+const cradlePath=[
+ [1907,804,1132],[1849,836,1180],[1819,957,1276],[1760,1139,1180],
+ [1720,1093,1101],[1720,1035,1080],[1723,1034,1073],[1710,1044,1007],
+ [1724,1004,1014],[1744,967,1054],[1771,944,1109],[1812,937,1171],
+ [1842,998,1242],[1864,1171,1310],[1807,1322,1220],[1691,1313,1021],
+ [1632,1226,914],[1616,1227,970],[1593,1179,1096],[1660,1030,1215],[1774,890,1230]
+]
+function elbowTrack(amount){
+ const t=amount*20,i=Math.floor(t),p=j=>V(...cradlePath[clamp(i+j,0,20)]).multiplyScalar(.001)
+ return new T.CatmullRomCurve3([p(-1),p(0),p(1),p(2)],false,'catmullrom').getPoint((1+t-i)/3)
+}
+function reachLoop(l,wrist,orientation,pole,curl){
+ const c=l.carry
+ const dest=c.grip.clone().sub(V(0,-.06,-.094).applyQuaternion(c.q))
+ wrist.lerp(dest,c.reach)
+ wrist.z+=.119*Math.sin(pi*c.reach)
+ wrist.y+=.081*Math.sin(c.reach*pi)
+ wrist.x-=.015*Math.sin(c.reach*pi)
+ orientation.slerp(c.q,c.reach)
+ orientation.multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),-.44*Math.sin(c.reach*pi)))
+ const rest=l.brace.point.clone().sub(V(0,-.041,-.118).applyQuaternion(l.brace.q))
+ wrist.lerp(rest,c.rest)
+ wrist.y+=.096*Math.sin(c.rest*pi)
+ orientation.slerp(l.brace.q,c.rest)
+ c.target=wrist.clone()
+ const shoulder=V(-.191,.474,-.024).applyQuaternion(explorer.chest.quaternion).add(explorer.chest.position)
+ pole.copy(elbowTrack(c.at)).sub(shoulder)
+ return T.MathUtils.lerp(curl,.18+.764*c.grasp,c.reach)
+}
+
+function foldLoopDigits(l){
+ const c=l.carry,arm=explorer.limbs[0]
+ for(const [i,finger] of arm.fingers.entries()){
+  const curl=T.MathUtils.lerp(.18,[.832,.871,.842,.657][i],c.grasp)
+  flexFinger(finger,-1,i,T.MathUtils.lerp(.30,T.MathUtils.lerp(curl,l.curls?.[i]??.16,c.rest),c.reach))
+ }
+}
 // Botanical surfaces share the same atlas across all planters. Petioles,
 // creases and the blade's curl are geometry so leaves catch the cabin light.
 let gardenKit
@@ -235991,7 +236239,8 @@ function poseExplorer(milling=null,dryer=null){
    wrist.copy(milling.wrist);orientation.copy(milling.rotation);pole.set(1,-.52,-.33).lerp(V(0,0,1).applyQuaternion(orientation),.47*milling.press)
   }
   if(writing)penArm(writing,l,wrist,orientation,pole)
-  if(needleLap&&s<0){
+  if(needleLap?.carry?.motion&&s<0)curl=reachLoop(needleLap,wrist,orientation,pole,curl)
+  else if(needleLap&&s<0){
    const {point,q}=needleLap.brace
    wrist.copy(point).sub(V(0,-.041,-.118).applyQuaternion(q))
    orientation.copy(q);curl=.16
@@ -236151,7 +236400,10 @@ function poseExplorer(milling=null,dryer=null){
   if(!claspGuide(l,reading)&&l.pad.visible)fitThumb(l)
  }
  e.waist(seated)
- if(needleLap?.fitted)lapTouch(needleLap)
+ if(needleLap?.fitted){
+  if(needleLap.carry?.motion)foldLoopDigits(needleLap)
+  lapTouch(needleLap)
+ }
  if(!supportDraft&&hearthSlide&&(reclining||hearthSlide.at))moveSupport(reclining?seat.recline:0,supportStyle(),true)
  if(sitting==='ottoman')pressSeat(seat||job.pose,easeStep((seated-.79)/.21))
  if(bedRest)settleBedding(bedRest)
