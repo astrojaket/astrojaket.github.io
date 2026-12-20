@@ -190566,6 +190566,77 @@ function prepareReflectionPose(){
  if(deck.matrixWorldAutoUpdate)deck.updateMatrixWorld()
  else explorer.root.updateMatrixWorld(true)
 }
+// Keep the packed depth of stationary fittings between steps. Three
+// still selects the casters every frame. Only the forward daylight map
+// uses this layer, and only during a free walk. Track the actual draws,
+// so clipping, hiding a part or moving it invalidates its old silhouette.
+let daylightPlate
+function makeDaylightPlate(){
+ const fixed=new T.WebGLRenderTarget(1,1,{magFilter:T.NearestFilter,minFilter:T.NearestFilter})
+ // This direct pass has no scene traversal to upload vertex attributes.
+ const triangle=new T.BufferGeometry()
+ triangle.setDrawRange(0,3)
+ const sheet=new T.Mesh(triangle,new T.ShaderMaterial({
+  uniforms:{plate:{value:fixed.texture}},
+  vertexShader:'void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}',
+  fragmentShader:`
+   #include <packing>
+   uniform sampler2D plate;
+   void main(){
+    vec4 depth=texelFetch(plate,ivec2(gl_FragCoord.xy),0);
+    gl_FragColor=depth;
+    gl_FragDepth=unpackRGBAToDepth(depth);
+   }`
+ }))
+ const sides=[T.FrontSide,T.BackSide,T.DoubleSide].map(side=>new T.MeshDepthMaterial({side,depthPacking:T.RGBADepthPacking}))
+ const records=new WeakMap(),lens=new T.Matrix4(),parts=[]
+ let frame=0,size=0,version=-1
+ function collect(o,g,m,group){
+  // A part can enter the plate only with plain opaque depth, one
+  // uniform side, a complete draw range and no animated vertices.
+  const p=g.attributes.position,i=g.index,a=o.instanceMatrix
+  if(group||!o.isMesh||o.isSkinnedMesh||o.isBatchedMesh||o.morphTargetInfluences||
+    o.customDepthMaterial||m.wireframe||m.displacementMap||m.alphaTest||m.clipShadows||
+    !p||p.isInterleavedBufferAttribute||g.drawRange.start||g.drawRange.count!==Infinity||
+    o.onBeforeShadow!==T.Object3D.prototype.onBeforeShadow||reflectedActor(o))return false
+  let r=records.get(o)
+  if(!r)records.set(o,r={o,pose:new T.Matrix4()})
+  if(r.g!==g||r.p!==p||r.pv!==p.version||r.i!==i||r.iv!==i?.version||r.a!==a||
+    r.av!==a?.version||r.n!==o.count||r.side!==m.side||!r.pose.equals(o.matrixWorld)){
+   r.pose.copy(o.matrixWorld)
+   Object.assign(r,{g,p,pv:p.version,i,iv:i?.version,a,av:a?.version,n:o.count,side:m.side,since:frame})
+  }
+  if(frame-r.since<2)return false
+  parts.push(r)
+  return true
+ }
+ function finish(shadow,direct,setTarget){
+  const {camera:c,map,matrix}=shadow
+  const rebuild=version!==fixed.texture.version||fixed.width!==map.width||fixed.height!==map.height||
+   size!==parts.length||!lens.equals(matrix)||
+   parts.some(r=>r.last!==frame-1||r.since>=frame-2)
+  if(!parts.length){size=0;frame++;return}
+  if(rebuild){
+   size=0
+   fixed.setSize(map.width,map.height)
+   setTarget.call(renderer,fixed)
+   try{
+    // WebGLShadowMap has set its clear colour to packed far depth.
+    renderer.clear()
+    for(const r of parts)direct.call(renderer,c,null,r.g,sides[r.side],r.o,null)
+   }finally{setTarget.call(renderer,map)}
+   lens.copy(matrix);version=fixed.texture.version
+   size=parts.length
+  }
+  // Recreate both colour and depth where the static sample is
+  // closest. The live map already contains paws, stems and boots.
+  direct.call(renderer,c,null,triangle,sheet.material,sheet,null)
+  for(const r of parts)r.last=frame
+  frame++
+  parts.length=0
+ }
+ return {collect,finish,reset(){parts.length=0;size=0}}
+}
 function drawFittings(cam,hidden,screened,target=reflected){
  if(!deck.matrixWorldAutoUpdate&&cam!==cabinEye&&cam!==reflectionEye)explorer.root.updateMatrixWorld(true)
  const direct=renderer.renderBufferDirect
@@ -190573,7 +190644,25 @@ function drawFittings(cam,hidden,screened,target=reflected){
  const focal=height*Math.abs(cam.projectionMatrix.elements[5])*.5
  const soft=cam!==cabinEye&&target.width<=576
  coatProjection(cam,focal)
+ const shadow=roomCover.shadow,setTarget=renderer.setRenderTarget
+ const cache=cam===cabinEye&&shadow.radius>0&&shadow.autoUpdate&&shadow.map&&freeView()&&renderer.shadowMap.autoUpdate
+ let pending=false
+ if(cache){
+  daylightPlate??=makeDaylightPlate()
+  renderer.setRenderTarget=function(target){
+   if(pending){
+    pending=false
+    daylightPlate.finish(shadow,direct,setTarget)
+   }
+   return setTarget.apply(this,arguments)
+  }
+ }
  renderer.renderBufferDirect=function(c,s,g,m,o,group){
+  if(cache&&c===shadow.camera&&renderer.getRenderTarget()===shadow.map){
+   pending=true
+   if(daylightPlate.collect(o,g,m,group))return
+   return direct.call(this,c,s,g,m,o,group)
+  }
   if(c===cam&&(hidden?.(o)||screened?.(o)))return
   const idx=g.index,p=g.attributes.position
   if(c===cam&&m.coatSample){
@@ -190621,6 +190710,8 @@ function drawFittings(cam,hidden,screened,target=reflected){
  try{renderer.render(deck,cam)}
  finally{
   renderer.renderBufferDirect=direct
+  renderer.setRenderTarget=setTarget
+  if(pending)daylightPlate.reset()
   for(const pet of petModels)pet?.fur.coatSample.value.set(16,16)
  }
 }
@@ -190950,7 +191041,7 @@ async function prepareDeckPrograms(firstPaint){
 // further across the glass than a forward stride. Keep the room and
 // its depth together, then draw the moving subjects at this step's
 // virtual eye. The room is always sampled from its original capture.
-let splitPort=false,walkingMirror
+let splitPort=false,walkingMirror,restingGlass=false,lastSubject=-Infinity
 function makeWalkingMirror(){
  const target=paneTarget(reflected.width,reflected.height)
  const eye=new T.PerspectiveCamera(),quadEye=new T.OrthographicCamera(-1,1,1,-1,0,1)
@@ -191203,24 +191294,42 @@ function reflectPort(){
   film.paneScale.value=8/9
  }else reflected=close?(nearGlass??=paneTarget(1280,448)):wideGlass
  const walking=(!gesture||gesture.kind==='roomWalk')&&!finder&&!refit&&!draft&&!brushing&&!sillRig
- // The existing single-image warp is cheaper on the long approach.
- // Split only for lateral travel or inside its minimum working range.
+ // Keep the long walking approach on the single-image warp. Once the
+ // eye settles, the wearer and cat can move against the same room.
  const cam=reflectionEye,t=performance.now()
  const q=across?V(2*c.x-p.x,p.y,p.z):V(p.x,p.y,2*c.z-p.z)
  const lateralStep=Math.abs(q.x-cam.position.x),advance=Math.abs(q.z-cam.position.z)
- const crossing=lateralStep>.5*advance||splitPort&&advance<.01
- const live=!!(!id&&!mirror&&film.coating.value>=.42&&quality!==2&&walking&&freeView()&&explorer.gait&&explorer.pace>.095&&
-  d>1&&d<3.75&&(d<=(quality===0?1.4:2.4)||crossing)&&!cabinEye.view?.enabled&&roomCover.shadow.map)
- if(live!==splitPort){
+ const crossing=lateralStep>.5*advance||splitPort&&!restingGlass&&advance<.01
+ const separate=!!(!id&&!mirror&&film.coating.value>=.42&&quality!==2&&walking&&freeView()&&
+  !cabinEye.view?.enabled&&roomCover.shadow.map)
+ // The first step can coincide with resizing the walking target.
+ // Keep the settled room through that step if the entire shift fits
+ // inside the pane border. Reproject once from its original depth,
+ // drawing moving subjects at the new pose without any lag.
+ if(restingGlass&&separate&&d>2.4&&explorer.gait&&explorer.pace>.095&&
+    lastPane===pane&&lastGlassLens.equals(cabinEye.projectionMatrix)&&t-lastGlint<960&&
+    Math.abs(lastGlassGaze.dot(cabinEye.quaternion))>Math.cos(.5*Math.min(.045,lastGlassTurn))&&
+    advance<.061*d&&lateralStep+advance*(Math.abs(q.x)+2.48)/d<.245&&
+    Math.abs(q.y-cam.position.y)+advance*(Math.abs(q.y-c.y)+1.18)/d<.118){
+  walkReflection(pane,q,c,d,reach)
+  lastSubject=t
+  return
+ }
+ const settled=separate&&d>2.4&&explorer.pace<=.095&&lastPane===pane&&
+  Number.isFinite(lastGlint)&&cam.position.distanceToSquared(q)<.000025&&
+  (restingGlass||t-lastGlint>=(quality===0?260:184))
+ const live=settled||!!(separate&&explorer.gait&&explorer.pace>.095&&
+  d>1&&d<3.75&&(d<=(quality===0?1.4:2.4)||crossing))
+ if(live!==splitPort||settled!==restingGlass){
   lastGlint=-Infinity
-  splitPort=live
+  splitPort=live;restingGlass=settled
  }
  if(!live&&film.image.value!==reflected.texture){
   film.image.value=reflected.texture
   film.roomDepth.value=reflected.depthTexture
   lastGlint=-Infinity
  }
- const turn=live?.045:portTurn(id,d,quality,walking)
+ const turn=live&&!settled?.045:portTurn(id,d,quality,walking)
  pane.material.uniforms.depthRange.value.set(0,0)
  if(lastPane===pane&&lastGlassLens.equals(cabinEye.projectionMatrix)){
   const travel=cam.position.distanceToSquared(q),alignment=Math.abs(lastGlassGaze.dot(cabinEye.quaternion))
@@ -191230,7 +191339,16 @@ function reflectPort(){
   // Limit every turn against the original capture, never the last
   // displayed frame. A hand, zoom, or new view needs its own capture.
   const glance=turn>0&&lastGlassTurn>0&&alignment>Math.cos(.5*Math.min(turn,lastGlassTurn))
-  if(live){
+  if(settled&&glance&&t-lastGlint<840&&walkingMirror.eye.position.distanceToSquared(q)<.000025){
+   // Limit the delay for moving subjects independently. Other changes
+   // such as blind edits and a new camera invalidate the whole image.
+   if(t-lastSubject>=still*.75){
+    walkReflection(pane,q,c,d,reach)
+    lastSubject=t
+   }
+   return
+  }
+  if(live&&!settled){
    // Keep every displacement inside the overscan on the original
    // pane, with extra room for the far-wall parallax correction.
    const stride=quality===0?.264:.21
@@ -191346,7 +191464,7 @@ function reflectPort(){
   for(const root of foreground)root.visible=true
   body.visible=visible;blind.visible=open
  }
- if(live)walkReflection(pane,q,c,d,reach)
+ if(live){walkReflection(pane,q,c,d,reach);lastSubject=t}
  lastPane=pane;lastGlint=t
  lastGlassLens.copy(cabinEye.projectionMatrix);lastGlassGaze.copy(cabinEye.quaternion)
  pane.material.uniforms.weight.value=pane===panes.get('')?(cabinEvening()?1.08:.81):(cabinEvening()?1.05:.57)*(1.-.92*pane.material.uniforms.coating.value)
