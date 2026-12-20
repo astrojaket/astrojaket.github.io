@@ -4258,6 +4258,37 @@ body:has(#doing.passage) header{display:none}
 #shop.emberStudio .boxTint input{width:51%;height:33px}
 #emberLine{color:#f8d292;font-size:12px;min-height:22px;margin-top:6px}
 #emberRead{color:#99eee1;overflow-wrap:anywhere}
+
+#pairView{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:86px 14px var(--pad);justify-items:center;align-items:center;pointer-events:auto;overflow:hidden}
+#pairGuide{width:min(93vw,calc((100dvh - 304px)*1.6));aspect-ratio:1.6;box-shadow:0 0 0 200vmax #020912e5;outline:1px solid #f7e0b990;position:relative}
+#pairGuide:after{content:'';position:absolute;inset:0;border:2px solid #f9dda7;mask:linear-gradient(to right,#000 18px,transparent 18px calc(100% - 18px),#000 0),linear-gradient(#000 18px,transparent 18px calc(100% - 18px),#000 0);mask-composite:intersect}
+#pairTools{z-index:1;width:min(98%,630px);display:grid;gap:9px;pointer-events:auto;color:#fff;padding:12px 16px;background:var(--panel);border:1px solid #89b6cc54;border-radius:16px}
+#pairTools .pairLine{display:flex;gap:12px;align-items:center;justify-content:space-between}
+#pairTools label{flex:1;display:flex;gap:8px;align-items:center;font-size:13px;color:#d2e0ed}
+#pairTools input{width:0;flex:1;accent-color:#83e5dc;min-width:0;height:22px}
+#pairTools button[hidden]{display:none}
+#pairTools button{flex:1;white-space:nowrap;padding:5px;min-height:37px}
+#pairHint{font-size:13px;color:#8be1d9;text-align:right;overflow-wrap:anywhere}
+@media(max-width:700px){
+ #pairGuide{width:min(96%,calc((100dvh - 319px)*.91));aspect-ratio:.91}
+ #pairTools{padding:12px 8px}
+ #pairTools .pairLine{gap:6px}
+ #pairTools label{display:grid;gap:4px}
+ #pairTools input{width:100%;margin:0}
+ #pairTools button{font-size:12px}
+ #pairTools strong{white-space:nowrap;font-size:14px}
+ #pairView{padding:100px 6px var(--pad)}
+}
+@media(max-height:570px) and (orientation:landscape){
+ #pairView{grid-template-columns:1fr 260px;grid-template-rows:1fr;padding:83px 12px 8px}
+ #pairGuide{width:min(100%,calc(100dvh - 105px));aspect-ratio:1}
+ #pairTools{width:100%;gap:5px;padding:8px}
+ #pairTools .pairLine{gap:5px;flex-wrap:wrap}
+ #pairTools label{flex:1 1 100%;display:flex}
+ #pairTools input{width:0}
+ #pairTools button{font-size:12px}
+}
+
 #shop.bespoke.stemFit .refitBody{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;min-width:0;gap:5px}
 #shop.bespoke.stemFit .finishLine{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;margin:0}
 #shop.bespoke.stemFit .finishLine select{width:100%;min-width:0}
@@ -4295,7 +4326,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">51.8 MB</small>
+ <small id="launchSize">51.9 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -4331,7 +4362,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 51.8 MB'
+   size.textContent=pc+'% of 51.9 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -85776,6 +85807,7 @@ function drawCabin(dt){
  const phase=display.trial?time*5.7:explorer.phase
  const sway=matchMedia('(prefers-reduced-motion: reduce)').matches||finder||$('#shop:not(.finishWalk)')?0:
   display.sway*(display.trial?1:panel==='viewTune'?0:explorer.pace)
+ if(seatPose?.portrait&&!panel&&$('#pairView'))return sidePortraitFrame(seatPose.portrait)
  const still=cabinEye.position.clone()
  if(supportAngle(seatPose))supportShift(cabinEye.position,seatPose.yaw,supportAngle(seatPose))
  if(explorer.lounge&&(!explorer.lounge.reduce||explorer.lounge.preview)&&!(refit?.view==='armTry'&&refit.backFit)){
@@ -93546,6 +93578,7 @@ function homeAction(a,el){
   if(!resting&&!gesture){takeSeat('window');gesture.readByFire=true}
   break
  case 'fireInvite':fireInvite();break
+ case 'sidePortrait':openSidePortrait();break
  case 'fireTouch':startEmbers();break
  case 'fireSwitch':toggleEmbers();break
  case 'hearth':case 'mural':editHearth(a);break
@@ -108779,10 +108812,11 @@ function restAt(a){
  if(!gesture&&!resting)takeSeat(a)
 }
 function seatMenu(a){
+ if(seatPose?.portrait)delete seatPose.portrait
  if(a==='ottoman')return readingBar()
  if(a==='windowSet')return nookSeatMenu()
  if(a==='window'){
-  home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('support',seatPose?.recline?'Sit up':'Lean back')+button('fireTouch','Stroke','sub','hidden')+button('fireInvite','Together')+button('woolMove',seatPose?.wool?'Fold away':'Tuck in')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
+  home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('support',seatPose?.recline?'Sit up':'Lean back')+button('fireTouch','Stroke','sub','hidden')+button('fireInvite','Together')+button('sidePortrait','Portrait')+button('woolMove',seatPose?.wool?'Fold away':'Tuck in')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
   return
  }
  home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+stackButton()+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):tableCrumble()?['Eat crumble · 1/3','Next spoon · 2/3','Finish · 3/3'][spoonCount(tableCrumble())]:'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
@@ -109845,7 +109879,7 @@ function homeProjects(){
    text:'Freshen the bedroom cuttings with 0.10 L of water. Open three blooms to dye a cord and choose a surveyed world for the enamel.',
    tip:'Use Save & tend flowers to fit the vase. Tap the dominant colour first. Save and look for Bedside dyes at the Hand loom. Return after a new survey, a window harvest or a night away.',
    actions:save.rooms.includes('bedroom')?[['Tend flowers',()=>openApp('bloomBath')],['Window garden',()=>backHome('garden')],['Hand loom',()=>loom()]]:[['Rooms +',()=>backHome('rooms')]]},
-  guideLiftJob(),folioFileJob(),changeViewJob(),taskJob(),flaskMission(),plateMission(edit,here),sampleMission(here,groom),solJob(edit),hearthSongJob(),claySkyJob(),veilJob(),firesideJob(),quiltJob(),hushJob(),sofaFileJob(),woolJob(),channelJob(),supportJob(),glowJob(),vistaJob(edit),spreadJob(edit),shelfVaseJob(),
+  guideLiftJob(),folioFileJob(),changeViewJob(),taskJob(),flaskMission(),plateMission(edit,here),sampleMission(here,groom),solJob(edit),hearthSongJob(),claySkyJob(),veilJob(),firesideJob(),quiltJob(),hushJob(),sofaFileJob(),woolJob(),channelJob(),supportJob(),glowJob(),vistaJob(edit),spreadJob(edit),shelfVaseJob(),sidePortraitJob(),
   readingRoundJob(),
   fieldFrameJob(),
   tableSprayJob(),
@@ -120608,7 +120642,7 @@ function renderFinder(dt){
 function develop(){
  const d=developing
  page('Darkroom',proofControls(d,row(slider('black','Contrast',70,170,105),slider('sat','Colour',0,200,105),slider('lift','Light',50,160,100))+
- row(tap('Keep print',()=>keepPrint(d,$('#proof')),'primary'),d.guided?tap('Keep & hang',()=>keepPrint(d,$('#proof'),true)):d.feather||d.closeLens||d.self||d.tripod||d.flight||d.meal&&!dishEdit?.history.length?tap('Keep & frame',()=>keepPrint(d,$('#proof'),true)):'',d.flight?tap('Retake',()=>{developing=null;actionCamera(d.flight)}):'',tap('Discard',d.meal?closePanel:studio))),d.meal?closePanel:studio)
+ row(tap('Keep print',()=>keepPrint(d,$('#proof')),'primary'),d.guided?tap('Keep & hang',()=>keepPrint(d,$('#proof'),true)):d.side||d.feather||d.closeLens||d.self||d.tripod||d.flight||d.meal&&!dishEdit?.history.length?tap('Keep & frame',()=>keepPrint(d,$('#proof'),true)):'',d.flight?tap('Retake',()=>{developing=null;actionCamera(d.flight)}):'',d.side?tap('Retake',()=>{closePanel();openSidePortrait(d.side)}):'',tap('Discard',d.side||d.meal?closePanel:studio))),d.side||d.meal?closePanel:studio)
  const el=$('#proof'),c=el.getContext('2d')
  el.width=d.image.width;el.height=d.image.height
  el.parentElement.style.width='min(100%, '+(42*el.width/el.height)+'vh)'
@@ -120655,7 +120689,8 @@ function keepPrint(d,el,frame=false){
  }
  life.photos.unshift(print)
  const commission=(d.awake?alertJob:napJob)(d.portrait)
- if(d.meal){
+ if(d.side)keepSidePortrait(d,print)
+ else if(d.meal){
   if(d.burst.sequence&&!life.jobs.includes('dinnerPrint')){
    life.jobs.push('dinnerPrint');save.loom.dye++
    tell('At supper · +1 dye')
@@ -120703,7 +120738,9 @@ function keepPrint(d,el,frame=false){
  if(d.art||d.meal)leaveActivity()
  syncArtwork()
  developing=null
- if(frame&&print.guided)previewPlate(print)
+ if(frame&&d.side)tryLandscape(print,vistaID)
+ else if(d.side)albumPage(print)
+ else if(frame&&print.guided)previewPlate(print)
  else if(frame)tryLandscape(print)
  else if(d.art||d.cast||d.flight||d.meal)albumPage(print)
  else studio()
@@ -159079,7 +159116,11 @@ function moveSupport(f,v,body=false){
  const a=hearthSlide
  if(!a)return
  const {rig,back,plate,bellows}=a
- if(f===a.at&&(!f||a.tilt===v.tilt&&a.body===body))return
+ // A change of shoulder load (e.g. lifting the guide) changes the imprint
+ // even when the support itself is stationary. Ignore the small breath cycle.
+ const turn=body&&f?explorer.chest.rotation.y:0
+ if(f===a.at&&(!f||a.tilt===v.tilt&&a.body===body&&Math.abs(a.turn-turn)<.006))return
+ a.turn=turn
  const x=f*supportReach(v)
  if(!a.at&&f){
   a.layers=back.root.children.filter(o=>o.isMesh&&!o.isInstancedMesh).map(o=>({
@@ -159829,6 +159870,162 @@ function shelfVaseDrag(e,phase){
  }
 }
 
+// Coordinates relative to the seat heading. Both soles stop travelling
+// before the pelvis finishes its transfer onto the compressed pan.
+function hearthStep(pose,s,f){
+ const a=V(.13*s,0,.126).applyAxisAngle(upAxis,pose.yaw).add(pose.aisle)
+ const b=V(.138*s,0,s<0?-.334:-.364).applyAxisAngle(upAxis,pose.yaw).add(pose.p)
+ const t=easeStep(s<0?(f-.006)/.236:(f-.248)/.277)
+ const p=a.lerp(b,t)
+ const yaw=pose.yaw-.045*s*t
+ p.y=bootFloor(p.x,p.z,yaw-.1*s,s)+.0855
+ return {p,lift:.55*Math.sin(pi*t),swing:.113,yaw}
+}
+function hearthEase(seat,job,f,reading){
+ const load=easeStep((f-.56)/.44)
+ // Keep the weight over the same hips as the guide and stroke solvers.
+ // Ease out of the idle pose as either shoulder takes a working load.
+ const open=load*(1-(job?.turn||0))*(reading?0:1)
+ const lean=seat?.recline||0
+ const breath=quietMotion.matches?0:Math.sin(time*1.32)+.16*Math.sin(time*2.64-.38)
+ const look=(seat?.poseGaze||0)*(1-lean)
+ return {load,open,lean,breath:breath*(1-.74*lean),look}
+}
+function easeHearthChest(chest,q){
+ const {open,lean,breath,look}=q
+ chest.rotation.x+=open*(-.053*(1-lean)+.005*breath)
+ chest.rotation.y+=open*(.073-.041*lean+.234*look+.003*breath)
+ chest.rotation.z+=open*(-.046+.016*lean-.004*breath)
+}
+function settleHearthGlove(q,s,lap,wrist,orientation,yaw,right,forward){
+ const mix=q.open*lap
+ if(!mix)return
+ // Rest one hand further up the thigh, the other across the knee.
+ wrist.addScaledVector(forward,(s<0?-.014-.006*q.lean:.016-.006*q.lean)*mix)
+ wrist.addScaledVector(right,(s<0?.017:.009)*mix)
+ wrist.y+=mix*(s<0?.005:.003)
+ const turn=s<0?-.164:.295
+ const roll=s<0?.152:-.217
+ orientation.slerp(new T.Quaternion().setFromEuler(new T.Euler(s<0?-.18:-.14,yaw+turn,roll,'YXZ')),mix)
+}
+
+// The viewfinder uses the live room and its reflection outfit. Camera
+// settings belong to the seat session. Only a kept print earns the reward.
+function sidePortraitJob(){
+ return {id:'byYourSide',name:'By your side',place:'Panoramic lounge · Sofa',prize:'1 heart + 2 yarn',
+  path:'M3 7H7L9 4H15L17 7H21V20H3ZM8 13A4 4 0 1 0 16 13A4 4 0 1 0 8 13M17 10H19',
+  text:'Sit with '+esc(companion().name)+' and keep a portrait of the two of you on the sofa.',
+  tip:'Give your companion time to curl up. Choose a gaze and frame both faces. A solo print can go in your album too.',
+  actions:save.rooms.includes('lounge')?[...(firePattern().fitted?[['Sit for portrait',()=>{
+   sitByFire()
+   if(gesture?.kind==='seat')gesture.portrait=true
+  }]]:[]),['Sew cushion',()=>sewFireBed()],['Album',()=>{closePanel();studio()}]]:[['Rooms +',()=>backHome('rooms')]]}
+}
+function openSidePortrait(last){
+ if(seatPose?.a!=='window'||gesture||folio)return
+ const j=seatPose.portrait={look:last?.look??false,zoom:last?.zoom??43,bearing:last?.bearing??0,rise:last?.rise??last?.height??0}
+ const dial=(k,label,a,b)=>'<label>'+label+'<input data-pose="'+k+'" type="range" min="'+a+'" max="'+b+'" value="'+j[k]+'"></label>'
+ home.innerHTML='<div id="pairView"><div id="pairGuide"></div><div id="pairTools">'+
+  '<div class="pairLine"><strong>By your side</strong><span role="status" id="pairHint"></span></div>'+
+  '<div class="pairLine">'+dial('zoom','Zoom',0,100)+dial('bearing','Angle',-25,25)+dial('rise','Height',-35,42)+'</div>'+
+  '<div class="pairLine"><button class="sub" id="pairExit">Back</button><button class="sub" id="pairLook">Look over</button>'+
+  '<button class="sub" id="pairCall">Invite</button><button class="sub" id="pairStroke" hidden>Stroke</button><button class="primary" id="pairTake">Capture</button></div></div></div>'
+ for(const input of home.querySelectorAll('[data-pose]'))input.oninput=()=>{j[input.dataset.pose]=+input.value}
+ $('#pairExit').onclick=exitSidePortrait
+ if(j.look)$('#pairLook').textContent='Face lens'
+ $('#pairLook').onclick=e=>{j.look=!j.look;e.currentTarget.textContent=j.look?'Face lens':'Look over'}
+ $('#pairCall').onclick=()=>{if(!reservedPouf()?.fire)fireInvite()}
+ $('#pairStroke').onclick=()=>{
+  if(gesture?.sideShot){gesture.backToLens=true;return closeEmbers(gesture,false)}
+  if(gesture||!canStrokeHere()||seatPose.recline)return
+  const view=$('#pairView')
+  startEmbers()
+  if(!gesture?.embers)return
+  gesture.sideShot=j
+  home.replaceChildren(view)
+  j.look=true;$('#pairLook').textContent='Face lens'
+ }
+ $('#pairTake').onclick=()=>{j.take=true}
+}
+function exitSidePortrait(){
+ if(gesture?.sideShot)return closeEmbers(gesture,false)
+ delete seatPose.portrait
+ seatMenu('window')
+}
+function sidePortraitFrame(j){
+ const room=save.rooms.indexOf('lounge')+1,cam=cabinEye
+ const rect=$('#pairGuide').getBoundingClientRect()
+ const aspect=rect.width/rect.height
+ const dx=j.bearing*pi/180,y=1.29+j.rise*.01
+ const span=(aspect<1.22?2.44:3.97)-(aspect<1.22?.81:2.34)*j.zoom*.01
+ const centre=2.55-.451*clamp((3.83-span)/1.41,0,1)
+ const focus=deckPoint(room,-2.07,1.096+.047*j.zoom*.01,centre)
+ const eyePos=deckPoint(room,-2.07+3.31*Math.cos(dx),y,centre+3.31*Math.sin(dx))
+ const old=cam.position.clone(),q=cam.quaternion.clone(),fov=cam.fov
+ const view=cam.view?.enabled?{...cam.view}:null
+ try{
+  cam.position.copy(eyePos);cam.lookAt(focus)
+  cam.fov=360/pi*Math.atan(innerHeight*span/(rect.width*2*focus.distanceTo(eyePos)))
+  cam.setViewOffset(innerWidth,innerHeight,innerWidth*.5-rect.left-rect.width*.5,innerHeight*.5-rect.top-rect.height*.5,innerWidth,innerHeight)
+  cam.updateMatrixWorld()
+  showSurveyKit(true)
+  const helm=explorer.kit.helmet
+  const yaw=seatPose.yaw
+  const gaze=seatPose.poseGaze||0
+  const targetYaw=Math.atan2(helm.position.x-eyePos.x,helm.position.z-eyePos.z)
+  const pitch=Math.atan2(eyePos.y-helm.position.y,3.3)
+  const breath=quietMotion.matches?0:Math.sin(time*1.32)
+  helm.rotation.set(T.MathUtils.lerp(pitch,-.426,gaze)+.007*breath,
+   blendAngle(targetYaw,yaw+1.09,gaze),.04-.137*gaze+.005*breath,'YXZ')
+  pass()
+  const visible=(p,r)=>{
+   const depth=-p.clone().applyMatrix4(cam.matrixWorldInverse).z
+   const radius=r*rect.width*focus.distanceTo(eyePos)/(depth*span)
+   const v=p.clone().project(cam),x=(1+v.x)*innerWidth/2,y=(1-v.y)*innerHeight/2
+   return depth>0&&x>rect.left+radius&&x<rect.right-radius&&y>rect.top+radius&&y<rect.bottom-radius
+  }
+  const settled=canStrokeHere(),named=companion().name
+  const ready=settled&&visible(helm.getWorldPosition(V()),.145)&&visible(petModels[save.pet].head.getWorldPosition(V()),.123)
+  const tip=gesture?.leaving?'Settling back…':gesture?.sideShot&&gesture.guided.press<=.55?'Reaching over…':ready?'Together with '+named:settled?'Zoom out to include both faces':reservedPouf()?.fire?'Waiting for '+named+' to settle':'Solo portrait'
+  if($('#pairHint').textContent!==tip)$('#pairHint').textContent=tip
+  const reach=gesture?.sideShot===j
+  $('#pairCall').hidden=!!reservedPouf()?.fire||!firePattern().fitted
+  const stroke=$('#pairStroke')
+  stroke.hidden=!reach&&(!settled||!!seatPose.recline||[2,3].includes(companion().wear))
+  if(stroke.textContent!==(reach?'Rest':'Stroke'))stroke.textContent=reach?'Rest':'Stroke'
+  $('#pairTake').disabled=stroke.disabled=!!gesture?.leaving
+  if(gesture?.leaving)j.take=false
+  if(j.take){
+   j.take=false
+   const screen=renderer.domElement
+   const sx=screen.width/innerWidth,sy=screen.height/innerHeight
+   const w=Math.round(Math.min(1200,1080*aspect,rect.width*sx))
+   const ctx=canvas(w,Math.round(w/aspect))
+   ctx.drawImage(screen,rect.left*sx,rect.top*sy,rect.width*sx,rect.height*sy,0,0,w,ctx.canvas.height)
+   const side={together:!!ready,stroke:reach&&gesture.guided.press>.55,pet:save.pet,look:j.look,zoom:j.zoom,bearing:j.bearing,height:j.rise}
+   const shot={image:ctx.canvas,side,date:when(save.t),title:ready?'By your side · '+named:'At home · Aster',
+    meta:'Panoramic lounge · '+(seatPose.recline?'Reclining':'Seated')+' · '+j.bearing+'°'}
+   ping(880,.1)
+   if(reach){gesture.shot=shot;closeEmbers(gesture,false)}
+   else{exitSidePortrait();developing=shot;develop()}
+  }
+ }finally{
+  showSurveyKit(false)
+  cam.position.copy(old);cam.quaternion.copy(q);cam.fov=fov
+  if(view)cam.setViewOffset(view.fullWidth,view.fullHeight,view.offsetX,view.offsetY,view.width,view.height)
+  else cam.clearViewOffset()
+  cam.updateMatrixWorld()
+ }
+}
+function keepSidePortrait(d,print){
+ print.side=d.side
+ if(d.side.together&&!life.jobs.includes('byYourSide')){
+  life.jobs.push('byYourSide');save.loom.yarn+=2;save.pets[d.side.pet].bond++
+  tell('By your side · +1 ♥ and 2 yarn')
+ }else tell('Saved to album')
+ persist()
+}
+
 // The three lamp centres are measured along the room's z axis.
 // The corresponding light slot is shared with the crossway at the door.
 const barPitch=.89,barWidth=.797
@@ -160291,7 +160488,9 @@ function guestTick(dt){
  if(!fireBed||!bayModels.lounge?.visible)return
  if(fireBed.name!==companion().name)stitchName(fireBed,fireSew?.v||firePattern())
  const s=seatPose
- if(s?.a!=='window'||gesture||panel)return
+ if(s?.a!=='window'||panel)return
+ s.poseGaze=T.MathUtils.lerp(s.poseGaze||0,+(!!s.portrait?.look),quietMotion.matches?1:1-Math.exp(-6*dt))
+ if(gesture)return
  const a=s.turnFire
  if(a){
   a.t=Math.min(1,a.t+dt*(quietMotion.matches?100:1.02))
@@ -160695,7 +160894,7 @@ function closeEmbers(j,keep,immediate=false){
  if(!immediate){
   if(j.leaving)return
   j.keep=keep;j.leaving=true;j.guided.drag=null
-  $('#doing').innerHTML='<small>Settling back…</small>'
+  if(!j.sideShot)$('#doing').innerHTML='<small>Settling back…</small>'
   return
  }
  returnTo(j.from);gesture=null;keys.clear();seatMenu(snuggle)
@@ -160707,6 +160906,11 @@ function closeEmbers(j,keep,immediate=false){
 function emberTime(j,dt){
  const g=j.guided
  j.t=clamp(j.t+(j.leaving?-dt:dt),0,1.24)
+ if(j.sideShot&&j.t>1&&!j.leaving){
+  g.hold=.4
+  g.aimX=quietMotion.matches?0:.48*Math.sin(time*2.14)
+  g.aimY=quietMotion.matches?0:.81*Math.cos(time*2.14)
+ }
  if(!g.started&&j.t>=1.18&&!j.leaving){g.started=true;strokeHint(j)}
  g.turn=easeStep(j.t/.98)
  const load=!j.leaving&&(g.drag||g.hold>0)
@@ -160725,7 +160929,12 @@ function greetEmbers(j,head){
  head.rotation.z=T.MathUtils.lerp(head.rotation.z,.046-.094*g.x,h)
 }
 function emberReach(j,curve){
- if(j.leaving&&!j.t)return closeEmbers(j,j.keep,true)
+ if(j.leaving&&!j.t){
+  closeEmbers(j,j.keep,true)
+  if(j.shot){developing=j.shot;develop()}
+  else if(j.backToLens)openSidePortrait(j.sideShot)
+  return
+ }
  const k=j.pet,g=j.guided,yaw=seatPose.yaw+pi/2,turn=j.turn=g.turn
  cabinEye.position.copy(j.from.p).addScaledVector(V(.247,-.03,-.138).applyAxisAngle(upAxis,yaw),turn)
  cabinPose.yaw=blendAngle(j.from.yaw,yaw+[.411,.25,.31][k],turn)
@@ -233586,7 +233795,7 @@ function sofaBoot(pose,s){
  return V(s*.13,0,-.5).applyAxisAngle(upAxis,pose.yaw).add(pose.p).setY(0)
 }
 function plantSofaBoot(job,s){
- const pose=job.pose,at=windowWalk(job)||pose.a==='readSeat'?standingFoot(job.dest,job.yaw,s):sofaBoot(pose,s)
+ const pose=job.pose,at=pose?.a==='window'&&!windowWalk(job)?hearthStep(pose,s,0).p:windowWalk(job)||pose.a==='readSeat'?standingFoot(job.dest,job.yaw,s):sofaBoot(pose,s)
  const rise=job.kind==='rise'
  const release=rise?clamp((job.t-.94)/.36,0,1):job.plant
  const first=windowWalk(job)&&job.plants[1].lift>job.plants[0].lift?1:-1
@@ -233608,7 +233817,7 @@ function walkCycle(dt){
  const retreat=gesture?.kind==='curtainPull'&&gesture.phase==='back'||['teaSwitch','lampPull'].includes(gesture?.kind)&&['in','back'].includes(gesture.phase)
  const walking=!resting&&!$('#shop:not(.finishWalk)')&&d>1e-5&&d<.7&&dt>0&&(!gesture||gesture.walking||retreat)
  settleExplorer(e,dt,walking)
- const approachSofa=(windowWalk(gesture)||gesture?.kind==='seat'&&['sit','readSeat'].includes(gesture.pose?.a))&&gesture.walking
+ const approachSofa=(windowWalk(gesture)||gesture?.kind==='seat'&&['sit','readSeat','window'].includes(gesture.pose?.a))&&gesture.walking
  if(approachSofa&&gesture.plant>0&&!gesture.plants){
   gesture.plants=e.limbs.map(({boot,s})=>({p:boot.position.clone(),yaw:boot.rotation.y+.1*s,
    lift:e.gait?.steps[s>0?1:0]?.lift??0}))
@@ -233727,15 +233936,17 @@ function poseExplorer(milling=null,dryer=null){
  if(milling)e.chest.rotation.x=-.635
  if(writing)e.chest.rotation.x=writing.punch?-.628:-.834
  if(job?.bedside)e.chest.rotation.x=-.94*bend
+ const hearthRest=sitting==='window'&&!job?.walking?hearthEase(seat,job,seated,reading):null
+ if(hearthRest)easeHearthChest(e.chest,hearthRest)
  const base=hips.clone()
  const stance=(!job||windowWalk(job)&&job.walking)&&!seat&&!lounge&&!reading&&!fitting&&!operating&&!grooming&&e.settle>0?naturalStance(e,hips,right):null
  for(const l of e.limbs){
   const {s}=l
-  const turning=(windowWalk(job)||job?.kind==='seat'&&['sit','readSeat'].includes(sitting))&&job.walking
+  const turning=(windowWalk(job)||job?.kind==='seat'&&['sit','readSeat','window'].includes(sitting))&&job.walking
   // A carrier pickup has a standing approach and its own six footfalls.
   const planted=sitting==='sit'&&!turning&&(job?.kind!=='collect'||job.t>=5.12)
   const aligning=(turning&&job.plants)||(planted&&job?.kind==='rise')
-  const shoe=fittingMark?{p:standingFoot(base,yaw,s),yaw,lift:0}:job?.kind==='packet'||job?.kind==='pump'?job.shoes?.[s>0?1:0]:(sitting==='ottoman'||sitting==='readSeat')&&job?.shoes?job.shoes[s>0?1:0]:trying?fittingShoe(s):job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
+  const shoe=hearthRest?hearthStep(seat||job.pose,s,seated):fittingMark?{p:standingFoot(base,yaw,s),yaw,lift:0}:job?.kind==='packet'||job?.kind==='pump'?job.shoes?.[s>0?1:0]:(sitting==='ottoman'||sitting==='readSeat')&&job?.shoes?job.shoes[s>0?1:0]:trying?fittingShoe(s):job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
    ((!job&&!seat&&!operating&&!grooming&&!reading)||turning||job?.kind==='curtainPull'&&job.phase==='back'||['teaSwitch','lampPull'].includes(job?.kind)&&!job.hips)&&e.gait?.steps[s>0?1:0]
   const stride=e.pace*s*Math.sin(e.phase),lift=shoe?shoe.lift:e.pace*Math.max(0,s*Math.cos(e.phase))
   const hip=local(hips,s*.093,0,0),foot=local(base,s*.13,0,.054+.407*seated+.104*hipBend)
@@ -233765,7 +233976,9 @@ function poseExplorer(milling=null,dryer=null){
   foot.y=tread+(atSill?.0855:.086)+sideLift+(pivot?.064*pivot.lift:(shoe&&shoe.swing!=null?.067:.089)*lift)
   if(job?.kind==='goodnight'&&(!job.perch||job.perch.room))foot.y-=.038
   if(privateBed||sitting==='lampSeat'||sitting==='starsSeat'||sitting==='ottoman'||sitting==='readSeat')foot.y=T.MathUtils.lerp(foot.y,bootFloor(foot.x,foot.z,yaw-.1*s,s)+.0855,seated)
-  if(sitting==='dine'||job?.kind==='studio'||sitting==='reefSeat'||sitting==='window')foot.y-=.045*seated
+  if(sitting==='dine'||job?.kind==='studio'||sitting==='reefSeat')foot.y-=.045*seated
+  if(hearthRest)foot.y=shoe.p.y+.067*lift
+  else if(sitting==='window')foot.y=bootFloor(foot.x,foot.z,(shoe?.yaw??yaw)-.1*s,s)+.0855+.067*lift
   // The aft berth faces the 40 mm crossway deck. Blend the boot sole
   // onto that surface independently of the approach tread or rug.
   if(sitting==='sleep')foot.y=T.MathUtils.lerp(foot.y,.040+.0855,seated)
@@ -233807,8 +234020,8 @@ function poseExplorer(milling=null,dryer=null){
   if(e.pace>.2&&lift<.015&&tread>=.064&&Math.abs(foot.y-tread-.086)<.003&&typeof pressRunner==='function')
    pressRunner(boot,foot.x,foot.z,boot.rotation.y,s<0?-2:-1)
   const shoulder=local(hips,.2*s,.474,.201*bend+.024)
-  if(reclining||watching||bedRest||milling||writing||unpacking||filtering||operating||sharing||eating||twist||rest||picking||pouring||brewing||stirring||job?.bedside){
-   const span=reclining?.2:atSill?.2-.009*job.t:rest&&!twist?.2-.009*rest:.191
+  if(hearthRest||reclining||watching||bedRest||milling||writing||unpacking||filtering||operating||sharing||eating||twist||rest||picking||pouring||brewing||stirring||job?.bedside){
+   const span=hearthRest?.2:reclining?.2:atSill?.2-.009*job.t:rest&&!twist?.2-.009*rest:.191
    shoulder.set(span*s,.474,-.024).applyQuaternion(e.chest.quaternion).add(hips)
   }
   let wrist=local(hips,(.267-.107*seated)*s,-.087+.262*seated,.125+.114*seated-.16*(armSwing==null?stride:s*armSwing))
@@ -233842,6 +234055,7 @@ function poseExplorer(milling=null,dryer=null){
    wrist.y-=(s>0?.0904:.0935)*lap
    orientation.slerp(new T.Quaternion().setFromEuler(new T.Euler(s>0?-.16:-.144,yaw+s*.202,-s*.14,'YXZ')),lap)
   }
+  if(hearthRest)settleHearthGlove(hearthRest,s,lap,wrist,orientation,yaw,right,forward)
   let curl=.38-.08*lap
   if(sitting==='ottoman'&&(!reading||reading.arm))
    curl=restOnKnee(l,wrist,orientation,curl,easeStep((seated-.23)/.76),yaw,right,forward)
@@ -233999,11 +234213,12 @@ function poseExplorer(milling=null,dryer=null){
    curl=T.MathUtils.lerp(curl,.045,folio.arm?.grasp??1)
   }
   // The shoulder blade slides forward on the rib cage near full extension.
-  if(reaching||carrying||reading?.visit||reclining){
+  if(reaching||carrying||reading?.visit||reclining||hearthRest?.load){
    const line=wrist.clone().sub(shoulder),d=line.length()
    shoulder.addScaledVector(line.normalize(),clamp(d-.573,0,.106))
   }
   const pole=right.clone().multiplyScalar(s*.67).addScaledVector(forward,-.61).addScaledVector(upAxis,-.83)
+  if(hearthRest&&!reaching&&!reading)pole.addScaledVector(right,(s<0?-.24:-.12)*hearthRest.open)
   if(tucked)pole.lerp(right.clone().multiplyScalar(-.037).addScaledVector(forward,-.3).addScaledVector(upAxis,-1),tucked)
   if(fitting&&suitDraft.cuffs&&s>0)pole.copy(right).multiplyScalar(.87).addScaledVector(upAxis,-.58)
   if(fitting&&suitDraft.treading&&s>0)pole.copy(right).multiplyScalar(.16).addScaledVector(forward,-.25).addScaledVector(upAxis,-1)
@@ -234069,7 +234284,7 @@ function poseExplorer(milling=null,dryer=null){
   const covered=sitting==='window'&&(job?.kind==='woolDraw'||seat?.wool)&&!reading&&!reaching
   if(covered)woolWrist(job,l,wrist,orientation,pole,shoulder,yaw)
   twoBone(shoulder,wrist,.319,.287,pole,l.upper,l.arm)
-  if(watching||bedRest||atSill||filtering||stance||windowWalk(job)||job?.nap||job?.kind==='company'){
+  if(hearthRest||watching||bedRest||atSill||filtering||stance||windowWalk(job)||job?.nap||job?.kind==='company'){
    // Resolve the sleeve roll with the lateral shoulder axis. A shortest-
    // arc quaternion jumps through half a turn when an arm hangs down.
    const axis=upAxis.clone().applyQuaternion(l.upper.quaternion)
@@ -234202,7 +234417,7 @@ function poseExplorer(milling=null,dryer=null){
   if(readKey)easeDigits(l,curl,readKey.amount,false)
   else if(free||pointing||fittingFree)easeDigits(l,pointing?.38:curl,pointing?goal.amount:0,!!fitting)
   // The other glove stays supported when the torso turns for a visit.
-  const handRest=job?.kind==='company'&&(sitting==='sit'||job.embers)&&!reaching?lap:0
+  const handRest=hearthRest&&!reading&&!reaching?lap:job?.kind==='company'&&(sitting==='sit'||job.embers)&&!reaching?lap:0
   restOnQuilt(l,covered?0:watching?(1-watching.release)*lap:!job&&!reading&&!lounge&&!trying&&!reaching?lap:handRest,e.work)
   if(!claspGuide(l,reading)&&l.pad.visible)fitThumb(l)
  }
@@ -234797,7 +235012,7 @@ function updateUse(dt){
  if(j.walking){
   let end=j.via[0],d=j.walkFrom.distanceTo(end)
   j.clock+=dt
-  if((windowWalk(j)||j.kind==='seat'&&['sit','readSeat'].includes(j.pose.a))&&j.via.length===1)return sofaApproach(j,p,end,d)
+  if((windowWalk(j)||j.kind==='seat'&&['sit','readSeat','window'].includes(j.pose.a))&&j.via.length===1)return sofaApproach(j,p,end,d)
   const u=Math.min(1,j.clock/Math.max(.16,d/1.65))
   const direction=Math.atan2(j.walkFrom.x-end.x,j.walkFrom.z-end.z)
   const face=j.via.length===1?blendAngle(direction,j.yaw,d>1.8?easeStep((u-.39)/.61):1):direction
@@ -234930,6 +235145,7 @@ function updateUse(dt){
     if(j.channels)channelReward()
     if(j.tuckThrow)return woolMove()
     if(j.warmSpot)fireInvite()
+    if(j.portrait)return openSidePortrait()
     if(s.windowSet)nookReward(s)
     if(j.roseVisit)return startRose()
     if(j.watchTable!=null)readJovian(jovTables().find(o=>o.id===j.watchTable))
@@ -237339,6 +237555,11 @@ window.addEventListener('keyup',e=>$('#arc')?.gameKey?.(e.key.toLowerCase(),fals
 window.addEventListener('keydown',e=>{
  if(!launchScreen.hidden)return
  const k=e.key.toLowerCase()
+ if(seatPose?.portrait&&!panel&&$('#pairView')){
+  if(k==='escape')exitSidePortrait()
+  else if(k===' '&&!e.repeat&&e.target.tagName!=='BUTTON'){e.preventDefault();seatPose.portrait.take=true}
+  return
+ }
  if(gesture?.windowRest&&gesture.tracing&&k==='escape')return traceStep(gesture,'nightPageDrop')
  if(gesture?.windowRest&&gesture.journal){
   if(e.target.id==='nightTitle'){
