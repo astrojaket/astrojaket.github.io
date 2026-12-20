@@ -1221,6 +1221,20 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
 #shop:is(.tailor,.printBench,.kitCare) .pipingDyes button{min-width:0;padding:0;min-height:30px;border:1px solid #ffffff40;border-radius:6px}
 #shop.tailor input[type=range]{width:51%;accent-color:#8adace}
 
+#shop.cupStitch .flossPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
+#shop.cupStitch .flossPair .dial{min-width:0;margin:3px 0}
+#shop.cupStitch .flossPair input{min-width:0}
+#shop.cupStitch .flossSource select{font-size:13px;color:#e6ecef;background:#1a2833;border:1px solid #90acb550;border-radius:6px}
+#shop.cupStitch .flossDyes{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+#shop.cupStitch .flossSource{display:flex;gap:6px}
+#shop.cupStitch .flossSource select{min-width:0;flex:1}
+#shop.cupStitch .flossSource button{width:auto;flex:none}
+#shop.cupStitch .flossInks{display:flex;gap:6px;flex-wrap:wrap}
+#shop.cupStitch .flossInks button{width:22px;min-height:22px;padding:0;border:1px solid #ffffff45;border-radius:50%}
+#shop.cupStitch #fitNote{color:var(--mint);line-height:1.35}
+#shop.cupStitch #fitNote.warning{color:#ffc591}
+#shop.cupStitch .refitNav button{min-width:0}
+#shop.cupStitch .refitFoot button.primary{flex:1.45}
 #shop.needle [data-tack][aria-pressed=true]{outline:2px solid #ffdb9b;outline-offset:1px}
 #shop.needle .threadRow{display:flex;gap:16px;justify-content:space-between}
 #shop.needle .threadRow label{flex:1}
@@ -110046,7 +110060,7 @@ function homeProjects(){
    text:'Install a bedroom and plant a little garden under glass. Save your design, mist the leaves with 0.15 L of tank water and gather cuttings after 30 seconds.',
    tip:'Pick each numbered spot to shape the planting. Change the grow light and metalwork under Case. Visit again tomorrow for another harvest.',
    actions:fernRoom()?[['Design',()=>openWardian()]]:[['Rooms +',()=>backHome('rooms')]]},
-  foamTask(),
+  foamTask(),flossJob(edit),
   {id:'byTheBook',name:'Coffee corner',place:'Side room · Window mount',prize:'1 dye + daily seed',
    path:'M3 6h14v7q0 6-7 6t-7-6zM17 8h2q5 1 1 5h-3M2 21h20M7 4l-1-2m5 2-1-2',
    text:'Add a bedroom or another room with a wide window mount. Place a seat and confirm. Set a table for 50 CR, change the coffee glaze and confirm. Sit down, lift the cup and sip.',
@@ -136919,7 +136933,7 @@ function settleShoulder(state,active){
  }else state.backLoad=null
  const frame=pad.frame,c=Math.cos(frame.rotation.y),s=Math.sin(frame.rotation.y)
  const origin=frame.position,{field}=press
- const clearance=(pad.used||pad.style?.boxThread)?.006:.0032,n=pad.n
+ const clearance=(pad.used||pad.style?.boxThread||pad.style?.cupWork)?.006:.0032,n=pad.n
  for(const {g,source,tone} of press.layers){
   const {position:p,color:t}=g.attributes
   if(!active){
@@ -138105,6 +138119,7 @@ function cornerFloss(pad,v){
  position.needsUpdate=normal.needsUpdate=color.needsUpdate=true
 }
 function syncNeedle(pad,v){
+ syncCupThread(pad,v)
  const edit=refit?.id===pad.id?refit.needle:null
  const lines=v.stitches||[]
  const key=JSON.stringify([pad.shape,v.welt,v.edge,v.teeth,v.boxThread,v.boxPitch,v.boxCross,lines,edit?.adjust||edit?.fold!=null?null:edit?.trail,edit?.progress,edit?.draft])
@@ -138564,6 +138579,7 @@ function pillowGrip(event,phase){
 }
 function frameScatter(){
  const e=refit.needle
+ if(e?.floss)return flossFrame(scatters.get(refit.id))
  if(e?.rub)return patinaFrame(scatters.get(refit.id))
  if(e?.plump){
   if(e.redress){
@@ -138788,6 +138804,7 @@ function pinchCoverPointer(pad,v,e,event,phase,point){
 }
 function needleCard(){
  const {parts,id,needle:e}=refit,pad=scatters.get(id),v=parts[id]||{}
+ if(e.floss)return flossPanel(pad,v,e)
  if(e.rub)return patinaCard(pad,v,e)
  if(e.plump)return plumpCard(pad,v,e)
  if(e.fold!=null)return foldCard(pad,v,e)
@@ -138801,7 +138818,7 @@ function needleCard(){
  const pair=save.pets[0].kneadPrint?'<option value="'+kneadGuide+'" '+(e.trail===kneadGuide?'selected':'')+'>'+esc(save.pets[0].name)+' · kneading pair</option>':''
  const options=skyThreads.map(([name],i)=>'<option value="'+i+'" '+(e.trail===i?'selected':'')+'>'+name+' trail'+(save.loom.trails?.includes(i)?' ✓':'')+'</option>').join('')
  card(pad.label,'<div class="refitNav">'+btn('covers','Fabric & position')+btn('foldOpen','Hand folds',e.progress?'disabled':'')+btn('unpick','Undo','id="undoFinish" '+(refit.past.length||e.progress?'':'disabled'))+'</div>'+
-  '<div class="refitBody"><label class="finishLine">Stitch<select id="starGuide" aria-label="Stitch guide"><option value="-1">Freehand</option>'+blink+nap+pair+paws+options+'</select></label>'+
+  '<div class="refitBody">'+btn('flossOpen','Cup to cushion',e.progress?'disabled':'')+'<label class="finishLine">Stitch<select id="starGuide" aria-label="Stitch guide"><option value="-1">Freehand</option>'+blink+nap+pair+paws+options+'</select></label>'+
   (v.stitches?.some(l=>l.sky==null)&&!e.progress?btn('editStitch','Edit stitching'):'')+
   (e.trail===blinkGuide?blinkControls(e):e.trail===napGuide?moonNapControls(e):e.trail===kneadGuide?'<canvas id="pairSample" width="544" height="232" aria-label="Kneading pair preview" style="width:100%;display:block;border-radius:8px"></canvas>'+
    finishDial('phase','Kneading phase',0,100,1,e.phase,1,'%')+
@@ -138893,6 +138910,7 @@ function startNeedle(pad,pet=null,pair=false,nap=false,plump=null,guide=null){
 function needleCommand(cmd,el){
  const {id,parts,needle:e}=refit,pad=scatters.get(id)
  const v=parts[id]||{}
+ if(flossCommand(cmd,el,pad,e,v))return true
  if(cmd==='patinaOpen'&&!v.away&&cushionHide(pad,v)){
   refit.needle={rub:{tool:'oil',size:110,load:65}}
   needleCard()
@@ -139057,6 +139075,7 @@ function needlePointer(event,phase){
  if(refit.needle.plump)return pillowGrip(event,phase)
  const {id,needle:e}=refit,pad=scatters.get(id),v=refit.parts[id]||{}
  const down=phase==='down',up=phase==='up'
+ if(e.floss)return flossDrag(event,phase,pad,v,e)
  if(e.rub&&phase==='move'&&e.pointer==null&&event.pointerType!=='touch'){
   aimRefit(event)
   return guidePad(pad,e.rub,picker.intersectObject(pad.faces[0],false)[0]?.uv)
@@ -139130,6 +139149,372 @@ function needlePointer(event,phase){
   changeFinish({stitches:[...(v.stitches||[]),line]})
  }
  needleCard()
+}
+
+// Trace the strokes in drawing order, including every overpaint. Keep a
+// copy in the cover so an emptied, edited or stored mug is never a link.
+function cupDrawings(){
+ return life.furniture.filter(o=>o.kind==='table'&&o.still?.cup?.cupArt?.length)
+}
+function flossBill(parts){
+ let count=0
+ for(const [id] of scatterCuts){
+  const work=parts[id]?.cupWork
+  if(work&&JSON.stringify(work.lines)!==JSON.stringify(save.interiors?.[id]?.cupWork?.lines))count++
+ }
+ return count
+}
+function flossPrize(){
+ if(life.jobs.includes('cupFloss')||!scatterCuts.some(([id])=>{
+  const v=save.interiors?.[id]
+  return !v?.away&&v?.cupWork?.lines.some(([k])=>k===1)&&v.cupWork.lines.some(([k])=>!k)
+ }))return ''
+ life.jobs.push('cupFloss');save.seeds++;save.loom.flax++
+ return 'Cup to cushion · +1 seed · +1 flax'
+}
+function flossJob(edit){
+ const id=scatterCuts.find(([id])=>!save.interiors?.[id]?.away&&save.interiors?.[id]?.cupWork)?.[0]||sofaCushion()
+ const stitch=['Embroider',edit(id||'centrePillow',id?'flossOpen':undefined)]
+ const mug=['Written in foam',()=>cabinJobs('foamPen')]
+ return {id:'cupFloss',name:'Cup to cushion',place:'Sofa · Embroidery',prize:'1 seed · 1 flax',
+  path:'M2 4Q8 6 14 4L13 9M3 7Q4 13 2 20Q9 18 16 20L15 14M7 16L19 3Q23 1 21 5L7 16ZM17 6L19 4M9 15Q14 10 21 15',
+  text:'Save a drawing in milk and cocoa on a reading table coffee. Trace that cup on a cushion, choose both thread colours and save the embroidery.',
+  tip:'Each new pattern costs 1 yarn. Brush your companion or bookmark a field guide for yarn. Moving or recolouring a saved design is free.',
+  actions:[...(cupDrawings().length||save.interiors?.[id]?.cupWork?[stitch,mug]:[mug,stitch]),['Companions',()=>backHome('pets')]]}
+}
+// Stitches are cut in millimetres, independent of the screen and of
+// the deformation. Each tone has its own grain across the shared mask.
+function flossRows(work){
+ const {span,grain,weight}=work
+ // The cup handle is in the left glove. Rotate its local +X/+Z
+ // back to screen right/down at the drawing pose in coffeeSeat.
+ const heading=Math.atan2(.036,.151)-(pi-.32)
+ const c=Math.cos(heading),s=Math.sin(heading)
+ const lines=work.lines.map(([tone,width,path])=>{
+  const p=[]
+  for(let i=0;i<path.length;i+=2){
+   const x=path[i]-256,y=path[i+1]-256
+   p.push(256+c*x-s*y,256+s*x+c*y)
+  }
+  return [tone,width,p]
+ })
+ let l=512,r=0,t=512,b=0
+ for(const [,w,p] of lines){
+  const a=w*weight*.005
+  for(let i=0;i<p.length;i+=2){
+   l=Math.min(l,p[i]-a);r=Math.max(r,p[i]+a)
+   t=Math.min(t,p[i+1]-a);b=Math.max(b,p[i+1]+a)
+  }
+ }
+ const cx=(l+r)*.5,cy=(t+b)*.5
+ const scale=span/Math.max(1,r-l,b-t)
+ const rows=[],ctx=flossRows.canvas??=canvas(768),side=span*1.46
+ for(const ink of [0,1]){
+  if(!lines.some(line=>line[0]===ink))continue
+  const angle=(grain+(ink?67:0))*pi/180,co=Math.cos(angle),sn=Math.sin(angle)
+  ctx.clearRect(0,0,768,768);ctx.save()
+  ctx.translate(384,384);ctx.scale(768/side,768/side);ctx.rotate(-angle)
+  ctx.scale(scale,scale);ctx.translate(-cx,-cy)
+  ctx.lineJoin='round';ctx.lineCap='round'
+  for(const [tone,w,p] of lines){
+   ctx.globalCompositeOperation=tone===ink?'source-over':'destination-out'
+   ctx.lineWidth=w*.01*weight
+   ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0]+.01,p[1])
+   for(let i=2;i<p.length;i+=2)ctx.quadraticCurveTo(p[i],p[i+1],(p[i]+(p[i+2]??p[i]))*.5,(p[i+1]+(p[i+3]??p[i+1]))*.5)
+   ctx.stroke()
+  }
+  ctx.restore()
+  const map=ctx.getImageData(0,0,768,768).data
+  const pitch=work.pitch*.1
+  for(let j=0;j*pitch<side;j++){
+   const y=(j+.5)*pitch-side*.5
+   const offset=Math.floor(768*(y/side+.5))*768
+   let first=-1
+   for(let u=0;u<=768;u++){
+    if(u<768&&map[(offset+u)*4+3]>95){
+     if(first<0)first=u
+     continue
+    }
+    if(first<0)continue
+    const length=(u-first)*side/768
+    if(length>.38){
+     const start=side*(first/768-.5)
+     // Offset the long-and-short stitches in neighbouring rows.
+     const step=6.3+.32*Math.sin(3.1*j)
+     for(let x=0;x<length;){
+      let end=x+(!x&&length>7?step*(.43+.24*(j%3)):step)
+      if(length-end<1.6)end=length
+      const a=start+x,b=start+end
+      rows.push([co*a-sn*y,sn*a+co*y,co*b-sn*y,sn*b+co*y,ink])
+      x=end
+     }
+    }
+    first=-1
+   }
+  }
+ }
+ return rows
+}
+let satinStock
+function satinThread(){
+ // Slightly flattened two-ply silk. The ends return under the panel.
+ const p=[],c=[],f=[],n=6
+ for(let j=0;j<=8;j++){
+  const t=j/8,fall=(2*t-1)**6
+  for(let i=0;i<n;i++){
+   const a=i*tau/n,twist=Math.cos(2*a-3*tau*t)
+   const radius=(.99+.085*twist)*(1-.41*fall)
+   p.push(Math.cos(a)*radius,2*t-1,Math.sin(a)*radius*.78-1.34*fall)
+   const s=(.82+.18*twist)*(1-.57*fall)*(.8+.2*Math.sin(a))
+   c.push(s,s,s)
+   if(j){
+    const k=j*n+i,v=j*n+(i+1)%n
+    f.push(k-n,k,v,v,v-n,k-n)
+   }
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(c,3))
+ g.setIndex(f);g.computeVertexNormals()
+ return g
+}
+function cupLayout(pad,work,style=pad.style){
+ const cut=JSON.stringify([work.lines,work.span,work.grain,work.pitch,work.weight])
+ const d=pad.cupSew??={}
+ if(d.cut!==cut){
+  d.cut=cut;d.rows=flossRows(work);d.placed=null
+ }
+ const angle=work.turn*pi/180,co=Math.cos(angle),sn=Math.sin(angle)
+ const w=574*pad.width,h=604*pad.height
+ if(d.placed!==work.turn){
+  let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity
+  d.points=d.rows.map(row=>{
+   const point=[0,0,0,0,row[4]]
+   for(const i of [0,2]){
+    const x=co*row[i]-sn*row[i+1],y=-sn*row[i]-co*row[i+1]
+    left=Math.min(left,x);right=Math.max(right,x);bottom=Math.min(bottom,y);top=Math.max(top,y)
+    point[i]=x;point[i+1]=y
+   }
+   return point
+  })
+  d.placed=work.turn;d.bounds={left,right,bottom,top}
+ }
+ const {left,right,bottom,top}=d.bounds
+ const margin=.424-Math.min(.1,style?.edge||0)
+ const limits=[Math.ceil(-margin*w-left),Math.floor(margin*w-right),Math.ceil(-margin*h-bottom),Math.floor(margin*h-top)]
+ const [x,X,y,Y]=limits,issue=!d.rows.length?'Choose a larger design or a wider stroke.':
+  x>X||y>Y?'Too wide for this cover. Reduce size or rotate the pattern.':
+  work.x<x||work.x>X||work.y<y||work.y>Y?'Keep the thread inside the seam. Drag inward or choose Centre.':''
+ return {w,h,d,limits,issue}
+}
+function syncCupThread(pad,v){
+ const work=v.cupWork,d=pad.cupSew
+ if(!work){
+  if(d?.mesh)d.mesh.visible=false
+  return
+ }
+ const g=pad.faces[0].geometry.attributes
+ const version=g.position.version
+ if(d?.mesh?.visible&&version===d.version&&d.work===work&&d.edge===v.edge)return
+ const {w,h,d:q,issue}=cupLayout(pad,work,v)
+ const rows=q.points
+ q.edge=v.edge;q.version=version;q.work=work
+ if(!q.mesh||q.mesh.instanceMatrix.count<rows.length){
+  if(q.mesh){q.mesh.removeFromParent();q.mesh.dispose()}
+  const material=q.material??=new T.MeshStandardMaterial({roughness:.59,vertexColors:true})
+  q.mesh=new T.InstancedMesh(satinStock??=satinThread(),material,Math.max(512,Math.ceil(rows.length/512)*512))
+  q.mesh.userData.fibres=true;q.mesh.frustumCulled=false;pad.frame.add(q.mesh)
+ }
+ const warning=new T.Color(0xff472c),mesh=q.mesh,matrix=new T.Matrix4(),thread=[new T.Color(work.light),new T.Color(work.dark)]
+ const offset=V(),normal=V(),side=V(),axis=V(),high=V()
+ const a=V(),b=V(),mid=V(),shade=new T.Color()
+ const radius=work.pitch*.000069
+ let count=0
+ function sample(out,x,y){
+  const u=.5+(x+work.x)/w,v=.5+(y+work.y)/h
+  if(u<=.01||u>=.99||v<=.01||v>=.99)return false
+  const n=pad.n,i=u*n,j=v*n,k=Math.floor(i)+Math.floor(j)*(n+1)
+  const s=i%1,t=j%1,f=s+t<=1
+  const A=f?k:k+n+2,B=k+1,C=k+n+1
+  function mix(attr){
+   out.fromBufferAttribute(attr,A).multiplyScalar(Math.abs(1-s-t))
+   return out.addScaledVector(offset.fromBufferAttribute(attr,B),f?s:1-t)
+    .addScaledVector(offset.fromBufferAttribute(attr,C),f?t:1-s)
+  }
+  mix(g.position)
+  return true
+ }
+ for(const [x,y,X,Y,ink] of rows){
+  if(!sample(a,x,y)||!sample(b,X,Y))continue
+  const u=.5+((x+X)*.5+work.x)/w,v=.5+((y+Y)*.5+work.y)/h
+  const i=Math.round(u*pad.n)+Math.round(v*pad.n)*(pad.n+1)
+  normal.fromBufferAttribute(g.normal,i)
+  axis.subVectors(b,a)
+  const length=axis.length()
+  if(length<.00012)continue
+  side.crossVectors(axis,normal).normalize()
+  high.crossVectors(side,axis).normalize()
+  // Anchor the crown to the cloth rather than the chord across a tuft.
+  sample(mid,(x+X)*.5,(y+Y)*.5)
+  mid.addScaledVector(high,radius*(.73+.08*ink))
+  matrix.makeBasis(side.multiplyScalar(radius),axis.multiplyScalar(.533),high.multiplyScalar(radius))
+  matrix.setPosition(mid)
+  mesh.setMatrixAt(count,matrix)
+  const light=clamp(g.color.getX(i),.29,1)
+  shade.copy(thread[ink]).multiplyScalar(light*(1+.068*Math.sin(219*count)))
+  if(issue)shade.lerp(warning,.7)
+  mesh.setColorAt(count++,shade)
+ }
+ mesh.visible=true;mesh.count=count
+ mesh.instanceMatrix.needsUpdate=true
+ if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+ mesh.computeBoundingSphere()
+}
+// The workshop shares the ordinary refit history, material bill and
+// commit boundary. Each drag or colour adjustment is one undo step.
+function flossBlock(parts){
+ for(const [id] of scatterCuts){
+  const w=parts[id]?.cupWork
+  if(!w)continue
+  const pad=scatters.get(id),{issue}=cupLayout(pad,w,parts[id])
+  if(issue)return pad.label+' · '+issue
+ }
+ const short=flossBill(parts)-save.loom.yarn
+ return short>0?'Need '+short+' more yarn. Undo a transfer or brush your companion.':''
+}
+function flossFrame(pad){
+ const {parts,needle:e}=refit,w=parts[pad.id]?.cupWork
+ if(e.floss.view==='room')return standAt(-.56,1.55,-.65,-pi/2,-.251)
+ const close=e.floss.view==='detail'&&w
+ const u=close?clamp(.5+w.x/(574*pad.width),.16,.84):.5
+ const v=close?clamp(.5+w.y/(604*pad.height),.16,.84):.5
+ const p=clothPoint(pad,[u,v]).applyQuaternion(pad.frame.quaternion).add(pad.frame.position)
+ const yaw=pad.frame.rotation.y+(close?.26:0)
+ const d=close?.49:.88
+ standAt(p.x-d*Math.cos(yaw),p.y+.294*d,p.z+d*Math.sin(yaw),yaw-pi/2,-.286)
+}
+function flossLens(camera){
+ const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
+ const w=mobile?innerWidth:box.left,h=Math.max(100,(mobile?box.top:innerHeight)-92)
+ const view=refit.needle.floss.view,close=view==='detail'&&refit.parts[refit.id]?.cupWork
+ const scale=view==='room'?Math.max(6.2/w,2/h)/5.6:close?Math.max(.223/w,.218/h)/1.02:Math.max(.84/w,.778/h)/1.81
+ camera.fov=360/pi*Math.atan(innerHeight*scale)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-92,innerWidth,innerHeight)
+}
+function flossRefresh(){
+ const {parts,id}=refit,work=parts[id]?.cupWork,pad=scatters.get(id)
+ syncCupThread(pad,parts[id]||{})
+ const issue=flossBlock(parts),saveButton=$('#shop [data-cmd=save]')
+ saveButton.disabled=!!issue
+ saveButton.textContent='Save'+oilCost(parts)
+ const status=$('#fitNote')
+ status.classList.toggle('warning',!!issue)
+ status.textContent=issue||(work?
+  pad.cupSew.mesh.count.toLocaleString()+' stitches · '+(flossBill(parts)?save.loom.yarn+' yarn in stock':'No new yarn needed'):
+  cupDrawings().length?'Trace a cup to start. Each new cover uses 1 yarn.':'Save a coffee drawing in Written in foam first.')
+}
+function flossChange(work,record=true){
+ if(record)recordFinish()
+ const {parts,id}=refit
+ if(work)(parts[id]??={}).cupWork=work
+ else if(parts[id])delete parts[id].cupWork
+ if(cabinProbe)cabinProbe.dirty=true
+ if(record)$('#undoFinish').disabled=false
+}
+function flossPanel(pad,v,e){
+ const r=refit,studio=e.floss,w=v.cupWork,drawings=cupDrawings()
+ const key=(a,label,on,attr='')=>button('refit',label,'sub','data-cmd="floss'+a+'" '+(on==null?'':'aria-pressed="'+on+'" ')+attr)
+ const dial=(k,title,min,max,unit=' mm')=>finishDial(k,title,min,max,1,w[k],1,unit)
+ const colour=(k,name)=>'<label class="finishLine">'+name+'<input type="color" id="floss'+k+'" value="'+w[k]+'"></label>'
+ const nav=(...choices)=>'<div class="refitNav periods">'+choices.join('')+'</div>'
+ const scroll=$('#shop.cupStitch .refitBody')?.scrollTop||0
+ const choices=drawings.map(o=>'<option value="'+o.id+'" '+(o.id===(studio.source??w?.source)?'selected':'')+'>'+
+  'Cup '+o.id+' · '+esc(o.room<0?'Stored':roomName(o.room))+'</option>').join('')
+ const palette=[...new Set([...(save.petalDyes||[]),...save.pets.flatMap(p=>p.skein||[])])].slice(-8)
+ const colors=k=>palette.length?'<div class="flossInks">'+palette.map((c,i)=>key('Tint','',null, 'aria-label="'+k+' thread '+c+'" data-tint="'+c+'" data-tone="'+k+'" style="background:'+c+'"')).join('')+'</div>':''
+ card('Cup to cushion',nav(...[...scatters.values()].map((p,i)=>key('Pick',['Window','Linen','Aft'][i],p.id===pad.id,'data-cushion="'+p.id+'" '+(r.parts[p.id]?.away?'disabled':''))))+
+  nav(...['front','detail','room'].map((k,i)=>key('View',['Front','Detail','Sofa'][i],studio.view===k,'data-view="'+k+'"')))+
+  '<div class="refitBody">'+(drawings.length?'<div class="flossSource"><select id="flossCup" aria-label="Cup drawing">'+choices+'</select>'+key('Trace',w?'Retrace':'Trace cup')+'</div>':'')+
+  (w?'<div class="flossDyes"><div>'+colour('light','Milk')+colors('light')+'</div><div>'+colour('dark','Cocoa')+colors('dark')+'</div></div>'+
+   '<div class="flossPair">'+dial('span','Size',68,370)+dial('turn','Rotation',-180,180,'°')+
+   dial('x','Across',-210,210)+dial('y','Height',-210,210)+'</div>'+
+   dial('grain','Stitch angle',-85,85,'°')+dial('weight','Line weight',58,176,'%')+
+   finishDial('pitch','Spacing',10,21,1,w.pitch,.1,' mm').replace('>'+Math.round(w.pitch*.1)+' mm','>'+(w.pitch*.1).toFixed(1)+' mm')+
+   nav(key('Centre','Centre'),key('Remove','Unpick'))+
+   '<small>Drag on the front to move. Retrace uses the latest drawing from the selected cup.</small>':'')+
+  nav(key('Cover','Cover & folds'),key('Light',cabinEvening()?'Daylight':'Evening'))+
+  '</div><small id="fitNote" role="status"></small><div class="refitFoot">'+
+  button('refit','Cancel','sub','data-cmd="cancel"')+
+  button('refit','Undo','sub','data-cmd="undo" id="undoFinish" '+(r.past.length?'':'disabled'))+
+  button('refit','Save','primary','data-cmd="save"')+'</div>','bespoke needle cupStitch')
+ $('#shop .refitBody').scrollTop=scroll
+ if($('#flossCup'))$('#flossCup').onchange=ev=>studio.source=+ev.target.value
+ for(const el of $('#shop').querySelectorAll('input')){
+  let began=false
+  el.onchange=el.onblur=()=>{began=false}
+  el.oninput=()=>{
+   const range=el.type==='range',k=range?el.dataset.prop:el.id.slice(5)
+   if(range)el.previousElementSibling.value=(k==='pitch'?(+el.value*.1).toFixed(1):el.value)+el.dataset.unit
+   flossChange({...r.parts[pad.id].cupWork,[k]:range?+el.value:el.value},!began)
+   began=true;flossRefresh()
+  }
+ }
+ flossRefresh()
+}
+function flossCommand(cmd,el,pad,e,v){
+ if(cmd==='flossOpen'&&!v.away){
+  if(e?.progress){needleHint('Finish the trail or choose Freehand first.');return true}
+  startNeedle(pad)
+  refit.needle.floss={view:'front'}
+  needleCard();return true
+ }
+ if(!e?.floss||!cmd.startsWith('floss'))return false
+ const f=e.floss,w=v.cupWork
+ if(cmd==='flossPick'){
+  const id=el.dataset.cushion
+  if(scatters.has(id)&&!refit.parts[id]?.away){refit.id=id;delete f.source}
+ }else if(cmd==='flossView')f.view=el.dataset.view
+ else if(cmd==='flossLight'){refit.evening=!cabinEvening();lighting()}
+ else if(cmd==='flossCover'){delete e.floss;needleCard();return true}
+ else if(cmd==='flossTrace'){
+  const o=cupDrawings().find(q=>q.id===+$('#flossCup').value)
+  if(!o)return true
+  const lines=structuredClone(o.still.cup.cupArt)
+  const size=Math.round(Math.min(.574*pad.width,.604*pad.height)*522)
+  const work={x:0,y:12,span:size,grain:-34,pitch:14,weight:100,turn:0,
+   light:'#fff1c8',dark:pad.j===1?'#2e4150':'#54332f',...w,source:o.id,lines}
+  flossChange(work)
+  f.view='front'
+ }else if(cmd==='flossCentre'&&w)flossChange({...w,x:0,y:0})
+ else if(cmd==='flossRemove'){flossChange(null);f.view='front'}
+ else if(cmd==='flossTint'&&w)flossChange({...w,[el.dataset.tone]:el.dataset.tint})
+ needleCard()
+ return true
+}
+function flossDrag(event,phase,pad,v,e){
+ if(e.floss.view!=='front'||!v.cupWork)return
+ if(phase==='lost'||phase==='up'){e.touch=null;return}
+ if(phase!=='down'&&e.touch?.id!==event.pointerId)return
+ aimRefit(event)
+ const uv=picker.intersectObject(pad.faces[0],false)[0]?.uv
+ if(!uv)return
+ if(phase==='down'){
+  if(e.touch)return
+  e.touch={id:event.pointerId,at:uv,work:v.cupWork}
+  event.target.setPointerCapture(event.pointerId)
+  return
+ }
+ const t=e.touch
+ const x=clamp(Math.round(t.work.x+574*pad.width*(uv.x-t.at.x)),-210,210)
+ const y=clamp(Math.round(t.work.y-604*pad.height*(uv.y-t.at.y)),-210,210)
+ if(x===v.cupWork.x&&y===v.cupWork.y)return
+ flossChange({...t.work,x,y},!t.started);t.started=true
+ for(const [k,n] of [['x',x],['y',y]]){
+  const field=$('#shop [data-prop='+k+']')
+  field.value=n;field.previousElementSibling.value=n+' mm'
+ }
+ flossRefresh()
 }
 
 // Botanical surfaces share the same atlas across all planters. Petioles,
@@ -161862,7 +162247,7 @@ function foamTask(){
   path:'M2 11h15v3q0 6-6 6H8q-6 0-6-6zM17 11h2a3 3 0 0 1 0 6h-3M6 8l4-1 8-5 1 2-9 4zM2 22h17',
   text:'Place a reading seat and pair a table in a side room. Sit down, lift a full coffee and choose Draw on foam. Draw a line in milk and another in cocoa, then Save & sip.',
   tip:'The drawing stays with this cup through refills. Finish a half cup or mint tea first. A coffee refill uses 0.25 L.',
-  actions:[['Rooms +',()=>backHome('rooms')],['Place seat',()=>coffeeProject('seat')],['Set table',()=>coffeeProject('table')],['Sit down',()=>coffeeProject('sit')]]}
+  actions:[['Rooms +',()=>backHome('rooms')],['Place seat',()=>coffeeProject('seat')],['Set table',()=>coffeeProject('table')],['Sit down',()=>coffeeProject('sit')],...(cupDrawings().length?[['Cup to cushion',()=>cabinJobs('cupFloss')]]:[])]}
 }
 function foamLengths(lines){
  const drawn=[0,0]
@@ -179268,7 +179653,8 @@ function oilBill(parts){
 }
 function oilCost(parts){
  const count=oilBill(parts).length
- return count?' · '+count+' flax':''
+ const thread=flossBill(parts)
+ return (count?' · '+count+' flax':'')+(thread?' · '+thread+' yarn':'')
 }
 function payForOil(parts){
  const bill=oilBill(parts)
@@ -181922,7 +182308,10 @@ function refitCommand(el){
   if(pruning&&shelfCutBlock())return tell(shelfCutBlock())
   if(r.smock&&cottonShortage())return tell(cottonShortage())
   if(sheafPlan(parts).batch!==sheafPlan(save.interiors||{}).batch&&!save.mint)return tell('Harvest a sprig of mint first.')
+  const bill=flossBill(r.parts),threadIssue=flossBlock(r.parts)
+  if(threadIssue)return tell(threadIssue)
   if(!orchidWaterReady(r.parts)||!payForOil(r.parts))return
+  if(bill)save.loom.yarn-=bill
   const dried=sheafCommit(parts)
   keepOxfordPair(r)
   const bloomReward=commitOrchid(r.parts)
@@ -181936,7 +182325,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -182077,7 +182466,7 @@ function refitCommand(el){
   if(!old)delete parts[key];else parts[key]=old
   const locked=keepLightView(key)
   if(!locked)r.lightView=null
-  const reshaping=r.needle?.plump&&scatters.has(key)&&!old?.away?r.needle:null
+  const reshaping=(r.needle?.plump||r.needle?.floss)&&scatters.has(key)&&!old?.away?r.needle:null
   if(inscribing()&&r.id!==key)refitView(fittingsByName.get(key).view)
   if(r.view==='slipCut'&&r.id!==key){r.etch=null;refitView(fittingsByName.get(key).view)}
   const switchRoom=fittingsByName.get(r.id).room!==fittingsByName.get(key).room
@@ -182599,6 +182988,7 @@ function refitLens(camera){
  if(refit?.view==='velvet')return velvetLens(camera)
  if(refit?.view==='landing')return landingLens(camera)
  if(keySong)return keySongLens(camera)
+ if(refit?.needle?.floss)return flossLens(camera)
  if(refit?.needle?.rub)return patinaLens(camera)
  if(refit?.needle?.plump)return plumpLens(camera)
  if(refit?.view==='faceplate')return shoeLens(camera)
