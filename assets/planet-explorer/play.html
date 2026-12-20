@@ -1516,6 +1516,19 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop .folioTools .refitNav button{padding:0 5px;font-size:13px}
 #shop .folioTools .refitNav button[aria-pressed=true]{background:#385651;border-color:#9cd1b8}
 #shop .folioTools #pressHint{display:block;line-height:1.32;margin:6px 0}
+#shop:has(#specimenTools:not([data-view=""]))>.refitNav,
+#shop:has(#specimenTools:not([data-view=""])) .refitBody>:is(.tiny,.finishLine,#pictureLight):has(~ #specimenTools),
+#specimenTools:not([data-view=""])>:is(.entryTitle,:has(#paperTint)),
+#specimenTools[data-view=bloom] .mountDials,
+#specimenTools[data-view=base] .petalDials{display:none}
+#shop #specimenTools:not([data-view=""]) .refitNav{margin:4px 0}
+#shop #specimenTools:not([data-view=""]) .refitNav button[aria-pressed=true]{background:#a9e7dc;color:#102720}
+#shop #specimenTools:not([data-view=""]) .dial{margin-top:6px}
+#shop #specimenTools:not([data-view=""]) .dial input{height:19px}
+@media(max-width:700px){
+ #shop #specimenTools:not([data-view=""]) .refitNav button{min-height:32px}
+ #shop #specimenTools:not([data-view=""]) #pressHint{font-size:12px}
+}
 
 #shop #pictureLight{margin:9px 0;padding:0 10px;border:1px solid #d1ae783d;border-radius:10px;background:#d1ae7809}
 #shop #pictureLight summary{cursor:pointer;color:#f5d7ac;line-height:36px;font-size:14px}
@@ -84725,8 +84738,7 @@ async function boardCabin(welcome=false){
   for(const label of cabinAssembly(dressed))await step(label)
   enterCabin(true)
   if(welcome)boardBearing()
-  await step('Lighting the cabin')
-  await prepareDeckPrograms()
+  await prepareDeckPrograms(step('Lighting the cabin'))
   await step('Bringing the view into focus')
   boarding=false
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -93005,7 +93017,7 @@ function homeAction(a,el){
  case 'postBox':openApp('mail');break
  case 'passageDesign':
  case 'arrangeFolio':
- case 'foliage':
+ case 'foliage':viewBefore=snapshot();openRefit(el.userData.finish);break
  case 'wardrobeBay':tailor(el.userData.slot);break
  case 'linenDrawer':viewBefore=snapshot();openRefit('bedroom:trim');showLinenDrawer();break
  case 'croft':openCroft(el.userData.bed);break
@@ -101511,33 +101523,136 @@ function folioStems(side,v){
   {x:side*173,y:668,kind:side<0?0:1,tint:side<0?'#efb159':'#f8dcbd',size:82,turn:59}
  ]
 }
-// Inked stems and individually veined leaves cast a fine shadow on rag paper.
-function folioBranch(c,s,j,dark){
- const random=seed(71+j),x=s.x+384,y=s.y
- const x0=384+29*(j-1),y0=1077-j*12
- const sway=(j===1?-1:1)*73
- const leaf=dark?'#9fac87':'#556341'
+// Crimped margins and folds run outwards along the vascular lines.
+// Work in the local plane of the flower. Its dried surface and tears
+// follow it when turned, resized or moved to a darker sheet.
+function pressMembrane(c,s){
+ const source=c.getImageData(0,0,512,512).data,image=c.createImageData(512,512)
+ const r=seed(parseInt(s.tint.slice(1),16)+s.kind*512)
+ const phase=r()*tau,core=[23,21,35,14][s.kind]*1.88,open=(s.opening??65)*.01
+ const riffle=new Float32Array(1024)
+ for(let i=0;i<1024;i++)riffle[i]=r()-.5
+ for(let y=10;y<502;y++)for(let x=10;x<502;x++){
+  const dx=x-256,dy=y-256,d=Math.sqrt(dx*dx+dy*dy)
+  if(d>248)continue
+  const u=d/218,a=Math.atan2(dy,dx)+phase
+  const ripple=Math.sin(a*27+u*3)*Math.cos(a*6+u*2)
+  const crease=a*41+1.5*ripple+2*u+Math.sin(a*13+u*7)
+  const rib=Math.sin(crease),fine=Math.sin(crease*3.2+rib+u*4)
+  const fleck=riffle[Math.floor(a*157)&1023]
+  const edge=u*(3.2*rib+1.7*fine+3*fleck+2.9*ripple)
+  const turn=(.012+.007*open)*Math.sin(7*a+u*4)+.004*rib
+  const scale=1+edge/218
+  const sx=256+Math.round(dx*scale+dy*turn),sy=256+Math.round(dy*scale-dx*turn)
+  const j=4*(sy*512+sx),i=4*(y*512+x)
+  if(!source[j+3])continue
+  const v=r()-.5
+  const dry=Math.max(0,u-.69)*2
+  const pale=dry*(.53+.38*fine+.24*fleck)+.1*ripple
+  const fold=.91+.094*rib+.066*ripple+.045*fine+.083*fleck+.085*v
+  const lip=Math.max(0,rib+.44*fine-.75)*u
+  const shade=T.MathUtils.smoothstep(d,core*.77,core+26)
+  const stain=1-.19*Math.exp(-(((d-core-6)/13)**2))
+  const value=stain*((1-shade)*(1+.32*v)+shade*fold)
+  const light=shade*(12*pale+38*lip+3*v)
+  image.data[i]=source[j]*value+light*1.4
+  image.data[i+1]=source[j+1]*value+light
+  image.data[i+2]=source[j+2]*value+light*.69
+  image.data[i+3]=source[j+3]
+ }
+ c.putImageData(image,0,0)
+}
+// A specimen casts one soft silhouette. In particular, neither the fine
+// veins nor the hundreds of pollen grains cast shadows through the flower.
+// Keep one transparent plate per stem, independent of placement and scale.
+function mountSpecimen(p,s,i){
+ const {c}=p
+ const plates=p.plates??=[]
+ const stamp=JSON.stringify([s.kind,s.tint,s.rim,s.border,s.lip,s.spots,s.opening])
+ let plate=plates[i]
+ if(plate?.stamp!==stamp){
+  const t=plate?.t||Object.assign(document.createElement('canvas'),{width:512,height:512}).getContext('2d',{willReadFrequently:true})
+  t.clearRect(0,0,512,512)
+  printPressing(t,{bloom:s,foil:'#926c42'},256,256,1.88)
+  pressMembrane(t,s)
+  plate=plates[i]={stamp,t}
+ }
  c.save()
- c.shadowColor='#1a110d60';c.shadowOffsetX=3;c.shadowOffsetY=6;c.shadowBlur=6
- c.beginPath();c.moveTo(x0,y0);c.quadraticCurveTo(x0+sway,(y0+y)/2,x,y)
- c.strokeStyle=leaf;c.lineWidth=5;c.stroke()
- for(let i=0;i<6;i++){
-  const t=.107+i*.119,u=1-t
-  c.save();c.translate(u*u*x0+2*u*t*(x0+sway)+x*t*t,u*y0+t*y)
-  c.rotate((i%2?-1:1)*(.41+.54*random()))
-  const k=(.6+random()*.5)*(y0-y)/680
-  c.scale(k,k)
+ c.translate(384+s.x,s.y);c.rotate(s.turn*pi/180)
+ const d=256*s.size/188
+ c.shadowColor='#1c10099c';c.shadowOffsetX=2;c.shadowOffsetY=4;c.shadowBlur=5
+ c.drawImage(plate.t.canvas,-d,-d,d*2,d*2)
+ c.restore()
+}
+// Quadratic centreline in paper coordinates. Mounting strips cross the
+// local tangent, so turning a flower never changes the pinning angle.
+function folioBranch(c,s,j,dark){
+ const rnd=seed(71+j),x=s.x+384,y=s.y
+ const x0=384+29*(j-1),y0=1077-j*12
+ const bend=s.bend??(j===1?-73:73),len=y0-y
+ const stem=dark?'#afa974':'#705936'
+ const path=t=>x0+2*bend*t*(1-t)+(x-x0)*t*t
+ const slope=t=>Math.atan2(2*(bend*(1-2*t)+(x-x0)*t),len)
+ c.save()
+ c.beginPath();c.moveTo(x0,y0);c.quadraticCurveTo(x0+bend,(y0+y)/2,x,y)
+ c.shadowColor='#1a110d77';c.shadowOffsetX=2;c.shadowOffsetY=3;c.shadowBlur=3
+ c.strokeStyle=stem;c.lineWidth=6;c.stroke()
+ c.shadowColor='transparent'
+ c.strokeStyle='#fff0a477';c.lineWidth=1.7;c.stroke()
+ const n=s.leaves??6
+ for(let i=0;i<n;i++){
+  const t=.17+i*.62/n,a=path(t),b=y0-len*t
+  const dir=i%2?-1:1
+  const tilt=slope(t)*.44+dir*(.51+.54*rnd())
+  const k=(.7+rnd()*.37)*Math.min(1.13,len/666,(b-145)/159,(350-Math.abs(a-384))/154)
+  if(k<=.06)continue
+  c.save();c.translate(a,b);c.rotate(tilt);c.scale(k,k)
   c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-23,-43,-34,-96,6,-161)
-  c.bezierCurveTo(9,-119,61,-85,0,0);c.fillStyle=i%2?leaf:dark?'#778e78':'#75815c';c.fill()
-  c.clip();c.shadowColor='transparent';c.strokeStyle='#eee1a785';c.lineWidth=1.3
-  c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(3,-98,6,-161)
-  for(let n=0;n<17;n++){
-   const v=-8-n*8
-   c.moveTo(-v*.037,v);c.lineTo((n%2?-1:1)*34,v-48)
+  c.bezierCurveTo(9,-119,61,-85,0,0)
+  const blade=c.createLinearGradient(-28,0,30,0)
+  blade.addColorStop(0,dark?'#7d744c':'#63572b')
+  blade.addColorStop(.46,dark?'#bdb581':i%2?'#80814c':'#9b9659')
+  blade.addColorStop(.55,dark?'#8a925b':'#596035')
+  blade.addColorStop(1,dark?'#d4bd7f':'#ad8949')
+  c.fillStyle=blade;c.shadowColor='#2919096e';c.shadowOffsetY=2;c.shadowBlur=3;c.fill()
+  c.clip();c.shadowColor='transparent';c.strokeStyle='#fff0ad99';c.lineWidth=1.6
+  c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(3,-98,6,-161);c.stroke()
+  for(let side of [-1,1]){
+   c.lineWidth=.86;c.strokeStyle=side<0?'#fff0b276':'#20120071'
+   c.beginPath()
+   for(let u=8;u<144;u+=9){
+    const mid=u*.037
+    c.moveTo(mid,-u);c.quadraticCurveTo(mid+side*14,-u-8,side*34,-u-52)
+   }
+   c.stroke()
   }
-  c.stroke();c.restore()
+  c.restore()
  }
  c.restore()
+ return ()=>{
+  const t=(s.tie??9)/100
+  if(!t)return
+  c.save();c.translate(path(t),y0-t*len);c.rotate(slope(t))
+  c.shadowColor='#12090368';c.shadowOffsetY=1.5;c.shadowBlur=2
+  const tape=c.createLinearGradient(-29,0,29,0)
+  for(const [pos,hue] of [[0,'#e6d6adcc'],[.36,'#e6d5abcc'],[.44,'#a18a5eca'],[.51,'#fdf5dbee'],[.6,'#d3bb89da'],[1,'#fff5daaa']])tape.addColorStop(pos,hue)
+  c.fillStyle=tape;c.fillRect(-29,-8,58,16)
+  c.shadowColor='transparent';c.fillStyle='#fffde4aa';c.fillRect(-29,-8,58,1)
+  c.fillStyle='#604c3940';c.fillRect(-29,7,58,1)
+  c.restore()
+ }
+}
+// Reuse the dry paper between sheets and across edits. The caption, ink
+// contrast, specimen shadows and clipping still follow the player's design.
+let folioFibres
+function fibreSheet(){
+ if(folioFibres)return folioFibres
+ const c=canvas(768,1408),r=seed(183)
+ for(let i=0;i<24000;i++){
+  c.fillStyle=i%2?'#371c0a1e':'#ffffff28'
+  c.fillRect(r()*768,r()*1408,1+r()*3,1.5)
+ }
+ return folioFibres=c.canvas
 }
 function composeFolio(p,v){
  const {c,side,map}=p,stems=folioStems(side,v)
@@ -101548,21 +101663,14 @@ function composeFolio(p,v){
  const dark=new T.Color(paper).getHSL({}).l<.29
  const ink=dark?'#f6e7c6':'#453a2b'
  c.fillStyle=paper;c.fillRect(0,0,768,1408)
- const rand=seed(183)
- for(let i=0;i<24000;i++){
-  c.fillStyle=i%2?'#371c0a1e':'#ffffff28'
-  c.fillRect(rand()*768,rand()*1408,1+rand()*3,1.5)
- }
+ c.drawImage(fibreSheet(),0,0)
  c.strokeStyle=ink;c.lineWidth=1.5;c.strokeRect(29,65,710,1278)
  c.fillStyle=ink;c.textAlign='center';c.font='24px Georgia'
  c.fillText('H E R B A R I U M      /      '+(side<0?'I I':'I'),384,127)
  c.save();c.beginPath();c.rect(32,140,704,973);c.clip()
- stems.forEach((s,i)=>folioBranch(c,s,i,dark))
- for(const s of stems){
-  c.save();c.shadowColor='#160d0775';c.shadowOffsetX=4;c.shadowOffsetY=9;c.shadowBlur=10
-  printPressing(c,{bloom:s,foil:'#916335',turn:s.turn,spread:s.size},384+s.x,s.y,1)
-  c.restore()
- }
+ const strips=stems.map((s,i)=>folioBranch(c,s,i,dark))
+ for(const press of strips)press()
+ stems.forEach((s,i)=>mountSpecimen(p,s,i))
  c.restore()
  c.fillRect(88,1133,592,2);c.font='italic 58px Georgia'
  c.fillText(v.caption?.trim()||(side<0?'Afterglow':'First light'),384,1220,599)
@@ -101579,24 +101687,49 @@ function passageControls(id,v,btn){
   '<div class="folioTools"><label class="finishLine">'+caption+'<input aria-label="'+caption+'" type="color" id="glow" data-key="'+(night?'nightGlow':'glow')+'" value="'+glow+'"></label></div>'+
   finishDial(night?'nightPower':'power','Brightness',0,150,1,power,1,'%')
 }
+function specimenLens(camera){
+ const r=refit,p=herbarium.get(r.id),i=r.floret??0
+ const stem=folioStems(p.side,r.parts[r.id]||{})[i]
+ // Freeze the lens during a drag. The ray and the paper must stay in
+ // the same reference frame until the pointer leaves the glass.
+ const hit=r.pick
+ const s=hit?.petal===i?(hit.heldStem??=stem):stem
+ const y=r.magnify==='base'?Math.min(950,s.y*.24+788):s.y
+ const x=r.magnify==='base'?.18*s.x:s.x
+ const centre=p.sheet.localToWorld(V(.647*x/768,(.5-y/1408)*1.189,0))
+ centre.sub(cabinEye.position).applyQuaternion(new T.Quaternion().setFromEuler(
+  new T.Euler(cabinPose.pitch,cabinPose.yaw,0,'YXZ')).invert())
+ const b=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const w=Math.max(140,phone?innerWidth:b.left),h=Math.max(132,(phone?b.top:innerHeight)-90)
+ const distance=Math.max(.1,-centre.z)
+ const px=Math.min(w,h)/(r.magnify==='base'?.54:.44)
+ camera.fov=360/pi*Math.atan(innerHeight*.5/px/distance)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2+centre.x*px,(innerHeight-h)/2-90-centre.y*px,innerWidth,innerHeight)
+}
+function floretValues(s,i){
+ return {leaves:6,bend:i===1?-73:73,tie:9,...s}
+}
 function passageOptions(id,v,select,btn){
  const p=herbarium.get(id)
  const entry=(key,label,hint)=>'<label class="finishLine entryTitle">'+label+'<input type="text" id="caseTitle" data-key="'+key+'" maxlength="22" placeholder="'+hint+'" value="'+esc(v[key]||'')+'"></label>'
  const lights=passageControls(id,v,btn)
  if(!p)return (id==='passage'?'<div class="folioTools">'+entry('title','Passage name','Aster')+'</div>':'')+lights
- const stems=folioStems(p.side,v),i=refit.floret??0,s=stems[i]
+ const stems=folioStems(p.side,v),i=refit.floret??0,s=floretValues(stems[i],i)
  const dial=(key,label,min,max,unit='')=>'<label class="dial">'+label+' <output>'+s[key]+unit+'</output><input aria-label="'+label+'" data-floret="'+key+'" type="range" min="'+min+'" max="'+max+'" step="1" value="'+s[key]+'" data-unit="'+unit+'"></label>'
  const menu={'-1':'Original · '+flowerNames[folioStems(p.side,{})[i].kind]}
  const list=flowerChoices(s.grown?{bloom:s}:{})
  list.forEach((b,index)=>menu[index]=flowerLabel(b))
  const chosen=s.grown?list.findIndex(b=>sameFlower(b,s)):-1
  return '<details id="pictureLight"'+(refit.pictureLight?' open':'')+'><summary>Picture lamp · '+(cabinEvening()?'Evening':'Day')+'</summary>'+lights+'</details>'+
-  '<div class="folioTools">'+entry('caption','Title',p.side<0?'Afterglow':'First light')+
+  '<div class="folioTools" id="specimenTools" data-view="'+(refit.magnify||'')+'">'+entry('caption','Title',p.side<0?'Afterglow':'First light')+
   '<label class="finishLine">Paper<input type="color" id="paperTint" value="'+(v.paper||'#e1d7ba')+'"></label>'+
   '<div class="refitNav">'+stems.map((a,j)=>'<button class="sub" data-stalk="'+j+'" aria-pressed="'+(i===j)+'"><span style="color:'+a.tint+'">●</span> Stem '+(j+1)+'</button>').join('')+'</div>'+
+  '<div class="refitNav">'+[['','Sheet'],['bloom','Petals'],['base','Mount']].map(([k,label])=>'<button class="sub" data-specimen="'+k+'" aria-pressed="'+((refit.magnify||'')===k)+'">'+label+'</button>').join('')+'</div>'+
   '<label class="finishLine">Flower '+select('caseFlower',menu,String(chosen),'Pressed flower')+'</label>'+
   '<small id="pressHint" role="status">'+(list.length?'Drag flowers on the sheet. Save a homegrown bloom to share a cutting via StarMail.':'Harvest the window garden for new flowers. Drag the three blooms to arrange them.')+'</small>'+
-  dial('x','Across',-275,275)+dial('y','Down',220,979)+dial('size','Petal size',55,145,'%')+dial('turn','Turn',-180,180,'°')+
+  '<div class="mountDials">'+dial('bend','Stem bend',-230,230)+dial('leaves','Leaf count',0,9)+dial('tie','Tape height',0,65,'%')+
+  '<small>Set tape height to zero for a loose stem.</small></div>'+
+  '<div class="petalDials">'+dial('size','Petal size',55,145,'%')+dial('turn','Turn',-180,180,'°')+dial('x','Across',-275,275)+dial('y','Down',220,979)+'</div>'+
   '</div><div class="tiny">Backing fabric</div>'
 }
 function wirePassage(id,v){
@@ -101619,6 +101752,12 @@ function wirePassage(id,v){
   $('#fitNote').textContent='Choose the light for each period. The cabin switch and local schedule recall both settings.'
   return
  }
+ for(const b of home.querySelectorAll('[data-specimen]'))b.onclick=()=>{
+  refit.magnify=b.dataset.specimen
+  refitView(id)
+  refitPanel()
+ }
+ if(refit.magnify)$('#shop h3').textContent=p.side<0?'Starboard herbarium':'Port herbarium'
  const lamp=$('#pictureLight')
  lamp.ontoggle=()=>{if(refit&&lamp.isConnected)refit.pictureLight=lamp.open}
  for(const b of home.querySelectorAll('[data-stalk]'))b.onclick=()=>{refit.floret=+b.dataset.stalk;refitPanel()}
@@ -101646,7 +101785,7 @@ function setFloret(patch,began){
   hint.textContent='Stem '+(i+1)+' · '+flowerNames[next.kind]+' · '+(next.grown?'Window garden':'Ship collection')
  }
  for(const input of home.querySelectorAll('[data-floret]')){
-  input.value=stems[i][input.dataset.floret]
+  input.value=floretValues(stems[i],i)[input.dataset.floret]
   input.previousElementSibling.value=input.value+input.dataset.unit
  }
  return began
@@ -101693,6 +101832,7 @@ function exchangeCard(){
   life.cuttings??={}
   life.cuttings[k]=bloom.tint
   life.jobs.push('cutting'+k)
+  recognisePressings()
   save.seeds++;save.loom.dye++
   const hue=returnPigments[k]
   if(!life.flowers.includes(hue))life.flowers.push(hue)
@@ -108148,6 +108288,9 @@ function splitCupClaims(jobs,parts){
  if(bouquetPrinted(parts))jobs.push('petalTrail')
  else jobs[i]='petalTrail'
 }
+function recognisePressings(){
+ if(!life.jobs.includes('pressedPost')&&[0,1,2].every(i=>life.jobs.includes('cutting'+i)))life.jobs.push('pressedPost')
+}
 function lifeDefaults(){
  life=save.life??={}
  life.nursery??=starterPots()
@@ -108181,6 +108324,7 @@ function lifeDefaults(){
  const shared=life.jobs.indexOf('lastLight')
  if(shared!==-1&&life.albumStars>0&&!life.jobs.includes('albumStar'))life.jobs[shared]='albumStar'
  // Notes were originally stored in newest-first order without IDs.
+ recognisePressings()
  life.nextNote??=1
  for(const entry of life.notes)entry.id??=life.nextNote++
 }
@@ -109046,6 +109190,11 @@ function homeProjects(){
    text:'Use a flower or pet yarn colour on either cord. Tap a crossing to change which strand runs over the other or make a twin bar. Wear both boots.',
    tip:trimSamples().length?'Look under Flowers & yarn. The colours can be used again.':'Harvest at the window garden for your first pair of colours.',
    actions:[['Deck boots',()=>backHome('bootFitting')],['Window garden',()=>backHome('garden')]]},
+  {id:'pressedPost',name:'Pressed post',place:'Window garden · Herbarium · StarMail',prize:'1 seed, dye and parent colour per species',
+   path:'M3 5h18v15H3zM3 7l9 7 9-7M4 19l6-6m4 0 6 6M12 10Q6 8 8 3q4 0 4 7 0-7 5-8 0 6-5 8',
+   text:'Grow an Iceland poppy, a cosmos and a coneflower. Save a harvested bloom on either sheet, then send Ren a cutting in StarMail. Keep the flower on your wall.',
+   tip:flowerNames.map((name,i)=>(life.jobs.includes('cutting'+i)?'✓ ':'')+name).join(' · ')+'. '+(availableCuttings().size?'A cutting is ready to send.':'Pick a stem, shape its curve and set the paper tape under Mount.'),
+   actions:[['Window garden',()=>backHome('garden')],['Starboard sheet',edit('starFolio')],['Port sheet',edit('portFolio')],['StarMail',()=>openApp('mail')]]},
   {id:'glassGarden',name:'Botanical glass',place:'Window garden · Ceiling lights',prize:'1 seed + 1 dye',
    path:'M3 7h18v10H3zM5 9v6m14-6v6M12 12c-8-3 3-8 0 0 8-3 3 8 0 0-3 8-8-3 0 0z',
    text:'Print two designs on the same ceiling lamp, including a pressed flower. Save your glass to earn a seed and a dye.',
@@ -170181,6 +170330,7 @@ function recordFinish(){
  const pull=r.burnish&&r.id==='drawerMetal'?[r.pullIndex,structuredClone(r.parts.grip)]:null
  r.past.push([r.id,structuredClone(r.parts[r.id]),r.evening,r.floorTool&&[r.floorTool,selectedPlank().key],r.caseKey,pull,r.id==='shelfTrim'?r.plateIndex??0:null,r.id==='slats'&&inBoardView()?r.panel:null,r.id===cupID&&r.awayCup,r.id===bowlID?[r.stemSlot??2,r.bowlTab]:null])
  if(r.id==='kitchen:pull'&&r.burnish)r.past.at(-1).galleyRow=r.burnish.row
+ if(herbarium.has(r.id))r.past.at(-1).floret=r.floret??0
  if(r.id==='seedCase')r.past.at(-1).seedIndex=r.seedIndex
  if(r.id==='filterLight')r.past.at(-1).foot=r.foot
  if(r.id==='osier')r.past.at(-1).basketIndex=r.basketIndex
@@ -170284,6 +170434,10 @@ function changeFinish(patch){
   Object.assign(style,patch)
   aimWalkLights()
   if(refit.view==='walkDetail'&&patch.suspension!=null)walkLightView(refit.view)
+  return
+ }
+ if(herbarium.has(id)&&Object.keys(patch).every(k=>['caption','paper','stems'].includes(k))){
+  composeFolio(herbarium.get(id),Object.assign(style,patch))
   return
  }
  if(id==='passage')splitPassageLight(style,patch)
@@ -170466,7 +170620,7 @@ function keepLightView(id){
  return refit.lightView&&lightControl(id)&&lightControl(refit.id)
 }
 function fitSelection(id,focus=false){
- if(id!==refit.id){refit.joinPage=null;refit.joinLift=false}
+ if(id!==refit.id){refit.magnify='';refit.joinPage=null;refit.joinLift=false}
  if(refit.pleats&&id!==borderPart){refit.pleats=null;slideBedDrapes(0)}
  if(id!=='filterLight')refit.foot=null
  if(id!=='pathLight')refit.stepMap=false
@@ -171357,6 +171511,7 @@ function refitCommand(el){
  else if(cmd==='undo'){
   if(!past.length)return
   const step=past.pop()
+  if(step.floret!=null)r.floret=step.floret
   if(step.basketIndex!=null)r.basketIndex=step.basketIndex
   if(step.rib!=null)r.rib=step.rib
   if(step.lampIndex!=null)r.lampIndex=step.lampIndex
@@ -171788,6 +171943,7 @@ function chooseFitting(e){
 }
 function refitLens(camera){
  if(refit?.oak)return oakLens(camera)
+ if(refit?.magnify&&herbarium.has(refit.id)&&$('#shop'))return specimenLens(camera)
  if(refit?.burnish&&refit.id==='kitchen:pull'){
   const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
   const w=small?innerWidth:b.left,h=Math.max(120,(small?b.top:innerHeight)-92)
@@ -190723,7 +190879,10 @@ function tendBayFinishes(){
 // On Metal even a nominally asynchronous link check can wait for the
 // entire submitted queue. Keep the target and all scene state local to
 // each batch. The final room still uses the full set of materials.
-async function prepareDeckPrograms(){
+async function prepareDeckPrograms(firstPaint){
+ // Install the reading shelf receivers before collecting material keys.
+ // The shadow texture itself is still refreshed whenever the shelf moves.
+ updateShelfLight()
  const wings=new Set(Object.values(bayModels))
  const current=bayAt(cabinEye.position.z)
  if(current)wings.delete(bayModels[save.rooms[current-1]])
@@ -190737,7 +190896,17 @@ async function prepareDeckPrograms(){
   for(const child of m.children)visit(child)
  }
  visit(deck)
+ // The window dresses the wearer only during its reflection pass.
+ // Include both the shirtsleeves above and the actual reflected kit.
+ if(explorer.root.visible&&!explorer.kit?.helmet.visible){
+  try{
+   showSurveyKit(true)
+   visit(explorer.root)
+  }finally{showSurveyKit(false)}
+ }
  const bar=$('#launch progress'),pending=new Set()
+ const parallel=renderer.extensions.has('KHR_parallel_shader_compile')
+ if(!parallel)await firstPaint
  deck.onBeforeRender(renderer,deck,cabinEye)
  for(let i=0;i<parts.length;){
   const target=renderer.getRenderTarget()
@@ -190746,7 +190915,8 @@ async function prepareDeckPrograms(){
    const group={
     traverseVisible(){}, // Three gathers all lights from the target deck.
     traverse(fn){
-     const max=renderer.info.programs.length+18,until=performance.now()+44
+     const lead=parallel&&!i
+     const max=renderer.info.programs.length+(lead?60:18),until=performance.now()+(lead?108:44)
      do{fn(parts[i++])}while(i<parts.length&&renderer.info.programs.length<max&&performance.now()<until)
     }
    }
@@ -190756,7 +190926,10 @@ async function prepareDeckPrograms(){
    }
   }finally{renderer.setRenderTarget(target)}
   bar.value=7+.8*i/parts.length
-  await new Promise(requestAnimationFrame)
+  if(firstPaint&&parallel){
+   await firstPaint
+   firstPaint=null
+  }else await new Promise(requestAnimationFrame)
  }
  const total=pending.size
  while(pending.size){
