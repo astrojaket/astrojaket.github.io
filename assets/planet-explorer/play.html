@@ -952,6 +952,8 @@ nav svg{width:21px;height:21px}
 #shop.piece .refitFoot button{flex:auto;padding:0 7px;font-size:12px}
 #shop.piece #pieceSave{padding:0 9px}
 #shop.piece [data-piece=space]{flex:2;white-space:nowrap}
+.pieceWalk{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+#shop.piece .pieceWalk button{min-height:35px;padding:0 10px;font-size:12px;color:var(--mint);border:1px solid #8ddcca55}
 #pieceHint{color:#bbcec9;font-size:12px;min-height:32px;line-height:16px}
 #pieceHint.warning{color:#ffb291}
 #shop.piece button:disabled{opacity:.43}
@@ -84904,7 +84906,11 @@ function decorate(){
  applyRoom()
 }
 function cancelPreview(){
- if(typeof refit!=='undefined'&&refit?.walkPreview)refit=refit.walkPreview.editor
+ if(typeof refit!=='undefined'&&refit?.walkPreview){
+  const w=refit.walkPreview
+  if(w.piece)draft=w.piece.editor
+  refit=w.editor||null
+ }
  if(typeof checkDraft!=='undefined'&&checkDraft){checkDraft=null;applySofaWeight(0)}
  if(keySong)closeQuietKeys()
  if(wayEdit)closeWayCase()
@@ -114535,10 +114541,56 @@ function furnishInspector(o,price,commit,back){
   }
  }
  draft.resize=()=>{if(bench||moon||page==='move'||page==='service'||page==='shelf'||page==='pull'||o.vessel||pouf||rest||planter||display){draft.grip=null;tufts?.restore();display?.restore();camera()}}
+ // Use the installed mesh for both views, with no temporary writes to
+ // life.furniture. Autosave can run throughout the walk.
+ function walkPiece(){
+  const issue=blocked()
+  if(issue)return refresh()
+  const editor=draft,close=snapshot(),scroll=$('.refitBody').scrollTop,evening=!!cabinEvening()
+  const saved=life.furniture.find(q=>q.id===o.id)
+  const cost=price?price+' CR':bench&&!saved?'1 dye':saved?'Owned':'Free'
+  rememberTrial();reveal()
+  stopKnitPreview();stopPump()
+  editor.workLamp?.removeFromParent();editor.workLamp=null
+  editor.artMove?.restore();editor.tufts?.restore()
+  editor.guide?.dispose();editor.service?.dispose()
+  editor.guide=editor.service=editor.grip=null
+  const piece={editor,cost,apply(previous){
+   const item=previous?saved:o
+   g.visible=!!item&&item.room>=0
+   if(g.visible)locate(g,structuredClone(item))
+   if(cabinProbe)cabinProbe.dirty=true
+  },resume(){
+   locate(g,o);g.visible=true
+   if(cabinProbe)cabinProbe.dirty=true
+   lighting();paint()
+  }}
+  const walkPreview={piece,close,scroll,saved:false}
+  draft=null
+  refit={walkPreview,id:'couch',view:'front',evening,parts:structuredClone(save.interiors||{})}
+  keys.clear();drag=cursor=focusItem=pressStart=null
+  // Approach recessed mounts from the open end, clear of the tall
+  // cabinets between the entrance and the window.
+  const galleyDoor=save.rooms[o.room-1]==='kitchen'&&o.z<3
+  const x=0,z=galleyDoor?1.84:o.room?clamp(o.z+(o.z<3?-.72:.85),.57,5.46):o.z+(o.z<0?.58:-1.32)
+  const h=o.kind==='saturn'?1.48:light?.height?light.height*placementScale(o):(rest||pouf) ? .42 : bench ? .96 : .69
+  faceRoom(o.room,x,1.61,z,Math.atan2(x-o.x,z-o.z),Math.atan2(h-1.61,Math.hypot(x-o.x,z-o.z)))
+  walkPreview.entry=snapshot()
+  const spot=editor.walkSpot
+  if(spot&&spot.room===o.room&&spot.x===o.x&&spot.z===o.z&&walkable(spot.p.x,spot.p.z))returnTo(spot)
+  displayFinishWalk(walkPreview)
+ }
+ function contentIssue(){
+  return tea&&teaIssue(o,tea)||o.sow&&bowerBlend(o).issue
+ }
+ function blocked(issue=contentIssue()){
+  return issue||(pouf&&reservedPouf()?.id===o.id?'Call your companion down before moving this pouf.':obstruction(o))
+ }
  function refresh(){
   planter?.update()
-  const issue=tea&&teaIssue(o,tea)||o.sow&&bowerBlend(o).issue
-  const reason=issue||obstruction(o)||(bench?benchCost(o):'')
+  const issue=contentIssue(),unsafe=blocked(issue)
+  const reason=unsafe||(bench?benchCost(o):'')
+  $('[data-piece=walkPreview]').disabled=!!unsafe
   $('[data-piece=plan]').disabled=!!issue
   draft.service?.mark()
   draft.guide?.show(o,reason)
@@ -114695,7 +114747,7 @@ function furnishInspector(o,price,commit,back){
   camera()
   const views=cart&&page==='finish'?'<span class="poufActions">'+cmd('cartDetail',cartDetail?'Whole':'Flask')+'</span>':page==='pleat'?'<span class="poufActions">'+cmd('shadeView',wideShade?'Detail':'Room')+'</span>':page==='badge'?'<span class="poufActions">'+cmd('badgeLens',badge.close?'Whole':'Detail')+'</span>':page==='move'?'<span class="poufActions">'+cmd('viewHeight',standing?'Above':'Eye level')+'</span>':display&&page!=='keycaps'?'<span class="poufActions">'+cmd('closer',display.close?'Whole':'Detail')+'</span>':page==='stems'&&planter.canInspect()?'<span class="poufActions">'+cmd('detail',draft.potDetail?'Whole plant':'Close up')+'</span>':(pouf||rest)&&page!=='move'?'<span class="poufActions">'+cmd('inspectSide','Side')+cmd('inspectTop','Seat')+'</span>':''
   card(esc(pieceName(o))+views,'<div class="refitNav">'+(bench?cmd('cuttings','Pots')+cmd('irrigate','Water')+cmd('inlay','Inlay'):'')+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend'):'')+(pouf?cmd('stitches','Knit')+cmd('sew','Sew')+cmd('badge','Tag')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting'):'')+cmd('move','Move')+(bench||draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+(moon?cmd('dial','Dial'):'')+(light?.pull?cmd('pleat','Shade')+cmd('pull','Pull'):'')+'</div>'+
-   '<div class="refitBody">'+content()+'</div><small id="pieceHint" role="status"></small>'+
+   '<div class="refitBody">'+content()+'</div><div class="pieceWalk"><small id="pieceHint" role="status"></small>'+cmd('walkPreview','Room view')+'</div>'+
    '<div class="refitFoot">'+cmd('plan','Plan')+cmd('undo','Undo')+cmd('redo','Redo')+
    '<button id="pieceSave" class="primary">Confirm'+(bench&&!life.furniture.some(p=>p.id===o.id)?' · 1 dye':'')+(price?' · '+price+' CR':'')+'</button></div>','bespoke piece')
   $('[data-piece='+page+']').setAttribute('aria-pressed','true')
@@ -114734,6 +114786,7 @@ function furnishInspector(o,price,commit,back){
   }
   for(const el of home.querySelectorAll('[data-piece]'))el.onclick=()=>{
    const k=el.dataset.piece
+   if(k==='walkPreview')return walkPiece()
    if(k==='cartDetail'){cartDetail=!cartDetail;return paint()}
    if(k==='faceAisle'&&(cart||bench)){remember();o.angle=o.x>0?3:1;snapMount(o);locate(g,o);return paint()}
    if(k==='measure'){
@@ -116776,7 +116829,7 @@ function refreshDecor(){
 }
 function arrange(){
  if(mode!=='cabin')enterCabin()
- const items=life.furniture.map(o=>tap(esc(pieceName(o))+' · '+(o.room<0?'Stored':roomName(o.room)),()=>planner({...o,room:o.room<0?bayAt(cabinEye.position.z):o.room})))
+ const items=life.furniture.map(o=>tap(esc(pieceName(o))+' · '+(o.room<0?'Stored':roomName(o.room)),()=>planner({...structuredClone(o),room:o.room<0?bayAt(cabinEye.position.z):o.room})))
  page('Home catalogue',row(tap('Arrange together',openRoomPair),tap('Folding rule',openRule),...(save.rooms.includes('bedroom')?[tap('Linen cabinet',placePress)]:[]),tap('Workshop',()=>backHome('custom')),tap('Hand loom',loom),tap('Textile locker',()=>{closePanel();lowerTextiles()}),tap('Keepsakes',()=>backHome('collection')),tap('Rooms +',()=>backHome('rooms')),tap('Prints',studio),...(save.rooms.includes('workshop')?[tap('Pottery studio',potteryShelf)]:[]))+
  (items.length?'<h3>Move or store</h3>'+row(...items):'')+'<h3>Make & place</h3><small>Surveys unlock new designs here and matching palettes under Finishes.</small>'+grid(Object.entries(designs).filter(([kind])=>kind!=='stoneware'&&kind!=='linenPress').map(([kind,[name,cost,limit]],i)=>{
   if(kind==='trolley')return tile(name,'35 CR · Tea service',()=>newTrolley(),'cabin',i)
@@ -170953,9 +171006,12 @@ function startFinishWalk(){
  else if(room)standAt(0,1.61,6.55,pi,-.14)
  else pose('front')
  walkPreview.entry=snapshot()
+ displayFinishWalk(walkPreview)
+}
+function displayFinishWalk(walkPreview){
  const opt=(k,label,key)=>'<button data-a="finishWalk" data-look="'+k+'" title="'+label+' ('+key+')">'+label+'</button>'
  home.innerHTML='<section id="shop" class="finishWalk" aria-label="Room view">'+
-  '<div class="walkHeading"><b id="roomName">'+esc(areaName(cabinEye.position))+'</b><small>'+(matchMedia('(pointer:coarse)').matches?'Drag to look':'WASD · Drag to look')+'</small></div>'+
+  '<div class="walkHeading"><b id="roomName">'+esc(areaName(cabinEye.position))+'</b><small>'+(walkPreview.piece?'Preview · '+walkPreview.piece.cost:matchMedia('(pointer:coarse)').matches?'Drag to look':'WASD · Drag to look')+'</small></div>'+
   '<div class="walkPair">'+opt('saved','Saved','V')+opt('draft','Draft','V')+'</div>'+
   '<div class="walkPair">'+opt('day','Day','L')+opt('evening','Evening','L')+'</div>'+
   '<button data-a="finishWalk" data-look="reset" aria-label="Starting view" title="Starting view">'+icon('focus')+'</button>'+
@@ -170968,7 +171024,11 @@ function applyFinishWalk(){
  const r=refit,w=r.walkPreview
  const selected=[w.saved?'saved':'draft',r.evening?'evening':'day']
  for(const b of home.querySelectorAll('.walkPair button'))b.setAttribute('aria-pressed',String(selected.includes(b.dataset.look)))
- finishCabin();lighting();lastGlint=wallGlazing.last=-Infinity
+ if(w.piece){
+  if(w.displayed!==w.saved)w.piece.apply(w.saved)
+  w.displayed=w.saved
+ }else finishCabin()
+ lighting();lastGlint=wallGlazing.last=-Infinity
 }
 function finishWalkAction(k){
  const r=refit,w=r?.walkPreview
@@ -170976,6 +171036,16 @@ function finishWalkAction(k){
  if(k==='reset'){keys.clear();returnTo(w.entry);return}
  if(k==='return'){
   keys.clear();drag=cursor=pressStart=null
+  if(w.piece){
+   refit=null;draft=w.piece.editor
+   const {room,x,z}=draft.o
+   draft.walkSpot={...snapshot(),room,x,z}
+   returnTo(w.close)
+   w.piece.resume()
+   lastGlint=wallGlazing.last=-Infinity
+   $('.refitBody').scrollTop=w.scroll
+   return
+  }
   refit=w.editor;refit.walkSpot={...snapshot(),room:fittingsByName.get(refit.id).room}
   returnTo(w.close)
   finishCabin();lighting();lastGlint=wallGlazing.last=-Infinity
@@ -170990,7 +171060,7 @@ function finishWalkAction(k){
  }else if(k==='saved'||k==='draft'){
   if(w.saved===(k==='saved'))return
   w.saved=k==='saved'
-  r.parts=structuredClone(w.saved?save.interiors||{}:w.editor.parts)
+  if(!w.piece)r.parts=structuredClone(w.saved?save.interiors||{}:w.editor.parts)
  }else return
  applyFinishWalk()
 }
