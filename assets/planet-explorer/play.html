@@ -2268,6 +2268,7 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.pairStudio #cornerNote{color:#95e2c8;min-height:2.5em}
 #shop.pairStudio #cornerNote.bad{color:#ffab94}
 #shop.pairStudio .refitNav button{flex:1;min-height:34px;padding:5px 3px;border:1px solid #8fb5bc40;border-radius:7px;background:#1b2c35;font-size:13px}
+#shop.pairStudio [data-corner=walkPreview],#shop.cutRoom [data-press=walkPreview]{color:var(--mint);border-color:#8ddcca55;flex:1.35;white-space:nowrap}
 #shop.pairStudio .refitNav button:hover{border-color:#7edccb}
 #shop.pairStudio select{max-width:100%}
 #shop.pairStudio button[data-corner^=arrow]{font-size:18px}
@@ -101243,7 +101244,9 @@ function walkable(x,z){
  // The fixed music consoles recess behind the freestanding mounts.
  // Leave a body radius behind the motorised curtain even at full draw.
  if(save.rooms[i-1]==='bedroom'&&d>5.74)return false
- if(save.rooms[i-1]==='bedroom'&&u>1.14&&d>4.1){
+ // A comparison can move the cabinet between walls. Keep the
+ // extra drawer-operating stance closed until the location is fixed.
+ if(save.rooms[i-1]==='bedroom'&&u>1.14&&d>4.1&&!refit?.walkPreview?.piece?.editor.press){
   const o=life.furniture.find(p=>p.kind==='linenPress'&&p.room===i)
   if(o&&(x-b.x)*b.sign*o.x>0&&Math.abs(d-o.z+.192*Math.sign(o.x))<.153&&u<Math.abs(o.x)-.84)return true
  }
@@ -113892,7 +113895,7 @@ function openRoomPair(){
   const p=l.geometry.attributes.position
   points.forEach(([x,z],j)=>p.setXYZ(j,x,.063,z));p.needsUpdate=true;l.frustumCulled=false
  }
- let room=bayAt(cabinEye.position.z),pad=0,items=[],index=0,linked=false,grip=null,wide=false,invalid='',distance,height,span
+ let room=bayAt(cabinEye.position.z),pad=0,items=[],index=0,linked=false,grip=null,wide=false,invalid='',shortfall='',distance,height,span
  const samples=trimSamples(),mount=()=>pads(room)[pad],current=()=>items[index]
  const onPad=o=>o.room===room&&padIndex(o)===pad
  const mobile=()=>innerWidth<=700
@@ -114053,7 +114056,7 @@ function openRoomPair(){
    if(issue&&!invalid)invalid=issue
    outline(i+1,shapeOf(o).points.map(([x,z])=>[x+o.x,z+o.z]),issue?0xff7366:i===index?0xffdc8a:linked?0x98ffe1:0x91a5ab)
   })
-  if(price()>save.credits)invalid='Need '+(price()-save.credits)+' more credits. Undo a purchase.'
+  shortfall=price()>save.credits?'Preview free · Earn '+(price()-save.credits)+' more CR to save.':''
   status()
  }
  function status(msg){
@@ -114064,9 +114067,11 @@ function openRoomPair(){
    life.jobs.includes('turning')?(linked?'Editing all footstools on this mount.':'Editing the selected footstool only.'):
    stools().some(carved)?'Save corner for 1 yarn and 1 dye.':
    mobile()&&closeFoot?'Twist the flutes, then choose Stool & trim for enamel.':'Twist the flutes and use a collected enamel colour.'
-  note.textContent=msg||invalid||tip||(o?(linked?'Linked · ':'')+Math.round(o.angle*90)+'° · '+Math.round(1000*o.x)+' / '+Math.round(1000*o.z)+' mm':'Start with two free footstools.')
-  note.classList.toggle('bad',!!(msg||invalid))
-  $('[data-corner=save]').disabled=!!invalid||!items.length||!!grip
+  note.textContent=msg||invalid||shortfall||tip||(o?(linked?'Linked · ':'')+Math.round(o.angle*90)+'° · '+Math.round(1000*o.x)+' / '+Math.round(1000*o.z)+' mm':'Start with two free footstools.')
+  note.classList.toggle('bad',!!(msg||invalid||shortfall))
+  const locked=!!invalid||!items.length||!!grip
+  $('[data-corner=walkPreview]').disabled=locked
+  $('[data-corner=save]').disabled=locked||!!shortfall
  }
  // Start along the wall and spread pieces across the view. Leave the
  // normal clearance search as a fallback for a crowded or narrow mount.
@@ -114164,9 +114169,22 @@ function openRoomPair(){
   if(items.some((o,i)=>o.x!==step.items[i].x||o.z!==step.items[i].z))checkpoint(step)
   menu()
  }
- function commit(){
+ function walkCorner(){
   draw()
   if(grip||invalid||!items.length)return
+  // The whole mount remains the point of comparison when the player
+  // changes selection or nudges a single piece between visits.
+  const [a,b,c,d]=mount()
+  const h=items.some(q=>q.kind==='lamp')?.92:items.some(q=>q.kind!=='stool')?.62:.39
+  root.visible=false
+  const cost=price()?price()+' CR':items.some(fresh)?'Free':'Owned'
+  walkFurniture(items,{room,x:(a+b)/2,z:(c+d)/2,h},cost,()=>{
+   draw(true);menu()
+  })
+ }
+ function commit(){
+  draw()
+  if(grip||invalid||shortfall||!items.length)return
   for(const o of items){
    if(fresh(o)){o.id=life.next;acquireFurniture(o,designs[o.kind][1])}
    else{
@@ -114195,11 +114213,11 @@ function openRoomPair(){
   card(lathe?'Turned by hand':'Arrange together','<div class="refitBody">'+(lathe?footTools(o,row,btn,pieces):
    '<select aria-label="Mount" id="cornerPad" '+(history.length?'disabled':'')+'>'+opts+'</select>'+
    '<small>'+(history.length?'Save or undo edits to change mount.':'Add a piece · '+save.credits+' CR')+'</small>'+
-   row(btn('stool','Footstool · free'),btn('plant','Pot · 30',price()+30>save.credits))+
-   row(btn('table','Table · 50',price()+50>save.credits),btn('lamp','Lamp · 60',price()+60>save.credits))+
+   row(btn('stool','Footstool · free'),btn('plant','Pot · 30'))+
+   row(btn('table','Table · 50'),btn('lamp','Lamp · 60'))+
    (o?'<select aria-label="Selected furniture" id="cornerPiece">'+pieces+'</select>'+
     (o.kind==='stool'?row(btn('lathe','Shape feet & trim')):'')+
-    row(btn('link',linked?'Unlink':'Link all',items.length<2,'aria-pressed="'+linked+'"'),btn('centre','Centre'),btn('view',wide?'Show guides':'In room'))+
+    row(btn('link',linked?'Unlink':'Link all',items.length<2,'aria-pressed="'+linked+'"'),btn('centre','Centre'),btn('view',wide?'Guides':'Hide guides'))+
     '<small>Drag or shift 20 mm · '+(linked?'All pieces':'One piece')+'</small>'+
     row(...['left','up','down','right'].map((k,i)=>btn('arrow'+k,['←','↑','↓','→'][i],false,'aria-label="Shift '+k+'"')))+
     row(btn('back','−15°'),btn('turn','+15°'),btn('quarter','+90°'))+
@@ -114207,7 +114225,7 @@ function openRoomPair(){
     (samples.length?'<small>Pet yarn &amp; flower dyes</small><div class="pipingDyes">'+samples.map((c,i)=>btn('dye'+i,'',false,'style="background:'+c+'" aria-label="Use yarn or dye '+c+'"')).join('')+'</div>':'<small>Brush a companion to collect yarn colours.</small>'):
     '<small>Move footstools, flower pots, tables and lamps here. Other fittings stay fixed.</small>'))+
    '</div><small id="cornerNote" role="status"></small>'+
-   row(btn('undo','Undo',!history.length),btn('redo','Redo',!future.length))+
+   row(btn('undo','Undo',!history.length),btn('redo','Redo',!future.length),btn('walkPreview','Room view'))+
    '<div class="refitFoot">'+button('cancel','Cancel','sub')+btn('save',price()?'Save · '+price()+' CR':'Save corner',false,'class="primary"')+'</div>',
    'bespoke foldStudio pairStudio'+(lathe?(closeFoot?' turning feet':' turning finishStool'):''))
   const body=$('#shop .refitBody')
@@ -114230,6 +114248,7 @@ function openRoomPair(){
   for(const b of home.querySelectorAll('[data-corner]'))b.onclick=()=>{
    if(grip)return
    const cmd=b.dataset.corner
+   if(cmd==='walkPreview')return walkCorner()
    if(cmd in stock)return add(cmd)
    if(cmd==='undo'||cmd==='redo'){
     const [to,from]=cmd==='undo'?[future,history]:[history,future]
@@ -114261,7 +114280,7 @@ function openRoomPair(){
   }
   status()
  }
- draft={before,g:root,o:{},pair:{dispose,lens,pointer,nudge}}
+ draft={before,g:root,o:{},pair:{dispose,lens,pointer,nudge,redraw:()=>draw(true)}}
  start()
 }
 
@@ -114271,8 +114290,8 @@ function editPiece(root){
  const piece=life.furniture.find(o=>o.id===root.userData.piece)
  if(piece?.kind==='trolley'&&piece.room>=0)return trolleyVisit(piece)
  if(piece?.reader&&piece.room>=0)return page(esc(pieceName(piece))+' · '+piece.id,
-  row(tap('Sit &amp; read',()=>takeReadingSeat(piece),'primary'),tap('Edit seat',()=>planner({...piece},true))))
- if(piece&&piece.room>=0)planner({...piece},true)
+  row(tap('Sit &amp; read',()=>takeReadingSeat(piece),'primary'),tap('Edit seat',()=>planner(structuredClone(piece),true))))
+ if(piece&&piece.room>=0)planner(structuredClone(piece),true)
 }
 function padIndex(o){
  return Math.max(0,pads(o.room).findIndex(([a,b,c,d])=>o.x>=a&&o.x<=b&&o.z>=c&&o.z<=d))
@@ -114364,6 +114383,35 @@ function handleMove(e,start){
  const origin=h.offset?h.p:deckPoint(o.room,0,0,0)
  const x=(h.offset?h.x:0)+(p.x-origin.x)*sign,z=(h.offset?h.z:0)+(p.z-origin.z)*sign
  d.move(x,z,h.area,h)
+}
+// Park the editor and use each item's installed mesh on both sides.
+// Autosave and inventory always see the committed objects. Read those
+// again on each comparison, so a plant can keep growing during an edit.
+function walkFurniture(items,focus,cost,resume){
+ const editor=draft,evening=!!cabinEvening()
+ const piece={editor,focus,cost,resume,apply(previous){
+  for(const o of items){
+   const g=fitting(o),target=previous?life.furniture.find(q=>q.id===o.id):o
+   g.visible=!!target&&target.room>=0
+   if(g.visible)locate(g,structuredClone(target))
+  }
+  if(cabinProbe)cabinProbe.dirty=true
+ }}
+ const walkPreview={piece,close:snapshot(),scroll:$('.refitBody').scrollTop,saved:false}
+ editor.workLamp?.removeFromParent();editor.workLamp=null
+ draft=null
+ refit={walkPreview,id:'couch',view:'front',evening,parts:structuredClone(save.interiors||{})}
+ keys.clear();drag=cursor=focusItem=pressStart=null
+ // Approach recessed mounts from the open end, clear of the tall
+ // cabinets between the entrance and the window.
+ const {room,x,z,h}=focus
+ const galleyDoor=save.rooms[room-1]==='kitchen'&&z<3
+ const eyeZ=galleyDoor?1.84:room?clamp(z+(z<3?-.72:.85),.57,5.46):z+(z<0?.58:-1.32)
+ faceRoom(room,0,1.61,eyeZ,Math.atan2(-x,eyeZ-z),Math.atan2(h-1.61,Math.hypot(x,eyeZ-z)))
+ walkPreview.entry=snapshot()
+ const spot=editor.walkSpot
+ if(spot&&spot.room===room&&spot.x===x&&spot.z===z&&walkable(spot.p.x,spot.p.z))returnTo(spot)
+ displayFinishWalk(walkPreview)
 }
 function furnishInspector(o,price,commit,back){
  const trial={enabled:false,at:knitEnd,playing:false}
@@ -114541,44 +114589,19 @@ function furnishInspector(o,price,commit,back){
   }
  }
  draft.resize=()=>{if(bench||moon||page==='move'||page==='service'||page==='shelf'||page==='pull'||o.vessel||pouf||rest||planter||display){draft.grip=null;tufts?.restore();display?.restore();camera()}}
- // Use the installed mesh for both views, with no temporary writes to
- // life.furniture. Autosave can run throughout the walk.
  function walkPiece(){
-  const issue=blocked()
-  if(issue)return refresh()
-  const editor=draft,close=snapshot(),scroll=$('.refitBody').scrollTop,evening=!!cabinEvening()
+  if(blocked())return refresh()
   const saved=life.furniture.find(q=>q.id===o.id)
   const cost=price?price+' CR':bench&&!saved?'1 dye':saved?'Owned':'Free'
   rememberTrial();reveal()
   stopKnitPreview();stopPump()
-  editor.workLamp?.removeFromParent();editor.workLamp=null
-  editor.artMove?.restore();editor.tufts?.restore()
-  editor.guide?.dispose();editor.service?.dispose()
-  editor.guide=editor.service=editor.grip=null
-  const piece={editor,cost,apply(previous){
-   const item=previous?saved:o
-   g.visible=!!item&&item.room>=0
-   if(g.visible)locate(g,structuredClone(item))
-   if(cabinProbe)cabinProbe.dirty=true
-  },resume(){
-   locate(g,o);g.visible=true
-   if(cabinProbe)cabinProbe.dirty=true
-   lighting();paint()
-  }}
-  const walkPreview={piece,close,scroll,saved:false}
-  draft=null
-  refit={walkPreview,id:'couch',view:'front',evening,parts:structuredClone(save.interiors||{})}
-  keys.clear();drag=cursor=focusItem=pressStart=null
-  // Approach recessed mounts from the open end, clear of the tall
-  // cabinets between the entrance and the window.
-  const galleyDoor=save.rooms[o.room-1]==='kitchen'&&o.z<3
-  const x=0,z=galleyDoor?1.84:o.room?clamp(o.z+(o.z<3?-.72:.85),.57,5.46):o.z+(o.z<0?.58:-1.32)
+  draft.artMove?.restore();draft.tufts?.restore()
+  draft.guide?.dispose();draft.service?.dispose()
+  draft.guide=draft.service=draft.grip=null
   const h=o.kind==='saturn'?1.48:light?.height?light.height*placementScale(o):(rest||pouf) ? .42 : bench ? .96 : .69
-  faceRoom(o.room,x,1.61,z,Math.atan2(x-o.x,z-o.z),Math.atan2(h-1.61,Math.hypot(x-o.x,z-o.z)))
-  walkPreview.entry=snapshot()
-  const spot=editor.walkSpot
-  if(spot&&spot.room===o.room&&spot.x===o.x&&spot.z===o.z&&walkable(spot.p.x,spot.p.z))returnTo(spot)
-  displayFinishWalk(walkPreview)
+  walkFurniture([o],{room:o.room,x:o.x,z:o.z,h},cost,()=>{
+   locate(g,o);g.visible=true;paint()
+  })
  }
  function contentIssue(){
   return tea&&teaIssue(o,tea)||o.sow&&bowerBlend(o).issue
@@ -154236,7 +154259,7 @@ function pressHouse(){
 function placePress(){
  const room=pressHouse()
  if(!room)return tell('Add the private bedroom in Rooms +.')
- const old=pressPiece(),o=old?{...old,room}:{id:life.next,kind:'linenPress',room,angle:3,tint:0,x:2.49,z:4.71,
+ const old=pressPiece(),o=old?{...structuredClone(old),room}:{id:life.next,kind:'linenPress',room,angle:3,tint:0,x:2.49,z:4.71,
   color:'#916145',hide:'#414844',reed:'#365451',brass:'#c59462',grain:0,ringPitch:5,satin:35}
  const g=fitting(o)
  if(!old||old.room<0){
@@ -154275,8 +154298,8 @@ function drawPressShop(){
  const tone=(k,name)=>'<label>'+name+'<input type="color" data-cab="'+k+'" value="'+o[k]+'"></label>'
  const on=x=>'aria-pressed="'+x+'"'
  card('Linen cabinet',
-  '<div class="refitNav cutAngles">'+b('bed','Bed',on(o.x>0))+b('locker','Wardrobe',on(o.x<0))+b('wide',wide?'Close up':'Room',on(wide))+'</div>'+
-  '<div class="refitBody"><div class="refitNav">'+b('flowers',o.spray?.stowed?'Refit flowers':'Arrange flowers')+'</div><div class="cutDials">'+dial('x','From aisle',Math.round(Math.abs(o.x)*100),198,253,' cm')+dial('z','Along wall',Math.round(o.z*100),463,520,' cm')+'</div>'+
+  '<div class="refitNav cutAngles">'+b('bed','Bed',on(o.x>0))+b('locker','Wardrobe',on(o.x<0))+b('wide',wide?'Close up':'Wider',on(wide))+'</div>'+
+  '<div class="refitBody"><div class="refitNav">'+b('flowers',o.spray?.stowed?'Refit flowers':'Arrange flowers')+b('walkPreview','Room view')+'</div><div class="cutDials">'+dial('x','From aisle',Math.round(Math.abs(o.x)*100),198,253,' cm')+dial('z','Along wall',Math.round(o.z*100),463,520,' cm')+'</div>'+
   '<div class="foldDyes">'+tone('color','Timber')+tone('reed','Cloth')+tone('hide','Inlay')+tone('brass','Metal')+'</div>'+
   '<div class="cutDials">'+dial('grain','Grain',o.grain,-90,90,'°')+dial('ringPitch','Ring spacing',o.ringPitch,2,12,' mm')+dial('satin','Metal roughness',o.satin,18,78,'%')+'</div></div>'+
   '<small role="status" id="pressReason"></small>'+
@@ -154289,7 +154312,7 @@ function drawPressShop(){
   pressCamera()
   $('#pressReason').textContent=blocked||'Drawer and walking space clear.'
   $('#pressReason').style.color=blocked?'#ffb78e':'var(--mint)'
-  for(const k of ['place','open'])home.querySelector('[data-press='+k+']').disabled=!!blocked
+  for(const k of ['place','open','walkPreview'])home.querySelector('[data-press='+k+']').disabled=!!blocked
   home.querySelector('[data-press=undo]').disabled=!undo.length
   for(const el of home.querySelectorAll('[data-cab][type=range]'))el.previousElementSibling.value=el.value+el.dataset.unit
  }
@@ -154304,6 +154327,13 @@ function drawPressShop(){
   el.onchange=()=>{started=false}
  }
  pressWire(k=>{
+  if(k==='walkPreview'){
+   if(obstruction(o))return refresh()
+   extendPress(g.userData.press,0)
+   return walkFurniture([o],{room:o.room,x:o.x,z:o.z,h:o.spray&&!o.spray.stowed?.78:.54},old?'Owned':'Free',()=>{
+    g.visible=true;drawPressShop()
+   })
+  }
   if(k==='flowers')return editSpray()
   if(k==='cancel')return leaveActivity()
   if(k==='place'||k==='store'){
@@ -166745,8 +166775,13 @@ const surfacesReady=Promise.all(Object.entries(artData.finishes).map(([key,data]
  unpackSurface(key,data).catch(err=>console.warn('Using procedural finish for',key,err))
 )).then(()=>{if(cloth){
   finishCabin()
-  if(draft)locate(draft.g,draft.o)
-  else refreshDecor()
+  if(draft?.pair)draft.pair.redraw()
+  else if(draft)locate(draft.g,draft.o)
+  else{
+   refreshDecor()
+   const walk=refit?.walkPreview
+   if(walk?.piece){walk.piece.apply(walk.saved);lighting()}
+  }
  }
  redraw=true})
 
@@ -171038,10 +171073,9 @@ function finishWalkAction(k){
   keys.clear();drag=cursor=pressStart=null
   if(w.piece){
    refit=null;draft=w.piece.editor
-   const {room,x,z}=draft.o
-   draft.walkSpot={...snapshot(),room,x,z}
+   draft.walkSpot={...snapshot(),...w.piece.focus}
    returnTo(w.close)
-   w.piece.resume()
+   w.piece.resume();lighting()
    lastGlint=wallGlazing.last=-Infinity
    $('.refitBody').scrollTop=w.scroll
    return
