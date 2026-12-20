@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "05f6567aa54a8ef8bc7eb7d82f2fd9b8493e4c6f9f9dd22ca303af678e03ea7a",
+    "title": "Light on your feet",
+    "note": "Walking takes less work in a furnished ship. The window and polished surfaces share the same moving scene, and your suit keeps its stitched folds as you step through the hatch. Large rooms can still pause on first entry.",
+    "tip": "Open Cabin → Rooms +, choose Walk and select an installed room. Take the long way back to Command for a view down the aisle. Use Stop here to look around or Arrive now to skip ahead.",
+    "alt": "View down the command cabin from the crossway, with a cat on the sofa, a patterned rug and Saturn framed by the observation window.",
+    "date": "2026-12-20",
+    "build": "05f6567aa54a",
+    "number": 266,
+    "mb": 50.2,
+    "image": "05f6567aa54a.jpg"
+  },
+  {
     "sha256": "f7d9e8adde259cd45104859b14a8b30a60b911e91d91b0817360917e8ff60d56",
     "title": "A planet underfoot",
     "note": "Mix a tinted wax for the timber deck. Lift the rug and turn towards the window to catch the colour of the planet below. Move a table and see its legs cast soft shadows across the boards.",

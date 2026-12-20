@@ -82590,7 +82590,7 @@ function deskMirror(dining=false,rinse=false){
    reflection.setPosition(0,2*h,0)
    frustum.setFromProjectionMatrix(view.multiply(reflection))
    for(const plane of frustum.planes)plane.constant+=.11
-   deck.updateMatrixWorld()
+   if(deck.matrixWorldAutoUpdate)deck.updateMatrixWorld()
    deck.traverseVisible(m=>{
     if(m.isMesh&&m.frustumCulled&&m.layers.isEnabled(0)&&!frustum.intersectsObject(m)){
      m.layers.disable(0);skipped.push(m)
@@ -107510,12 +107510,34 @@ function firstCabinSurface(ray,forUse=false,ignore=null){
  // A sightline can start in world space. Three still needs the active
  // camera to orient lamp sprites before we discard non-solid hits.
  ray.camera??=cabinEye
- for(let hit of ray.intersectObjects(deck.children.filter(c=>c!==explorer.root&&c.visible&&(!c.userData.bay||c.position.distanceTo(cabinEye.position)<15)),true)){
-  if(!hit.object.isMesh||hit.object.material.transparent&&!(forUse&&hit.object.userData.interactiveGlass))continue
-  let cur=hit.object
-  while(cur?.visible&&cur!==ignore)cur=cur.parent
-  if(!cur)return hit
+ // Skip invisible branches before intersecting any triangles. Keep
+ // traversal order for coplanar controls. Shrink only this query's ray
+ // once a solid has been found, retaining the first face on equal hits.
+ const far=ray.far,hits=[]
+ let nearest
+ function visit(o){
+  if(!o.visible||o===ignore)return
+  const solid=o.isMesh&&(!o.material.transparent||forUse&&o.userData.interactiveGlass)
+  // The aquarium's water group stops propagation to the reef.
+  if((solid||o.children.length&&o.raycast!==T.Object3D.prototype.raycast)&&o.layers.test(ray.layers)){
+   hits.length=0
+   const pass=o.raycast(ray,hits)
+   if(solid)for(const hit of hits){
+    if(nearest&&hit.distance>=nearest.distance)continue
+    nearest=hit
+    ray.far=Math.min(far,hit.distance+1e-6)
+   }
+   if(pass===false)return
+  }
+  for(const child of o.children)visit(child)
  }
+ try{
+  if(deck.visible&&ignore!==deck)for(const child of deck.children){
+   if(child===explorer.root||child.userData.bay&&child.position.distanceTo(cabinEye.position)>=15)continue
+   visit(child)
+  }
+  return nearest
+ }finally{ray.far=far}
 }
 function useObject(item){
  if(item&&!gesture)approachProp(item)
@@ -189501,7 +189523,18 @@ const coatSamplingGLSL=`
   return smoothstep(0.,1.,count-float(rank));
  }
 `
+// The cabin and its reflections see the same instant. Update the whole
+// ship once after animation. Only the wearer changes costume between
+// eyes. Tool closeups and photographs can still pose props between passes.
+function shareWalkingPose(){
+ return freeView()||gesture?.kind==='roomWalk'
+}
+function prepareReflectionPose(){
+ if(deck.matrixWorldAutoUpdate)deck.updateMatrixWorld()
+ else explorer.root.updateMatrixWorld(true)
+}
 function drawFittings(cam,hidden,screened,target=reflected){
+ if(!deck.matrixWorldAutoUpdate&&cam!==cabinEye&&cam!==reflectionEye)explorer.root.updateMatrixWorld(true)
  const direct=renderer.renderBufferDirect
  const height=cam===cabinEye?renderer.getDrawingBufferSize(detailBuffer).y:target.height
  const focal=height*Math.abs(cam.projectionMatrix.elements[5])*.5
@@ -189589,7 +189622,7 @@ function collectGlass(cam,across,patch,farGlass){
  const focus=Math.max(reflected.width*cam.projectionMatrix.elements[0],
   reflected.height*cam.projectionMatrix.elements[5])*.5
  const densityLimit=patch?.w>0?Math.max(focus,cam.near*384/patch.z,cam.near*320/patch.y):focus
- deck.updateMatrixWorld()
+ prepareReflectionPose()
  deck.traverseVisible(m=>{
   if(!m.isMesh||!m.frustumCulled||!m.layers.isEnabled(0))return
   if(!glassFrustum.intersectsObject(m)||hidden?.(m)||jamb&&jamb(m))return hideFromGlass(m)
@@ -189666,6 +189699,7 @@ function collectGlass(cam,across,patch,farGlass){
   glassParts.add(batch)
  }
  deck.add(glassParts)
+ if(!deck.matrixWorldAutoUpdate)glassParts.updateMatrixWorld(true)
 }
 function restoreGlass(){
  glassParts.removeFromParent()
@@ -189746,6 +189780,22 @@ function queueBayFinishes(){
   bayQueue.push({bay,parts:null,i:0})
  }
 }
+// Warm the destination and the room visible through the opposite hatch
+// first. A changing route can interrupt a batch without losing its cursor.
+function nextBayFinish(){
+ const q=cabinEye.position
+ const end=gesture?.kind==='roomWalk'&&gesture.end.p
+ const p=end||q
+ if(bayQueue.length<2||Math.abs(p.x)<3.5)return 0
+ const aft=inGallery(p)?Math.cos(cabinPose.yaw)<0:p.z>aftDoor
+ const near=wingAt(p.x,aft?aftDoor:foreDoor)
+ const far=wingAt(p.x,aft?foreDoor:aftDoor)
+ for(const i of [near,far]){
+  const j=bayQueue.findIndex(w=>w.bay===bayModels[save.rooms[i-1]])
+  if(j>=0)return j
+ }
+ return 0
+}
 function tendBayFinishes(){
  if(!(bayLinks.size||bayQueue.length)||staging||finder||refit||petTrial||boarding)return
  const until=performance.now()+4
@@ -189758,7 +189808,7 @@ function tendBayFinishes(){
   if(performance.now()>=until)return
  }
  if(!bayQueue.length||bayLinks.size>=6)return
- const work=bayQueue[0],bay=work.bay
+ const next=nextBayFinish(),work=bayQueue[next],bay=work.bay
  if(!work.parts){
   // animateHome hides a whole installed bay behind the command wall
   // and its equipment at distance. Prepare those two levels without
@@ -189789,7 +189839,7 @@ function tendBayFinishes(){
    }
   },cabinEye,deck)
   for(let j=begin;j<programs.length;j++)bayLinks.add(programs[j])
-  if(work.i===work.parts.length)bayQueue.shift()
+  if(work.i===work.parts.length)bayQueue.splice(next,1)
  }finally{renderer.setRenderTarget(target)}
 }
 // Limit new shader links per frame as well as time on the main thread.
@@ -190001,7 +190051,7 @@ function prepareWingGlass(p){
   // The reflected wearer has the helmet and outer sleeves on.
   if(suit)showSurveyKit(true)
   renderer.setRenderTarget(wideGlass)
-  deck.updateMatrixWorld()
+  prepareReflectionPose()
   deck.onBeforeRender(renderer,deck,cam)
   const subset={
    traverseVisible(){},
@@ -217412,19 +217462,26 @@ function cabinPass(windowFill,skyFill){
   rt.setSize(size.x,size.y)
   seatShadow();stepOccluders()
   deskReturn.values.deskWeight.value=tableReturn.values.deskWeight.value=rinseReturn.values.deskWeight.value=0
-  reflectPort()
-  if(lagoon)reflectTank()
-  if(grove)reflectPool()
-  deskReturn.update();tableReturn.update();rinseReturn.update()
-  reflectHood()
-  tankBackdrop()
-  castRegister()
   film.uniforms.px.value.set(1/size.x,1/size.y)
   const h=Math.tan(cabinEye.fov*pi/360)
   film.uniforms.lens.value.set(h*eye.aspect,h)
   const v=cabinEye.view
   film.uniforms.shift.value.set(v?.enabled?2*v.offsetX/v.fullWidth:0,v?.enabled?-2*v.offsetY/v.fullHeight:0)
-  renderer.setRenderTarget(rt);renderer.setClearColor(0,0);renderer.clear();drawThroughHatch()
+  const auto=deck.matrixWorldAutoUpdate
+  try{
+   if(auto&&shareWalkingPose()){
+    deck.updateMatrixWorld()
+    deck.matrixWorldAutoUpdate=false
+   }
+   reflectPort()
+   if(lagoon)reflectTank()
+   if(grove)reflectPool()
+   deskReturn.update();tableReturn.update();rinseReturn.update()
+   reflectHood()
+   tankBackdrop()
+   castRegister()
+   renderer.setRenderTarget(rt);renderer.setClearColor(0,0);renderer.clear();drawThroughHatch()
+  }finally{deck.matrixWorldAutoUpdate=auto}
   // The swinging forearm can enter the bottom edge mid-step. Prepare
   // its exact cloth variant while the cabin target and lights are set.
   const sleeve=explorer.limbs[0].panels[1].object
@@ -217870,7 +217927,7 @@ function fitThumb(l){
     z+anchor.z*heel+joint*(sn*y+(cs-1)*(z+.066)))
   }
   p.needsUpdate=true
-  shape.computeVertexNormals()
+  garmentNormals(shape)
  }
 }
 // The smaller signatures leave more room below the thumb. Each page
@@ -218730,6 +218787,33 @@ function patchUniforms(work,v){
  m.cord.set(v.kneeCord||v.thread)
  m.binding.set(v.bindingDye||v.pants||work.panel)
 }
+// The moving suit uses tightly packed indexed cuts. Accumulate in the
+// original triangle order and round after each face, just as the stock
+// geometry method does, without loading six temporary vectors per face.
+function garmentNormals(g){
+ const {position:p,normal:n}=g.attributes
+ if(!g.index||!n||p.itemSize!==3||n.itemSize!==3||p.isInterleavedBufferAttribute||
+    n.isInterleavedBufferAttribute||!(p.array instanceof Float32Array)||!(n.array instanceof Float32Array)){
+  g.computeVertexNormals()
+  return
+ }
+ const a=p.array,b=n.array,index=g.index.array
+ b.fill(0)
+ for(let i=0;i<index.length;i+=3){
+  const j=index[i]*3,k=index[i+1]*3,l=index[i+2]*3
+  const x=a[l]-a[k],y=a[l+1]-a[k+1],z=a[l+2]-a[k+2]
+  const u=a[j]-a[k],v=a[j+1]-a[k+1],w=a[j+2]-a[k+2]
+  const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u
+  b[j]+=nx;b[j+1]+=ny;b[j+2]+=nz
+  b[k]+=nx;b[k+1]+=ny;b[k+2]+=nz
+  b[l]+=nx;b[l+1]+=ny;b[l+2]+=nz
+ }
+ for(let i=0;i<b.length;i+=3){
+  const x=b[i],y=b[i+1],z=b[i+2],inv=1/(Math.sqrt(x*x+y*y+z*z)||1)
+  b[i]=x*inv;b[i+1]=y*inv;b[i+2]=z*inv
+ }
+ n.needsUpdate=true
+}
 function patella(work,thigh,shin){
  const stock=work.cuts.kneeWrap,g=stock.clone()
  const mesh=part(thigh,g,work.mats.kneeFacing,0,0,0,1,1/.448,1)
@@ -218781,7 +218865,7 @@ function patella(work,thigh,shin){
    }
    p.setXYZ(i,v.x,.448+v.y,v.z)
   }
-  p.needsUpdate=true;g.computeVertexNormals()
+  p.needsUpdate=true;garmentNormals(g)
  }
 }
 // Match the stitch paths to the same bias curve used to stuff the
@@ -219262,7 +219346,7 @@ function trouserRig(work,shin,boot,s){
     p.setXYZ(i,v.x,v.y,v.z)
    }
   }
-  g.computeVertexNormals()
+  garmentNormals(g)
   // Rejoin normals at the cut in the back of the UV wrap.
   for(let j=0;j<=trouserRows;j++){
    const k=j*stride,last=k+trouserCols
