@@ -83495,6 +83495,8 @@ function floorCapture(){
   for(const g of fittings.values())if(g.visible&&g.userData.room===(bay?.i||0)){
    g.traverseVisible(m=>{
     if(!m.isMesh||!m.material?.color||m.material.transparent||!m.material.depthWrite)return
+    // Keep a transient drawer pose out of the persistent room slices.
+    for(let p=m.parent;p&&p!==g;p=p.parent)if(p.userData.movingLift)return
     const geo=m.geometry
     if(!geo.boundingBox)geo.computeBoundingBox()
     if(geo.boundingBox.isEmpty())return
@@ -83538,6 +83540,7 @@ function floorCapture(){
 const floorCones=`
  uniform sampler2D lowCabin;
  uniform float localReturn;
+ uniform vec3 pendantFlux;
  vec4 lowLayer(vec2 point,float layer,float mip){
   vec2 uv=.5+point/vec2(8.,10.);
   float edge=max(abs(uv.x-.5),abs(uv.y-.5));
@@ -83560,7 +83563,16 @@ const floorCones=`
   vec3 sky=deckSky;
   float through=clamp(dot(sky,vec3(.5,.8,.28)),0.,1.);
   vec3 reflection=vec3(0.),nearTint=vec3(0.);
-  float visible=1.,shelter=0.,lit=1.;
+  // The three pendants share a broad penumbra. Weight their centre
+  // by projected solid angle at this board, respecting individual
+  // dimmers and the player's choice of drop.
+  vec3 along=vec3(-1.70,-.01,1.68)-pt.y;
+  float high=deckRow.x-.104;
+  vec3 dist2=along*along+vec3(pt.x*pt.x+high*high);
+  vec3 flux=pendantFlux*high*inversesqrt(dist2)/dist2;
+  float power=dot(flux,vec3(1.));
+  vec2 lampRay=vec2(-pt.x,dot(along,flux)/max(.0001,power))/max(1.,high);
+  float visible=1.,shelter=0.,lit=1.,pendant=1.;
   float heights[8]=float[8](.0205,.0655,.1325,.227,.362,.5245,.7505,1.074);
   float depths[8]=float[8](.035,.055,.079,.110,.160,.165,.287,.360);
   float weights[8]=float[8](.42,.37,.31,.25,.21,.17,.14,.10);
@@ -83571,6 +83583,13 @@ const floorCones=`
    vec4 local=lowLayer(pt,float(i),min(4.25,log2(1.75+51.*h)));
    shelter+=local.a*weights[i];
    nearTint+=local.rgb*weights[i];
+   if(power>.001&&i<6){
+    // Resolve turned feet tightly, losing detail as the obscuring
+    // surface rises. Broaden along a steep ray to join adjacent slices.
+    float width=1.17+15.*h+12.*depths[i]*length(lampRay);
+    float hit=lowLayer(pt+lampRay*h,float(i),log2(width)).a;
+    pendant*=1.-hit*.58;
+   }
    if(through>.01){
     float direct=lowLayer(pt+windowRay*h,float(i),min(4.,log2(1.8+28.*h))).a;
     lit*=1.-direct*.44;
@@ -83593,18 +83612,188 @@ const floorCones=`
   }
   // The sky and the strip lights cannot reflect through a cabinet.
   // Keep the response of the pore and grain under the oil.
-  float shadow=exp2(-.71*shelter);
+  float key=.59*(1.-pendant)*power/(power+.17);
+  float shadow=exp2(-.71*shelter)*(1.-.53*key);
   vec3 fill=.073*(deckLeft+deckRight)+.26*sky;
   vec3 reflected=reflection*(fill*1.57+.052);
   float fresnel=.056+.55*pow(1.-c,3.4);
   float energy=localReturn*wet*(1.+.25*wire);
   skyDiffuse*=mix(1.,shadow,localReturn);
-  taskDiffuse*=1.-localReturn*(.17*(1.-shadow)+.41*(1.-lit)*through);
+  taskDiffuse*=1.-localReturn*(1.-(1.-.17*(1.-shadow))*(1.-.41*(1.-lit)*through)*(1.-key));
   skyDiffuse+=localReturn*nearTint*fill*.063*shadow;
   float intercept=energy*(1.-visible);
   skyGloss*=1.-.81*intercept;
   taskGloss*=1.-.92*intercept;
   skyGloss+=energy*fresnel*reflected;
+ }
+`
+
+// The room atlas describes fixed geometry. The viewer can operate one
+// mechanism at a time. Take the low carriage, upper pad and selected
+// volume from that mechanism's real transforms after animation, including
+// workshop tests and the return stroke. Do not re-bake the room in motion.
+function carriageProjection(u){
+ const projectTables=tableProjection(u)
+ const axis=new T.Vector4(),stroke=new T.Vector4(),load=new T.Vector2()
+ const ceiling=new T.Vector4(),glass=new T.Vector4()
+ Object.assign(u,{drawerBasis:{value:axis},drawerTravel:{value:stroke},drawerLoad:{value:load},
+  drawerCeiling:{value:ceiling},drawerWindow:{value:glass}})
+ return ()=>{
+  projectTables()
+  stroke.x=0
+  for(const g of fittings.values()){
+   const t=g.userData.tea,r=t?.guideLift
+   if(!g.visible||!r?.root.visible||!t.volumes.visible||r.drawer.position.z>=-.00001)continue
+   const m=r.drawer.matrixWorld.elements
+   const x=m[12],z=m[14],len=Math.hypot(m[0],m[2])
+   axis.set(x,z,m[0]/len,m[2]/len)
+   const bed=r.file?.root.visible?r.file.beds[r.level]:r.slot
+   const j=folio?.arm?.carrier===r?folio.arm:null
+   stroke.set(-r.drawer.position.z,m[13]+.197,r.tray.matrixWorld.elements[13]+.028,
+    r.tray.position.x*r.bridge.scale.x)
+   // The cover clears the pad before the reader opens the book.
+   const lifted=j?easeStep((j.t-5.89)/.64):0
+   const bottom=bed.matrixWorld.elements[13]-(bed===r.slot?.0435:fileHalf)+lifted*.059
+   load.set(bottom,j?1-easeStep((j.t-6.49)/.85):1)
+   const i=g.userData.room,id=save.rooms[i-1]||staging,f=floorSources.get(id)
+   const circuit=circuits.get(id+':lamplight')
+   ceiling.set(0,0,0,0);glass.set(0,0,0,0)
+   if(!i||!circuit||!f)return
+   const b=berthFor(i)
+   // Blend the three pendants in proportion to their incident light.
+   let weight=0
+   for(const {light:l} of circuit.lights){
+    const dx=b.x-x,dz=b.z+b.sign*l.position.z-z
+    const d2=dx*dx+dz*dz+l.position.y*l.position.y
+    const w=l.intensity*l.position.y/(d2*Math.sqrt(d2))
+    ceiling.x+=dx*w;ceiling.y+=dz*w;ceiling.z+=l.position.y*w
+    weight+=w
+   }
+   if(weight>0)ceiling.multiplyScalar(1/weight)
+   ceiling.w=weight/(weight+.156)
+   glass.set(b.x+b.sign*f.glass.y-x,b.z+b.sign*(3.3+f.glass.x)-z,f.glass.z,
+    Math.min(1,f.sky.g*2.65))
+   return
+  }
+ }
+}
+
+const carriageGLSL=`
+ uniform vec4 drawerBasis,drawerTravel,drawerCeiling,drawerWindow;
+ uniform vec2 drawerLoad;
+ // Integrate the footprint against a widening kernel. Unlike a blurred
+ // rectangular decal, the umbra shrinks with separation on both axes.
+ float drawerShade(vec2 q,vec2 halfSize,float radius){
+  vec2 a=halfSize-abs(q),b=halfSize+abs(q);
+  vec2 v=smoothstep(-radius,radius,a)+smoothstep(-radius,radius,b)-1.;
+  return v.x*v.y;
+ }
+ float drawerKey(vec2 q,mat2 frame,float y,vec4 lamp,float aperture,float h,float book,vec2 top){
+  if(lamp.w<=0.)return 0.;
+  vec2 slope=(lamp.xy*frame-q)/max(.36,lamp.z-y);
+  vec2 offset=q+slope*h;
+  float blur=.008+aperture*h;
+  float foot=drawerShade(offset+vec2(0.,.091),vec2(.151,.091),blur);
+  float rails=drawerShade(vec2(abs(offset.x)-.151,offset.y-.5*drawerTravel.x),
+   vec2(.009,.5*drawerTravel.x+.171),blur);
+  float load=drawerShade(top+slope*book,vec2(.15,.194),.012+aperture*book)*drawerLoad.y;
+  return lamp.w*max(load,max(foot,rails));
+ }
+ float movingContact(vec3 p,float facing){
+  if(drawerTravel.x==0.||p.y<.027||p.y>drawerLoad.x)return 1.;
+  vec2 delta=p.xz-drawerBasis.xy;
+  if(dot(delta,delta)>2.89)return 1.;
+  vec2 u=drawerBasis.zw;
+  mat2 frame=mat2(u,vec2(-u.y,u.x));
+  vec2 q=delta*frame,top=q-vec2(drawerTravel.w,0.);
+  float h=drawerTravel.y-p.y,book=drawerLoad.x-p.y;
+  float fade=smoothstep(0.,.21,drawerTravel.x)*facing;
+  // The book darkens its own leather pad and the folded lower plate.
+  // The pad remains visible between the shoes when picking an upper level.
+  if(p.y>.088){
+   float pad=drawerTravel.z-p.y;
+   float cover=drawerLoad.y*drawerShade(top,vec2(.151,.193),.006+book*.98)*exp2(-9.*book);
+   float bridge=drawerShade(top+vec2(0.,.091),vec2(.15,.096),.009+max(pad,0.)*.83);
+   bridge*=smoothstep(.018,.044,pad)*exp2(-9.*max(0.,pad));
+   return 1.-fade*max(.68*cover*smoothstep(.001,.006,book),.74*bridge);
+  }
+  // Resolve on the real tread, including the higher woven runner.
+  float foot=drawerShade(q+vec2(0.,.091),vec2(.152,.092),.012+1.46*h)*exp2(-3.2*h);
+  float load=drawerShade(top,vec2(.151,.195),.014+1.45*book)*drawerLoad.y*exp2(-2.7*book);
+  vec2 rail=vec2(abs(q.x)-.151,q.y-.5*drawerTravel.x);
+  float ways=drawerShade(rail,vec2(.012,.5*drawerTravel.x+.178),.01+h);
+  float shelter=.78*max(foot,load)+.44*ways;
+  float key=drawerKey(q,frame,p.y,drawerCeiling,.227,h,book,top);
+  float windowLight=drawerKey(q,frame,p.y,drawerWindow,.64,h,book,top);
+  float pass=(1.-shelter)*(1.-.64*key)*(1.-.42*windowLight);
+  return mix(1.,max(.092,pass),fade);
+ }
+`
+
+// Keep the shade under the apron fixed to the table, including in a
+// rotated placement preview. The top is detachable in the shelf editor.
+// Work at close range only. The room atlas takes over at walking distance.
+function tableProjection(u){
+ const frames=Array.from({length:6},()=>new T.Vector4())
+ const levels=frames.map(()=>new T.Vector4()),near=[]
+ u.slabFrames={value:frames};u.fileSlots={value:levels};u.slabCount={value:0}
+ return ()=>{
+  near.length=0
+  for(const g of fittings.values()){
+   const t=g.userData.tea
+   if(!g.visible||!t?.cap.visible||g.position.distanceToSquared(cabinEye.position)>16)continue
+   near.push(g)
+  }
+  if(near.length>frames.length)near.sort((a,b)=>a.position.distanceToSquared(cabinEye.position)-b.position.distanceToSquared(cabinEye.position))
+  u.slabCount.value=Math.min(near.length,frames.length)
+  for(let i=0;i<u.slabCount.value;i++){
+   const g=near[i],m=g.matrixWorld.elements,t=g.userData.tea,r=t.guideLift
+   const unit=1/g.scale.x,fade=1-T.MathUtils.smoothstep(g.position.distanceTo(cabinEye.position),2.35,4)
+   frames[i].set(m[12],m[14],m[0]*unit*unit,m[2]*unit*unit)
+   const slots=levels[i].set(-1,-1,-1,fade)
+   if(!t.volumes?.visible||!r?.root.visible||!r.file?.root.visible)continue
+   for(let k=0;k<3;k++){
+    const bed=r.file.beds[k]
+    if(bed.position.y>fileDrop+fileSeat(k)+fileHalf+.002)continue
+    if(t.copies[k]?.base.parent===bed&&t.copies[k].base.visible||folio?.arm?.carrier===r&&folio.arm.index===k)
+     slots.setComponent(k,-bed.position.z)
+   }
+  }
+ }
+}
+
+const shelterGLSL=`
+ uniform vec4 slabFrames[6],fileSlots[6];
+ uniform int slabCount;
+ float shelfShelter(vec3 p,float facing){
+  if(p.y<=.082||p.y>.54)return 1.;
+  float light=1.;
+  for(int i=0;i<slabCount;i++){
+   vec4 f=slabFrames[i],file=fileSlots[i];
+   vec2 delta=p.xz-f.xy;
+   if(dot(delta,delta)>.43)continue;
+   vec2 a=f.zw;
+   vec2 pt=delta*mat2(a,vec2(-a.y,a.x));
+   float y=(p.y-.039)*length(a);
+   float gap=.545-y;
+   if(gap<0.)continue;
+   float top=drawerShade(pt,vec2(.361),.04+.94*gap)*smoothstep(.0,.034,gap);
+   // The outer legs receive light from the aisle. Faces looking up
+   // towards the slab see much less of the bright side of the room.
+   float edge=max(abs(pt.x),abs(pt.y));
+   float inside=1.-smoothstep(.245,.35,edge);
+   float shelter=top*(.19+.38*inside+.27*facing);
+   float covered=0.;
+   for(int k=0;k<3;k++){
+    if(file[k]<0.)continue;
+    float h=.199+.058*float(k)-(p.y-.039);
+    if(h<=0.)continue;
+    float over=drawerShade(pt*.76-vec2(0.,file[k]),vec2(.149,.193),.003+h);
+    covered=max(covered,over*exp2(-11.*h)*smoothstep(.0,.006,h));
+   }
+   light*=1.-file.w*(1.-(1.-shelter)*(1.-covered*(.44+.45*facing)));
+  }
+  return light;
  }
 `
 
@@ -83904,7 +84093,7 @@ function captureShell(scene,wing=false){
  }
  const leafTint=new T.Color()
  function visit(m){
-  if((!m.visible&&!(wing&&m.name==='equipment'))||m===explorer.root||m.userData.bay||m.userData.fibres||m.userData.pet!=null)return
+  if((!m.visible&&!(wing&&m.name==='equipment'))||m===explorer.root||m.userData.movingLift||m.userData.bay||m.userData.fibres||m.userData.pet!=null)return
   if(m.isMesh){
    const mat=m.material
    if(!mat?.visible||mat.transparent||!mat.color||!mat.depthWrite)return
@@ -111446,6 +111635,7 @@ function shelfVolume(t){
  const base=node(t.volumes),pivot=node(base),b=bindVolume(node(pivot,0,-.152,0))
  pivot.rotation.x=-pi/2
  b.root.scale.z=.98
+ b.edge.mat.bumpScale=.000145
  const ribbon=b.tie=node(b.root)
  const ink=(roughness,metalness)=>new T.MeshStandardMaterial({roughness,metalness,side:T.DoubleSide,vertexColors:true})
  const stock=pageTokenStock??=sewnStock(artData.readingRibbon)
@@ -111779,6 +111969,7 @@ const liftTime=8.16
 function makeGuideLift(t){
  const stock=guideLiftStock??=sewnStock(artData.guideLift)
  const root=node(t.volumes),drawer=node(root),bridge=node(drawer),tray=node(bridge)
+ root.userData.movingLift=true
  root.scale.setScalar(1/.76);root.rotation.y=pi
  const metal=(color,roughness,metalness)=>new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide})
  const paint=metal(0x245455,.36,.34),rail=metal(0x899298,.29,.75),trim=metal(0xd9a660,.32,.66)
@@ -112122,6 +112313,7 @@ function loadFolioFile(t,r,o){
 // cross slide can move. Running this backwards replaces the exact title.
 function runFolioFile(r,index,out,rise,cross,retract){
  const pad=.2808-fileDrop+rise,lift=Math.max(0,pad-fileSeat(index))
+ r.level=index
  const bed=r.file.beds[index]
  runGuideLift(r,out,rise,cross)
  for(const {m,n,i} of r.file.ways)m.position.z=i===index?-out*(1-retract)*n/3:0
@@ -216832,6 +217024,21 @@ function resolveBindings(camera){
  bedsideLamp?.books?.volumes.forEach(resolve)
  archive?.stands.forEach(resolve)
  vitrines?.volumes.forEach(resolve)
+ // Resolve the cut paper independently of the gilded cover. The slim
+ // rack compresses 192 ridges into only a few pixels across the spine.
+ for(const g of fittings.values())if(g.visible&&g.userData.tea?.volumes?.visible){
+  for(const b of g.userData.tea.copies){
+   if(!b.root.visible||!b.base.visible)continue
+   b.root.localToWorld(centre.set(0,.152,0))
+   const depth=b.root.matrixWorld.elements
+   const pixels=focal*.052*Math.hypot(depth[8],depth[9],depth[10])/centre.distanceTo(camera.position)
+   const smooth=pixels<(b.smoothCut?185:153)
+   if(smooth===!!b.smoothCut)continue
+   b.smoothCut=smooth
+   for(const cut of b.parts)if(cut.mesh===b.fore||cut.mesh.material===b.edge.mat)
+    cut.mesh.geometry=smooth?cut.far:cut.near
+  }
+ }
 }
 const caseDyes=style=>({panel:style.panel??style.calf??style.cover,calf:style.calf??style.cover,cut:style.cut??'#d9bf91',twist:style.twist??style.foil})
 function paintCuts(book,o,style){
@@ -220692,7 +220899,7 @@ function deckSources(id){
  if(!floorSources.has(room))floorSources.set(room,{
   cast:{value:null},returnScale:{value:1},showWax:{value:1},paneHeight:{value:1.04},
   route:new Float32Array(64),guide:{value:0},
-  row:new T.Vector4(),glass:new T.Vector4(),sky:new T.Color(),
+  row:new T.Vector4(),glass:new T.Vector4(),sky:new T.Color(),pendants:V(),
   left:new T.Color(),right:new T.Color(),lamp:V(),paper:new T.Color()
  })
  return floorSources.get(room)
@@ -220728,6 +220935,7 @@ function followDeckLights(){
   const c=circuits.get(room+':lamplight')
   if(!c)continue
   u.row.set(c.lights[0].light.position.y+.065,0,0,2)
+  for(let i=0;i<3;i++)u.pendants.setComponent(i,c.lights[i].light.intensity)
   u.left.copy(c.opal.color);u.right.copy(c.trim.color)
   const pane=panes.get(room)
   if(!pane){u.sky.setScalar(0);continue}
@@ -220878,7 +221086,7 @@ function deckGrain(shader){
  const kit=this.userData.deckCut
  const f=kit.sources
  Object.assign(shader.uniforms,{waxOn:f.showWax,windowHalf:f.paneHeight,deckExterior:portSample.glass,polishWax:{value:kit.wax},waxShade:{value:kit.pigment}})
- Object.assign(shader.uniforms,{deckRoute:{value:f.route},lowCabin:f.cast,localReturn:f.returnScale,traceDeck:f.guide,deckRow:{value:f.row},deckPane:{value:f.glass},deckSky:{value:f.sky},
+ Object.assign(shader.uniforms,{deckRoute:{value:f.route},lowCabin:f.cast,localReturn:f.returnScale,pendantFlux:{value:f.pendants},traceDeck:f.guide,deckRow:{value:f.row},deckPane:{value:f.glass},deckSky:{value:f.sky},
   deckLeft:{value:f.left},deckRight:{value:f.right},deckBed:{value:f.lamp},deckPaper:{value:f.paper},burnish:{value:kit.polish}})
  Object.assign(shader.uniforms,{sawnFace:{value:kit.sawn},stripeDepth:{value:kit.stripe},deckGrade:{value:kit.grade},border:{value:kit.band},borderWire:{value:kit.metal},borderWood:{value:kit.ink}})
  const link='varying vec4 vDeck,vCut; varying float vSlide; uniform vec4 deckGrade;\n'
@@ -223228,7 +223436,7 @@ const contactGLSL=`
   // At a paw silhouette adjacent pixels can be on different objects.
   // Keep short-range occlusion even where the depth normal turns away.
   float facing=smoothstep(.12,.68,up);
-  float light=deckContact(p,facing);
+  float light=deckContact(p,facing)*movingContact(p,facing)*shelfShelter(p,facing);
   // The porcelain foot is a 46–54 mm annulus. The tight shadow at
   // its rim releases before the broader falloff under the flared wall.
   if(abs(p.y-cupFoot.w)<.0022 && cupFoot.y<1.23){
@@ -223393,7 +223601,7 @@ function cabinPass(windowFill,skyFill){
    src=image
   }
  }
- const projectPets=companionContact(uniforms)
+ const projectPets=companionContact(uniforms),projectCarriage=carriageProjection(uniforms)
  const castRegister=registerSpill(uniforms)
  const balance=uniforms.eyeBalance={value:new T.Vector4()}
  const response=uniforms.eyeResponse={value:new T.Vector3()}
@@ -223402,7 +223610,7 @@ function cabinPass(windowFill,skyFill){
  const compare=uniforms.compareLine={value:0}
  const film=new T.ShaderMaterial({
   transparent:true,premultipliedAlpha:true,depthTest:false,depthWrite:false,
-  uniforms,vertexShader,fragmentShader:common+contactGLSL+spillGLSL+`
+  uniforms,vertexShader,fragmentShader:common+carriageGLSL+shelterGLSL+contactGLSL+spillGLSL+`
   uniform sampler2D diffusion,transport,finishes;
   uniform sampler2D middleHalo,outerHalo;
   uniform vec4 eyeBalance,savedBalance;
@@ -223640,7 +223848,7 @@ function cabinPass(windowFill,skyFill){
   const port=uniforms.portEye.value
   port.set(0,0,0,1).applyMatrix4(windowFill.matrixWorld).applyMatrix4(cabinEye.matrixWorldInverse)
   port.w=Math.min(1,windowFill.intensity/2.76)
-  projectPets()
+  projectPets();projectCarriage()
   // Bound the cost of ray traversal on high pixel density displays.
   const ratio=Math.min(.57,Math.sqrt(675000/(size.x*size.y)))
   ambient.setSize(Math.ceil(size.x*ratio),Math.ceil(size.y*ratio))
