@@ -367,7 +367,7 @@ body:has(#overlay:not([hidden])) #clock,body:has(#home:not([hidden])) #clock{dis
 @media(prefers-reduced-motion:reduce){.life .visitor{animation:none}}
 @media(max-width:1130px){#cabinBar>div{display:none}#cabinBar button{padding:0 11px}}
 @media(max-width:820px){#cabinBar{width:94%;flex-wrap:wrap;justify-content:center;gap:6px}#cabinBar button{font-size:13px;padding:0 9px}}
-@media(max-width:490px){#cabinBar{padding:8px}#cabinBar button{min-height:35px}#cabinBar [data-a=turn]{display:none}#cabinBar [data-a=pets]{max-width:100px;overflow:hidden}#toast{top:16px}}
+@media(max-width:490px){#cabinBar{padding:8px}#cabinBar button{min-height:35px}#cabinBar [data-a=turn]{display:none}#cabinBar [data-a=pets]{max-width:100px;overflow:hidden}#toast{top:calc(104px + env(safe-area-inset-top));transform:translate(-50%,0);padding:8px 13px;font-size:13px;line-height:1.32;transition:opacity .2s}}
 #shop .controls .sub{padding:0 8px}
 #doing{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:7px 8px 7px 20px;border-radius:36px;background:#0c1523e6;border:1px solid var(--edge);white-space:nowrap;font-size:14px}
 #guideHead{position:absolute;bottom:2%;left:50%;transform:translateX(-50%);width:min(96vw,540px);color:#f4ead9;background:#0b161ff5;padding:8px 12px;border:1px solid #657777;border-radius:19px;pointer-events:auto}
@@ -4077,6 +4077,24 @@ body:has(#doing.passage) header{display:none}
 #shop.memoryRailStudio .refitNav:first-child button:first-child{flex:.72}
 #shop.memoryRailStudio #cornerNote{min-height:3em;padding:3px 0}
 #shop.memoryRailStudio .refitBody>small{font-size:12px}
+
+#shop.bathStudio .refitBody{gap:9px}
+#shop.bathStudio .bathBuds{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#shop.bathStudio .bathBuds button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 1px;border:1px solid #bddfd740;border-radius:9px;background:#182939;font-size:13px}
+#shop.bathStudio .bathBuds button[aria-pressed=true]{border-color:#85dac7;background:#173d3d;opacity:1}
+#shop.bathStudio .bathBuds small{font-size:11px}
+#shop.bathStudio .bathBuds i{height:20px;width:20px;border-radius:50%;box-shadow:inset 0 0 0 2px #ffffff38}
+#shop.bathStudio .bathShade{display:flex;align-items:center;gap:12px;padding:9px;background:#0003;border-radius:9px}
+#shop.bathStudio .bathShade i{flex:1;height:29px;border-radius:5px}
+#shop.bathStudio .bathShade b{font:13px monospace;color:#ffe3bd}
+#shop.bathStudio .bathHistory{display:flex;gap:3px}
+#shop.bathStudio .bathHistory i{display:block;width:20px;height:24px;border-radius:4px}
+#shop.bathStudio details label{margin:9px 0}
+#shop.bathStudio summary{cursor:pointer;color:#87e2d5;font-size:13px}
+#shop.bathStudio #bathNote{color:#96e8cd;min-height:3em}
+#shop.bathStudio .refitFoot [hidden]{display:none}
+
+#shop.memoryRailStudio .pipingDyes button[aria-pressed=true]{outline:2px solid #a4f4e0;outline-offset:1px}
 </style></head>
 <body>
 <div id="launch">
@@ -4105,7 +4123,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">50.4 MB</small>
+ <small id="launchSize">50.5 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -4141,7 +4159,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 50.4 MB'
+   size.textContent=pc+'% of 50.5 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -84954,6 +84972,7 @@ function decorate(){
  applyRoom()
 }
 function cancelPreview(){
+ if(bathEdit)bathExit()
  if(memoryRailEdit){memoryRailEdit=null;showMemoryRail()}
  if(typeof refit!=='undefined'&&refit?.walkPreview){
   const w=refit.walkPreview
@@ -85082,6 +85101,7 @@ function buy(){
  if(id==='model'&&!remove){viewBefore=snapshot();solarVisit()}
 }
 function drawCabin(dt){
+ if(bathEdit)bathFrame(dt)
  dryWorktop()
  easeCases(dt);showCaseBank();foldPrayer(dt);foldSorrel(dt);globeRotate(dt);bedsideFade(dt);previewJournal(dt)
  if(typeof galleyRig!=='undefined'&&galleyRig?.oven&&!gesture){
@@ -85427,7 +85447,7 @@ function drawCabin(dt){
  curlSteam()
  solarMotion()
  eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(gesture?.guided)eye.setViewOffset(innerWidth,innerHeight,cabinEye.view.offsetX,cabinEye.view.offsetY,innerWidth,innerHeight)
- else if(gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||coveEdit||fountainEdit||oatEdit||hemEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit||staging)refitLens(eye)
+ else if(bathEdit||memoryRailEdit||gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||coveEdit||fountainEdit||oatEdit||hemEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit||staging)refitLens(eye)
  if(finder?.tripod&&finder.remaining){
   try{tripodExposure(finder)}finally{cabinEye.position.copy(still)}
   return
@@ -109307,6 +109327,11 @@ function homeProjects(){
    text:'Set the angle of your parked journal and save the design. Save a star observation in it to earn yarn and dye.',
    tip:'Choose Parked to adjust the lean or turn. With On request the tray waits for you to open Journal or Binding. Try Wind down → Find a star → Journal → Save page.',
    actions:save.rooms.includes('bedroom')?[['Fit stand',edit(restArmID)],['Wind down',visitWatchRest]]:[['Rooms +',()=>backHome('rooms')]]},
+  {id:'bloomBath',name:'In full colour',place:'Private bedroom · Cuttings',prize:'1 yarn + 1 dye',
+   path:'M9 12h6l2 7q0 2-5 2t-5-2zM12 12V5M8 5a4 3 0 1 0 8 0 4 3 0 1 0-8 0M5 9l7 3 7-3',
+   text:'Freshen the bedroom cuttings with 0.10 L of water. Open three blooms to dye a cord and choose a surveyed world for the enamel.',
+   tip:'Use Save & tend flowers to fit the vase. Tap the dominant colour first. Save and look for Bedside dyes at the Hand loom. Return after a new survey, a window harvest or a night away.',
+   actions:save.rooms.includes('bedroom')?[['Tend flowers',()=>openApp('bloomBath')],['Window garden',()=>backHome('garden')],['Hand loom',()=>loom()]]:[['Rooms +',()=>backHome('rooms')]]},
   {id:'memoryRail',name:'From the window',place:'Private bedroom · Keepsake shelf',prize:'1 seed + 1 dye',
    path:'M2 17h20M5 17v4m14-4v4M9 5h9v12H9zM3 11h4l-1 6H4zM5 11V6m-2-1h4',
    text:'Survey a world and give its field print a caption. Save it beside cuttings on the bedroom shelf.',
@@ -118911,6 +118936,7 @@ function loom(print){
  for(const pet of save.pets)if(pet.sunBands){
   palettes.push({name:pet.name+' · sun stripes',swatches:[...new Set(pet.sunBands)],bands:pet.sunBands,sun:true})
  }
+ if(life.flowerBath?.dyes.length)palettes.push({name:'Bedside dyes',swatches:life.flowerBath.dyes})
  if(storedPigments().length)palettes.push({name:'Pigment drawer',swatches:storedPigments()})
  if(save.petalDyes?.length)palettes.push({name:'Window garden',swatches:save.petalDyes})
  for(const id of ['prayer0','prayer2']){
@@ -172998,6 +173024,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(bathEdit)return bathLens(camera)
  if(memoryRailEdit)return memoryRailEdit.lens(camera)
  if(refit?.mount?.frost&&$('#shop'))return frostLens(camera)
  if(refit?.oak)return oakLens(camera)
@@ -226781,8 +226808,7 @@ function showMemoryRail(v=life.memoryRail){
   if(i===1){
    drawFieldPrint(r,byId.get(p.subject)||byId.get(699),{caption:p.caption,matWidth:38,matColour:p.mat})
   }else if(i===0){
-   dressVase(r,{...p,flower1:p.bloom||{kind:0,tint:'#ff9053'},flower0:{kind:1,tint:'#ffe7bb'},flower2:{kind:2,tint:'#f2ab76'},
-    across0:-68,across2:70,rise0:p.rise1-49,rise2:p.rise1-80},67,172)
+   dressBathVase(r,p)
   }else{
    const vase=p.vase||{...starterBud(),height:299,radii:[92,119,150,159,148,117,96,92,103],line:56,flutes:44}
    dressVase(r,{...p,vase,flower1:{empty:true}},83,213)
@@ -226793,12 +226819,13 @@ function showMemoryRail(v=life.memoryRail){
 
 // Keep all draft changes outside the save. Reuse the real furniture and
 // the same optics from both wings, even while the bedroom is being edited.
-apps.memoryRail=()=>{
+apps.memoryRail=(tend=false)=>{
  const room=save.rooms.indexOf('bedroom')+1
  if(!room)return backHome('rooms')
  closePanel()
  viewBefore=snapshot()
  let v=structuredClone(life.memoryRail||newMemoryRail()),focus=-1,wide=false,active=null
+ if(tend){v.fitted=v.pieces[0].on=true;focus=0}
  const before=[],after=[]
  const selected=()=>focus<0?v:v.pieces[focus]
  const remember=()=>{
@@ -226875,10 +226902,11 @@ apps.memoryRail=()=>{
    (!life.jobs.includes('memoryRail')?'Caption a survey and display it beside cuttings to earn a seed and dye.':
     !life.jobs.includes('memoryRailHarvest')?'Pair a harvested bloom with your own fired pot for two dyes.':'Fits the rail · Changes stay in preview until saved.'))
   $('[data-railpiece=save]').disabled=!!warning
+  if($('[data-railpiece=tend]'))$('[data-railpiece=tend]').disabled=!!warning
   $('[data-railpiece=undo]').disabled=!before.length
   $('[data-railpiece=redo]').disabled=!after.length
  }
- function saveShelf(){
+ function saveShelf(care=false){
   if(memoryRailIssue(v))return
   life.memoryRail=v
   const [stem,print,pot]=v.pieces,prizes=[]
@@ -226890,6 +226918,7 @@ apps.memoryRail=()=>{
    life.jobs.push('memoryRailHarvest');save.loom.dye+=2;prizes.push('+2 dye')
   }
   persist();leaveActivity()
+  if(care)openApp('bloomBath')
   tell(prizes.join(' · ')||(v.fitted?'Shelf fitted':'Shelf stored'))
  }
  function menu(){
@@ -226917,17 +226946,26 @@ apps.memoryRail=()=>{
       '<label>Caption<input type="text" data-caption maxlength="38" value="'+esc(p.caption)+'" placeholder="Name this memory"></label>'+tint('mat','Mount')+
       '<small>Model plates use your surveys. Saturn is also available from the archive.</small>'
     }else{
-     if(!focus)tools+=choice('shelfBloom','Centre stem',[[-1,'Copper poppy'],...flowers.map((b,i)=>[i,flowerLabel(b)])],flowers.findIndex(b=>sameFlower(b,p.bloom)))+
+     if(!focus)tools+=line(btn('tend','Save & tend flowers'))+choice('shelfBloom','Centre stem',[[-1,'Copper poppy'],...flowers.map((b,i)=>[i,flowerLabel(b)])],flowers.findIndex(b=>sameFlower(b,p.bloom)))+
       (!flowers.length?'<small>Harvest window flowers to collect different cuttings.</small>':'')+dial('rise1','Stem',175,286)
      else tools+=choice('shelfPot','Shape',[['home','Fluted jar'],...(p.vase?[['copy',p.vase.name+' · copy']]:[]),...pots.map(o=>[o.id,o.vessel.name+' · '+o.id])],p.vase?'copy':'home')+
       (!pots.length?'<small>Fire a pot in the workshop to display a miniature here.</small>':'')+dial('turnPot','Turn',-180,180,'°')
      tools+=tint('bodyTint','Clay')+tint('dip','Glaze')
+     if(!focus){
+      tools+=line(btn('sprays',p.bare?'Add greenery':'Remove greenery'))
+      const dyes=life.flowerBath?.dyes
+      if(dyes?.length){
+       const active=p.binding?.colour
+       tools+='<div class="tiny">Vase cord · Bedside dyes</div><div class="pipingDyes">'+dyes.map((c,i)=>btn('cord'+i,'','style="background:'+c+'" aria-pressed="'+(c===active)+'" aria-label="Cord '+c+'"')).join('')+'</div>'
+       if(active)tools+=choice('shelfPin','Enamel',save.finds.map(id=>byId.get(id)).filter(Boolean).map(o=>[o.id,o.name]),p.binding.subject)+line(btn('untie','Untie cord'))
+      }
+     }
     }
    }
   }
   card('Keepsake shelf','<div class="refitBody">'+
    (v.fitted?line(...['Shelf',...memoryRailNames].map((s,i)=>btn(i,s,'aria-pressed="'+(focus===i-1)+'"'))):'')+
-   tools+(focus<0?line(btn('fitted',v.fitted?'Store shelf':'Fit shelf')):'')+
+   (tend&&focus===0?'<small>Fit the shelf first. Save &amp; tend flowers opens the dye tray.</small>':'')+tools+(focus<0?line(btn('fitted',v.fitted?'Store shelf':'Fit shelf')):'')+
    '</div><small id="cornerNote" role="status"></small>'+
    line(btn('undo','Undo'),btn('redo','Redo'),btn('view',wide?'Close up':'Aisle view'))+
    '<div class="refitFoot">'+button('cancel','Cancel','sub')+btn('save',v.fitted?'Save shelf':'Save storage','class="primary"')+'</div>',
@@ -226946,7 +226984,8 @@ apps.memoryRail=()=>{
   }
   for(const el of body.querySelectorAll('select'))el.onchange=()=>{
    remember()
-   if(el.id==='shelfWorld')p.subject=+el.value
+   if(el.id==='shelfPin')p.binding.subject=+el.value
+   else if(el.id==='shelfWorld')p.subject=+el.value
    else if(el.id==='shelfBloom')p.bloom=structuredClone(flowers[+el.value]||null)
    else if(el.value!=='copy'){
     p.vase=structuredClone(pots.find(o=>String(o.id)===el.value)?.vessel||null)
@@ -226957,6 +226996,7 @@ apps.memoryRail=()=>{
   for(const el of body.querySelectorAll('[data-railpiece]'))el.onclick=()=>{
    if(grip)return
    const cmd=el.dataset.railpiece
+   if(cmd==='tend')return saveShelf(true)
    if(cmd==='save')return saveShelf()
    if(cmd==='undo'||cmd==='redo'){
     const [src,dst]=cmd==='undo'?[before,after]:[after,before]
@@ -226968,6 +227008,9 @@ apps.memoryRail=()=>{
     remember()
     if(cmd==='fitted')v.fitted=!v.fitted
     if(cmd==='on')p.on=!p.on
+    if(cmd==='sprays')p.bare=!p.bare
+    if(cmd==='untie')delete p.binding
+    if(cmd.startsWith('cord'))p.binding={colour:life.flowerBath.dyes[+cmd.slice(4)],subject:p.binding?.subject??save.finds.at(-1)}
     if(cmd==='centre')v.shift=0
     if(cmd==='space'){
      const items=v.pieces.filter(q=>q.on)
@@ -226981,6 +227024,377 @@ apps.memoryRail=()=>{
   draw()
  }
  menu()
+}
+
+// Private room flower care. Lengths here are metres in the cuttings holder.
+// The colour recipe is a game palette. It is independent of the window
+// plant's genetics and the measured properties of the selected world.
+let bathEdit
+const bathCost=.1
+function bathPetals(p){
+ return [p.leftBloom||{kind:1,tint:'#ffe7bb'},p.bloom||{kind:0,tint:'#ff9053'},p.rightBloom||{kind:2,tint:'#f2ab76'}]
+}
+function bathReady(){
+ const old=life.flowerBath
+ return !old||save.finds.length>old.surveys||save.blooms>old.harvests||puzzleDay()>old.day
+}
+function bathColour(d){
+ // Blend the coloured edges too. The bath grows stronger with a longer
+ // steep. The light end of the slider shows the undyed linen underneath.
+ const sum=new T.Color(0)
+ d.order.forEach((j,i)=>{
+  const f=d.flowers[j]
+  const c=new T.Color(f.tint).lerp(new T.Color(f.rim||'#fff1d2'),(f.border||0)*.006)
+  sum.add(c.multiplyScalar([.6,.3,.1][i]))
+ })
+ if(!d.order.length)return '#f9dfb8'
+ const gain=d.strength/100
+ sum.multiplyScalar(1/[0,.6,.9,1][d.order.length])
+ sum.lerp(new T.Color('#f9dfb8'),Math.max(0,.5-gain)*1.55)
+ sum.multiplyScalar(1-Math.max(0,gain-.5)*1.41)
+ return '#'+sum.getHexString()
+}
+function bathTrim(r){
+ const g=node(r.holder,0,.141,0)
+ const weave=braidMap(),cord=new T.MeshStandardMaterial({map:weave,roughness:.84,bumpMap:weave,bumpScale:.00024})
+ const brass=new T.MeshStandardMaterial({metalness:.69,color:0xeabb7f,roughness:.29})
+ const silk=new T.MeshStandardMaterial({roughness:.71,map:linenMap})
+ const enamel=new T.MeshStandardMaterial({roughness:.22,metalness:.16})
+ turned(g,cord,0,0,0,[[.019,-.008],[.0205,-.008],[.0209,-.007],[.0208,.007],[.0204,.008],[.019,.008]])
+ weave.repeat.set(4,1)
+ const wire=new T.TorusGeometry(.0206,.00081,8,64)
+ for(const s of [-1,1])part(g,wire,silk,0,.0076*s,0).rotation.x=pi/2
+ // The doubled string passes over the band and around the shoulder.
+ for(const s of [-1,1]){
+  rolled(g,silk,[[s*.012,.004,.017],[s*.005,.001,.021],[s*.002,-.003,.022],[s*.008,-.01,.021],[s*.016,-.012,.017],[s*.015,-.005,.018],[s*.004,-.005,.022]],.00135)
+  const x=s*.010,y=s<0?-.039:-.032,z=s<0?.032:.027
+  rolled(g,cord,[[s*.002,-.005,.022],[s*.006,-.015,.022],[x,-.025,.024],[x,y,z]],.00176)
+  const tip=node(g,x,y,z)
+  tip.rotation.x=-.52
+  tube(tip,brass,0,0,0,.00232,.008)
+  tube(tip,seam,0,-.002,0,.0024,.00064)
+ }
+ // A small enamel button carries the atlas colour of the survey.
+ const pin=node(g,0,-.003,.023)
+ pin.rotation.x=pi/2
+ turned(pin,brass,0,0,0,[[0,-.002],[.0065,-.002],[.007,.0004],[.0066,.0018],[.0056,.0018],[.0054,.001],[0,.001]])
+ oval(pin,enamel,0,.001,0,.0057,.0014,.0057)
+ const rim=part(pin,new T.TorusGeometry(.0034,.00033,6,32),brass,0,.00242,0)
+ rim.scale.y=.47;rim.rotation.order='YXZ';rim.rotation.set(pi/2,.48,0)
+ oval(pin,brass,0,.0027,0,.00158,.00046,.00158)
+ g.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true})
+ return {g,weave,silk,enamel}
+}
+function tintBath(r,colour,subject){
+ if(!colour){if(r.trim)r.trim.g.visible=false;return}
+ const t=r.trim??=bathTrim(r)
+ t.g.visible=true
+ const accent=new T.Color(byId.get(subject)?.color??0xffdea3)
+ t.enamel.color.copy(accent);t.silk.color.set(colour)
+ paintBraid(t.weave,colour,'#'+accent.getHexString())
+}
+function bathFoliage(r){
+ // Three glaucous sprays threaded through the mouth. Each paired blade
+ // has a folded midrib, a bent tip and its own inclination to the window.
+ const pos=[],uv=[],rgb=[],index=[]
+ const random=seed(73)
+ const group=node(r.crown)
+ for(let j=0;j<3;j++){
+  const a=tau*j/3-.16
+  const pts=[[0,-.012],[.011,.031],[.052,.068],[.092,[.09,.122,.079][j]]].map(([x,y])=>V(x*Math.cos(a),y,x*Math.sin(a)))
+  const curve=new T.CubicBezierCurve3(...pts)
+  part(group,new T.TubeGeometry(curve,19,.00116,7),botany.stem,0,0,0).castShadow=true
+  for(let k=0;k<5;k++)for(const s of [-1,1]){
+   const pin=curve.getPoint(.24+k*.18),start=pos.length/3
+   const turn=a+s*(1.11+random()*.43)+k*.45
+   const tilt=.11+random()*.91,lean=random()-.5
+   const long=.046-.005*k,wide=long*(.24+random()*.12)
+   for(let q=0;q<=14;q++)for(let n=0;n<=8;n++){
+    const u=q/14,v=n/4-1
+    const w=wide*v*Math.sin(u*pi)**.71,x=u*long
+    const y=(u*.32-.47*u*u)*long+.27*Math.abs(w)+lean*w
+    const p=V(x,y,w).applyAxisAngle(V(0,0,1),tilt).applyAxisAngle(V(0,1,0),-turn).add(pin)
+    pos.push(p.x,p.y,p.z);uv.push(n/8,u)
+    const f=.42+.46*u+.1*Math.abs(v)
+    rgb.push(f*.79,f,f*.95)
+    if(q&&n){const i=pos.length/3-1;index.push(i-10,i-1,i,i-10,i,i-9)}
+   }
+  }
+ }
+ const g=new T.BufferGeometry()
+ for(const [k,a,d] of [['position',pos,3],['uv',uv,2],['color',rgb,3]])g.setAttribute(k,new T.Float32BufferAttribute(a,d))
+ g.setIndex(index);g.computeVertexNormals()
+ const map=fernVeins()
+ const m=finishSurface(new T.MeshStandardMaterial({map,color:0x93b99e,side:T.DoubleSide,roughness:.66,vertexColors:true}),map,.000043)
+ m.onBeforeCompile=plantLight
+ const leaf=part(group,g,m,0,0,0)
+ leaf.castShadow=leaf.receiveShadow=true
+ return group
+}
+function dressBathVase(r,p){
+ const flowers=bathPetals(p)
+ dressVase(r,{...p,flower1:flowers[1],flower0:flowers[0],flower2:flowers[2],
+  across0:-68,across2:70,rise0:p.rise1-49,rise2:p.rise1-80},67,172)
+ r.sprays??=bathFoliage(r)
+ r.sprays.visible=!p.bare
+ tintBath(r,p.binding?.colour,p.binding?.subject)
+ if(r.care){r.care.tool.visible=false;r.care.drop.visible=false;r.care.beads.visible=false}
+}
+function bathKit(r){
+ // The top end of the filling tube continues out of the close view.
+ const tool=node(r.holder),brass=new T.MeshStandardMaterial({color:0xd7ab71,metalness:.69,roughness:.25})
+ const steel=new T.MeshStandardMaterial({color:0xadc0c3,metalness:.79,roughness:.2})
+ const lacquer=new T.MeshStandardMaterial({color:0x245457,roughness:.27,metalness:.32})
+ const water=new T.MeshStandardMaterial({color:0xa9daee,metalness:.27,roughness:.08,transparent:true,opacity:.68,depthWrite:false})
+ const glass=new T.MeshStandardMaterial({color:0xcdefff,roughness:.12,metalness:.38,transparent:true,opacity:.25,depthWrite:false})
+ turned(tool,steel,0,0,0,[[.0012,0],[.0024,0],[.0025,.013],[.0038,.018],[.004,.023],[.0024,.023]])
+ tube(tool,brass,0,.024,0,.0056,.011)
+ tube(tool,glass,0,.066,0,.0047,.074)
+ tube(tool,water,0,.061,0,.0036,.068)
+ for(let i=0;i<9;i++)tube(tool,steel,0,.035+i*.007,0,.00478,i%4?.00046:.00088)
+ tube(tool,brass,0,.110,0,.0085,.017)
+ tube(tool,lacquer,0,.333,0,.009,.432)
+ for(let y of [.114,.117,.127,.133,.136])tube(tool,brass,0,y,0,.0097,.0014)
+ const drop=oval(r.holder,water,0,0,0,.0027,.0041,.0027)
+ // A wet petal still shows through the centre. The rim catches more
+ // of the cool window light at grazing angles than the face of a drop.
+ const dew=water.clone()
+ dew.opacity=.56;dew.color.set(0x85a4b8)
+ dew.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+   float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+   float rim=smoothstep(.26,.88,edge);
+   diffuseColor.a=.24+.52*rim;
+   outgoingLight=outgoingLight*(.22+.34*rim)+vec3(.27,.37,.46)*rim;
+   #include <opaque_fragment>
+  `)
+ }
+ const beads=new T.InstancedMesh(new T.SphereGeometry(1,16,10),dew,72)
+ beads.frustumCulled=false;r.holder.add(beads)
+ const spark=new T.InstancedMesh(new T.SphereGeometry(1,7,5),bright(0xfff6d7),72)
+ spark.frustumCulled=false;beads.add(spark)
+ return {tool,drop,beads,spark}
+}
+// Preview only. Nothing consumes water, writes to the loom or replaces a
+// binding until the explicit commit. A previous batch never expires.
+function bathBeads(r,levels){
+ const {beads,spark}=r.care,mark=new T.Object3D()
+ r.holder.updateWorldMatrix(true,true)
+ const local=r.holder.matrixWorld.clone().invert()
+ let n=0
+ r.stems.forEach(({petals},j)=>{
+  const wet=levels[j]
+  if(wet<.45)return
+  const matrix=local.clone().multiply(petals.matrixWorld)
+  const random=seed(826+j),p=petals.geometry.attributes.position
+  for(let k=0;k<24;k++){
+   const scale=(.00038+.00099*random()**2)*T.MathUtils.smoothstep(wet,.45,.9)
+   mark.position.fromBufferAttribute(p,Math.floor(random()*p.count)).applyMatrix4(matrix)
+   mark.scale.setScalar(scale);mark.updateMatrix();beads.setMatrixAt(n,mark.matrix)
+   mark.position.addScaledVector(V(-.37,.67,.61),scale)
+   mark.scale.setScalar(scale*.24);mark.updateMatrix();spark.setMatrixAt(n++,mark.matrix)
+  }
+ })
+ beads.visible=!!n;spark.count=beads.count=n
+ spark.instanceMatrix.needsUpdate=beads.instanceMatrix.needsUpdate=true
+}
+function bathFrame(dt){
+ const e=bathEdit
+ if(!e||panel)return
+ const {r,d}=e,{tool,drop}=r.care
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const t=e.t=reduced?2:Math.min(2,e.t+dt)
+ const active=e.active
+ tool.visible=active>=0&&t<1.16
+ drop.visible=active>=0&&t>.245&&t<.582
+ if(tool.visible){
+  const f=r.stems[active],at=f.head.position.clone().multiplyScalar(r.crown.scale.x).add(r.crown.position)
+  const sign=active===0?-1:1
+  const lift=.147*(1-easeStep(t/.24)+easeStep((t-.6)/.56))
+  // Aim a little towards the viewer so the drop catches the central disc.
+  tool.position.copy(at).add(V(sign*lift*.3,.064+lift,.008+lift*.46))
+  tool.rotation.z=-.53*sign;tool.rotation.x=.48
+  const fall=clamp((t-.245)/.337,0,1)
+  drop.position.copy(at).add(V(0,.064-.061*fall*fall,.008))
+  drop.scale.set(.0028,.0034+.002*(1-fall),.0028)
+ }
+ if(e.key===t)return
+ e.key=t
+ const levels=d.flowers.map((f,i)=>!d.order.includes(i)?0:active===i?easeStep((t-.55)/1.04):1)
+ r.stems.forEach((f,i)=>{
+  const s=d.flowers[i],k=levels[i],open=s.opening??65
+  // Quantise the petal surfaces only. The stem's slight recoil is continuous.
+  const step=Math.round(k*20)/20
+  finishBloom(f,{...s,fold:.69*(1-step),opening:36+(open-36)*step},i)
+  f.heart.scale.setScalar(.33+.67*k)
+  const kick=(i===active&&!reduced&&t>.56)?Math.sin((t-.56)*17)*.16*Math.exp(-4.1*(t-.56)):0
+  f.head.rotation.set(([51,66,48][i]-25*(1-k))*pi/180+kick,[-23,12,33][i]*pi/180,0,'YXZ')
+  f.head.rotateY(.76+2.21*i)
+ })
+ bathBeads(r,levels)
+ if(active>=0&&t>=1.6){e.active=-1;bathStatus()}
+}
+function bathWarning(d){
+ if(bathEdit?.locked||!bathReady())return 'Batch saved. Harvest flowers, complete a new survey or return tomorrow for another.'
+ if(!save.finds.includes(d.subject))return 'Survey a world in flight to choose an enamel colour.'
+ if(voyage.water<bathCost)return 'Need 0.10 L of water. Open Supplies → Find water.'
+ return ''
+}
+function bathStatus(){
+ if(!bathEdit||!$('#bathNote'))return
+ const {d,active}=bathEdit
+ const warning=bathWarning(d),busy=active>=0,n=d.order.length
+ const notice=$('#bathNote')
+ notice.textContent=warning||(busy?'Opening the '+flowerNames[d.flowers[active].kind].toLowerCase()+'…':n<3?
+  'Tap a flower for '+[60,30,10][n]+'% of the dye. Each bloom opens once.':
+  'Save to bind the vase and add this dye to the Hand loom. Tank · '+num(voyage.water,2)+' L')
+ for(const el of home.querySelectorAll('[data-bathpick]'))el.disabled=busy||!!warning||d.order.includes(+el.dataset.bathpick)
+ if(!bathEdit.locked){
+  $('#bathKeep').disabled=busy||!!warning||n!==3
+  $('#bathUndo').disabled=!n
+ }
+}
+function bathTap(i){
+ const e=bathEdit
+ if(!e||e.locked||e.active>=0||bathWarning(e.d)||e.d.order.includes(i))return
+ e.d.order.push(i)
+ e.active=i;e.t=0;e.key=-1
+ ping([523,659,784][e.d.order.length-1],.15)
+ bathPanel()
+}
+function bathPick(ev){
+ const e=bathEdit
+ if(!e||panel||ev.button!==0||e.active>=0)return
+ const ray=new T.Raycaster()
+ ray.setFromCamera({x:ev.clientX*2/innerWidth-1,y:1-ev.clientY*2/innerHeight},cabinEye)
+ const hit=firstCabinSurface(ray,true)
+ // Accept a small miss on a touch screen but never water through a wall.
+ let distance=ev.pointerType==='touch'?32:18,index=-1
+ e.r.stems.forEach((f,i)=>{
+  if([f.petals,f.heart,f.calyx,f.stalk,f.shoot].includes(hit?.object)){distance=-1;index=i;return}
+  const p=f.head.getWorldPosition(V())
+  if(hit&&hit.distance+.04<cabinEye.position.distanceTo(p))return
+  p.project(cabinEye)
+  const diff=Math.hypot((1+p.x)*innerWidth*.5-ev.clientX,(1-p.y)*innerHeight*.5-ev.clientY)
+  if(diff<distance){index=i;distance=diff}
+ })
+ if(index>=0)bathTap(index)
+}
+function bathLens(cam){
+ const b=$('#shop')?.getBoundingClientRect()
+ if(!b)return
+ const phone=innerWidth<=700,w=phone?innerWidth:b.left,h=phone?b.top:innerHeight
+ const tall=(bathEdit.p.rise1-175)*.00077
+ const span=bathEdit.detail?.178:bathEdit.macro?.218:.325,height=bathEdit.detail?.162:bathEdit.macro?.185:.413+tall
+ cam.fov=360/pi*Math.atan(Math.max(span/Math.max(130,w-26),height/Math.max(110,h-116))*innerHeight/(2*1.68))
+ cam.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h-82)/2,innerWidth,innerHeight)
+}
+function bathView(){
+ const {p,detail}=bathEdit,v=life.memoryRail
+ const z=5.11-(p.x+v.shift)/1000
+ const aim=detail?.152:bathEdit.macro?.167+p.rise1*.00077:.237+(p.rise1-175)*.00036
+ faceRoom(save.rooms.indexOf('bedroom')+1,-1.249,v.height/1000+aim+.461,z,pi/2,-.28)
+}
+function bathExit(){
+ const {r}=bathEdit
+ bathEdit=null
+ for(const f of r.stems)f.heart.scale.setScalar(1)
+ showMemoryRail()
+}
+function keepBath(){
+ if(!bathEdit)return
+ const {d,active}=bathEdit
+ if(bathEdit.locked||active>=0||d.order.length!==3||bathWarning(d))return
+ const p=life.memoryRail.pieces[0],colour=bathColour(d)
+ const [leftBloom,bloom,rightBloom]=d.flowers
+ if(d.edited[0])p.leftBloom=leftBloom
+ if(d.edited[1])p.bloom=bloom
+ if(d.edited[2])p.rightBloom=rightBloom
+ p.binding={colour,subject:d.subject}
+ life.flowerBath={day:puzzleDay(),surveys:save.finds.length,harvests:save.blooms,
+  dyes:[...new Set([colour,...(life.flowerBath?.dyes||[])])].slice(0,12)}
+ voyage.water-=bathCost
+ const first=!life.jobs.includes('bloomBath')
+ if(first){life.jobs.push('bloomBath');save.loom.yarn++}
+ save.loom.dye++
+ persist();leaveActivity()
+ ping(988,.41)
+ tell('Vase bound · +1 dye'+(first?' · +1 yarn':''))
+}
+function bathPanel(){
+ const e=bathEdit,{r,d,p}=e
+ const swatch=bathColour(d),prior=life.flowerBath
+ const fresh=!e.locked
+ const labels=['Left','Centre','Right']
+ const controls=d.flowers.map((f,i)=>{
+  const n=d.order.indexOf(i)
+  return '<button data-bathpick="'+i+'" aria-label="'+labels[i]+' bloom" aria-pressed="'+(n>=0)+'"><i style="background:'+f.tint+'"></i>'+
+    labels[i]+'<small>'+(n<0?flowerNames[f.kind]:[60,30,10][n]+'%')+'</small></button>'
+ }).join('')
+ const options=d.flowers.map((f,i)=>{
+  const all=flowerChoices({bloom:bathPetals(p)[i]}).filter(q=>q.kind<3)
+  return '<label>'+labels[i]+'<select aria-label="'+labels[i]+' cutting" data-cut="'+i+'" '+(d.order.includes(i)?'disabled':'')+'>'+
+    all.map((q,k)=>'<option value="'+k+'" '+(sameFlower(q,f)?'selected':'')+'>'+esc(flowerLabel(q))+'</option>').join('')+'</select></label>'
+ }).join('')
+ card('In full colour','<div class="refitBody">'+
+  (fresh?'<small>Freshen the cuttings · 60 / 30 / 10</small><div class="bathBuds">'+controls+'</div>'+
+   '<div class="bathShade"><i style="background:'+swatch+'"></i><span>Thread <b>'+swatch.toUpperCase()+'</b></span></div>'+
+   finishDial('bathTone','Steep',0,100,1,d.strength,1,'%')+
+   '<label>Enamel<select aria-label="Enamel" id="bathWorld">'+(d.subject==null?'<option>Survey in flight</option>':save.finds.map(id=>byId.get(id)).filter(Boolean).map(o=>'<option value="'+o.id+'" '+(o.id===d.subject?'selected':'')+'>'+esc(o.name)+'</option>').join(''))+'</select></label>'+
+   '<small>Each survey unlocks its atlas colour for the button.</small>'+
+   (save.pressings?.some(f=>f.kind<3)?'<details><summary>Choose garden cuttings</summary>'+options+'</details>':'<small>Harvest the window garden for more flower colours.</small>'):
+   '<small>'+(p.binding?'Vase binding · '+esc(byId.get(p.binding.subject)?.name||'Aster'):'Choose a cord under Keepsake shelf → Cuttings.')+'</small>')+
+  (prior?'<div class="tiny">Recent dyes · Hand loom</div><div class="bathHistory">'+prior.dyes.map(c=>'<i title="'+c+'" style="background:'+c+'"></i>').join('')+'</div>':'')+
+  '</div><small id="bathNote" role="status"></small><div class="refitNav">'+(fresh?'<button id="bathUndo">Undo</button>':'')+'<button id="bathMacro">'+(e.macro?'Full vase':'Petals')+'</button><button id="bathClose">'+(e.detail?'Full vase':'Binding')+'</button></div>'+
+  '<div class="refitFoot">'+button('cancel',fresh?'Cancel':'Done','sub')+(fresh?'<button id="bathKeep" class="primary">Save · 0.10 L</button>':button('app','Hand loom','primary','data-app="loom"'))+'</div>',
+  'bespoke foldStudio pairStudio memoryRailStudio bathStudio')
+ for(const el of home.querySelectorAll('[data-bathpick]'))el.onclick=()=>{
+  e.detail=false;bathView();bathTap(+el.dataset.bathpick)
+ }
+ $('#bathClose').onclick=()=>{e.detail=!e.detail;e.macro=false;bathPanel()}
+ $('#bathMacro').onclick=()=>{e.macro=!e.macro;e.detail=false;bathPanel()}
+ if(fresh)$('#bathUndo').onclick=()=>{
+  if(!d.order.length)return
+  d.order.pop();e.active=-1;e.t=2;e.key=-1;bathPanel()
+ }
+ if(fresh){
+  $('#bathKeep').onclick=keepBath
+  $('#bathWorld').onchange=ev=>{d.subject=+ev.target.value;tintBath(r,bathColour(d),d.subject)}
+  $('[data-prop=bathTone]').oninput=ev=>{
+   d.strength=+ev.target.value
+   ev.target.parentElement.querySelector('output').textContent=d.strength+'%'
+   const shade=bathColour(d)
+   $('.bathShade i').style.background=shade;$('.bathShade b').textContent=shade.toUpperCase()
+   tintBath(r,shade,d.subject)
+  }
+  for(const el of home.querySelectorAll('[data-cut]'))el.onchange=()=>{
+   const i=+el.dataset.cut
+   if(d.order.includes(i))return
+   d.flowers[i]=structuredClone(flowerChoices({bloom:bathPetals(p)[i]}).filter(q=>q.kind<3)[+el.value])
+   d.edited[i]=true
+   dressBathVase(r,{...p,leftBloom:d.flowers[0],bloom:d.flowers[1],rightBloom:d.flowers[2]})
+   tintBath(r,bathColour(d),d.subject)
+   e.key=-1;bathFrame(0)
+   const b=$('[data-bathpick="'+i+'"]')
+   b.querySelector('i').style.background=d.flowers[i].tint
+   b.querySelector('small').textContent=flowerNames[d.flowers[i].kind]
+  }
+  tintBath(r,swatch,d.subject)
+ }
+ bathView();bathStatus();bathFrame(0)
+}
+apps.bloomBath=()=>{
+ if(!save.rooms.includes('bedroom'))return backHome('rooms')
+ const v=life.memoryRail
+ if(!v?.fitted||!v.pieces[0].on)return apps.memoryRail(true)
+ closePanel();viewBefore=snapshot()
+ showMemoryRail()
+ const p=v.pieces[0],r=memoryRail.places[0]
+ const subject=save.finds.includes(v.pieces[1].subject)?v.pieces[1].subject:save.finds.at(-1)
+ const d={order:bathReady()?[]:[0,1,2],flowers:structuredClone(bathPetals(p)),subject,edited:[],strength:62}
+ r.care??=bathKit(r)
+ bathEdit={r,d,p,active:-1,t:2,key:-1,locked:!bathReady()}
+ bathPanel()
 }
 
 const paths={
@@ -227903,6 +228317,7 @@ $('#view').onpointerdown=e=>{
  if(pressing)return playKeyAt(e)
  if(draft?.pickMoon)return draft.pickMoon(e)
  if(draft?.pickBloom)return draft.pickBloom(e)
+ if(bathEdit)return bathPick(e)
  if(memoryRailEdit)return memoryRailEdit.pointer(e,'down')
  if(draft?.pair)return draft.pair.pointer(e,'down')
  if(draft?.arranging)return sprayPointer(e,'down')
