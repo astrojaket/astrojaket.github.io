@@ -2232,6 +2232,15 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.foldStudio .pipingDyes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 #shop.foldStudio .pipingDyes button{min-height:27px;padding:0;border:1px solid #ffffff44;border-radius:5px}
 #shop.foldStudio>.sub{flex:none}
+#bedChange{display:flex;align-items:center;gap:9px;position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:1px solid #accdda45;background:#071721f2;color:#f6e6cc;border-radius:19px;padding:9px 12px;max-width:96vw;pointer-events:auto}
+#bedChange .exchangeName{display:grid;gap:6px;width:min(45vw,265px);font-size:13px}
+#bedChange span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#bedChange input{width:100%;margin:0;min-width:0;height:18px;accent-color:#86e1da;cursor:ew-resize}
+#bedChange button{min-height:37px;padding:5px 13px}
+@media(max-width:560px){#bedChange{width:calc(100vw - 16px);gap:5px;padding:6px 9px}
+#bedChange button{padding:4px 9px;font-size:13px}
+#bedChange .exchangeName{flex:1;min-width:0;gap:0}
+#bedChange input{height:26px}}
 #shop.coverBank .coverChart{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:4px;border-radius:7px;background:#07161b}
 #shop.coverBank .coverChart button{padding:0;min-width:0;min-height:0;aspect-ratio:1;border-radius:5px;overflow:hidden;border:2px solid transparent}
 #shop.coverBank .coverChart button[aria-pressed=true]{border-color:#96f5dc}
@@ -208248,12 +208257,13 @@ function coverLane(w,k){
  const j=gesture,b=berthFor(j.room)
  const x=(w.x-b.x)*b.sign,z=(w.z-b.z)*b.sign
  if(Math.abs(x)>1.56||z<.52||z>5.84)return
- const dz=Math.abs(z-j.z-.15)
+ const dz=Math.max(0,1.73-z,z-Math.max(2.43,j.z+.29))
  if(x>-.23&&dz<.91)j.petNear=true
  if(x>-.56&&dz<1.23)return deckPoint(j.room,-.68-k*.12,0,clamp(j.z+(z>j.z?.93:-.9),1,5))
 }
 function closeCoverBank(j,now=false){
  if(gesture!==j)return
+ if(j.exchange)endExchange(j,false,true)
  if(now||j.walking||!j.t){
   slideCover(j.r,0);gatherCover(j,0)
   gesture=null;cursor=null;keys.clear()
@@ -208267,7 +208277,8 @@ function closeCoverBank(j,now=false){
  paintCover()
 }
 function coverBankTick(j,dt){
- if(!j.t&&j.petNear&&!j.closing)return
+ if(j.exchange)return exchangePose(j,dt)
+ if(!j.t&&!j.closing&&(j.petNear||(save.pet===0?walker:friendsWalk[0])?.quilt))return
  const t=j.t=clamp(j.t+(j.closing?-1:1)*(j.quick?blanketEnd:dt),0,blanketEnd)
  if(!t&&j.closing)return closeCoverBank(j,true)
  gatherCover(j,easeStep((t-.084)/.413))
@@ -208297,10 +208308,10 @@ function quiltDrawerLens(j){
  const mobile=innerWidth<=700,w=Math.max(180,innerWidth-(mobile?18:359)),h=Math.max(135,(mobile?.5:1)*innerHeight-112)
  const size=Math.max((.893+2.073*easeStep(j.view))/w,(.69+.9*easeStep(j.view))/h)
  const lens=360/pi*Math.atan(innerHeight*.5*size/(1.204+.991*easeStep(j.view)))
- return T.MathUtils.lerp(mobile?84:69,lens,j.look)
+ return T.MathUtils.lerp(j.exchange?(mobile?99:75):mobile?84:69,lens,j.look)
 }
 function pickCoverBank(j,e){
- if(!j.edit||j.preview)return
+ if(!j.edit||j.preview||j.exchange)return
  aimRefit(e)
  const hit=firstCabinSurface(picker)
  if(!hit)return
@@ -208316,6 +208327,7 @@ function pickCoverBank(j,e){
  }
 }
 function chooseCover(j,i){
+ if(j.exchange)return
  j.slot=i;j.block=0;j.preview=false
  coverPanel(j)
 }
@@ -208396,6 +208408,7 @@ function coverPanel(j){
     slots[j.slot]=null;j.preview=false
    }else if(key==='turn')b.turn=(b.turn+1)%4
    else if(key==='swap'){
+    if(!j.quick)return bedExchange(j)
     slots[j.slot]=bed;j.data.bed=o;j.preview=false
    }
   }
@@ -208438,6 +208451,355 @@ function coverBankJob(){
   text:'Keep a second quilt under the bed. Fold a copy, give it a new name and change the thread colour on a block. Save and close the drawer.',
   tip:'Try on bed is a preview. Swap with bed keeps your previous quilt in the drawer. Design new motifs on the patchwork at the foot of the bed.',
   actions:save.rooms.includes('bedroom')?coverNames.map((label,i)=>[label+' drawer',()=>openCoverBank(i)]):[['Rooms +',()=>backHome('rooms')]]}
+}
+
+// Bed coordinates are metres, +X towards the window, +Z towards the
+// explorer. All motion is sampled from one reversible clock so the two
+// hands, the grip loops, the layers and the footsteps stay together.
+const bedCentre=-.65
+function bedExchange(j){
+ const bed=j.r.bank.parent,cell=j.r.slots[j.slot]
+ const from=cell.tray.position.clone().add(j.r.bank.position)
+ const start=V(j.r.x-.2,.938,2.231-.3+.121),to=V(bedCentre,.68,.602)
+ // The right hand comes in over the drawer. The left returns to the
+ // same spot, leaving the other compartment accessible throughout.
+ const a=V(from.x-.2,.938,1.618),b=V(to.x+.204,.938,1.534)
+ const c=V(to.x-.204,.938,1.534),d=V(from.x+.2,.938,1.618)
+ const legs=[]
+ let end=0
+ function shuffle(p,q){
+  const n=Math.max(1,Math.ceil(p.distanceTo(q)/.42))
+  const length=.509*n
+  legs.push({p,q,start:end,length,n,left:q.x<p.x})
+  end+=length
+ }
+ shuffle(start,a)
+ const lift=end+.62
+ end=lift+.724
+ shuffle(a,b)
+ const gather=end+.414
+ const move=gather+1.32
+ end=move+.35
+ shuffle(b,c)
+ const set=end
+ const release=set+.39
+ end=release+1.51
+ shuffle(c,d)
+ const lower=end
+ const stow=end+.725
+ end=stow+.6
+ shuffle(d,start)
+ const root=node(bed)
+ const incoming=cell.parcel.clone(),outgoing=cell.parcel.clone()
+ root.add(incoming,outgoing)
+ const print=canvas(512),map=texture(print)
+ map.anisotropy=8
+ const cloth=cell.parcel.children[0].material.clone()
+ cloth.map=map
+ const band=cell.border.clone(),blocks=j.data.bed.blocks
+ band.color.set(blocks[0].thread)
+ for(let i=0;i<4;i++){
+  print.save();print.translate(256*(i%2),256*Math.floor(i/2))
+  drawBlock(print,blocks[i]);print.restore()
+ }
+ for(const [i,m] of outgoing.children.entries())m.material=i===1?band:cloth
+ // Each stitched tape hooks under two little brass keepers. Its raised
+ // crown is the actual target for the curled fingers.
+ const cordGeo=new T.TubeGeometry(new T.CatmullRomCurve3([
+  V(-.094,0,0),V(-.079,.033,0),V(-.056,.053,0),V(0,.055,0),
+  V(.056,.053,0),V(.079,.033,0),V(.094,0,0)]),28,.009,10)
+ const ringGeo=new T.TorusGeometry(.012,.0028,8,22)
+ const keeper=new T.MeshStandardMaterial({color:0xc8964b,roughness:.3,metalness:.61})
+ const tape=canvas(512,128),hide=texture(tape)
+ hide.anisotropy=8
+ tape.fillStyle='#77442a';tape.fillRect(0,0,512,128)
+ for(let y=0;y<128;y++){
+  tape.fillStyle='rgba(42,14,4,'+(.072+.056*Math.sin(y*5.4))+')'
+  tape.fillRect(0,y,512,1)
+ }
+ for(const y of [9,55,73,119]){
+  tape.fillStyle='#4c2617';tape.fillRect(0,y-2,512,5)
+  for(let x=0;x<512;x+=16){
+   tape.fillStyle='#2c130e';tape.fillRect(x,y-2,14,4)
+   tape.fillStyle='#e9be84';tape.fillRect(x+1,y-1,11,2)
+  }
+ }
+ const strap=new T.MeshStandardMaterial({map:hide,roughness:.68})
+ const loops=[-1,1].map(s=>{
+  const loop=node(root)
+  part(loop,cordGeo,strap,0,0,0)
+  for(const side of [-1,1])part(loop,ringGeo,keeper,side*.093,0,0).rotation.x=-pi/2
+  return loop
+ })
+ const before=quiltMesh.geometry
+ const geo=before.clone()
+ // Locate the two eyelets in the sewn pattern. Even on an uneven
+ // lifted hem, both ends of the strap follow real vertices.
+ const uv=geo.attributes.uv
+ const tabs=[-.093,.093].map(x=>{
+  let error=Infinity,found
+  for(let i=0;i<uv.count;i++){
+   const d=((uv.getX(i)-.5)*.635-x)**2+((uv.getY(i)-.076)*1.876)**2
+   if(d<error){error=d;found=i}
+  }
+  return found
+ })
+ // The reader's pressure fields stay on the installed bedspread.
+ geo.morphAttributes={}
+ geo.userData={}
+ const shift=cell.tray.children.find(m=>m.isMesh&&m.material.transparent)
+ const e=j.exchange={bed,root,from,to,start,legs,lift,gather,move,set,release,lower,stow,end,
+  incoming,outgoing,loops,tabs,cell,before,geo,shift,t:0,old:j.data.bed,next:j.data.slots[j.slot],
+  owned:[cloth,map,band,cordGeo,ringGeo,keeper,strap,hide,geo],
+  floor:beddingField(bedLinen.geometry,-1.13,-.18,-.79,.72,true,45),
+  baseTint:bedLinen.geometry.attributes.color.array.slice(),
+  first:j.view,cam:cabinEye.position.clone(),pitch:cabinPose.pitch}
+ cell.parcel.visible=false
+ j.preview=false
+ coverPreview(j)
+ home.innerHTML='<div id="bedChange"><div class="exchangeName"><span></span><input type="range" min="0" max="'+end+'" value="0" step=".01" aria-label="Guide the quilt exchange"></div><button class="sub" data-exchange="pause">Pause</button>'+
+  '<button class="sub" data-exchange="undo">Undo</button><button class="primary" data-exchange="skip">Skip</button></div>'
+ $('#bedChange [data-exchange="undo"]').onclick=()=>endExchange(j,false)
+ $('#bedChange [data-exchange="skip"]').onclick=()=>endExchange(j,true)
+ e.label=$('#bedChange span')
+ e.meter=$('#bedChange input')
+ const play=$('[data-exchange=pause]')
+ const pause=v=>{e.paused=v;play.textContent=v?'Play':'Pause'}
+ play.onclick=()=>pause(!e.paused)
+ e.meter.onpointerdown=()=>pause(true)
+ e.meter.oninput=()=>{pause(true);e.t=e.meter.valueAsNumber;if(end-e.t<.011)e.t=end;exchangePose(j,0)}
+}
+function endExchange(j,keep,leave=false){
+ const e=j.exchange
+ if(!e)return
+ e.root.removeFromParent()
+ const tint=bedLinen.geometry.attributes.color
+ tint.array.set(e.baseTint);tint.needsUpdate=true
+ quiltMesh.geometry=e.before
+ quiltMesh.visible=e.cell.parcel.visible=true
+ e.shift.material.opacity=.63
+ for(const m of e.owned)m.dispose()
+ j.exchange=j.grips=null
+ if(keep){
+  j.data.bed=e.next;j.data.slots[j.slot]=e.old
+ }else j.past.pop()
+ j.painted=null
+ j.preview=false;j.view=0
+ if(!leave){
+  coverPanel(j)
+  coverBankTick(j,0)
+ }
+}
+function exchangeStride(j,e){
+ const t=e.t
+ const hips=e.start.clone(),feet=[-1,1].map(s=>hips.clone().add(V(.13*s,0,-.096)))
+ let sway=0
+ for(const leg of e.legs){
+  if(t<leg.start)break
+  const {p,q,n,length,left}=leg
+  const phase=clamp((t-leg.start)/length,0,1)*n,k=Math.min(n-1,Math.floor(phase))
+  const beat=phase-k
+  hips.copy(p).lerp(q,phase/n)
+  sway=.013*Math.sin(beat*tau)*(left?1:-1)
+  hips.x+=sway
+  for(const [i,f] of feet.entries()){
+   const s=i?1:-1,u=clamp(beat*2-(left?i:1-i),0,1)
+   f.copy(p).lerp(q,(k+easeStep(u))/n)
+   f.x+=s*.13;f.y=.05*Math.sin(pi*u);f.z-=.096-.05*Math.max(0,1-t/1.02,(e.end-t)/-1.02+1)
+  }
+ }
+ j.feet=feet.map((f,i)=>{
+  const pt=e.bed.localToWorld(f)
+  pt.y+=.0855+bootFloor(pt.x,pt.z,j.yaw,i?1:-1)
+  return pt
+ })
+ return {hips,sway}
+}
+
+// Lift the near hem before drawing the long strip in from the wall.
+// Adjacent courses rotate around alternating creases, then the two
+// selvages turn in. Reverse the stroke to cast the new cover across
+// the bed. The last ripple travels away from the hand before settling.
+function gatherRunner(e,u){
+ quiltMesh.visible=u<1
+ quiltMesh.geometry=u>0&&u<1?e.geo:e.before
+ if(!u||u===1)return
+ const p=e.geo.attributes.position,{position:rest,uv}=e.before.attributes
+ const tint=e.geo.attributes.color,restColour=e.before.attributes.color
+ tint.needsUpdate=true
+ const edge=easeStep(u/.36)
+ const sideTurn=easeStep((u-.52)/.48)
+ const pull=easeStep((u-.13)/.79)
+ const pitch=pi*sideTurn,cs=Math.cos(pitch),sn=Math.sin(pitch)
+ const z0=.738-.008*pull
+ const spread=.204+.046*pull
+ const h=.655
+ const press=easeStep((u-.825)/.175)
+ for(let i=0;i<p.count;i++){
+  const a=uv.getX(i)-.5,v=uv.getY(i)
+  const rise=easeStep((u-.102*v)/.288)
+  const x=rest.getX(i),y=rest.getY(i),z=rest.getZ(i)
+  const q=7*v,n=Math.min(6,Math.floor(q)),f=q-n
+  // The bound edges lag the central line. The lateral ripple dies
+  // as the folds flatten against one another.
+  const billow=Math.sin(pi*pull)
+  const r=clamp(pull+(.28*(.42-v)-.21*a*a-.066*Math.sin(6*a+v*7))*billow,0,1)
+  const turn=pi*r,wave=Math.sin(turn),co=Math.cos(turn)
+  const flute=.5-.5*Math.cos(q*pi+wave*(.74*Math.sin(9*a-6*v)+.35*Math.cos(42*a+6*v)-.54*v))
+  const roll=.047*Math.sin(pi*rise)*Math.sin(pi*v)
+  const wing=Math.max(0,Math.abs(a)*.635-.127)
+  const left=Math.sign(a)
+  const X=bedCentre+a*.635-left*wing*(1-cs)+.013*Math.sin(16*v+a*7)*wave
+  const raised=.011*Math.cos(a*9+.42)+.007*Math.sin(v*24+a*7)+.004*Math.cos(47*a-23*v)
+  // Rounded crease instead of two intersecting flat sheets.
+  const pleat=flute*(.82+.28*Math.sin(10*v+2*a))
+  const Y=h+.009+wave*((.135*pleat)+raised)+.088*r*(1-v)+roll+wing*sn*.54+
+   sideTurn*wing*.035+.007*Math.cos(a*18+v*34)*Math.sin(pi*u)
+  const Z=z0-spread*(Math.floor(n/2)*(1+co)+(n%2?1+f*co:f))+
+    wave*(.017*Math.sin(17*a-5*v)+.011*Math.sin(8*a+13*v))
+  const blend=rise
+  const over=easeStep((.314-v)/.25)
+  // Bring the overhanging fabric forward of the mattress roll until
+  // it is clear of the top. Set its final position from the actual cut.
+  const rim=.064*over*Math.sin(pi*edge)
+  const crest=Math.sin(pi*rise)*(.062+.054*Math.sin(pi*v))
+  const lag=rise*(1-pull)*Math.sin(9*v-7*u+.54*a)*.029
+  const px=x+blend*(X-x),pz=z+blend*(Z-z)+rim+lag
+  const level=y+blend*(Y-y)+crest
+  const floor=pz<.714?e.floor(px,pz):-Infinity
+  const d=floor+.007-level
+  const pad=Number.isFinite(d)?.5*(d+Math.hypot(d,.009)):0
+  p.setXYZ(i,T.MathUtils.lerp(px,bedCentre+.91*(px-bedCentre),press),
+   T.MathUtils.lerp(level+pad*rise,.694+.049*(1-v),press),
+   T.MathUtils.lerp(pz,.602+.93*(pz-.602),press))
+  const tone=restColour.getX(i)*(1-.31*wave*(1-flute)**2)
+  tint.setXYZ(i,tone,tone,tone)
+ }
+ p.needsUpdate=true
+ e.geo.computeVertexNormals()
+ e.geo.computeBoundingSphere()
+}
+// Cast a soft footprint onto the fitted duvet. Work from its original
+// vertex tint on every pass, including while scrubbing backwards.
+function shadowRunner(e,u){
+ const {position:p,color:tint}=bedLinen.geometry.attributes
+ const amt=easeStep(u/.19)
+ const reach=.71-(1-easeStep((u-.22)/.65))*1.402
+ const width=.313-.179*easeStep((u-.58)/.37)
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i)
+  if(x< -1.14||x>.31||z<-.754)continue
+  const fromEdge=Math.max(Math.abs(x-bedCentre)-width,reach-z,z-.695)
+  let dim=amt*.33*(1-easeStep((fromEdge+.036)/.105))
+  for(const piece of [e.incoming,e.outgoing]){
+   if(!piece.visible)continue
+   const d=piece.position
+   const gap=Math.max(0,d.y-p.getY(i))
+   const pad=Math.max(Math.abs(x-d.x),Math.abs(z-d.z))
+   dim=Math.max(dim,.57*(1-easeStep(gap/.335))*(1-easeStep((pad-.07)/(.12+.62*gap))))
+  }
+  const tone=e.baseTint[3*i]*(1-dim)
+  tint.setXYZ(i,tone,tone,tone)
+ }
+ tint.needsUpdate=true
+}
+function exchangePose(j,dt){
+ const e=j.exchange
+ const {from,to,lift,gather,move,set,release,lower,stow,end}=e
+ const t=e.t=Math.min(end,e.t+(e.paused?0:dt))
+ if(e.sample===t)return
+ e.sample=t
+ if(t>=end)return endExchange(j,true)
+ const step=(at,d)=>easeStep((t-at)/d)
+ const between=(a,b,c,d)=>step(a,b-a)-step(c,d-c)
+ const {hips,sway}=exchangeStride(j,e)
+ const take=step(lift,.724),put=step(lower,.725)
+ const squat=1-take+put,stoop=between(gather-.71,gather,release+1.26,release+1.93)
+ const balance=between(0,lift-.08,stow,end)
+ const stoopEdge=between(gather-.63,gather,gather+.08,gather+.6)+between(release+.75,release+1.25,release+1.35,release+1.95)
+ hips.y-=.366*squat*balance+.061*stoop+.16*stoopEdge
+ hips.z+=.026*squat*balance
+ j.fold=.42+.583*squat*balance+.254*stoop+.31*stoopEdge
+ j.hips=e.bed.localToWorld(hips.clone())
+ const up=step(move,.35),down=step(set,.39)
+ const fold=step(gather,1.32),open=step(release,1.32)
+ const high=fold-open
+ const src=from
+ const ride=(s)=>V(hips.x+s*(.204+.097*stoop),.845+.47*sway-.072*stoopEdge,hips.z-.665-.08*stoop)
+ const newer=ride(1).lerp(src,1-take).lerp(to,down)
+ const prior=ride(-1).lerp(to,1-up).lerp(src,put)
+ newer.y+=.05*Math.sin(pi*take)+.062*Math.sin(pi*down)
+ prior.y+=.062*Math.sin(pi*up)+.05*Math.sin(pi*put)
+ newer.z+=.078*Math.sin(pi*take)+.057*Math.sin(pi*down)
+ prior.z+=.078*Math.sin(pi*put)+.057*Math.sin(pi*up)
+ const active=t<set?e.old:e.next
+ if(j.painted!==active.blocks){paintCover(null,active.blocks);j.painted=active.blocks}
+ gatherRunner(e,high)
+ // The final doubled layers close over the tucked selvages. Keep a
+ // little overlap so neither the thickness nor the last block pops
+ // into view on a single frame when the user reverses the slider.
+ for(const [item,flat] of [[e.incoming,open],[e.outgoing,1-fold]]){
+  const close=easeStep(1-flat/.186)
+  item.visible=close>0
+  item.scale.set(.83+.17*close,.02+.98*close,.89+.11*close)
+ }
+ e.shift.material.opacity=.63*(1-take+put)
+ const left=between(gather-.408,gather,stow+.047,stow+.55)
+ const right=between(lift-.59,lift-.04,release+1.32,release+1.705)
+ const gripL=between(gather-.168,gather+.03,stow,stow+.17)
+ const gripR=between(lift-.206,lift,release+1.29,release+1.54)
+ j.close=0
+ j.grips=[-1,1].map((s,i)=>{
+  const parcel=i?e.incoming:e.outgoing,at=i?newer:prior
+  const loop=e.loops[i],amount=i?right:left,close=i?gripR:gripL
+  parcel.position.copy(at)
+  const carry=i?take-down:up-put
+  parcel.rotation.set(-.054*carry,carry*sway*4,carry*s*.052)
+  const unfolded=i?open:1-fold
+  loop.position.copy(at).add(V(0,.078,.018).applyQuaternion(parcel.quaternion))
+  loop.quaternion.copy(parcel.quaternion)
+  if(unfolded>0){
+   const [a,b]=e.tabs.map(k=>V().fromBufferAttribute(quiltMesh.geometry.attributes.position,k))
+   const d=b.clone().sub(a)
+   loop.position.copy(a).lerp(b,.5)
+   loop.quaternion.setFromUnitVectors(V(1,0,0),d.normalize())
+   loop.rotateX(1.24*easeStep((unfolded-.696)/.29))
+   const cloth=easeStep(unfolded/.104)
+   loop.scale.x=T.MathUtils.lerp(1,a.distanceTo(b)/.186,cloth)
+   loop.position.lerp(at.clone().add(V(0,.078,.018)),1-cloth)
+   loop.quaternion.slerp(parcel.quaternion,1-cloth)
+  }else loop.scale.x=1
+  loop.scale.y=.12+.88*close
+  loop.scale.z=1
+  loop.scale.multiplyScalar(easeStep(amount/.425))
+  loop.visible=amount>0
+  const point=loop.localToWorld(V(0,.055,0))
+  const pitch=-.568-.257*squat+.118*carry
+  const q=new T.Quaternion().setFromEuler(new T.Euler(pitch,j.yaw,0,'YXZ'))
+  return {point,amount,q,anchor:V(0,-.0363,-.0814),curl:.21+.76*close,close}
+ })
+ shadowRunner(e,high)
+ const label=t<lift?'Taking out':t<gather?'Carrying':t<move?'Gathering':t<release?'Changing':t<release+1.32?'Spreading':t<lower?'Bringing back':'Tucking away'
+ const name=(t<gather||t>=move&&t<release+1.32?e.next:e.old).name.trim()||'Untitled'
+ if(label!==e.last){e.label.textContent=label+' · '+name;e.last=label}
+ e.meter.value=t
+ const span=.71+.49*e.first
+ const view=between(0,span,end-.71,end)
+ j.look=1-view
+ j.view=e.first*(1-step(0,span))
+ const at=V(hips.x,hips.y+.672*Math.cos(j.fold)-.121*Math.sin(j.fold),
+  hips.z-.672*Math.sin(j.fold)-.121*Math.cos(j.fold))
+ const narrow=easeStep((.94-innerWidth/innerHeight)/.5)*view
+ at.y+=narrow*.238
+ at.z+=narrow*.135
+ const eye=e.bed.localToWorld(at)
+ const centre=e.bed.localToWorld(V(j.r.x,1.383,2.231-.875))
+ cabinEye.position.copy(e.cam).lerp(eye,step(0,span)).lerp(centre,step(end-.71,.71))
+ const focus=between(gather-.34,gather+.2,release+1.12,release+1.53)
+ const scan=between(gather-.4,gather,move,move+.35)-between(set-.35,release,release+1.03,release+1.52)
+ cabinPose.yaw=j.yaw+.259*scan*(1-.39*narrow)
+ const pitch=-1.102-.224*squat+.16*focus-.209*stoop-.161*stoopEdge+.199*narrow
+ cabinPose.pitch=T.MathUtils.lerp(T.MathUtils.lerp(e.pitch,pitch,step(0,span)),-1.138,step(end-.71,.71))
 }
 
 // The duvet, cuff and runner share a metre scale in the Blender export.
@@ -219910,7 +220272,7 @@ function visitQuilt(w){
   if(w.state==='seat'){
    if(active&&reader&&!busy)w.wait=Math.max(3,w.wait)
    else if(transfer)w.wait=Math.max(1.1,w.wait)
-   else if(w.route||snuggle&&snuggle!=='privateBed')w.wait=0
+   else if(gesture?.kind==='coverBank'||w.route||snuggle&&snuggle!=='privateBed')w.wait=0
   }
   return true
  }
@@ -224910,7 +225272,7 @@ function poseExplorer(milling=null,dryer=null){
  const quartering=job?.kind==='orchardPress'&&job.hips
  const plantingNow=job?.kind==='transplant'&&job.hips
  const handling=plantingNow||job?.kind==='vial'&&job.hips
- const service=job?.kind==='teaRun'
+ const service=job?.kind==='teaRun',changingBed=job?.kind==='coverBank'&&job.exchange
  const whisking=job?.kind==='whisk'&&job.hips
  const plucking=job?.kind==='pluck'&&job.hips
  const pressingLamp=job?.kind==='teaSwitch'&&job.hips
@@ -224925,7 +225287,7 @@ function poseExplorer(milling=null,dryer=null){
  const watching=job?.windowRest?job:null
  const bedRest=job?.kind==='turnIn'&&!watching?job:null
  const visiting=job?.kind==='scarfDrawer'&&job.beside
- const yaw=fittingMark?fittingMark.yaw:visiting?job.yaw:bedRest?bedRest.heading:job?.kind==='growSwitch'&&!job.walking?0:readingLamp?job.pose.yaw:milling||trying?pi/2:job?.library&&!job.walking&&job.t<3.38?job.yaw:job?.nookStep!=null?job.pose.yaw:writing?pi/2:pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
+ const yaw=changingBed?job.yaw:fittingMark?fittingMark.yaw:visiting?job.yaw:bedRest?bedRest.heading:job?.kind==='growSwitch'&&!job.walking?0:readingLamp?job.pose.yaw:milling||trying?pi/2:job?.library&&!job.walking&&job.t<3.38?job.yaw:job?.nookStep!=null?job.pose.yaw:writing?pi/2:pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
  const seated=job?.sit??(seat?1:0),bend=job?.bend||0
  const sitting=(seat||job?.pose)?.a,privateBed=sitting==='privateBed'
  if(typeof setWeight==='function')setWeight(seat||job?.pose,sitting==='windowSet'?easeStep((seated-.71)/.29):0)
@@ -225129,8 +225491,8 @@ function poseExplorer(milling=null,dryer=null){
     if(s>0)orientation.setFromEuler(new T.Euler(1.065,yaw+.023,-.007,'YXZ'))
    }
   }
-  const goal=passing||service?job.grips?.[s>0?1:0]:plantingNow&&s===-1?job.other:job?.goal
-  const reaching=goal&&(service||passing||s===(goal.side??1))
+  const goal=passing||service||changingBed?job.grips?.[s>0?1:0]:plantingNow&&s===-1?job.other:job?.goal
+  const reaching=goal&&(service||passing||changingBed||s===(goal.side??1))
   if(reaching){
    const anchor=goal.anchor?.clone()||V(goal.press?-.033:0,goal.press?-.009:0,-goal.length)
    const dest=goal.point.clone().sub(anchor.applyQuaternion(goal.q))
@@ -225262,6 +225624,7 @@ function poseExplorer(milling=null,dryer=null){
   if(pressingTap&&reaching)pole.copy(right).multiplyScalar(.69).addScaledVector(forward,-.63).addScaledVector(upAxis,-.74)
   if(rubbing&&reaching)pole.copy(right).multiplyScalar(1.39).addScaledVector(forward,-.9).addScaledVector(upAxis,.29)
   if(whisking&&reaching)pole.copy(right).multiplyScalar(.77).addScaledVector(forward,-.75).addScaledVector(upAxis,-.65)
+  if(changingBed)pole.copy(right).multiplyScalar(.87*s).addScaledVector(forward,-.74).addScaledVector(upAxis,-.34)
   if(service)pole.copy(right).multiplyScalar(.31*s).addScaledVector(forward,-.32).addScaledVector(upAxis,-1)
   if(job?.bookTray&&reaching)pole.lerp(right.clone().multiplyScalar(.86).addScaledVector(forward,-1.12).addScaledVector(upAxis,.15-.56*job.lift**2),goal.amount)
   else if(drinking&&reaching)pole.lerp(right.clone().multiplyScalar(-.95).addScaledVector(forward,-1.12).addScaledVector(upAxis,-.17-.69*job.lift**2),goal.amount)
@@ -225347,7 +225710,7 @@ function poseExplorer(milling=null,dryer=null){
   flexSleeve(l)
   flexWrist(l,e.gloves.stock.wristBoot)
   if(reaching&&goal.crown)drapeGlove(l,goal)
-  const onPull=drinking&&s===(job.bookTray?1:-1)?job.close:(pouring||pulling||quartering||stirring)&&s===(job.kind==='cardDrawer'?job.hand:1)?job.close:job?.kind==='drawer'&&s===1?job.goal?.amount||0:0
+  const onPull=changingBed?goal.close:drinking&&s===(job.bookTray?1:-1)?job.close:(pouring||pulling||quartering||stirring)&&s===(job.kind==='cardDrawer'?job.hand:1)?job.close:job?.kind==='drawer'&&s===1?job.goal?.amount||0:0
   const bare=onPull&&job.bare
   for(let i=0;i<4;i++){
    const f=i===0&&job?.goal?.press&&s===(job.goal.side??1)?T.MathUtils.lerp(curl,pressCurl,filtering||job.kind==='cells'||job.kind==='growSwitch'?job.goal.amount:1):curl
@@ -225396,6 +225759,7 @@ function poseExplorer(milling=null,dryer=null){
   else if(passing&&goal)thumb.rotation.set(-.43-goal.amount*((job.cap?1.14:.7)-.222*goal.close),s*((.61-.48*curl)*(1-goal.amount)-(job.cap?.116:0)*goal.amount),0)
   else if(reaching&&goal.gentle)thumb.rotation.set(-.43+.183*job.goal.amount,.61-.48*curl-.132*job.goal.amount,0)
   else if(carrying)volumeThumb(l,carrying)
+  else if(changingBed)thumb.rotation.set(-.43-.72*goal.amount+.32*goal.close,s*((.61-.48*curl)*(1-goal.amount)-.05*goal.amount),0)
   else if(service)thumb.rotation.set(-.43-.72*goal.amount+.32*job.close,s*((.61-.48*curl)*(1-goal.amount)-.05*goal.amount),0)
   else if(plantingNow&&reaching)thumb.rotation.set(T.MathUtils.lerp(-.49,-1.64+.3902*(goal.close??job.close),goal.amount),.43*(1-goal.amount),0)
   else if(rubbing&&reaching)thumb.rotation.set(-.151,.54,0)
@@ -228653,6 +229017,7 @@ window.addEventListener('keydown',e=>{
   }
   if(gesture.kind==='coverBank'&&gesture.edit){
    if(k==='escape'){e.preventDefault();closeCoverBank(gesture)}
+   else if(gesture.exchange&&!e.repeat&&k===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();$('[data-exchange=pause]').click()}
    else if(!e.repeat&&e.target===document.body&&/^[12]$/.test(k))chooseCover(gesture,+k-1)
    return
   }
