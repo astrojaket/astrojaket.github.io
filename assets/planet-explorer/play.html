@@ -1945,7 +1945,23 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 .jobStock,.jobDaily,.jobItem{display:flex;align-items:center;gap:12px}
 .jobStock{justify-content:space-between;padding:10px 0;border-top:1px solid var(--edge);color:var(--mint);font-size:13px}
 .jobStock span,.jobDetail strong{color:var(--gold);font-size:13px}
-.jobShelf{display:grid;grid-template-columns:32% 1fr;gap:14px}
+.jobFilter{display:flex;gap:9px;align-items:center;margin-bottom:12px}
+.jobFilter label{position:relative;min-width:0;flex:1}
+.jobFilter svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:19px;height:19px;stroke:var(--mint);stroke-width:1.65;stroke-linecap:round;fill:none;pointer-events:none}
+.jobFilter #findJob,.jobFilter #jobState{height:39px;min-width:0;max-width:100%;color:#f1f6f8;border:1px solid #516576;border-radius:10px;background:#0d1927;padding:0 12px;font:inherit}
+.jobFilter #findJob{width:100%;padding-left:39px}
+#findJob::placeholder{color:#aec2ce}
+#jobHits{font-size:12px;color:#b8d2d8;margin-bottom:6px}
+.jobList .jobItem[hidden]{display:none}
+.jobList .jobItem span{overflow-wrap:anywhere}
+@media(max-width:700px){
+ .jobFilter{gap:6px;margin-bottom:6px}
+ .jobFilter #jobState{padding:0 4px;width:104px;font-size:13px}
+ .jobFilter #findJob{font-size:16px;padding-right:4px;padding-left:30px}
+ .jobFilter svg{left:7px;width:16px}
+ #findJob::placeholder{font-size:12px}
+}
+.jobShelf{display:grid;grid-template-columns:32% minmax(0,1fr);gap:14px}
 .jobList{display:grid;gap:5px;position:relative;overflow-y:auto;scrollbar-width:thin;max-height:clamp(195px,40dvh,394px);padding-right:4px}
 .jobList .jobItem{border:1px solid #fff1;background:#0a142145;min-height:36px;padding:5px 10px;font-size:14px;text-align:left;border-radius:9px;color:#c7d8dd}
 .jobItem span{flex:1}
@@ -110040,26 +110056,76 @@ function homeProjects(){
 function cabinJobs(selected,back=hobbies){
  const jobs=homeProjects(),done=j=>life.jobs.includes(j.id),count=jobs.filter(done).length
  const find=id=>jobs.find(j=>j.id===id)
- const pin=find(life.homePin),tracked=pin&&!done(pin)?pin:null
- const job=find(selected)||tracked||jobs.find(j=>!done(j))||jobs[0]
- const select=j=>cabinJobs(j.id,back)
+ const pin=find(life.homePin)
+ let tracked=pin&&!done(pin)?pin:null,job=find(selected)||tracked||jobs.find(j=>!done(j))||jobs[0]
  const badge=j=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+j.path+'"/></svg>'
- const toggle=()=>{if(tracked===job)delete life.homePin;else life.homePin=job.id;persist();select(job)}
- const scroll=$('.jobList')?.scrollTop||0
- const items=jobs.map(j=>tap(badge(j)+'<span>'+j.name+'</span>'+(done(j)?icon('check'):j===tracked?icon('missions'):''),
-  ()=>select(j),'jobItem','data-project="'+j.id+'" aria-pressed="'+(job===j)+'"')).join('')
- const detail='<div class="jobDetail"><div class="tiny">'+job.place+'</div><h3>'+job.name+'</h3>'+
-  '<strong>'+(done(job)?'Earned':'Reward')+' · '+job.prize+'</strong><p>'+job.text+'</p><p class="jobHint">'+job.tip+'</p>'+
-  row(...job.actions.map(([label,fn],i)=>tap(label,fn,i?'sub':'primary')),done(job)?'':tap(tracked===job?'Unpin':'Pin project',toggle))+'</div>'
+ const marker=j=>done(j)?icon('check'):j===tracked?icon('missions'):''
+ const title=j=>badge(j)+'<span>'+j.name+'</span>'+marker(j)
+ const items=jobs.map(j=>tap(title(j),()=>show(j),'jobItem','data-project="'+j.id+'"')).join('')
  const pet=companion(),brushed=pet.groomDay===puzzleDay(),w=save.loom
  page('Cabin jobs','<div class="jobStock"><b>'+count+' / '+jobs.length+' complete</b><span>'+w.yarn+' yarn · '+w.flax+' flax · '+w.dye+' dye</span></div>'+
-  '<div class="jobShelf"><div class="jobList">'+items+'</div>'+detail+'</div>'+
+  '<div class="jobFilter"><label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6M10 7v6"/></svg>'+
+  '<input type="search" id="findJob" aria-label="Search jobs by name, room, equipment or reward" placeholder="Find a job, room or reward" autocomplete="off" maxlength="90"></label>'+
+  '<select id="jobState" aria-label="Job status"><option value="all">All jobs</option><option value="todo">Unfinished</option><option value="done">Completed</option></select></div>'+
+  '<div class="jobShelf"><div><div id="jobHits" role="status"></div><div class="jobList">'+items+'</div></div><div class="jobDetail"></div></div>'+
   '<div class="jobDaily">'+icon('paw')+'<div><b>'+esc(pet.name)+'</b><small>'+(brushed?'Brushed today · More yarn tomorrow':'Daily brushing · 1 yarn, 1 seed and a heart')+'</small></div>'+tap('Groom',groom)+'</div>',back,'Aster  /  Home workshop')
- const list=$('.jobList'),active=list.querySelector('[aria-pressed=true]')
- list.scrollTop=scroll
- const y=active.offsetTop
- if(y<list.scrollTop||y+active.offsetHeight>list.scrollTop+list.clientHeight)
-  list.scrollTop=y-(list.clientHeight-active.offsetHeight)/2
+ const list=$('.jobList'),detail=$('.jobDetail'),query=$('#findJob'),state=$('#jobState')
+ const labels=new Map(jobs.map((j,i)=>[j,list.children[i]]))
+ const normal=s=>s.toLowerCase().replace(/&amp;/g,' ').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+ const index=jobs.map(j=>normal([j.name,j.place,j.prize,...j.actions.map(a=>a[0])].join(' ')))
+ let results=[]
+ function toggle(){
+  const last=tracked
+  tracked=tracked===job?null:job
+  if(tracked)life.homePin=job.id
+  else delete life.homePin
+  persist()
+  for(const j of [last,job])if(j)labels.get(j).innerHTML=title(j)
+  show(job)
+ }
+ function show(next){
+  job=next
+  for(const [j,el] of labels)el.setAttribute('aria-pressed',String(j===job))
+  if(!job){
+   detail.innerHTML='<h3>No matching jobs</h3><p>Try a room, a piece of equipment or a reward like yarn.</p><button class="sub">Clear filters</button>'
+   detail.querySelector('button').onclick=()=>{query.value='';state.value='all';filter();query.focus()}
+   return
+  }
+  const actions=job.actions.slice()
+  if(!done(job))actions.push([tracked===job?'Unpin':'Pin project',toggle])
+  detail.innerHTML='<div class="tiny">'+job.place+'</div><h3>'+job.name+'</h3>'+
+   '<strong>'+(done(job)?'Earned':'Reward')+' · '+job.prize+'</strong><p>'+job.text+'</p><p class="jobHint">'+job.tip+'</p>'+
+   row(...actions.map(([label],i)=>button('jobStep',label,i?'sub':'primary')))
+  detail.querySelectorAll('[data-a=jobStep]').forEach((b,i)=>{
+   const fn=actions[i][1]
+   b.onclick=e=>{e.stopPropagation();b.blur();fn()}
+  })
+  const active=labels.get(job),y=active.offsetTop
+  if(y<list.scrollTop||y+active.offsetHeight>list.scrollTop+list.clientHeight)
+   list.scrollTop=y-(list.clientHeight-active.offsetHeight)/2
+ }
+ function filter(){
+  const words=normal(query.value).split(' ')
+  results=jobs.filter((j,i)=>{
+   const include=(state.value==='all'||done(j)===(state.value==='done'))&&words.every(word=>index[i].includes(word))
+   labels.get(j).hidden=!include
+   return include
+  })
+  $('#jobHits').textContent=results.length+(results.length===1?' job':' jobs')
+  list.scrollTop=0
+  show(results.includes(job)?job:results[0])
+ }
+ query.oninput=state.onchange=filter
+ query.onkeydown=e=>{
+  if(e.key==='Escape'&&query.value){e.preventDefault();e.stopPropagation();query.value='';filter();return}
+  if(!job)return
+  if(e.key==='Enter'){e.preventDefault();detail.querySelector('button')?.focus()}
+  if(['ArrowUp','ArrowDown'].includes(e.key)){
+   e.preventDefault()
+   show(results[clamp(results.indexOf(job)+(e.key==='ArrowUp'?-1:1),0,results.length-1)])
+  }
+ }
+ filter()
 }
 apps.orchidShelf=()=>{closePanel();viewBefore=snapshot();openRefit(orchidID)}
 for(let i=0;i<6;i++)apps['deskGuide'+i]=()=>library(byId.get(orchidLayout().ids[i]))
@@ -111495,7 +111561,7 @@ function volumeEditor(o,t,remember,paint,refresh,dial,leave){
  }
  function hint(){
   if(view==='plan'&&o.bookLift&&rows().length>1)return 'Cradle hidden · Drag the lower guides. Stack restores the lift.'
-  if(o.bookLift&&!tooling())return liftProblem(o)||'Seat '+o.bookLift+' · Confirm and choose Within reach to read.'
+  if(o.bookLift&&!tooling())return liftProblem(o)||'Seat '+o.bookLift+' · Confirm and choose Within reach · Book lift to read.'
   if(tooling())return 'This edition has its own dyes and imprint.'
   return rows().length?'Drag the stack or use arrow keys · Cover to bind.':'Add two different volumes for Reading rounds.'
  }
@@ -111913,7 +111979,7 @@ function prepareGuideLift(){
 }
 function guideLiftJob(){
  const table=liftTables()[0],ready=life.furniture.some(q=>q.reader&&q.room>0)
- return {id:'guideLift',name:'Within reach',place:'Reading seat · Book lift',prize:'1 flax + 1 dye',
+ return {id:'guideLift',name:'Within reach · Book lift',place:'Reading seat · Book lift',prize:'1 flax + 1 dye',
   path:'M3 4h18v5H3zM5 12h14L6 20h12L5 12M3 21h18M6 6h2',
   text:'Fit a lift beside a reading seat. Ride the top volume up from the shelf, finish the guide, then tie its ribbon and send it back.',
   tip:table?'Choose Raise book to sit down. Put back reverses the mechanism.':!save.rooms.length?'Add a room with a window mount. Try the bedroom.':!ready?'Make a reading seat in a side room, then come back to fit the lift.':'Fit lift pairs the cup and table with a reading seat. A new table costs 50 CR. The upper guide rides the lift.',
