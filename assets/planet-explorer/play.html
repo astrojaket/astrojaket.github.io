@@ -207,6 +207,9 @@ body:has(#overlay:not([hidden])) #clock,body:has(#home:not([hidden])) #clock{dis
 @media(max-width:550px){#trackPlot{width:68px;height:68px}.orbitBox{gap:8px}.coords{font-size:11px}.record .facts strong{font-size:13px}}
 #view.pointing{cursor:pointer}
 #sight{position:fixed;top:50%;left:50%;width:6px;height:6px;border-radius:50%;background:#fff9;box-shadow:0 0 3px #0008;transform:translate(-50%,-50%)}
+#useLabel.petHint:has(button){padding:0;border-color:var(--mint)}
+#useLabel.petHint button{pointer-events:auto;min-height:44px;max-width:min(65vw,260px);overflow:hidden;text-overflow:ellipsis;display:block;padding:0 17px;border-radius:inherit}
+#useLabel.petHint:not([hidden])+#sight{opacity:0}
 #useLabel{position:fixed;transform:translateX(-50%);color:var(--mint);font-size:13px;white-space:nowrap;padding:9px 14px;border:1px solid #78e7db66;background:#071725ee;border-radius:22px;z-index:1}
 #cabinBar{max-width:96vw;gap:6px}
 #cabinBar button{padding:0 12px;min-height:42px}
@@ -106558,6 +106561,33 @@ function walkFriend(dt,k){
   smooth(pause,.413,.507)*(1-smooth(pause,.526,.61))
  if(k)for(const layer of head.children[0].children)layer.morphTargetInfluences[0]=0
  const dip=courseStep?.fold*.57||w.muzzleDip||(!seated&&w.eating&&!gestureForPet(k)?smooth(bowlTime,0,.54):0)
+ // Leave a little daylight between the front paws, one ahead of the
+ // other. Track width follows each paw's own swing, never the speed
+ // of the body. Scripted activities have their own contact targets.
+ const freeCat=!k&&w.state==='walk'&&!sun&&!courseStep&&!chase&&!trick&&!atBowl&&
+  !w.atStation&&!w.posed&&!w.sampleLamp&&!w.fittingWalk&&!w.firstStep&&!petTrial&&
+  (!pivot||pivot.watch)&&(!w.goal||journey||pivot?.launch)
+ const settle=freeCat?(1-walking)*(1-tucked):0
+ // The chest settles over the rear wrist, then follows the nose.
+ // Carry the collar with the neck and keep the hips nearly still.
+ const attention=settle*(m.attention||0)
+ const listen=attention*clamp((m.noseYaw||0)*2.4,-1,1)
+ const touch=settle*smooth(m.liftChin||0,0,1)
+ const shift=-.012*settle+.013*listen+.008*touch+.003*breath*attention
+ const glide=.009*attention+.009*touch
+ if(!k){
+  torso.rotation.y+=shift*4.1
+  torso.rotation.z+=.044*settle-.032*listen
+  torso.rotation.x-=.032*attention
+  head.position.x+=shift*1.22
+  head.position.z+=glide
+  head.position.y+=.018*attention+.003*breath*attention
+  for(const item of [collar,m.scarf]){
+   item.position.x+=shift
+   item.position.z+=.55*glide
+   item.position.y+=.008*attention
+  }
+ }
  for(const {leg,foot,side:s,offset,fore} of legs){
   // During stance the paw moves back in local coordinates at the same
   // rate the root moves forward. Swing clears the floor before return.
@@ -106906,9 +106936,18 @@ function walkFriend(dt,k){
   // leave no dent as its partner accepts the weight.
   // The last contact already has an exact deck anchor. Freezing
   // a low recovery sample here would leave a gap at the handoff.
-  if(journey&&velocity&&!stop?.settled)followBend(w,foot,leg,journey,swing)
   if(pivot)turnLift=turnPaw(leg,foot,s,fore,pivot.u,pivot.arc,pivot.beats,pivot.watch,pivot.carry)
   else if(turning&&k!==2)turnLift=tuckOnKnit(leg,foot,s,fore,k,settling)
+  if(freeCat){
+   // Turn around the same staggered footprint that the last stride
+   // landed on. The support pair counter-rotates with the deck.
+   const plant=1-(stop?.track??walking)
+   const x=-s*(fore?.026:.018)*plant,z=(fore?.006+s*.036:-s*.018)*plant
+   const yaw=foot.rotation.y,c=Math.cos(yaw),sn=Math.sin(yaw)
+   foot.position.x+=x*c+z*sn
+   foot.position.z+=z*c-x*sn
+  }
+  if(journey&&velocity&&!stop?.settled)followBend(w,foot,leg,journey,swing)
   if(trick?.turn!=null)turnLift=turnPaw(leg,foot,s,fore,trick.turn)
   if(trick){
    turnLift+=trick.jump*(fore?1.34:1.24)
@@ -106984,6 +107023,16 @@ function walkFriend(dt,k){
     hip.rotation.x+=dip*(k===2?.084:.18)
     hip.scale.z+=.073*dip
    }
+  }
+  if(fore&&freeCat){
+   // Draw the unloaded shoulder up and forward. Rebase the wrist
+   // under the moving joint before solving height against the rug.
+   const recovery=clamp((far+turnLift)/.053,0,1)
+   const dx=shift-s*.009*settle+.004*loadSide
+   const dz=(.005+s*.013)*settle+.5*glide+.009*recovery
+   leg.position.x+=dx;foot.position.x-=dx
+   leg.position.z+=dz;foot.position.z-=dz
+   leg.position.y+=s*.006*settle+.008*recovery+.003*s*loadSide
   }
   foot.userData.lift=stretch+turnLift
   foot.userData.solve={stretch,turnLift,release,caught,arch,lead,far,perched,pitch,swing,duty,span,stride:stop?.stride??span*velocity}
@@ -107398,7 +107447,7 @@ function walkFriend(dt,k){
  m.nosePitch=blend(m.nosePitch??0,clamp(-tilt*.81,-.55,.22),neck)
  head.rotation.y=blend(head.rotation.y,m.noseYaw,engaged)
  head.rotation.x=blend(head.rotation.x,m.nosePitch,engaged)
- if(track)head.rotation.z-=.116*m.noseYaw*engaged
+ if(track)head.rotation.z+=.078*attention-.116*m.noseYaw*engaged
  if(k===1)head.rotation.z+=engaged*.167*Math.sin(time*1.44)
  // Lead a turn with the nose. Look up to choose the landing spot,
  // then sight down over the reaching paws as the shoulders pitch up.
@@ -108095,6 +108144,24 @@ function petPrompt(k,x,y,label,placement){
  const bar=$('#cabinBar')?.getBoundingClientRect().top??innerHeight
  const bottom=Math.max(top,bar-label.offsetHeight-12)
  const [px,py]=placement??[clamp(x,half,innerWidth-half),clamp(y+126,top,bottom)]
+ // A standing cat's wrist can extend well beyond the chin. Use a
+ // stable envelope around the whole stride so the hint doesn't bob
+ // up and down with every footfall. Keep furniture hints independent.
+ if(!placement&&k===0&&petModels[k].root.position.y<.33&&depth>.12){
+  const root=petModels[k].root
+  let lo=cx-radius,hi=cx+radius,below=chin
+  for(const side of [-1,1])for(const z of [-.32,.36]){
+   const v=root.localToWorld(V(side*.14,0,z)).project(cabinEye)
+   const sx=(1+v.x)*innerWidth*.5
+   lo=Math.min(lo,sx);hi=Math.max(hi,sx)
+   below=Math.max(below,(1-v.y)*innerHeight*.5+8)
+  }
+  const right=hi+half,left=lo-half,sideY=clamp(y+50,top,bottom)
+  if(right<=innerWidth-half)return [right,sideY]
+  if(left>=half)return [left,sideY]
+  if(below<=bottom)return [px,Math.max(py,below)]
+  if(chin<=bottom)return [px,bottom]
+ }
  if(py>=chin||Math.abs(px-cx)>radius+half&&Math.abs(px-nx)>radius*.57+half)return [px,py]
  if(placement){
   if(py+label.offsetHeight<Math.min(cy-.86*radius,ny-.43*radius))return placement
@@ -108111,16 +108178,30 @@ function petPrompt(k,x,y,label,placement){
 function updateInteraction(){
  const label=$('#useLabel')
  if(!label)return
- if(pickingFinish()){focusItem=null;return showFinishAim(label)}
+ if(pickingFinish()){focusItem=null;label.classList.remove('petHint');return showFinishAim(label)}
  showTargets()
  const x=cursor?.x??innerWidth/2,y=cursor?.y??innerHeight/2
  focusItem=pickAt(x,y)
  $('#view').classList.toggle('pointing',!!focusItem)
  label.hidden=!focusItem||save.labels
+ label.classList.toggle('petHint',focusItem?.a==='pets'&&!cursor)
  if(focusItem){
   const what=actionLabel(focusItem)
-  const prompt=what+(cursor?'':'   ·   E')
-  if(label.textContent!==prompt)label.textContent=prompt
+  const tapPet=focusItem.a==='pets'&&!cursor&&matchMedia('(pointer:coarse)').matches
+  const prompt=what+(cursor||tapPet?'':'   ·   E')
+  if(tapPet){
+   // Bind to the animal in view. A moving companion can leave
+   // the centre of the screen before a finger comes back up.
+   const item=focusItem
+   if(label.firstElementChild?.petRoot!==item.root||label.textContent!==prompt){
+    const button=document.createElement('button')
+    button.type='button'
+    button.petRoot=item.root
+    button.textContent=prompt
+    button.onclick=()=>{if(focusItem?.root===item.root&&!pickingFinish())useObject(item)}
+    label.replaceChildren(button)
+   }
+  }else if(label.textContent!==prompt||label.firstElementChild)label.textContent=prompt
   let dx=x,dy=y+20
   if(focusItem.root===monitor.parent||focusItem.a==='watchPanel'||focusItem.a==='deskPage'&&y<innerHeight*.72){
    const corner=monitor.localToWorld(V(-.235,-.331,.014)).project(cabinEye)
