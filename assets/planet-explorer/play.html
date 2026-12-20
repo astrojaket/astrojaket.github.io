@@ -1322,6 +1322,15 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
 #shop.groveCare .budGrid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 #shop.groveCare .ripe{color:#ffe2a8;border-color:#e9bc7959}
 #pondHint.blocked{color:#ffc58d}
+#skyGrid{width:100%;aspect-ratio:9/5;display:grid;position:relative;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(5,1fr);background:#081620;border-radius:9px;touch-action:none;user-select:none}
+#skyGrid svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#shop.fireSew #skyGrid button{position:relative;display:grid;place-content:center;padding:0;min-height:0;background:transparent;color:#9cb3ba;font-size:19px;border:0;line-height:1}
+#shop.fireSew #skyGrid button[aria-pressed=true]{outline:none;color:var(--star);text-shadow:0 0 4px #000,0 0 9px var(--star);background:radial-gradient(closest-side,#304451 15%,transparent 78%);border-radius:50%}
+#shop.quiltSky .refitNav button{flex:1 1 0;min-width:0}
+#shop.quiltSky .refitNav button[data-fs=try]{flex-grow:1.25}
+#shop.quiltSky .refitNav button[data-fs=share]{width:100%}
+#shop.fireSew #skyGrid button:is(:hover,:focus-visible){background:#9abaa322;outline:1px solid #99cab9}
+#shop.fireSew #quiltCount{color:#92e5d6}
 #firePatch{display:grid;grid-template-columns:repeat(7,1fr);margin:auto;gap:2px;width:min(100%,246px);touch-action:none;background:var(--cloth);border:1px dashed var(--sewn);border-radius:9px;padding:5px}
 #shop.fireSew #firePatch button{min-height:26px;aspect-ratio:1;display:grid;place-content:center;border-radius:3px;padding:0;background:#0001;border:1px solid #fff2;outline:0;color:var(--sewn)}
 #firePatch button[aria-pressed=true]:before{content:"×";font:700 25px/1 monospace}
@@ -4277,7 +4286,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">51.7 MB</small>
+ <small id="launchSize">51.8 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -4313,7 +4322,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 51.7 MB'
+   size.textContent=pc+'% of 51.8 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -85371,7 +85380,7 @@ function cancelPreview(){
  if(typeof woolDraft!=='undefined'&&woolDraft){woolDraft=null;dressWool(woolPattern())}
  if(typeof fileDraft!=='undefined'&&fileDraft)closeSofaFile()
  if(typeof hushDraft!=='undefined'&&hushDraft)closeHush()
- if(typeof fireSew!=='undefined'&&fireSew){fireSew=null;fitFireBed(firePattern())}
+ if(typeof fireSew!=='undefined'&&fireSew){finishDoze(fireSew);fireSew=null;fitFireBed(firePattern())}
  if(typeof veilBench!=='undefined'&&veilBench){veilBench=null;dressVeil(veilStyle());runVeil(0,true)}
  if(typeof kiln!=='undefined'&&kiln){kiln=null;paintMural();tuneEmbers()}
  if(typeof groveView!=='undefined'&&groveView){groveView=null;syncLilies()}
@@ -106260,7 +106269,7 @@ function stepPet(dt){
    Object.assign(studio,{fittingWalk:true,state:'walk',x:0,z:0,angle:pi/2+petAngle,
     phase:fitting.step*tau,stride:fitting.stride})
   }
-  const sample=(!i&&finder?.feather?.walker)||studio||(i===k&&draft?.napTrial&&previewKnit(dt,k))||(i===k&&typeof previewLanding==='function'&&previewLanding(dt,k))||(i===k&&typeof previewPaws==='function'&&previewPaws(dt,k))||i===0&&k===0&&typeof refit!=='undefined'&&refit?.id==='seatCover2'&&(refit.view==='knead'||refit.view==='velvet'&&refit.velvet.visit)&&refit.sampleSeat
+  const sample=(!i&&finder?.feather?.walker)||studio||(i===k&&fireSew?.trying&&tryDoze(fireSew))||(i===k&&draft?.napTrial&&previewKnit(dt,k))||(i===k&&typeof previewLanding==='function'&&previewLanding(dt,k))||(i===k&&typeof previewPaws==='function'&&previewPaws(dt,k))||i===0&&k===0&&typeof refit!=='undefined'&&refit?.id==='seatCover2'&&(refit.view==='knead'||refit.view==='velvet'&&refit.velvet.visit)&&refit.sampleSeat
   walker=sample||(i===k?lead:friendsWalk[i])
   if(sample){
    const {settle,attention,liftChin}=m
@@ -106818,6 +106827,7 @@ function walkFriend(dt,k){
  const pulse=reply?.elapsed==null?0:Math.sin(pi*clamp(reply.elapsed/1.12,0,1))**2
  const beat=reply?(reply.count%2?-1:1)*pulse:pressing?kneadBeat(elapsed):0
  const tucked=fold
+ const fireRest=k&&w.pouf?.fire&&seated&&!petTrial?tucked:0
  // Wake the neck into the approaching palm without waking the whole pet.
  const nap=gestureForPet(k)&&gesture.nap?gesture:null
  const rising=(welcome?.lift||0)*fold
@@ -107020,6 +107030,7 @@ function walkFriend(dt,k){
    foot.position.x=blend(alertX,paw[0],curl)-leg.position.x
    foot.position.z=blend(alertZ,paw[1],curl)-leg.position.z
   }
+  if(fireRest)foldPaws(leg,foot,s,fore,k,fireRest)
   if(!k&&fore&&tucked){
    // Keep the wrists at the independently solved contacts. The elbow
    // comes around the rib cage as the cat tucks its chin into its tail.
@@ -107541,6 +107552,7 @@ function walkFriend(dt,k){
   }
  }
  const onBunk=w.bunk&&!petTrial&&typeof bunkQuilt!=='undefined'&&bunkQuilt
+ if(fireRest)settleCoat(m,k,w.pouf,fireRest)
  if(onBunk)loadBunk(m,seated?1:air?1-smooth(t,.21,.38):0,tucked)
  if(w.quilt&&!petTrial)pressNightQuilt(seated?1:air?1-smooth(t,.19,.375):0,m,tucked,air?t:0)
  if(!petTrial&&w.bed!=null)pressDen(w.bed,seated?1:air?1-smooth(t,.134,.293):0,tucked)
@@ -107676,7 +107688,7 @@ function walkFriend(dt,k){
    fitFootprint(layers[0],foot,seated?stretch:turnLift,pitch,1,null,(x,z)=>seatSurface(sofaSeats[2],x,z),true)
    if(air)foot.position.y=blend(prior,foot.position.y,(1-release)*(1-smooth(t,unloading?.257:.045,unloading?.32:.25)))
   }
-  if(!k&&w.pouf&&seated&&tucked>.01&&!petTrial){
+  if((!k||fireRest)&&w.pouf&&seated&&tucked>.01&&!petTrial){
    const pan=perchSupport(w.pouf),prior=foot.position.y
    fitFootprint(layers[0],foot,stretch,pitch,1,null,(x,z)=>poufHeight(pan,x,z))
    foot.position.y=blend(prior,foot.position.y,tucked)
@@ -107695,7 +107707,7 @@ function walkFriend(dt,k){
   }
   // The tucked elbow bears the chest. The reaching elbow settles
   // slightly higher on the shoulder of the cushion.
-  const elbowDrop=fore?(k===1?.043:k===0?(s>0?(overSeat?.0816:.079):.085):0)*(tucked-.006*brace):0
+  const elbowDrop=fore?(k===1?.043:k===0?(s>0?(overSeat?.0816:.079):.085):0)*(tucked-.006*brace)+fireRest*(k===2?.057:.013):0
   if(k===1&&!fore){
    // Keep the crest under the rump. The stifle swings ahead of it,
    // following the solved ankle across the runner and into the brace.
@@ -107739,7 +107751,7 @@ function walkFriend(dt,k){
   bendLeg(upper,lower,foot,fore,fold,leap,perched,elbowDrop-.006*rollOut,breath,extension)
   if(foot.userData.wrist){
    // Roll the cuff towards the elbow about a line through the sole.
-   const d=.39*brace,shear=.29*brace,wrist=foot.userData.wrist
+   const d=.39*brace+fireRest*(k===1?.217:.229),shear=.29*brace,wrist=foot.userData.wrist
    wrist.matrix.set(1,0,0,0, 0,1-d,0,-.061*d, 0,-shear,1,-.061*shear, 0,0,0,1)
    wrist.matrixWorldNeedsUpdate=true
    const cuff=foot.userData.cuff
@@ -107919,6 +107931,7 @@ function walkFriend(dt,k){
   head.rotateX((.129+.0144*breath)*quiet)
   if(dream)head.rotateZ(.045*dream.roll-.03*dream.press)
  }
+ if(fireRest)layCheek(head,k,w.pouf,fireRest,byFire&&gesture)
  if(byFire)greetEmbers(gesture,head)
  if(nap){
   const h=nap.lift,p=nap.touch
@@ -109817,7 +109830,7 @@ function homeProjects(){
    text:'Freshen the bedroom cuttings with 0.10 L of water. Open three blooms to dye a cord and choose a surveyed world for the enamel.',
    tip:'Use Save & tend flowers to fit the vase. Tap the dominant colour first. Save and look for Bedside dyes at the Hand loom. Return after a new survey, a window harvest or a night away.',
    actions:save.rooms.includes('bedroom')?[['Tend flowers',()=>openApp('bloomBath')],['Window garden',()=>backHome('garden')],['Hand loom',()=>loom()]]:[['Rooms +',()=>backHome('rooms')]]},
-  guideLiftJob(),folioFileJob(),changeViewJob(),taskJob(),flaskMission(),plateMission(edit,here),sampleMission(here,groom),solJob(edit),hearthSongJob(),claySkyJob(),veilJob(),firesideJob(),hushJob(),sofaFileJob(),woolJob(),channelJob(),supportJob(),
+  guideLiftJob(),folioFileJob(),changeViewJob(),taskJob(),flaskMission(),plateMission(edit,here),sampleMission(here,groom),solJob(edit),hearthSongJob(),claySkyJob(),veilJob(),firesideJob(),quiltJob(),hushJob(),sofaFileJob(),woolJob(),channelJob(),supportJob(),
   readingRoundJob(),
   fieldFrameJob(),
   tableSprayJob(),
@@ -159439,6 +159452,7 @@ function fitFireBed(v){
  for(let i=0;i<uv.count;i++)uv.setXY(i,(a.rest.getX(i)+.41)*scale,(a.rest.getZ(i)+.41)*scale)
  uv.needsUpdate=true
  stitchName(a,v)
+ quiltLine(a,v)
 }
 function fireContact(g,x,z,base){
  const a=fireBed
@@ -159477,6 +159491,7 @@ function pressFireBed(p,k,weight,tuck){
  }
  pos.needsUpdate=color.needsUpdate=true
  loft.geometry.computeVertexNormals()
+ quiltLine(a,fireSew?.v||firePattern())
 }
 function firePerch(i){
  const at=deckPoint(i,-2.041,.635,1.637),entry=deckPoint(i,-1.014,0,1.637)
@@ -159550,15 +159565,17 @@ function guestTick(dt){
  const sewn=fireStitches(firePattern())>=5
  const earned=sewn&&!life.jobs.includes('warmSpot')
  if(earned){life.jobs.push('warmSpot');save.loom.yarn++;save.loom.dye++}
- const note=pet.name+' settled by the fire'+(earned?' · +1 yarn and dye':'')
+ const stars=firePattern().sky?.length>=5&&!life.jobs.includes('quiltStars')
+ if(stars){life.jobs.push('quiltStars');save.loom.flax++;save.loom.dye++}
+ const note=pet.name+' settled by the fire'+(earned?' · +1 yarn and dye':'')+(stars?' · +1 flax and dye':'')
  if(pet.fireDay!==day){pet.fireDay=day;bondPoint(note)}
- else if(earned){persist();tell(note)}
+ else if(earned||stars){persist();tell(note)}
  else tell(note)
 }
 
 // A preview owns only the tailoring draft. A reserved cushion stays
 // fitted until the companion has climbed down.
-function sewFireBed(index){
+function sewFireBed(index,sky=false){
  if(!benchReady())return
  if(reservedPouf()?.fire)return tell('Call '+companion().name+' down before changing the cushion.')
  const i=save.rooms.indexOf('lounge')+1
@@ -159566,11 +159583,17 @@ function sewFireBed(index){
  viewBefore??=snapshot()
  const v=structuredClone(firePattern())
  fireSew={v,past:[],i}
+ if(sky){
+  fireSew.view='sky'
+  if(!v.fitted){fireSew.past.push(structuredClone(v));v.fitted=true}
+ }
  if(save.textiles[index]){fireSew.past.push(structuredClone(v));v.roll=index;v.fitted=true}
  fireInspect(fireSew)
  fitFireBed(v);firePanel()
 }
 function fireInspect(j){
+ if(j.view==='sky')return faceRoom(j.i,-1.316,1.002,1.637,pi/2,-.725)
+ if(j.view==='try')return faceRoom(j.i,-1.124,1.175,2.199,1.03,save.pet===2?-.324:-.349)
  if(j.detail&&j.v.fitted)faceRoom(j.i,-1.17,.628,1.637,pi/2,-.155)
  else faceRoom(j.i,-1.003,1.271,1.637,pi/2,-.642)
 }
@@ -159579,7 +159602,9 @@ function fireLens(cam){
  if(!b)return
  const narrow=innerWidth<=700,w=narrow?innerWidth:b.left,h=Math.max(132,(narrow?b.top:innerHeight)-94)
  cam.fov=360/pi*Math.atan(innerHeight*Math.max(1.22/w,1.22/h)/2.01)
- if(fireSew.detail&&fireSew.v.fitted)cam.fov=360/pi*Math.atan(innerHeight*Math.max(.339/w,.16/h)/.904)
+ if(fireSew.view==='sky')cam.fov=360/pi*Math.atan(innerHeight*Math.max(.645/w,.32/h)/1.156)
+ else if(fireSew.view==='try')cam.fov=360/pi*Math.atan(innerHeight*Math.max(1.343/w,1.324/h)/(save.pet===2?2.09:2.26))
+ else if(fireSew.detail&&fireSew.v.fitted)cam.fov=360/pi*Math.atan(innerHeight*Math.max(.339/w,.16/h)/.904)
  cam.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-94,innerWidth,innerHeight)
 }
 function sewingUndo(){
@@ -159601,12 +159626,13 @@ function fireLabel(){
 function firePanel(){
  const {v,past}=fireSew
  const key=(a,text,cls='sub')=>'<button class="'+cls+'" data-fs="'+a+'">'+text+'</button>'
- const colour=(k,title)=>'<label>'+title+'<input type="color" value="'+v[k]+'" data-finish-bed="'+k+'"></label>'
+ const colour=(k,title)=>'<label>'+title+'<input type="color" value="'+(v[k]??(k==='star'?'#fff1c9':'#e1b477'))+'" data-finish-bed="'+k+'"></label>'
  const dial=(k,label,min,max)=>'<label class="dial">'+label+'<output>'+v[k]+'</output><input type="range" min="'+min+'" max="'+max+'" value="'+v[k]+'" data-finish-bed="'+k+'"></label>'
+ if(fireSew.view)return quiltPanel(fireSew,key,colour,dial)
  const scroll=$('#shop.fireSew .refitBody')?.scrollTop||0
  card('A warm spot','<div class="refitBody"><div class="refitNav">'+key('fit',v.fitted?'Put away':'Fit cushion')+
  (v.fitted?key('share','Save & sit','primary'):'')+'</div>'+
- (v.fitted?'<label class="finishLine">Cover<select id="fireRoll"><option value="-1">Linen</option>'+
+ (v.fitted?'<div class="refitNav">'+key('sky','Stitch stars')+key('try','Try the fit')+'</div><label class="finishLine">Cover<select id="fireRoll"><option value="-1">Linen</option>'+
  save.textiles.map((_,i)=>'<option value="'+i+'">Handwoven '+(i+1)+'</option>').join('')+'</select></label>'+
  '<div class="clayMix">'+(save.textiles[v.roll]?'':colour('base','Top'))+colour('side','Side')+colour('edge','Cord')+colour('tag','Tag')+colour('ink','Thread')+'</div>'+
  dial('give','Give · mm',7,25)+dial('repeat','Weave scale',5,38)+
@@ -159674,16 +159700,226 @@ function fireAction(k){
   if(k==='share')return sitByFire()
   tell(storage?'Cushion saved':'Kept for this session');return
  }
+ if(k==='sky'||k==='try'||k==='cloth')return quiltView(j,k==='cloth'?null:k)
+ if(k==='sit'||k==='sleep'){j.rest=k==='sit'?0:100;firePanel();return}
  if(k==='detail'){j.detail=!j.detail;fireInspect(j);firePanel();return}
  if(k==='undo')j.v=j.past.pop()
  else{
   sewingUndo()
+  if(k==='around')v.around=!v.around
+  if(k==='unpick')v.sky=[]
   if(k==='fit')v.fitted=!v.fitted
   if(k==='clear')v.rows.fill(0)
   if(k==='trace'&&companion().emberRows)v.rows=companion().emberRows.slice()
   if(k==='mirror')v.rows=v.rows.map(row=>parseInt(row.toString(2).padStart(7,'0').split('').reverse().join(''),2))
  }
+ if(!j.v.fitted){finishDoze(j);j.view=null}
+ if(j.trying)tryDoze(j)
  fireInspect(j);fitFireBed(j.v);firePanel()
+}
+
+// A low rest on the fireside pad. Lower the rib cage and roll the
+// hocks as the coat flattens, leaving the actual paw targets in the
+// frame of the cushion. The two sides take the load at different times.
+function settleCoat(m,k,p,f){
+ const dog=k===1
+ const yieldAt=(p.give-17)*.001
+ const ribs=m.body[0],drop=f*((dog?.011:.012)+.78*yieldAt)
+ ribs.position.y-=drop
+ ribs.scale.y*=1-f*(dog?.075:.101)
+ ribs.scale.x*=1+f*(dog?.053:.079)
+ for(const [i,s] of [[1,1],[2,-1]]){
+  const hip=m.body[i]
+  hip.position.y-=f*((dog?.025:s>0?.027:.023)+.53*yieldAt)
+  hip.position.z+=f*(dog?.023:.009)
+  hip.position.x+=f*s*(dog?.016:.012)
+  hip.rotation.x+=f*(dog?-.103:-.095)
+  hip.scale.y*=1-f*(dog?.12:.103)
+  hip.scale.z*=1+f*(dog?-.031:.052)
+ }
+ for(const item of [m.items[0],m.scarf]){
+  item.position.y-=drop+f*(dog?.021:.029)
+  item.position.z+=f*(dog?.009:.018)
+ }
+ m.tail.position.y-=f*(dog?.006+.15*yieldAt:.022)
+}
+function foldPaws(leg,foot,s,fore,k,f){
+ if(fore){
+  const dog=k===1
+  // Turn one wrist in beneath the cheek, leave its partner in sight.
+  const x=dog?(s>0?.056:-.137):s*.045
+  const z=dog?(s>0?.298:.351):s>0?.225:.248
+  foot.position.x+=f*(x-leg.position.x-foot.position.x)
+  foot.position.z+=f*(z-leg.position.z-foot.position.z)
+  foot.rotation.y=-s*f*(dog?.238:.138)
+ }else if(k===2){
+  foot.position.z-=.021*f
+  foot.rotation.y=-s*.17*f
+ }
+}
+function layCheek(head,k,p,fold,stroke){
+ const dog=k===1,t=fold*(1-(stroke?easeStep(stroke.t/.783):0))
+ const h=(p.give-17)*.001
+ head.position.x-=t*(dog?.007:.028)
+ head.position.y-=t*((dog?-.022:.072)+(dog?.1:.59)*h)
+ head.position.z+=t*(dog?-.026:.029)
+ head.rotation.y-=t*(dog?.215:.331)
+ head.rotation.z+=t*(dog?.117:.062)
+ head.rotation.x+=t*(dog?.057:.109)
+}
+
+// Each edge uses the same hand-drawn path, rotated in the cover frame.
+// Follow the triangle heights after each load change. Up to 12 stars
+// occupy 48 rosettes and 44 runs of at most 97 short stitches.
+function quiltLine(a,v){
+ const path=v.sky||[]
+ if(!a.sky&&!path.length)return
+ if(!a.sky){
+  const lines=runningStitches(4400,.78),stars=runningStitches(816,.74)
+  a.g.add(lines,stars);a.sky={lines,stars}
+ }
+ const {lines,stars}=a.sky
+ lines.count=stars.count=0
+ lines.material.color.set(v.trail||'#e1b477')
+ stars.material.color.set(v.star||'#fff1c9')
+ const q=new T.Object3D(),d=V()
+ const sew=(thread,p,b,r)=>{
+  q.position.lerpVectors(p,b,.5)
+  d.subVectors(b,p)
+  q.scale.set(r,d.length(),r)
+  q.quaternion.setFromUnitVectors(upAxis,d.normalize());q.updateMatrix()
+  thread.setMatrixAt(thread.count++,q.matrix)
+ }
+ // Locate each needle hole on the same crown as the paws.
+ for(let side=0;side<(v.around?4:1);side++){
+  const c=Math.cos(side*pi/2),s=Math.sin(side*pi/2)
+  const stitch=(u,w,h=.0011)=>{
+   const x=c*u-s*w,z=s*u+c*w
+   return V(x,a.top(x,z)+h,z)
+  }
+  let from
+  for(const [i,n] of path.entries()){
+   const u=.227+.031*(n/9|0),w=(4-n%9)*.061
+   if(from){
+    const x=u-from.u,z=w-from.w,span=Math.hypot(x,z),count=Math.round(span/.0055)
+    for(let j=1;j<count-1;j++){
+     const at=t=>stitch(from.u+x*t/count,from.w+z*t/count)
+     sew(lines,at(j+.12),at(j+.882),.00134)
+    }
+   }
+   from={u,w}
+   const size=i?.009:.013
+   // Couch the longer warp thread across the shorter diagonal arms.
+   for(let b=0;b<8;b++){
+    const a=b*pi/4,r=size*(b%2?.56:b%4?.89:1.12)
+    const x=Math.sin(a),z=Math.cos(a)
+    for(const t of [-1,1])sew(stars,stitch(u+.0019*z*t,w-.0019*x*t,.0026),stitch(u+x*r,w+z*r,.0013),.00146)
+   }
+  }
+ }
+ for(const t of [lines,stars]){
+  t.visible=!!t.count;t.instanceMatrix.needsUpdate=true
+  if(t.count)t.computeBoundingSphere()
+ }
+}
+function finishDoze(j){
+ const p=j.trying
+ if(!p)return
+ releasePouf(p);j.trying=null;fireBed.g.userData.fireSurface=j.oldSurface
+}
+function tryDoze(j){
+ const p=j.trying??=firePerch(j.i)
+ if(p.give!==j.v.give){p.give=j.v.give;p.pressure=-1}
+ fireBed.g.userData.fireSurface=p
+ return {sampleSeat:true,state:'seat',pouf:p,poufAge:knitSitEnd,phase:0,angle:p.rest,x:p.x,z:p.z,wait:10,previewRest:j.rest/100}
+}
+function quiltView(j,view){
+ finishDoze(j)
+ j.view=view;j.detail=false
+ if(view==='try'){
+  j.oldSurface=fireBed.g.userData.fireSurface
+  j.rest??=100;tryDoze(j)
+ }
+ fireInspect(j);firePanel()
+}
+function quiltJob(){
+ return {id:'quiltStars',name:'Under the stars',place:'Panoramic lounge · Companion cushion',prize:'1 flax + 1 dye',
+ path:'M3 4H21V20H3ZM6 15L10 9L14 14L18 8M8 9H12M10 7V11M16 8H20M18 6V10',
+ text:'Join five stars on the cover. Choose Save & sit and wait for '+esc(companion().name)+' to settle beside you.',
+ tip:'Try the fit to watch the cover yield. Your companion can keep napping while you sew.',
+ actions:save.rooms.includes('lounge')?[['Stitch stars',()=>sewFireBed(undefined,true)]]:[['Rooms +',()=>backHome('rooms')]]}
+}
+
+function quiltPanel(j,key,colour,dial){
+ const {v,past}=j,fit=j.view==='try'
+ const nav=(...items)=>'<div class="refitNav">'+items.join('')+'</div>'
+ const dots=Array.from({length:45},(_,i)=>'<button data-sky="'+i+'" aria-label="Star, row '+(1+(i/9|0))+' column '+(1+i%9)+'"></button>').join('')
+ const name=esc(companion().name)
+ card('Under the stars','<div class="refitBody">'+
+  nav(key('cloth','Fabric'),key('sky','Stars',fit?'sub':'primary'),key('try','Try the fit',fit?'primary':'sub'))+
+  (fit?'<small>Preview with '+name+'. Move from sitting to sleeping.</small>'+
+  '<label class="dial">Settling<output>'+j.rest+'%</output><input type="range" id="dozePhase" value="'+j.rest+'" min="0" max="100"></label>'+
+  dial('give','Give · mm',7,25)+nav(key('sit','Sitting'),key('sleep','Asleep')):
+  '<small id="skyHint"></small><div id="skyGrid"><svg viewBox="0 0 90 50" preserveAspectRatio="none"><polyline fill="none" stroke-width=".6"/></svg>'+dots+'</div>'+
+  nav(key('around',v.around?'All four edges':'Front edge'),key('unpick','Clear'))+
+  '<div class="clayMix">'+colour('star','Stars')+colour('trail','Line')+(save.textiles[v.roll]?'':colour('base','Top'))+'</div>')+
+  '<small id="quiltCount"></small>'+nav(key('share','Save & sit','primary'))+
+  '</div><div class="refitFoot">'+key('undo','Undo')+key('cancel','Cancel')+key('save','Save')+'</div>','bespoke kiln ridgeline fireSew quiltSky')
+ $('[data-fs=undo]').disabled=!past.length
+ for(const el of document.querySelectorAll('[data-fs]'))el.onclick=()=>fireAction(el.dataset.fs)
+ function show(hint){
+  const path=v.sky||[]
+  $('#quiltCount').textContent=life.jobs.includes('quiltStars')?'Under the stars complete':path.length>=5?'Save & sit with '+name+' for flax and dye.':path.length+' / 5 stars for a shared rest'
+  if(fit)return
+  $('#skyHint').textContent=hint||'Connect the dots. Tap a star to unpick it.'
+  const grid=$('#skyGrid')
+  grid.style.setProperty('--star',v.star||'#fff1c9')
+  const line=grid.querySelector('polyline')
+  line.setAttribute('stroke',v.trail||'#e1b477')
+  line.setAttribute('points',path.map(n=>(n%9*10+5)+','+((n/9|0)*10+5)).join(' '))
+  for(const b of grid.querySelectorAll('button')){
+   const a=path.indexOf(+b.dataset.sky)
+   b.setAttribute('aria-pressed',a>=0)
+   b.textContent=a<0?'·':a?'✦':'✧'
+  }
+  $('[data-fs=unpick]').disabled=!path.length
+ }
+ show()
+ if(fit){
+  const bar=$('#dozePhase')
+  bar.oninput=()=>{j.rest=+bar.value;bar.previousElementSibling.value=j.rest+'%'}
+ }else{
+  const grid=$('#skyGrid')
+  const pick=(b,drag)=>{
+   if(!b?.dataset.sky)return
+   const n=+b.dataset.sky,path=v.sky||[],at=path.indexOf(n)
+   if(drag&&at>=0)return
+   if(at<0&&path.length>=12)return show('12 stars per edge. Unpick a star to add another.')
+   sewingUndo()
+   v.sky=at<0?[...path,n]:path.filter(k=>k!==n)
+   quiltLine(fireBed,v);show()
+  }
+  let held
+  grid.onpointerdown=e=>{
+   if(e.button||!e.isPrimary||!e.target.matches('[data-sky]'))return
+   held=e.pointerId;grid.setPointerCapture(held);pick(e.target,false)
+  }
+  grid.onpointermove=e=>{if(held===e.pointerId)pick(document.elementFromPoint(e.clientX,e.clientY),true)}
+  grid.onlostpointercapture=()=>held=null
+  grid.onclick=e=>{if(!e.detail)pick(e.target,false)}
+ }
+ for(const el of document.querySelectorAll('[data-finish-bed]')){
+  let first=true
+  el.oninput=()=>{
+   if(first){sewingUndo();first=false}
+   const k=el.dataset.finishBed
+   v[k]=el.type==='range'?+el.value:el.value
+   if(el.type==='range')el.previousElementSibling.value=el.value
+   if(fit)tryDoze(j)
+   fitFireBed(v);show()
+  }
+  el.onchange=()=>first=true
+ }
 }
 
 // Stay in the middle seat. Only the spine and near arm turn towards
