@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "fe11cf8a6b2635704077f42ed994ec0c26ddb87b6bcf081b8bfc0200cfe306d6",
+    "title": "Frost & foil",
+    "note": "Turn a flower from the window garden into an etching on the glass above your sofa. Drag it into place, add a ring of hour marks and choose how much of each petal catches the light in coloured metal leaf. The original pressing stays in your collection.",
+    "tip": "Open Missions → Cabin jobs → Frost & foil. Harvest a flower, choose Etch glass and select a pressing. Try Inspect cut, then save your design to earn a seed and a dye.",
+    "alt": "An etched Iceland poppy with gilded veins and a fine ring of hour marks on the glass of a mountain print. The controls show diameter, rotation, position, frost and metal leaf.",
+    "date": "2026-12-20",
+    "build": "fe11cf8a6b26",
+    "number": 273,
+    "mb": 50.3,
+    "image": "fe11cf8a6b26.jpg"
+  },
+  {
     "sha256": "e941ec327d8025d24a3f055a0b9e9bbaa9c426e7a6e622590c5ce17f97092182",
     "title": "Sunlight on the sofa",
     "note": "Watch the shadows cross the cushions as you tilt the blind. Aster now reuses the shadows of fixed furniture as you walk. When you pause in the aisle, the window can refresh the reflection of your cat, flowers and suit separately from the room.",
