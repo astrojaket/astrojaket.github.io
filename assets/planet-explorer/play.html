@@ -82437,8 +82437,10 @@ const cabinTransport=`
   vec4 finish=texture2D(finishes,at);
   if(here.z> -14.&&finish.a>.46){
    vec3 n=normalize(cross(tangentAt(at,here,vec2(px.x,0.)),tangentAt(at,here,vec2(0.,px.y))));
-   vec3 fine=surfaceNormal(finish.xy);
-   float metal=max(0.,finish.w*2.-1.);
+   // The matte coat stores hair coverage in place of a glossy finish.
+   bool pelt=finish.x+finish.y<.004&&finish.w>.48&&finish.z>.14;
+   vec3 fine=pelt?n:surfaceNormal(finish.xy);
+   float metal=pelt?0.:max(0.,finish.w*2.-1.);
    // March across eight slices of the visible hemisphere. Each blocker
    // covers only the part above the previous horizon. A nearby cushion
    // can hide a wall without the wall darkening the same angle twice.
@@ -82494,7 +82496,7 @@ const cabinTransport=`
    bounce*=response*(1.-metal)*.29/(1.+.245*ao);
    // A locally resolved reflection already includes both dark and bright
    // objects. Keep occlusion and bounce, and skip the additive trace there.
-   if(finish.w>.49)spec=glossyRay(here,fine,finish.z,metal,dither());
+   if(!pelt&&finish.w>.49)spec=glossyRay(here,fine,finish.z,metal,dither());
   }
   float depth=clamp(-here.z/15.,0.,1.)*255.;
   gl_FragColor=vec4(exp2(-ao*.814),floor(depth)/255.,fract(depth),1.);
@@ -86740,7 +86742,7 @@ function coatMaterial(fur,mark,k){
     #if defined(TABBY) && defined(STANDARD)
      // Below the ear the shoulder slides across the side of the
      // skull. Both surfaces should receive the same grazing light.
-     float temple=smoothstep(.042,.098,abs(poll.x))*smoothstep(-.039,.028,poll.y);
+     float temple=smoothstep(.042,.098,abs(poll.x))*smoothstep(-.081,.012,poll.y);
      if(temple*scruff>0.){
       vec3 outward;
       pollDistance(poll,outward);
@@ -86764,6 +86766,13 @@ function coatMaterial(fur,mark,k){
     if(zone==1.||zone==5.){
      poll=zone==1.?(toHead*modelMatrix*vec4(transformed,1.)).xyz:groom;
      scruff=pollMask(poll);
+     // As the chin drops, the shoulder passes the base of the ear.
+     // Continue the shared normal and pigment around the side of the
+     // skull. Stop behind the orbit and above the whisker pads.
+     float cheek=poseWeights.y*smoothstep(.061,.102,abs(poll.x))
+      *smoothstep(-.091,-.027,poll.y)*(1.-smoothstep(.046,.098,poll.y))
+      *(1.-smoothstep(.003,.057,poll.z))*(1.-smoothstep(.144,.202,length(poll)));
+     scruff=max(scruff,cheek);
      if(zone==1. && scruff>0.){
       vec3 outward;
       float distanceToHead=pollDistance(poll,outward);
@@ -86933,7 +86942,15 @@ function coatMaterial(fur,mark,k){
        float wave=sin(231.*groom.z+63.*groom.y+1.89*cos(181.*groom.x+89.*groom.y));
        float wisps=sin(groom.x*1033.+groom.z*664.+groom.y*821.);
        float tuft=.55+.31*wave+.14*wisps;
-       float lift=loft.x*(1.-.93*force)*(zone==6.?.81:1.);
+       float lift=loft.x*(1.-.93*force);
+       if(zone==6.){
+        // The chain transports the direction of each lock. Stagger the
+        // exposed tips in the original coat chart, even around a bend.
+        float curl=sin(dot(groom,vec3(204.,171.,-95.))+2.4*wave);
+        float fly=smoothstep(.56,1.,wisps)*(.52+.48*curl);
+        lift*=.94+.37*curl+1.24*fly;
+        bent+=cross(normal,delta)*(.21*curl+.17*wisps)*lift;
+       }
        bent+=normal*length(delta)*lift*(.24+.57*tuft);
        lengthScale*=1.+lift*(.09+.41*tuft);
       }
@@ -87886,7 +87903,12 @@ function coatMaterial(fur,mark,k){
     }
     // Keep the grain of the muzzle and ruff in direct window light.
     float high=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
-    outgoingLight/=1.+.32*max(0.,high-.65);
+    outgoingLight/=1.+.49*max(0.,high-.46);
+    if(region==1.||region==2.||region==6.){
+     // Light filters through the guard coat before it reaches the down.
+     // Hold the darkest bars open, including on player-dyed coats.
+     outgoingLight*=1.-.19*smoothstep(.03,.48,high);
+    }
     if(region==7.){
      // Diffuse transmission through the cartilage is warm. Compress
      // the sheen at the tip without dimming the cheek below it.
@@ -87937,10 +87959,10 @@ function coatMaterial(fur,mark,k){
      ruffMask=max(ruffMask,crown);
     }
     ruffMask=max(ruffMask,mantleFrame.w);
-    if(ruffMask>0.)surfaceInfo.zw=vec2(ruffMask,124./255.);
-    // Reserve the back-facing octahedral corner for the matte undercoat.
-    // Blending another tuft keeps that signature and its contact mask.
-    if(seatNap>0.)surfaceInfo.xy=vec2(0.);
+    // A strand blended over a cheek or shoulder raises the finish
+    // alpha as it hits the foam. Keep the mask in blue through that
+    // blend. This octahedral corner points directly away from the eye.
+    if(region!=7.)surfaceInfo=vec4(0.,0.,.16+.84*ruffMask,124./255.);
    #endif
    #if defined(RABBIT) && defined(STANDARD) && !defined(GUARD_HAIR)
     if(region==5.){
@@ -87976,7 +87998,7 @@ function coatMaterial(fur,mark,k){
     weight=mix(weight,.88,min(1.,length(laid.xyz))*(.55+.45*laid.w));
     float ribbonCoverage=mix(.63,1.,smoothstep(0.,.51,rim*halfWidth));
     #ifdef TABBY
-     if(region==2.||region==1.){
+     if(region==2.||region==1.||region==6.){
       // Break broad highlights into soft combed locks at hand distance.
       float detail=smoothstep(.57,2.4,halfWidth);
       float fibre=cos(10.7*strandUV.x+2.1*tip+groom.z*827.);
@@ -89792,7 +89814,7 @@ function tabbyTail(group,curves){
  function supportCurl(weight){
   group.updateWorldMatrix(true,false)
   const seat=sofaSeats[2],world=group.matrixWorld,skin=layers[0].local
-  for(let i=45;i<=127;i++){
+  for(let i=19;i<=127;i++){
    const m=frames[i]
    let low=1
    for(let j=3;j<=7;j++){
@@ -89802,8 +89824,18 @@ function tabbyTail(group,curves){
     const y=seatSurface(seat,point.x,point.z)
     if(y!=null)low=Math.min(low,point.y-y)
    }
-   gaps[i]=clamp(-low-.00045,0,.22*height[i])
+   gaps[i]=low<1?clamp(-low-.00045,-.015,.22*height[i]):0
   }
+  // Between the hip and the first loaded section the tail can lie
+  // above the dip in the foam. Settle that free arc over a broad span,
+  // keeping the tail root and the section pinned by the chin fixed.
+  for(let i=24;i<61;i++){
+   let offset=0
+   for(let j=-5;j<=5;j++)offset+=(6-Math.abs(j))*Math.min(0,gaps[i+j])
+   const free=T.MathUtils.smootherstep(i,24,41)*(1-T.MathUtils.smootherstep(i,48,61))
+   frames[i].elements[13]+=weight*free*offset/36
+  }
+  for(let i=45;i<=127;i++)gaps[i]=Math.max(0,gaps[i])
   for(let i=46;i<127;i++){
    const lift=weight*T.MathUtils.smootherstep(i,46,57)*(1-T.MathUtils.smootherstep(i,124,127))*
     (gaps[i-1]+2*gaps[i]+gaps[i+1])*.25
@@ -106265,7 +106297,7 @@ function walkFriend(dt,k){
   if(!k&&fore&&tucked){
    // Keep the wrists at the independently solved contacts. The elbow
    // comes around the rib cage as the cat tucks its chin into its tail.
-   const shift=(s>0?.075:.019)*tucked
+   const shift=(s>0?.075:.028)*tucked
    leg.position.x+=shift;foot.position.x-=shift
    const foldBack=(s>0?.063:.107)*tucked
    leg.position.z-=foldBack;foot.position.z+=foldBack
@@ -106978,7 +107010,9 @@ function walkFriend(dt,k){
    const reach=.38*foot.position.x/.171
    // The near scapula slides in towards the spine as the chest
    // settles. The planted elbow stays beside the flank.
-   const folded=k===1?s*.424:k===0&&s<0?-.365:reach
+   // The tucked near arm rolls farther under the scapula than the
+   // far arm, which carries the chin. Leave the paw target fixed.
+   const folded=k===1?s*.424:k===0&&s<0?-.632:reach
    upper.rotation.z=blend(slope+reach+(k===0?s*.052*perched:0),folded,tucked)+s*.144*brace
    if(atBowl){
     // Roll the humerus inside the shoulder as the neck extends.
@@ -217963,20 +217997,21 @@ function cabinPass(windowFill,skyFill){
    }
    // Moving cheek and bib hair already receives head-space shading.
    // Fade the underlying contact shadow into it over the whole tuft.
-   float coat=abs(local.a-124./255.)<.0015?local.b:0.;
+   bool pelt=local.r+local.g<.004&&local.a>.48&&local.b>.14;
+   float coat=pelt||abs(local.a-124./255.)<.0015?local.b:0.;
    // Hairs over the loaded cushion see the light at their own height,
    // not the contact shadow at the seat depth behind them. Recover the
    // blended coverage only in the soft contact region of a seated pet.
-   float underfur=1.-smoothstep(.0,.52,local.r+local.g);
-   if(local.a>.505&&surfacePoint.y>.48&&surfacePoint.y<.72){
+   if(local.a>.505&&surfacePoint.y>.46&&surfacePoint.y<.76){
     float mask=0.;
     for(int j=0;j<petCount;j++){
      vec3 delta=surfacePoint-petSegments[10*j].xyz;
      mask=max(mask,1.-smoothstep(.18,.32,dot(delta,delta)));
     }
+    mask*=smoothstep(.46,.49,surfacePoint.y)*(1.-smoothstep(.69,.76,surfacePoint.y));
     float fur=mask*max(0.,2.*local.a-1.01)*(1.-smoothstep(.66,1.31,local.r+local.g));
     support=mix(support,1.,.72*fur);
-    coat=max(coat,mix(.79*fur,.48*local.b,underfur*mask));
+    coat=max(coat,.79*fur);
    }
    float visibility=mix(weighted.x/weighted.y,1.,.984*coat);
    vec3 rgb=base.rgb*mix(vec3(.143,.125,.109),vec3(1.),visibility);
