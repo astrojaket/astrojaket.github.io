@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "0d703852f6be16d8a49c9e1d664c254e3fb50c720ba3437d774ad13e3d2a3c5f",
+    "title": "Survey viewer",
+    "note": "The rail at the end of the desk now holds a brass survey viewer. Drag a model to turn and tilt it, adjust the light, and display a field note beside the catalogue measurement. Each subject remembers its own view.",
+    "tip": "Scan Saturn in flight. Choose Missions → Cabin jobs → Survey viewer → Read B and write a note. Open the viewer, select Saturn, choose Show my field note and save for one yarn and one seed. Each new surveyed subject can earn the pair once.",
+    "alt": "A model of Saturn sits inside a graduated brass dial above a field note about the gap in its rings.",
+    "date": "2026-12-21",
+    "build": "0d703852f6be",
+    "number": 361,
+    "mb": 50.7,
+    "image": "0d703852f6be.jpg"
+  },
+  {
     "sha256": "99ffa2752e50f555824302c6ec47ef8debd1bad3306422f58ff1f938627bbc04",
     "title": "Lunar walk",
     "note": "Eight glass moons light up under your boots and your companion’s paws. A small dash marks the Moon’s phase as seen from Earth at ship time. Give each moon its own size and tint, and choose the metal and rubber around it.",
