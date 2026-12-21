@@ -4750,6 +4750,17 @@ body:has(#doing.passage) header{display:none}
  #shop.fieldOptics .dial{display:grid;grid-template-columns:82px 1fr 46px;gap:5px;align-items:center;font-size:12px}
  #shop.fieldOptics .dial input{grid-column:2;grid-row:1;margin:0}
 }
+
+#shop.pets .portraitRow{display:flex;gap:9px;align-items:center}
+#shop.pets .portraitRow select{flex:1;min-width:0;border:1px solid #456174;border-radius:8px;padding:6px 8px;color:inherit;background:#142939;font:inherit;font-size:14px}
+#shop.pets .portraitRow input[type=color]{flex:0 0 62px;width:62px;border:0}
+#portraitLamps,#portraitBands{display:flex;gap:4px;align-items:stretch;margin:6px 0}
+#portraitLamps button{min-width:0;flex:1;padding:3px;border-radius:6px;position:relative;overflow:hidden;isolation:isolate;text-shadow:0 1px 3px #001;background:#122333;font-size:13px}
+#portraitLamps button:before{content:'';position:absolute;inset:auto 0 0;height:var(--power);background:var(--tint);opacity:.36;z-index:-1}
+#portraitLamps button[aria-pressed=true]{outline:2px solid #91efdf;outline-offset:-2px}
+#portraitBands{height:17px;gap:0;overflow:hidden;border-radius:5px}
+#portraitBands i{flex:1}
+#portraitHint{display:block;font-size:12px;line-height:1.44;color:#d2e0e8;margin-top:7px}
 </style></head>
 <body>
 <div id="launch">
@@ -4778,7 +4789,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">51.1 MB</small>
+ <small id="launchSize">51.2 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -4814,7 +4825,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 51.1 MB'
+   size.textContent=pc+'% of 51.2 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -87192,6 +87203,172 @@ function openNoseStudio(){
  pose('pet');petCard();$('#petOptions').scrollTop=0
 }
 
+// Each dog eye sees a different angle to the 14 ceiling diffusers
+// and the 8 wall lamps. Give each cut its actual brightness and aim.
+// xy = ends of the lens in world z, z = gain, w = apparent width.
+const portraitRows=['portCeiling','starCeiling','deskLight','sofaLight']
+function eyeCuts(){
+ return portraitRows.flatMap((id,j)=>(j<2?ceilingCuts:railCuts).map(([z,run])=>
+  new T.Vector4(z-run*.5,z+run*.5,0,0)))
+}
+function lightCuts(cuts,j,row,lamp,eye){
+ const above=j<2,first=above?j*7:14+(j-2)*4
+ const dx=lamp.x-eye.x,dy=lamp.y-eye.y
+ const dist=Math.max(.01,Math.hypot(dx,dy))
+ for(let i=0;i<row.pivots.length;i++){
+  const p=cuts[first+i],a=row.pivots[i].bar.rotation.z
+  const face=Math.max(0,(dy*Math.cos(a)-dx*Math.sin(a))/dist)
+  const gain=above?(i<4?row.gains.front[i]:row.gains.aft[i-4]):row.dimmers[i]
+  p.z=gain*(.07+.93*face)
+  p.w=(above?.055:.028)*(.16+.84*face)
+ }
+}
+// Filter the finite length along the lamp separately from its width.
+// The blur is angular, so a distant fitting shrinks without flickering.
+const dogReflectors=`
+    float edge=dot(bounce.xy,vec2(-axis.y,axis.x));
+    float screen=max(.001,along);
+    float z0=dist*bounce.z+eyePoint.z*screen;
+    float spread=blur*dist;
+    float glow=0.;
+    int first=j<2?7*j:14+4*(j-2);
+    for(int h=0;h<7;h++){
+     if(j>=2&&h>=4)break;
+     vec4 piece=cutLight[first+h];
+     vec2 ends=(piece.xy*screen-z0)/spread;
+     float lengthLit=smoothstep(-1.,1.,ends.y)-smoothstep(-1.,1.,ends.x);
+     float extent=piece.w*screen/dist;
+     float sigma=sqrt(extent*extent+blur*blur);
+     float profile=exp2(-1.39*edge*edge/(sigma*sigma))*extent/sigma;
+     glow+=piece.z*lengthLit*profile;
+    }
+    // A raised upper margin screens the sources above the socket.
+    float hood=1.-smoothstep(.26,.98,bounce.y+.56*optical.y);
+    sheen+=lightRGB[j]*glow*(.24+1.27*hood)*smoothstep(.04,.55,along);
+`
+
+// Use a temporary fitting pose to see the lights at eye level. Only
+// the four lighting circuits belong to the draft, never the dog.
+function portraitSession(){
+ return typeof petTrial!=='undefined'&&petTrial&&eyeDetail==='catchlight'?wardrobe[1].portrait:null
+}
+function catchlightJob(){
+ const name=esc(save.pets[1].name)
+ return {id:'catchlight',name:'In good light',place:'Sofa · Cabin lighting',prize:'Light stripes · 1 yarn + 1 dye',
+  path:'M2 12Q12 0 22 12Q12 24 2 12ZM16 12a4 4 0 1 1-8 0a4 4 0 0 1 8 0M5 3V1M12 3V1M19 3V1',
+  text:'Light a portrait of '+name+'. Change one lamp in a row to create pools of light and shade. Take the pattern to the loom.',
+  tip:'Dim one lamp below 40% and leave another above 60% in the same row. Save lights applies your edits to the cabin. Your companion stays the same.',
+  actions:[['Portrait lights',openPortrait],...(life.lightBands?[['Weave light stripes',()=>loom({catchlight:true})]]:[])]}
+}
+function openPortrait(){
+ backHome('pets')
+ if(petTrial.index!==1)pets(1)
+ wardrobe.evening=cabinEvening()
+ const p=wardrobe[1].portrait={row:0,lamp:3,view:0,undo:[],parts:{...save.interiors}}
+ eyeDetail='catchlight';petAngle=0;pose('pet')
+ showPortrait(p)
+}
+function portraitState(p){
+ const id=portraitRows[p.row],ceiling=p.row<2,r=rails.get(id)
+ const mode=cabinEvening()?'evening':'day',v=lightState(r,p.parts[id])
+ const key=i=>(ceiling?'head':'bay')+i
+ const levels=r.pivots.map((_,i)=>v[key(i)]??100)
+ const cuts=ceiling?ceilingCuts:railCuts
+ const changed=levels.some((n,i)=>n!==(lightState(r,save.interiors?.[id])[key(i)]??100))
+ const lit=(p.parts.lamplight?.level??100)>0&&v.level>0&&v.color!=='#000000'
+ const ready=lit&&changed&&Math.min(...levels)<40&&Math.max(...levels)>60
+ // Map the actual spans to 32 warp ends, including the spaces
+ // between the fittings. Blend their light into the iris pigment.
+ const start=cuts[0][0]-cuts[0][1]/2,end=cuts.at(-1)[0]+cuts.at(-1)[1]/2
+ const tint=new T.Color(v.color),iris=new T.Color(coatDyes(petTrial,1).iris)
+ const dark=iris.clone().multiplyScalar(.12)
+ const bands=Array.from({length:32},(_,i)=>{
+  const z=start+(end-start)*(i+.5)/32
+  const n=cuts.findIndex(([c,length])=>Math.abs(c-z)<length*.5)
+  const strength=n<0?0:levels[n]*.01
+  return '#'+dark.clone().lerp(iris,.45*strength).lerp(tint,.84*strength**1.65).getHexString()
+ })
+ return {v,id,mode,levels,key,lit,ready,bands}
+}
+function showPortrait(p){
+ const {v,levels}=portraitState(p)
+ const views=['Portrait','Left eye','Right eye'].map((label,i)=>'<button class="'+(p.view===i?'chosen':'sub')+'" data-lens="'+i+'" aria-pressed="'+(p.view===i)+'">'+label+'</button>').join('')
+ const options=['Desk ceiling','Sofa ceiling','Desk wall','Sofa wall'].map((label,i)=>'<option value="'+i+'" '+(i===p.row?'selected':'')+'>'+label+'</option>').join('')
+ const slider=(id,name,n,max=100)=>'<label class="marking"><span>'+name+'</span><input id="'+id+'" aria-label="'+name+'" type="range" min="0" max="'+max+'" value="'+n+'"><output>'+n+'%</output></label>'
+ const lamps=levels.map((n,i)=>'<button class="sub" data-lamp="'+i+'" aria-label="Lamp '+(i+1)+'" aria-pressed="'+(p.lamp===i)+'">'+(i+1)+'</button>').join('')
+ card('Portrait lights','<div id="petOptions" class="portraitTools">'+
+  '<div class="row filters">'+views+'</div>'+
+  '<div class="portraitRow"><select aria-label="Light row" id="portraitRow">'+options+'</select><input type="color" id="portraitTint" aria-label="Row colour" value="'+v.color+'"></div>'+
+  slider('portraitLevel','Row power',v.level,170)+
+  '<div class="tiny">Window to hatch · '+(cabinEvening()?'Evening':'Daylight')+'</div><div id="portraitLamps">'+lamps+'</div>'+
+  slider('portraitGain','Lamp '+(p.lamp+1),levels[p.lamp])+
+  '<div id="portraitBands" aria-label="Loom preview"></div><small id="portraitHint" role="status"></small></div>'+
+  '<div class="row lookActions"><button class="sub" id="portraitUndo">Undo</button>'+button('cancel','Cancel')+'<button class="primary" id="portraitSave">Save lights</button></div>','pets')
+ portraitLight()
+ const panel=$('#shop'),undo=$('#portraitUndo')
+ panel.querySelector('.portraitLight').onclick=()=>{
+  wardrobe.evening=!cabinEvening()
+  lighting();lastGlint=-Infinity;showPortrait(p)
+ }
+ function update(){
+  const {v,levels,ready,bands,lit}=portraitState(p)
+  for(const b of panel.querySelectorAll('[data-lamp]')){
+   const level=levels[+b.dataset.lamp]
+   b.style.setProperty('--power',level+'%');b.style.setProperty('--tint',v.color)
+   b.title=level+'%'
+  }
+  $('#portraitBands').innerHTML=bands.map(c=>'<i style="background:'+c+'"></i>').join('')
+  $('#portraitHint').textContent=!lit?'Turn on the row and cabin lights to collect stripes.':
+   ready?(life.jobs.includes('catchlight')?'Save to replace your light stripes at the loom.':'Save to collect light stripes, one dye and one yarn.'):
+   'Dim one lamp below 40%. Leave another above 60% in this row. Drag the portrait to turn.'
+  undo.disabled=!p.undo.length
+  $('#portraitSave').disabled=!p.undo.length
+ }
+ for(const b of panel.querySelectorAll('[data-lens]'))b.onclick=()=>{
+  p.view=+b.dataset.lens;petAngle=[0,-.366,.366][p.view];showPortrait(p)
+ }
+ for(const b of panel.querySelectorAll('[data-lamp]'))b.onclick=()=>{
+  p.lamp=+b.dataset.lamp;showPortrait(p)
+ }
+ $('#portraitRow').onchange=e=>{p.row=+e.target.value;p.lamp=Math.min(p.lamp,p.row<2?6:3);showPortrait(p)}
+ function bind(el,field){
+  let recording=false
+  el.oninput=()=>{
+   const {id,mode,key}=portraitState(p)
+   if(!recording){
+    p.undo.push({row:p.row,lamp:p.lamp,mode,parts:p.parts})
+    if(p.undo.length>40)p.undo.shift()
+    recording=true
+   }
+   const preset=p.parts[id]?.[mode]??(id==='deskLight'&&mode==='evening'?deskEvening:{})
+   const value=field==='color'?el.value:el.valueAsNumber
+   const row={...p.parts[id],[mode]:{...preset,[field??key(p.lamp)]:value}}
+   p.parts={...p.parts,[id]:row}
+   if(field!=='color')el.nextElementSibling.textContent=value+'%'
+   aimLights(p.parts,(p.parts.lamplight?.level??100)*.01)
+   lastGlint=-Infinity;update()
+  }
+  el.onchange=()=>{recording=false}
+ }
+ bind($('#portraitTint'),'color');bind($('#portraitLevel'),'level');bind($('#portraitGain'))
+ undo.onclick=()=>{
+  const old=p.undo.pop()
+  p.row=old.row;p.lamp=old.lamp;p.parts=old.parts;wardrobe.evening=old.mode==='evening'
+  lighting();lastGlint=-Infinity;showPortrait(p)
+ }
+ $('#portraitSave').onclick=()=>{
+  const {ready,bands}=portraitState(p)
+  const first=ready&&!life.jobs.includes('catchlight')
+  if(first){life.jobs.push('catchlight');save.loom.dye++;save.loom.yarn++}
+  if(ready)life.lightBands=bands
+  save.interiors??={}
+  for(const id of portraitRows)if(p.parts[id])save.interiors[id]=p.parts[id]
+  persist();leaveActivity()
+  tell('Cabin lights saved'+(ready?' · Light stripes at the loom':'')+(first?' · +1 dye and 1 yarn':''))
+ }
+ update()
+}
+
 // Smooth indexed surfaces from Art/Companions.blend. Unpack on first boarding.
 // Keep the rig pivots independent of the coat, eye optics and accessories.
 let animalShapes
@@ -89182,6 +89359,24 @@ function coatMaterial(fur,mark,k){
      float grain=groom.z-slope*groom.y+.0018*sin(groom.y*44.+groom.z*26.);
      shaft=vec2(.81*grain+.46*comb.x,comb.x-.24*grain);
     }
+    if(region==5. && groom.z>.057 && groom.y>-.043){
+     // Hair wraps outwards around the orbital rim. A narrow shadow
+     // below the ridge separates the fold from the longer brow hairs.
+     float lateral=abs(groom.x)-.059;
+     float arcHeight=groom.y-.021-.116*lateral+13.5*lateral*lateral;
+     float roll=arcHeight-.021+.0023*sin(116.*lateral+34.*groom.z);
+     float wetLine=groom.y-.003-.12*lateral-12.*lateral*lateral;
+     float cheek=1.-smoothstep(-.02,.014,wetLine);
+     float regionFade=(1.-smoothstep(.021,.051,abs(lateral)))*
+       (1.-smoothstep(.029,.055,abs(groom.y-.022)))*smoothstep(.057,.096,groom.z);
+     vec2 browUV=vec2(mix(roll,wetLine,cheek)+.23*groom.z,lateral-.36*groom.z);
+     float coatFlow=texture2D(fibreGrain,browUV*vec2(6.7,1.43)).r-.5;
+     float fine=texture2D(fibreGrain,(browUV+.0006*coatFlow)*vec2(12.,2.9)).r-.5;
+     float foldShade=1.-smoothstep(.0005,.0042,abs(roll+.002*coatFlow));
+     float ridge=1.-smoothstep(.002,.011,abs(roll-.007+.003*fine));
+     diffuseColor.rgb*=1.+regionFade*(.44*coatFlow+.22*fine-.31*foldShade+.14*ridge);
+     shaft=mix(shaft,browUV,.62*regionFade);
+    }
     if(region==5. && groom.z>.115){
      // The lip turns under the heavier whisker pads. Feather the ends
      // into the cheek and let individual hairs break the lower margin.
@@ -90428,7 +90623,8 @@ function roomAdaptation(p,night,fallback){
  }
  return 1-T.MathUtils.smoothstep(Math.sqrt(flux),.056,1.04)
 }
-function eyeLighting(){
+function eyeLighting(dog){
+ const cuts=dog?eyeCuts():null
  const windowBox=V(),origin=V(),plane=V(),light=V()
  const rows=['portCeiling','starCeiling','deskLight','sofaLight']
  const lamps=rows.map(()=>new T.Vector4()),radiance=rows.map(()=>new T.Color())
@@ -90526,9 +90722,11 @@ function eyeLighting(){
    if(!lamp||!main){radiance[j].setScalar(0);continue}
    lamp.getWorldPosition(light)
    lamps[j].set(light.x,light.y,light.z,-lamp.distance)
-   radiance[j].copy(lamp.color).multiplyScalar(lamp.intensity*(lamp.userData.meanGain??1))
+   if(dog)lightCuts(cuts,j,rails.get(rows[j]),light,origin)
+   radiance[j].copy(lamp.color).multiplyScalar(lamp.intensity*(dog?1:lamp.userData.meanGain??1))
   }
  }
+ if(dog)uniforms.cutLight={value:cuts}
  uniforms.paneCentre={value:plane}
  uniforms.bulbShape={value:emitters}
  uniforms.bulbRadiance={value:energy}
@@ -90627,16 +90825,16 @@ function animalEye(head,s,k,fur){
  }
  for(let j=0;j<=cols;j++){
   const u=j*2/cols-1
-  const arch=Math.max(0,1-u*u)**(k===2?.489:k===1?.683-.078*u*s:.725-.096*u*s)
-  const x=u*r,corner=((k===2?.019:k?.091:.087)*u*s-.033)*r
+  const arch=Math.max(0,1-u*u)**(k===2?.489:k===1?.812-.104*u*s:.725-.096*u*s)
+  const x=u*r,corner=((k===2?.019:k?.066:.087)*u*s-.033)*r
   // The inner corner sits just below the tear duct. The seam turns
   // upwards at the temple and tapers into the surrounding fur.
   const lash=corner-r*(k===1?.189-.052*u*s:k?.204:.176-.072*u*s)*arch
   for(let a=0;a<3;a++){
    // Let the lower lid rise gently under the iris. The upper lid
    // peaks just inside the pupil and tapers back into the outer corner.
-   const y=a===0?lash:a===1?corner-r*(k===2?.755:k?.507+.029*u*s:.522)*arch:
-    corner+r*(k===2?.845:k?.679-.052*u*u:.611)*arch*(1-(k===1?.152:k?.041:.07)*u*s)
+   const y=a===0?lash:a===1?corner-r*(k===2?.755:k?.427+.056*u*s:.522)*arch:
+    corner+r*(k===2?.845:k?.594+.028*u*u:.611)*arch*(1-(k===1?.227:k?.041:.07)*u*s)
    let z=surfaceDepth(x,y,a===0?seams:null)+(k?.00069:.00104)
    // The cheek rises steeply just below the open eye. Fit the whole
    // lower margin against that slope, including the outer edge of the roll.
@@ -90663,7 +90861,7 @@ function animalEye(head,s,k,fur){
  // with touch painting so a turned head never shifts a new fleck.
  const lens=V(0,0,1),weaveIris=new T.Vector2(.55,.48),viewLocal=V(),inverse=new T.Matrix4()
  const marks=Array.from({length:10},()=>new T.Vector3()),paint=marks.map(()=>new T.Color())
- const optics=eyeLighting(),cornea=new T.MeshStandardMaterial({roughness:.284,metalness:0})
+ const optics=eyeLighting(k===1),cornea=new T.MeshStandardMaterial({roughness:.284,metalness:0})
  cornea.customProgramCacheKey=()=>['feline-pupil','canine-pupil','round-pupil'][k]
  cornea.onBeforeCompile=shader=>{
   shader.uniforms.irisLens={value:lens};shader.uniforms.weaveIris={value:weaveIris}
@@ -90682,12 +90880,13 @@ function animalEye(head,s,k,fur){
    // Resolve the convex dome separately from the socket mesh, which
    // flattens against the skull as the lids close.
    vec2 curve=optical*vec2(${k===0?'1.16,1.54':'1.03,1.13'});
-   ${k===1?'curve=curve*vec2(1.14,1.36)+vec2(.0,.158);':''}
+   ${k===1?'curve=curve*vec2(1.054,1.081)+vec2(.0,.086);':''}
    capNormal=mat3(modelMatrix)*vec3(curve,sqrt(max(.05,1.-dot(curve,curve))));
    eyePoint=(modelMatrix*vec4(position,1.)).xyz;
   `)
   shader.fragmentShader=shared+`uniform vec3 tint,collarTint,irisAccent,irisSector,paneCentre,lightRGB[4];
    uniform vec3 irisMarks[10],irisPaint[10];
+   ${k===1?'uniform vec4 cutLight[22];':''}
    uniform float collarSize,dilation,paneFlux;
    // A repeatable, interpolated pigment field in iris space. Sampling
    // along rays keeps the strands on the eye during turns and blinks.
@@ -90786,6 +90985,13 @@ function animalEye(head,s,k,fur){
     band*=1.-coverage*fade;
    }
    vec3 colour=mix(pigment,collarTint,band*.91)*(.86+.41*gold+.6*lower);
+   ${k===1?`
+   // Pigment pools in broken radial folds with a darker outer edge.
+   float flutes=sin(16.*angle+6.*radius+.9*sin(33.*theta));
+   float bark=.5+.5*cos(7.*theta+2.*flutes+sharp*stroma);
+   float mote=smoothstep(.61,.85,radius+sharp*.028*flutes);
+   colour*=mix(vec3(.55,.68,.79),vec3(.91,.84,.7),bark)*(.925-.39*mote);
+   `:''}
    // Darken the limbal boundary and the narrow pigment rim at the pupil.
    float ruff=1.-smoothstep(1.,1.085+abs(fibres)*.196,pupilR);
    float edgePool=smoothstep(.46,.92,specks)*smoothstep(.45,.61,radius);
@@ -90868,6 +91074,7 @@ function animalEye(head,s,k,fur){
     float dist=max(.02,length(centre.xy));
     vec2 axis=centre.xy/dist;
     float along=dot(bounce.xy,axis);
+    ${k===1?dogReflectors:`
     float reach=dist*bounce.z-centre.z*along;
     float transverse=abs(dot(bounce.xy,vec2(-axis.y,axis.x)));
     float width=(j<2?.067:.034)*max(0.,along)/dist;
@@ -90879,6 +91086,7 @@ function animalEye(head,s,k,fur){
     float halo=clamp((width+soft-transverse)/(2.*soft),0.,min(1.,width/soft));
     float diffuser=.48*coverage*core+.44*halo*smoothstep(-soft,soft,end);
     sheen+=lightRGB[j]*diffuser*(.45+.55*smoothstep(0.,.42,end));
+    `}
    }
    // Intersect the reflected ray with each visible diffuser in
    // angular space. Preserve energy as the footprint falls below
@@ -90924,20 +91132,35 @@ function animalEye(head,s,k,fur){
    #endif
    // Light transmitted across the cornea catches the opposite lower
    // iris. Keep the pupil dark and the limb of the iris in shade.
-   vec3 incident=portTint*paneFlux*.28;
+   // Daylight through the forward glass carries farther into the
+   // stroma than the local fill. Preserve the difference at night.
+   float daylight=paneFlux*eyeSlats.x*eyeSlats.x;
+   vec3 incident=portTint*(paneFlux*.17+daylight*1.17);
+   // Broad bounce from the pale shell beneath the glass stays
+   // visible at a distance where the individual strips disappear.
+   sheen+=portTint*daylight*(.002+.014*smoothstep(.11,.86,bounce.y));
+   incident+=mix(vec3(.49,.51,.57),portTint,lower)*daylight*.42;
    for(int j=0;j<4;j++)incident+=.078*min(vec3(1.9),lightRGB[j]);
    float arc=smoothstep(.19,.53,radius)*(1.-smoothstep(.61,.86,radius));
    vec3 scatter=mix(vec3(.114,.098,.082),vec3(.27,.219,.148),lower);
    totalEmissiveRadiance+=colour*opening*arc*max(.2,irisGrain)*sqrt(visibilityLid)*
-    (.81*scatter+incident*(.153+.426*lower));
+    (.83*scatter+incident*(.16+.434*lower));
    // The tear film picks up narrow lamp reflections. A broad
    // reflection from the window falls into the shadow of the brow.
    float across=abs(optical.x);
    float contact=smoothstep(.0,.0032,lowerGap);
    float socket=(.54+.46*contact)*(1.-.68*smoothstep(.52,.91,across));
    float source=max(sheen.r,max(sheen.g,sheen.b));
-   sheen*=socket*mix(.424,1.26,smoothstep(.11,.72,source));
+   sheen*=socket*(1.+.36*daylight)*mix(.55,1.57,smoothstep(.043,.46,source));
    diffuseColor.rgb*=.59+.41*socket;
+   // Inner canthus and the narrow wet line above the lower rim.
+   float nasal=-optical.x*(${s.toFixed(1)});
+   float duct=smoothstep(.56,.868,nasal+.05*cos(13.*optical.y));
+   float rimWet=exp2(-pow(abs(lowerGap-.00072)/meniscus,2.))*.00024/meniscus;
+   float wetGlint=.054+.68*pow(.5+.5*sin(16.*optical.x+7.*bounce.y),6.);
+   sheen+=glimmer*rimWet*wetGlint*(.62+duct)*smoothstep(.09,.43,visibilityLid);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.094,.037,.026),duct*.86);
+   totalEmissiveRadiance+=vec3(.033,.012,.01)*duct*sqrt(visibilityLid);
    `:''}
    float gleam=1.-smoothstep(0.,.048,abs(radius-.688));
    ${k===0?`
@@ -91865,12 +92088,20 @@ function animal(root,fur,mark,k){
    whiskers.push({line:new T.CubicBezierCurve3(pt,a,b,tip),radius:(dog?.000173:.000221)+.000031*jitter,
     pale:dog?j%3!==0:j%7!==2,fan:s,flex:(dog?.39:.73)+.044*jitter})
   }
-  if(dog)for(let j=0;j<5;j++){
-   const x=.05+j*.005,y=.05+.005*Math.cos(j*3.8+s)
-   const base=onFace(s*x,y,.0004)
-   const tip=base.clone().add(V(s*(.018+.006*Math.cos(j)),.025+.011*Math.sin(j*4),.016))
-   const bend=base.clone().lerp(tip,.53).add(V(-s*.004,.002,.007))
-   whiskers.push({line:new T.CatmullRomCurve3([base,bend,tip]),radius:.00031,pale:j%3===1})
+  if(dog)for(let j=0;j<13;j++){
+   // Sparse long tactile hairs among finer guard hairs. Each root
+   // sits just inside the skull, including where the brow falls away.
+   const t=j/12,u=Math.sin(3.84*j+s),wave=Math.cos(1.72*j+2.3*s)
+   const x=.041+.037*t+.0016*u,y=.045+.0065*Math.sin(3.24*t)+.0024*wave
+   const base=onFace(s*x,y,-.00024)
+   const long=j%3===1,length=long?.026+.009*wave:.009+.004*u
+   const span=length*(.17+.71*t+.21*wave)
+   const rise=length*(1-.53*t+.18*u)
+   const a=base.clone().add(V(s*span*.17,.36*rise,length*.38))
+   const b=base.clone().add(V(s*span*.56,.86*rise,length*.6))
+   const tip=base.clone().add(V(s*span,rise,length*(.33-.38*t)))
+   whiskers.push({line:new T.CubicBezierCurve3(base,a,b,tip),radius:(long?.000172:.000105)+.000025*u,
+    pale:j%4===2,fan:s,flex:.21+.07*wave})
   }
   if(!k)for(let j=0;j<5;j++){
    const x=.038+.0047*j,y=.052+.005*Math.sin(4*j+s)+.0011*j
@@ -94372,6 +94603,12 @@ function skyPortrait(p,side,actions){
 function irisClose(){return eyeDetail==='Left'||eyeDetail==='Right'}
 function irisAngle(){return (eyeDetail==='Right'?1:-1)*[.31,.366,1.01][petTrial.index]}
 function turnCompanion(delta){
+ const portrait=portraitSession()
+ if(portrait){
+  const base=[0,-.366,.366][portrait.view]
+  petAngle=clamp(petAngle+.57*delta,base-.64,base+.64)
+  return
+ }
  if(eyeDetail==='nose'){petAngle=clamp(petAngle+delta,-.57,.57);return}
  if(!irisClose()){petAngle+=delta;return}
  const facing=irisAngle()
@@ -94379,6 +94616,14 @@ function turnCompanion(delta){
 }
 function frameEyes(){
  const k=petTrial.index,centre=petModels[k].head.getWorldPosition(V())
+ const p=portraitSession()
+ if(p){
+  if(p.view)petModels[k].eyes[p.view-1].getWorldPosition(centre)
+  else petModels[k].head.localToWorld(centre.set(0,-.015,.122))
+  cabinEye.position.copy(centre).addScaledVector(V(-.644,.043,.765),p.view?.25:.425)
+  cabinPose.yaw=-.7;cabinPose.pitch=-.043
+  return
+ }
  if(eyeDetail==='nose'){
   petModels[k].head.userData.nose.getWorldPosition(centre)
   cabinEye.position.copy(centre).add(V(-.644,.035,.765).multiplyScalar(.172))
@@ -109917,7 +110162,7 @@ function walkFriend(dt,k){
  const ambient=night?1:clamp(1-open,0,1)*.72
  const adapted=typeof roomAdaptation==='function'?roomAdaptation(root.position,night,ambient):ambient
  const exposure=adapted&&typeof lampAdaptation==='function'?lampAdaptation(head.getWorldPosition(V()),adapted):adapted
- const shadeForEye=!k&&exposure?catRailShade(head.getWorldPosition(V()),exposure):exposure
+ const shadeForEye=k!==2&&exposure?catRailShade(head.getWorldPosition(V()),exposure):exposure
  const lightSize=blend([.216,.455,.477][k],[.619,.573,.584][k],shadeForEye)
  const size=blend(lightSize,.42,gaze)+(gazePose?.weight||0)*(.087+.046*(gazePose?.rest||0))*(1-shadeForEye)
  for(const eye of m.eyes){
@@ -109975,6 +110220,10 @@ function walkFriend(dt,k){
    look.y=blend(look.y,clamp(.64*aim.y,-.21,.26),lookUp||gaze||rising||nap.lift)
   }
   if(gazePose)quietPupil(eye,look,gazePose)
+  if(k===1&&portraitSession()){
+   const aim=eye.worldToLocal(cabinEye.position.clone()).normalize()
+   look.set(clamp(.298*aim.x,-.22,.22),clamp(.43*aim.y,-.11,.14))
+  }
   if(listening)listeningEye(listening,eye,look)
  }
  for(const [i,ear] of m.ears.entries()){
@@ -111445,6 +111694,7 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
+  catchlightJob(),
   muzzleJob(),
   windowPauseJob(),
   basketJob(edit),
@@ -125968,6 +126218,7 @@ function loom(print){
  if(cat.skein&&cat.flankRepeat)palettes.push({name:cat.name+' · left flank',swatches:cat.skein,trace:cat.flankRepeat})
  const chips=(i,row)=>row.map(hex=>'<button class="thread" aria-label="Thread '+(i+1)+' '+hex+'" data-thread="'+i+'" data-hex="'+hex+'" style="background:'+hex+'"></button>').join('')
  for(const pet of save.pets)if(pet.eyeThreads)palettes.push({name:pet.name+' · eye colours',swatches:pet.eyeThreads})
+ if(life.lightBands?.length===32)palettes.push({name:'Portrait · light stripes',swatches:[...new Set(life.lightBands)],bands:life.lightBands,catchlight:true})
  for(const pet of save.pets)if(pet.sunBands){
   palettes.push({name:pet.name+' · sun stripes',swatches:[...new Set(pet.sunBands)],bands:pet.sunBands,sun:true})
  }
@@ -126006,7 +126257,7 @@ function loom(print){
   const trace=Array.from({length:64},(_,i)=>i).sort((a,b)=>loomFace(o,b%8,b>>3)-loomFace(o,a%8,a>>3))
   palettes.push({name:plans[room][0]+' · Sample '+(n+1),sample:room+'-'+n,swatches:o.colors,trace,crossings:sampleCount(o)})
  })
- const chosen=print?.fourfold&&folded?palettes.indexOf(folded):print?.sample?Math.max(0,palettes.findIndex(p=>p.sample===print.sample)):print?.rose?Math.max(0,palettes.findIndex(p=>p.rose===print.rose)):print?.fleck!=null?Math.max(0,palettes.findIndex(p=>p.fleck===print.fleck)):print?.plume&&plume?palettes.findIndex(p=>p.plume):print?.winterTwill&&winter?palettes.findIndex(p=>p.winterTwill):print?.hopscotch&&hops?palettes.findIndex(p=>p.hopscotch):print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
+ const chosen=print?.catchlight?Math.max(0,palettes.findIndex(p=>p.catchlight)):print?.fourfold&&folded?palettes.indexOf(folded):print?.sample?Math.max(0,palettes.findIndex(p=>p.sample===print.sample)):print?.rose?Math.max(0,palettes.findIndex(p=>p.rose===print.rose)):print?.fleck!=null?Math.max(0,palettes.findIndex(p=>p.fleck===print.fleck)):print?.plume&&plume?palettes.findIndex(p=>p.plume):print?.winterTwill&&winter?palettes.findIndex(p=>p.winterTwill):print?.hopscotch&&hops?palettes.findIndex(p=>p.hopscotch):print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
  const samples=palettes.length>1?'<label class="skeins">Swatches<select id="skeins">'+palettes.map((group,i)=>'<option value="'+i+'">'+esc(group.name)+'</option>').join('')+'</select></label>':''
  const day=puzzleDay(),request=day%3,done=w.last===day
  const orders=['a mirror pattern from left to right','two identical four-row bands','a pattern with 32 weft crossings']
@@ -126480,12 +126731,12 @@ function loom(print){
   $('#stripeHint').textContent='Copied the warp colours into the weft.'
  }
  $('#tailStripe').onclick=()=>{
-  const {bands,sun}=palettes[+group.value]
+  const {bands,sun,catchlight}=palettes[+group.value]
   remember();eraseMode(false)
   w.stripes=[[...bands],[...bands]]
   if(!w.rows.some(Boolean)||w.rows.every(n=>n===255))w.rows=[...twill]
   stripeTools.open=true;redrawWeave();persist()
-  $('#stripeHint').textContent=(sun?'Sun stripes':'Tail colours')+' loaded. Paint over either row to make your own check.'
+  $('#stripeHint').textContent=(catchlight?'Light stripes':sun?'Sun stripes':'Tail colours')+' loaded. Paint over either row to make your own check.'
   stripeTools.scrollIntoView({block:'nearest'})
  }
  $('#resetDyes').onclick=()=>{remember();delete w.rowDyes;redrawWeave();persist()}
@@ -126547,7 +126798,7 @@ function loom(print){
  }
  function stripePalette(set){
   $('#tailStripe').hidden=!set.bands
-  $('#tailStripe').textContent=set.sun?'Use sun stripes':'Use tail stripes'
+  $('#tailStripe').textContent=set.catchlight?'Use light stripes':set.sun?'Use sun stripes':'Use tail stripes'
   $('#stripeSwatches').innerHTML=[...new Set([...set.swatches,...(set.bands||[])])].map(hex=>'<button aria-label="Stripe dye '+hex+'" data-stripe="'+hex+'" style="background:'+hex+'"></button>').join('')
  }
  stripePalette(palettes[0])
@@ -189293,7 +189544,7 @@ function bindCabin(){
  for(const r of rails.values())zone(r.id,r.label,r.view,'light',[])
 }
 function refitDefaults(){
- return refit?.parts||(typeof gesture!=='undefined'&&gesture?.kind==='pressSlide'&&pressData())||save.interiors||{}
+ return refit?.parts||portraitSession()?.parts||(typeof gesture!=='undefined'&&gesture?.kind==='pressSlide'&&pressData())||save.interiors||{}
 }
 function applyLayer(m,original,style,id,trial){
  if(id==='slats')style=linePanel(original,style)
@@ -191825,6 +192076,15 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ const portrait=portraitSession()
+ if(portrait){
+  const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
+  const w=small?innerWidth:b.left,h=Math.max(95,(small?b.top:innerHeight)-90)
+  const span=portrait.view?Math.max(.098/w,.078/h)/.50:Math.max(.445/w,.379/h)/.85
+  camera.fov=360/pi*Math.atan(innerHeight*span)
+  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-90,innerWidth,innerHeight)
+  return
+ }
  if(gesture?.kind==='bell')return pitchScaleLens(camera,gesture)
  if(refit?.id==='slats'&&refit.wallArt&&refit.view==='panelCut'&&!behindPrint(refit.panel))return sealLens(camera)
  if(refit?.id==='loomFrame'&&refit.stayView!=null&&!refit.walkPreview)return stayLens(camera)
