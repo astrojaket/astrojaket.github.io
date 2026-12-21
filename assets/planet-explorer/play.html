@@ -109066,7 +109066,7 @@ function walkFriend(dt,k){
    }
    if(w.goal||w.wait<=0){w.greetTurn=null;w.bowlStand=0}
    const side=typeof gesture!=='undefined'&&gesture?.kind==='teaRun'&&gesture.phase==='walk'
-    ?passTray(w,k,dt):gesture?.chapter?chapterLane(w,k):gesture?.kind==='cardDrawer'?catalogueLane(w,k):gesture?.kind==='coverBank'?coverLane(w,k):(gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer')?scarfLane(w,k):gesture?.kind==='fobDrawer'?fobLane(w,k):typeof draft!=='undefined'&&draft?.pump?pumpLane(w,k):typeof refit!=='undefined'&&refit?.taking?seedLane(w,k):typeof refit!=='undefined'&&refit?.id==='sheaf'&&refit.reach?dryerLane(w,k):typeof passWalker==='function'&&passWalker(w,k,dt)
+    ?passTray(w,k,dt):gesture?.chapter||gesture?.sofaCup&&!gesture.hold?chapterLane(w,k):gesture?.kind==='cardDrawer'?catalogueLane(w,k):gesture?.kind==='coverBank'?coverLane(w,k):(gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer')?scarfLane(w,k):gesture?.kind==='fobDrawer'?fobLane(w,k):typeof draft!=='undefined'&&draft?.pump?pumpLane(w,k):typeof refit!=='undefined'&&refit?.taking?seedLane(w,k):typeof refit!=='undefined'&&refit?.id==='sheaf'&&refit.reach?dryerLane(w,k):typeof passWalker==='function'&&passWalker(w,k,dt)
    if(side?.depart&&side.depart.u<1){
     pivot=side.depart
     pivot.u=Math.min(1,pivot.u+dt/(pivot.beats*.092))
@@ -112107,7 +112107,7 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
-  catchlightJob(),boundJob(edit),palmJob(edit),starGardenJob(edit),penJob(edit),deskDuskJob(edit),sofaTableJob(),chapterMission(),
+  catchlightJob(),boundJob(edit),palmJob(edit),starGardenJob(edit),penJob(edit),deskDuskJob(edit),sofaTableJob(),chapterMission(),sofaBrewJob(),
   muzzleJob(),
   windowPauseJob(),
   basketJob(edit),
@@ -113497,7 +113497,7 @@ function sofaTableVisit(){
  const existing=loungeTable()
  const table=existing?structuredClone(existing):{
   id:life.next,kind:'table',room:0,x:1.098,z:-1.47,angle:3,tint:0,color:'#855433',
-  still:{cup:teaItem('cup'),flowers:teaItem('flowers'),lamp:{...teaItem('lamp'),x:138,z:-84}}
+  still:{cup:{...teaItem('cup'),turn:-180},flowers:teaItem('flowers'),lamp:{...teaItem('lamp'),x:138,z:-84}}
  }
  planner(table,'sofa')
 }
@@ -113713,6 +113713,223 @@ function chapterTravel(j,curve,finish){
    folio.chapter=j;folio.lift=1;holdGuide(folio.root)
   })
  }
+}
+
+// Keep the saucer on the actual tabletop. Measure the hand corridor in
+// deck axes, so rotating the table does not rotate the aisle with it.
+function brewFit(o,t){
+ const v=teaLayout(o).cup
+ if(!v)return 'Add a cup to the sofa table.'
+ const k=placementScale(o),a=o.angle*pi/2,c=Math.cos(a),s=Math.sin(a)
+ const size=k*(v.size??100)*.01
+ if(size<.638||size>.852)return 'Use Set for sofa to size the handle for your glove.'
+ if(Math.cos(a+v.turn*pi/180-pi/2)<.947)return 'Turn the handle towards the window or use Set for sofa.'
+ const across=([x,z])=>[k*(x*c+z*s),k*(z*c-x*s)]
+ const [x,z]=across([v.x*.001,v.z*.001])
+ const edge=shapeOf(o).left
+ if(x-edge>.212)return 'Move the cup closer to the aisle or use Set for sofa.'
+ // The hand closes on the left, then rises and retreats into the aisle.
+ const corridor=[[edge-.07,z-.16],[x+.045,z-.16],[x+.045,z+.063],[edge-.07,z+.063]]
+ for(const [key,p] of Object.entries(teaLayout(o))){
+  if(key==='cup'||!t.items[key]?.hull)continue
+  const outline=teaFootprint(t.items[key],p).map(across)
+  if(!separated(corridor,outline,0,0)&&!separated(outline,corridor,0,0))
+   return 'Move the '+teaNames[key].toLowerCase()+' away from the handle or use Set for sofa.'
+ }
+ return ''
+}
+function brewPlace(o,t){
+ const k=placementScale(o),v=teaLayout(o).cup
+ const turn=((((1-o.angle)*90)%360)+540)%360-180
+ const size=clamp(Math.round(76/k),65,120)
+ const candidates=[]
+ for(let x=-240;x<=240;x+=20)for(let z=-240;z<=240;z+=20){
+  const angle=o.angle*pi/2
+  const offset=x*Math.cos(angle)+z*Math.sin(angle)
+  candidates.push({x,z,d:Math.hypot(x-v.x,z-v.z)+Math.abs(offset+162)*.72})
+ }
+ candidates.sort((a,b)=>a.d-b.d)
+ for(const {x,z} of candidates){
+  const cup={...v,x,z,turn,size}
+  const trial={...o,still:{...teaLayout(o),cup}}
+  if(!brewFit(trial,t)&&!teaIssue(trial,t))return cup
+ }
+}
+function brewWorkshop(){
+ sofaTableVisit()
+ $('[data-piece=service]')?.click()
+ $('[data-tea=cup]')?.click()
+ if(!draft?.o.still?.cup)$('[data-tea=toggle]')?.click()
+}
+function stitchBrew(o){
+ closePanel()
+ const id=sofaCushion()
+ if(!id)return tell('Restore a sofa cushion in Decorate first.')
+ if(mode!=='cabin')enterCabin()
+ viewBefore=snapshot()
+ openRefit(id)
+ refitCommand({dataset:{cmd:'flossOpen'}})
+ const select=$('#flossCup')
+ if(!select)return
+ select.value=String(o.id)
+ refitCommand({dataset:{cmd:'flossTrace'}})
+}
+function sofaBrewJob(){
+ const o=loungeTable(),v=o&&teaLayout(o).cup,empty=v?.sips===0
+ return {id:'sofaBrew',name:'A slow morning',place:'Command cabin · Sofa',prize:'1 yarn · 1 seed',
+  path:'M3 8h14v6a6 6 0 01-6 6H9a6 6 0 01-6-6zM17 9h2a3 3 0 010 6h-2M2 22h19M7 6c3-2-2-3 1-5m4 5c3-2-2-3 1-5',
+  text:'Glaze your own cup, carry it to the sofa and take a quiet sip. Draw on the foam and use your yarn to embroider it on a cushion.',
+  tip:v?brewFit(o,fitting(o).userData.tea)||(!v.china?'Choose Cup studio, change Glaze and confirm. Then take your cup to the sofa.':empty?'Refill with 0.25 L of tank water, then take the cup to the sofa.':v.cupArt?.length?'Stitch foam previews your drawing on a cushion. A new pattern uses 1 yarn.':'Take your cup to the sofa. Enjoy a sip and return it to the coaster.'):
+   'Choose Cup studio. Change Glaze, use Set for sofa and confirm. A new sofa table costs 50 CR.',
+  actions:[...(v?[[empty?'Refill · 0.25 L':'Take to sofa',()=>startSofaBrew(o)]]:[]),['Cup studio',brewWorkshop],...(v?.cupArt?.length?[['Stitch foam',()=>stitchBrew(o)]]:[]),['Make coffee',()=>{closePanel();openApp('coffee')}]]}
+}
+function sofaCupMenu(){
+ const job=sofaBrewJob()
+ page('Sofa coffee','<p>'+esc(job.tip)+'</p>'+row(...job.actions.map(([name,run],i)=>tap(name,run,i?'sub':'primary'))))
+}
+function startSofaBrew(o){
+ if(gesture||folio||!o)return
+ if(travel)finishTravel(true)
+ closePanel()
+ if(mode!=='cabin')enterCabin()
+ if(seatPose?.a==='sit'){
+  rise()
+  if(gesture)gesture.afterRise=()=>startSofaBrew(o)
+  return
+ }
+ if(resting)standUp()
+ const t=fitting(o).userData.tea,reason=brewFit(o,t)
+ if(reason){brewWorkshop();tell(reason);return}
+ const v=teaLayout(o).cup,n=v.sips??2,cup=t.items.cup
+ if(!n){
+  if(voyage.water<.25)return tell('Mine ice for the tank · 0.25 L needed')
+  voyage.water-=.25
+  const fresh={...v}
+  delete fresh.mint
+  cornerMint(cup,null);saveCornerPour({o,v:fresh},2);cornerLevel(cup,2)
+  tell('Fresh coffee · 0.25 L from the tank')
+  return sofaCupMenu()
+ }
+ if(!v.mint)decorateCrema(cup,v.cupArt)
+ const start=cup.root.getWorldPosition(V()),rotation=cup.root.getWorldQuaternion(new T.Quaternion())
+ const dest=V(Math.min(t.lane.x-.38,start.x-.52),1.61,start.z-.04),pose=seatDestination('sit')
+ const j=approach({root:cup.root,a:'corner',label:'Coffee on the sofa'},dest,-pi/2,-1.01,'corner')
+ const duration=2.28+(pose.aisle.z-dest.z)*.65
+ Object.assign(j,{sofaCup:true,pose,cup,o,v,n,size:cup.root.getWorldScale(V()).x,start,rotation,
+  duration,steps:2*Math.ceil(duration*1.92),end:4.08+duration+1.4,passing:new Map(),sit:0,lift:0,close:0,
+  from:snapshot(),quick:matchMedia('(prefers-reduced-motion: reduce)').matches})
+ cupSteam(cup)
+ $('#doing')?.insertAdjacentHTML('afterbegin',button('brewSkip','Sit now','sub'))
+ if(j.quick)brewSkip(j)
+}
+function brewSkip(j){
+ j.walking=false;j.t=j.returning?0:j.end
+ if(j.returning){j.drinkTime=null;j.glance=0}
+ sofaBrewTick(j,0)
+}
+function brewBar(j){
+ home.innerHTML='<div id="cabinBar">'+(j.n?button('cornerTaste','Sip · E','primary'):'')+
+  (j.n===2&&!j.v.mint?button('foamPen','Draw on foam'):'')+
+  button('brewLook',j.looking?'Look at cup':'Look over')+button('stopUse','Set down','chosen')+'</div>'
+}
+function sofaSwallow(j){
+ j.n--;j.sipped=true;j.hold=true;j.drinkTime=null
+ voyage.energy=Math.min(100,voyage.energy+2)
+ if(j.signed){
+  j.v={...j.v}
+  if(j.signed.length)j.v.cupArt=j.signed
+  else delete j.v.cupArt
+ }
+ const note=rewardCrema(j)
+ saveCornerPour(j,j.n);ping(390,.25);brewBar(j)
+ tell(note||(j.n?'One sip left':'Cup empty · Refill at the table'))
+}
+function brewReturn(j,immediate){
+ endFoam(j,false,true)
+ if(immediate||j.walking)return dockBrew(j,false)
+ if(j.returning)return
+ j.homeward=!!j.hold||j.drinkTime!=null
+ j.hold=false;j.returning=true;j.looking=false
+ home.innerHTML='<div id="doing"><span>Back to the coaster</span>'+button('brewSkip','Finish','sub')+'</div>'
+ if(j.quick)brewSkip(j)
+}
+function dockBrew(j,done){
+ const {cup}=j
+ cup.mug.position.setScalar(0);cup.mug.quaternion.identity()
+ if(cup.steam)cup.steam.visible=false
+ corkLight(cup,0);decorateCrema(cup,teaLayout(j.o).cup.cupArt,true);cornerLevel(cup,j.n)
+ gesture=null;keys.clear()
+ if(!j.walking){
+  const p=done?j.dest:j.sit>.1?j.pose.aisle:cabinEye.position
+  standAt(p.x,1.61,p.z,done?-pi/2:cabinPose.yaw,done?-.93:-.31)
+ }
+ cabinMenu()
+ if(done&&j.sipped&&j.v.china&&!life.jobs.includes('sofaBrew')){
+  life.jobs.push('sofaBrew');save.loom.yarn++;save.seeds++;persist()
+  tell('A slow morning · +1 seed and yarn'+(j.v.cupArt?.length?' · Choose Stitch foam at your cup':''))
+ }
+}
+function sofaBrewTick(j,dt){
+ if(j.returning&&j.drinkTime!=null){
+  j.drinkTime=Math.max(0,j.drinkTime-dt)
+  if(!j.drinkTime)j.drinkTime=null
+ }else if(j.drinkTime!=null){
+  if(!j.glance)j.drinkTime+=dt
+  if(j.drinkTime>=1.94)sofaSwallow(j)
+ }else if(j.returning){
+  if(!j.glance)j.t=Math.max(0,j.t-dt)
+  if(!j.t)return dockBrew(j,true)
+ }else if(!j.hold){
+  if(chapterObstructed(j))return
+  j.t=Math.min(j.end,j.t+dt)
+  if(j.t===j.end){j.hold=true;brewBar(j)}
+ }
+ const {t,end,pose,cup}=j
+ if(t===end){
+  j.yaw=j.bodyYaw=pose.yaw;j.sit=1;j.bend=0;j.hips=null
+  j.forward=V(-Math.sin(j.yaw),0,-Math.cos(j.yaw))
+  j.right=V(Math.cos(j.yaw),0,-Math.sin(j.yaw))
+  return cornerPose(j,dt)
+ }
+ const f=(a,b)=>easeStep((t-a)/(b-a))
+ const u=clamp((t-4.08)/j.duration,0,1),sit=j.sit=f(end-1.4,end),bow=4*sit*(1-sit)
+ const path=chapterPath(j,u),yaw=j.bodyYaw=path.yaw
+ const reach=f(.22,1.32),rise=f(1.62,2.23),lift=j.lift=f(1.62,3.48)
+ const crouch=f(0,1.17)*(1-f(2,3.46))
+ j.close=f(1.32,1.6);j.bend=.68*crouch+.28*bow
+ const eye=cabinEye.position.copy(path.p).lerp(pose.p,sit)
+ eye.x+=.272*crouch;eye.y+=.076*bow-.41*crouch+.008*Math.sin(u*j.steps*pi)**2
+ j.hips=crouch?V(j.dest.x-.121-.012*crouch,.938-.273*crouch,j.dest.z):null
+ cabinPose.yaw=yaw+.22*sit
+ cabinPose.pitch=-1.01+.04*crouch+.447*lift-.146*sit
+ const held=eye.clone().add(V(-.089,-.30-.164*j.size,-.364).applyAxisAngle(upAxis,yaw))
+ const at=j.start.clone()
+ at.y+=.226*rise
+ at.lerp(held,f(2.21,3.48))
+ const rot=j.rotation.clone().slerp(new T.Quaternion().setFromAxisAngle(upAxis,yaw+pi-.32),f(2.13,3.48))
+ if(t>=3.48)rot.setFromAxisAngle(upAxis,yaw+pi-.32)
+ cup.mug.position.copy(cup.root.worldToLocal(at))
+ cup.mug.quaternion.copy(j.rotation).invert().multiply(rot)
+ corkLight(cup,lift)
+ cornerLevel(cup,j.n,0,j)
+ if(cup.steam){
+  cup.steam.visible=j.n>0
+  cup.steam.position.copy(cup.mug.position);cup.steam.position.y+=.154
+  cup.steam.material.uniforms.clock.value=time
+  cup.steam.material.uniforms.amount.value=.094
+ }
+ rot.multiply(new T.Quaternion().setFromAxisAngle(upAxis,pi))
+ rot.multiply(new T.Quaternion().setFromAxisAngle(V(0,0,1),pi/2))
+ j.goal={amount:reach,point:cup.mug.localToWorld(V(.126,.096,-.0065)),anchor:V(0,-.036,-.081),q:rot,side:-1,curl:.18+.78*j.close}
+}
+function brewGaze(j,u){
+ const m=petModels[save.pet],p=m?.root.visible?m.head.getWorldPosition(V()):V(0,0,0)
+ const eye=cabinEye.position
+ const beside=p.distanceTo(eye)<1.87&&p.z<eye.z-.24
+ const target=beside?p:V(.43,1.37,-3.38)
+ const d=target.clone().sub(eye),yaw=Math.atan2(-d.x,-d.z)
+ cabinPose.yaw=blendAngle(cabinPose.yaw,clamp(yaw+.385,.238,.55),u)
+ cabinPose.pitch=T.MathUtils.lerp(cabinPose.pitch,beside?clamp(Math.atan2(d.y,Math.hypot(d.x,d.z))+.041,-.63,-.39):-.364,u)
 }
 
 // Project the upper slab and porous lower shelf onto the deck. Cache a
@@ -116618,7 +116835,11 @@ function updateTea(root,o){
   if(k==='clock')setJovian(item,v)
   if(k==='lamp')lightTeaLamp(item,v,o)
   if(k==='print')setTeaPrint(item,v)
-  if(k==='cup')coatCup(item,v)
+  if(k==='cup'){
+   coatCup(item,v)
+   const sofa=besideSofa(o)
+   Object.assign(item.root.userData.use,{a:sofa?'sofaCoffee':'app',label:sofa?'Sofa coffee':'Make coffee'})
+  }
   if(item.key!==key){
    if(k==='flowers')fillTeaVase(item,v)
    if(k==='rock')placeStone(item.mount,v.ore,mountedOre(v.ore)?'COLLECTION':'ON LOAN')
@@ -116780,7 +117001,7 @@ function teaEditor(o,g,remember,paint,refresh){
     '<div class="refitNav"><label class="finishLine">Light <input type="color" id="'+tint+'" value="'+(v[tint]||'#ffbd77')+'"></label>'+
     '<label class="finishLine">Shade <input type="color" id="fabric" value="'+(v.fabric||'#ffe8bf')+'"></label></div>'+
     finishDial(power,'Brightness',5,120,1,v[power]??75,1,'%'):
-   key==='cup'?'<div class="refitNav"><label class="finishLine">Glaze <input type="color" id="china" value="'+(v.china||'#f1dfbc')+'"></label>'+btn('carve','Carve & glaze')+'</div>':
+   key==='cup'?'<div class="refitNav"><label class="finishLine">Glaze <input type="color" id="china" value="'+(v.china||'#f1dfbc')+'"></label>'+btn('carve','Carve & glaze')+'</div>'+(besideSofa(o)?'<div class="refitNav">'+btn('brewPlace','Set for sofa')+'</div>':''):
    key==='print'?'<div class="refitNav">'+btn('frame','Frame print')+btn('clearSeat','Clear reach')+'</div>'+select('photo','Album',[[0,'Ridgeline'],...life.photos.map(p=>[p.id,p.title])],v.photo):
    key==='rock'?select('ore','Sample',[...new Set([2,...(life.cuts||[])])].map(i=>[i,ores[i]+(mountedOre(i)?'':' · on loan')]),v.ore):
    '<div class="refitNav">'+btn('arrange','Arrange stems')+btn('clearSeat','Clear reach')+'</div>'+select('pot','Miniature',[[0,'Studio glaze'],...pots],v.pot)+select('bunch','Replace all',[0,1,2].map(i=>[i,'Window '+(i+1)]),v.bunch?.n)
@@ -116794,6 +117015,11 @@ function teaEditor(o,g,remember,paint,refresh){
   if(carving)return studio.wire()
   for(const el of home.querySelectorAll('[data-tea]'))el.onclick=()=>{
    const k=el.dataset.tea
+   if(k==='brewPlace'){
+    const cup=brewPlace(o,t)
+    if(!cup)return tell('Clear space on the aisle side or move the other items first.')
+    remember();patch(cup);paint();return
+   }
    if(k==='clearSeat'){
     const seat=vaseBlocksSeat(o,key)
     if(!seat)return
@@ -116888,6 +117114,10 @@ function teaEditor(o,g,remember,paint,refresh){
   if(canopy){
    const earned=life.jobs.includes('firstLight')
    $('#teaNote').textContent=earned?'First light complete · Prints use field guide illustrations.':'Choose a surveyed world, confirm, then switch on the lamp for dye and a seed.'
+   return
+  }
+  if(key==='cup'&&besideSofa(o)){
+   $('#teaNote').textContent=brewFit(o,t)||'Cup within reach · Select the cup after confirming to take it to the sofa.'
    return
   }
   $('#teaNote').textContent=key==='clock'?'Leave space for the swivel. Confirm, then open Missions → Cabin jobs → Jupiter watch.':life.stillDay===puzzleDay()?'Morning flowers collected today.':teaReady(o)?
@@ -146363,7 +146593,7 @@ function flossJob(edit){
  const mug=['Written in foam',()=>cabinJobs('foamPen')]
  return {id:'cupFloss',name:'Cup to cushion',place:'Sofa · Embroidery',prize:'1 seed · 1 flax',
   path:'M2 4Q8 6 14 4L13 9M3 7Q4 13 2 20Q9 18 16 20L15 14M7 16L19 3Q23 1 21 5L7 16ZM17 6L19 4M9 15Q14 10 21 15',
-  text:'Save a drawing in milk and cocoa on a reading table coffee. Trace that cup on a cushion, choose both thread colours and save the embroidery.',
+  text:'Draw in milk and cocoa over coffee in A slow morning or Written in foam. Trace that cup on a cushion, choose both thread colours and save the embroidery.',
   tip:'Each new pattern costs 1 yarn. Brush your companion or bookmark a field guide for yarn. Moving or recolouring a saved design is free.',
   actions:[...(cupDrawings().length||save.interiors?.[id]?.cupWork?[stitch,mug]:[mug,stitch]),['Companions',()=>backHome('pets')]]}
 }
@@ -172551,6 +172781,7 @@ function decorateCrema(item,lines=[],force=false){
  paper.anisotropy=4;paper.needsUpdate=true;m.map=paper
 }
 function coffeeHoldBar(j){
+ if(j.sofaCup)return brewBar(j)
  home.innerHTML='<div id="cabinBar">'+button('cornerTaste','Sip · E','primary')+
   (j.n===2&&!j.v.mint?button('foamPen','Draw on foam'):'')+
   button('cornerLook',j.looking?'Look up':'Coaster')+button('stopUse','Set down')+'</div>'
@@ -172935,6 +173166,10 @@ function cupSteam(item){
 function cornerTaste(){
  const j=gesture
  if(j?.kind!=='corner'||!j.hold)return
+ if(j.sofaCup){
+  if(!j.n)return tell('Cup empty · Set down to refill')
+  j.looking=false
+ }
  if(j.pour)return tipFlask(j)
  j.edit=false;j.hold=false;j.drinkTime=0
  home.innerHTML='<div id="doing"><span>Taking a sip</span>'+button('stopUse','Cancel','sub')+'</div>'
@@ -172998,6 +173233,9 @@ function cornerTick(j,dt){
    else coffeeHoldBar(j)
   }
  }
+ cornerPose(j,dt)
+}
+function cornerPose(j,dt){
  const t=j.t,d=j.drinkTime??0
  const reach=easeStep(t/.98),lift=j.lift=easeStep((t-1.22)/1.18)
  const atLip=easeStep(d/.74)*(1-easeStep((d-1.18)/.74))
@@ -173008,15 +173246,20 @@ function cornerTick(j,dt){
  const {cup,forward,right,size}=j
  const side=j.bookTray?1:-1,gaze=easeStep(t/.74),lean=gaze*(1-lift)
  j.close=easeStep((t-.98)/.22);j.bend=.23*lean
- cabinEye.position.copy(seatPose.p).addScaledVector(forward,.093*lean).addScaledVector(right,side*.109*lean)
+ cabinEye.position.copy(j.sofaCup?j.pose.p:seatPose.p).addScaledVector(forward,.093*lean).addScaledVector(right,side*.109*lean)
  cabinEye.position.y-=.039*lean
  cabinPose.yaw=blendAngle(j.ready?.yaw??j.from.yaw,j.yaw-side*(1.18-.96*lift-.22*atLip),gaze)
  cabinPose.pitch=T.MathUtils.lerp(j.ready?.pitch??j.from.pitch,-.90+.191*lift+.32*atLip,gaze)
  j.glance=clamp((j.glance||0)+((j.hold&&j.looking)?1:-1)*dt/.68,0,1)
- const look=easeStep(j.glance)
+ const look=j.sofaCup?0:easeStep(j.glance)
+ const glance=j.sofaCup?easeStep(j.glance):0
+ cabinEye.position.x-=.171*glance
+ cabinEye.position.z-=.098*glance
+ cabinEye.position.y+=.022*glance
  const held=cabinEye.position.clone().addScaledVector(forward,.364).addScaledVector(right,side*.089)
  held.addScaledVector(forward,-.085*look).addScaledVector(right,-side*.136*look)
  held.y-=.30+.164*size-.058*look
+ if(glance)held.lerp(cabinEye.position.clone().add(V(-.257,-.337-.145*size,-.278)),glance)
  if(j.etch){
   const s=j.etch
   s.zoom=clamp(s.zoom+(s.closing?-dt:dt)/.48,0,1)
@@ -173031,7 +173274,7 @@ function cornerTick(j,dt){
  const p=j.start.clone().lerp(held.lerp(lip,atLip),lift)
  p.y+=.0031*Math.sin(2.33*time)*lift*(1-atLip)*(1-(j.etch?.zoom||0))
  p.y+=.087*Math.sin(pi*lift)+.042*Math.sin(pi*atLip)
- const turn=j.yaw+(j.bookTray?0:pi)+side*.32*lift*(1-atLip)
+ const turn=j.yaw+(j.bookTray?0:pi)+side*.32*lift*(1-atLip)-.65*glance
  q.multiply(j.rotation.clone().slerp(new T.Quaternion().setFromAxisAngle(upAxis,turn),lift))
  cup.mug.position.copy(cup.root.worldToLocal(p.clone()))
  cup.mug.quaternion.copy(j.rotation).invert().multiply(q)
@@ -173045,10 +173288,11 @@ function cornerTick(j,dt){
  if(cup.steam){
   const steam=cup.steam
   steam.position.copy(cup.mug.position);steam.position.y+=.154
-  steam.visible=!j.etch&&atLip<.74&&(!j.pour||j.fill>.1)
+  steam.visible=(!j.sofaCup||j.n>0)&&!j.etch&&atLip<.74&&(!j.pour||j.fill>.1)
   steam.material.uniforms.clock.value=time
   steam.material.uniforms.amount.value=.094*(1-atLip)*(j.pour?easeStep(j.fill*3):1)
  }
+ if(j.sofaCup&&j.glance)brewGaze(j,easeStep(j.glance))
  if(j.bookTray)bookCupView(j,dt,look,p)
  else if(look){
   cabinEye.position.addScaledVector(right,-.19*look).addScaledVector(forward,.22*look)
@@ -251619,7 +251863,7 @@ function poseExplorer(milling=null,dryer=null){
  const bedRest=job?.kind==='turnIn'&&!watching?job:null
  const visiting=job?.kind==='scarfDrawer'&&job.beside
  const bell=job?.kind==='bell'&&!job.walking
- const yaw=(bell||job?.rootValve&&!job.walking)?job.yaw:changingBed?job.yaw:fittingMark?fittingMark.yaw:visiting?job.yaw:bedRest?bedRest.heading:job?.kind==='growSwitch'&&!job.walking?0:readingLamp?job.pose.yaw:milling||trying?pi/2:job?.library&&!job.walking&&job.t<3.38?job.yaw:job?.nookStep!=null?job.pose.yaw:writing?pi/2:pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
+ const yaw=job?.sofaCup&&job.bodyYaw!=null?job.bodyYaw:(bell||job?.rootValve&&!job.walking)?job.yaw:changingBed?job.yaw:fittingMark?fittingMark.yaw:visiting?job.yaw:bedRest?bedRest.heading:job?.kind==='growSwitch'&&!job.walking?0:readingLamp?job.pose.yaw:milling||trying?pi/2:job?.library&&!job.walking&&job.t<3.38?job.yaw:job?.nookStep!=null?job.pose.yaw:writing?pi/2:pouring?job.bodyYaw:filtering||brewing||picking||stirring&&job.hips?job.yaw:atSill?0:seat?.yaw??finder?.self?.yaw??cabinPose.yaw,forward=V(-Math.sin(yaw),0,-Math.cos(yaw)),right=V(Math.cos(yaw),0,-Math.sin(yaw))
  const seated=job?.sit??(seat?1:0),bend=job?.bend||0
  const sitting=(seat||job?.pose)?.a,privateBed=sitting==='privateBed'
  if(typeof setWeight==='function')setWeight(seat||job?.pose,sitting==='windowSet'?easeStep((seated-.71)/.29):0)
@@ -251645,7 +251889,7 @@ function poseExplorer(milling=null,dryer=null){
  const passing=job?.kind==='headwear'
  const sharing=passing||job?.kind==='company'
  const drinking=job?.kind==='tableSip'||job?.kind==='corner',eating=drinking||job?.kind==='supper'
- const baseEye=needleLap||lounge?.preview?seat.p:reading?.visit?seat.p:sharing?job.from.p:eating?seatPose.p:eye
+ const baseEye=needleLap||lounge?.preview?seat.p:reading?.visit?seat.p:sharing?job.from.p:job?.sofaCup?(job.sit===1?job.pose.p:eye):eating?seatPose.p:eye
  const hipBend=filtering||eating||stirring||brewing?0:bend
  const hips=baseEye.clone().addScaledVector(forward,-.121-hipBend*.13)
  hips.y=baseEye.y-.672+.056*hipBend
@@ -251654,6 +251898,7 @@ function poseExplorer(milling=null,dryer=null){
   hips.y-=.672+.101*bend
  }
  if(filtering||atSill||picking||pouring||brewing||stirring&&job.hips)hips.copy(job.hips)
+ if(job?.sofaCup&&job.hips)hips.copy(job.hips)
  if(watching)hips.copy(watching.hips)
  if(bedRest)hips.copy(bedRest.hips)
  if(milling)hips.copy(milling.hips)
@@ -251665,7 +251910,7 @@ function poseExplorer(milling=null,dryer=null){
  // When looking along the sofa, follow the neck with the upper body.
  // Rest both hands on the lap and blend into the full reach for a stroke.
  const glance=sitting==='sit'&&!operating&&!reading?clamp(cabinPose.yaw-yaw,-1.56,1.56):0
- const twist=job?.kind==='corner'?(job.bookTray?-.385:.385)*job.bend/.23:readingLamp?.36*job.look:job?.library?job.glance||0:reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
+ const twist=job?.sofaCup?-.674*easeStep(job.glance||0):job?.kind==='corner'?(job.bookTray?-.385:.385)*job.bend/.23:readingLamp?.36*job.look:job?.library?job.glance||0:reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
  const turn=visiting?-job.invite.sign*1.01*job.beside:job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.embers?.57:job.left?.92:-.92,job.turn||0):twist
  e.chest.position.copy(hips);e.chest.rotation.set(pressingTap||unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?job.lean:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
  const reclining=supportAngle(seat)
@@ -251684,7 +251929,7 @@ function poseExplorer(milling=null,dryer=null){
   const {s}=l
   const turning=(windowWalk(job)||job?.kind==='seat'&&['sit','readSeat','window'].includes(sitting))&&job.walking
   // A carrier pickup has a standing approach and its own six footfalls.
-  const planted=sitting==='sit'&&!turning&&(job?.kind!=='collect'||(job.chapter?job.t>=job.end-3.19:job.t>=5.12))
+  const planted=sitting==='sit'&&!turning&&(job?.sofaCup?job.sit>0:job?.kind!=='collect'||(job.chapter?job.t>=job.end-3.19:job.t>=5.12))
   const aligning=(turning&&job.plants)||(planted&&job?.kind==='rise')
   const shoe=job?.rootValve&&!job.walking?{p:standingFoot(job.dest,job.yaw,s),yaw:job.yaw,lift:0}:job?.drying?linenFoot(job,s):hearthRest?hearthStep(seat||job.pose,s,seated):fittingMark?{p:standingFoot(base,yaw,s),yaw,lift:0}:job?.kind==='packet'||job?.kind==='pump'?job.shoes?.[s>0?1:0]:(sitting==='ottoman'||sitting==='readSeat')&&job?.shoes?job.shoes[s>0?1:0]:trying?fittingShoe(s):job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
    ((!job&&!seat&&!operating&&!grooming&&!reading)||turning||bell||job?.kind==='curtainPull'&&job.phase==='back'||['teaSwitch','lampPull'].includes(job?.kind)&&!job.hips)&&e.gait?.steps[s>0?1:0]
@@ -251704,7 +251949,7 @@ function poseExplorer(milling=null,dryer=null){
   const sideLift=atSill?sillFoot(foot,s,atSill):0
   if(sitting==='dine')foot.addScaledVector(forward,.087*4*seated*(1-seated))
   if(privateBed||sitting==='sleep')foot.addScaledVector(forward,.068*seated)
-  const pivot=job?.chapter&&!job.walking?chapterStep(job,s,foot):carrying?.library&&job.nookStep==null?bookFootfall(job,s,foot):carrying&&!job?.library&&job.t>=3.1&&job.t<5.12?carryingStep(job,s,foot):null
+  const pivot=(job?.chapter||job?.sofaCup)&&!job.walking?chapterStep(job,s,foot):carrying?.library&&job.nookStep==null?bookFootfall(job,s,foot):carrying&&!job?.library&&job.t>=3.1&&job.t<5.12?carryingStep(job,s,foot):null
   if(job?.perch||job?.kind==='fieldSlip'&&!job.walking){
    // Keep both boots planted as the chest moves out over the knee.
    foot.addScaledVector(forward,-job.advance+.026*hipBend)
@@ -252283,6 +252528,7 @@ function approachProp(item){
  if(a==='vernier')return startVernier(target,g.userData.axis)
  if(a==='trackball')return startBall(item)
  if(a===stepID){viewBefore=snapshot();openRefit(stepID);return}
+ if(a==='sofaCoffee')return sofaCupMenu()
  if(a==='sofaGuide'){
   const o=chapterTable()
   if(o)return bringVolume(o,o.volumes.at(-1))
@@ -252766,7 +253012,7 @@ function stopUse(immediate=false){
   if(j.t<handoffDuration/2){j.t=handoffDuration-j.t;j.returning=!j.returning}
   return
  }
- if(j.kind==='corner')return putCornerBack(j,immediate)
+ if(j.kind==='corner')return j.sofaCup?brewReturn(j,immediate):putCornerBack(j,immediate)
  if(j.kind==='tableSip'){
   if(immediate)finishBreakfastSip(j,false)
   else j.returning=true
@@ -252819,7 +253065,7 @@ function updateUse(dt){
  if(j.kind==='coatCare'&&!j.walking)return brushTick(j,dt)
  if(j.kind==='supperLift'&&!j.walking)return supperTick(j,dt)
  if(j.kind==='softFetch'&&!j.walking)return softFetchTick(j,dt)
- if(j.kind==='corner')return cornerTick(j,dt)
+ if(j.kind==='corner'&&!j.walking)return j.sofaCup?sofaBrewTick(j,dt):cornerTick(j,dt)
  if(j.kind==='tableSip')return advanceBreakfastSip(j,dt)
  if(j.kind==='portion')return advanceMeasure(j,dt)
  if(j.walking){
@@ -255295,6 +255541,12 @@ function dispatch(a,el){
  }
  if(a==='bookPrint'&&gesture?.bookTray&&gesture.hold)return editBookCup(gesture)
  if(a==='tipFlask')return tipFlask(gesture)
+ if(a==='brewSkip'&&gesture?.sofaCup)return brewSkip(gesture)
+ if(a==='brewLook'&&gesture?.sofaCup&&gesture.hold){
+  gesture.looking=!gesture.looking
+  el.textContent=gesture.looking?'Look at cup':'Look over'
+  return
+ }
  if(a==='cornerTaste')return cornerTaste()
  if(a==='windowBell')return visitBell()
  if(gesture?.kind==='bell'&&a?.startsWith('bell'))return sillBellAction(gesture,a.slice(4))
