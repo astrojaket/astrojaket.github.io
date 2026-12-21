@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "543b6fe1bf28a5ad882172ccc2affd00f23d20347089f4ef363fbf55e096b8f0",
+    "title": "A lighter step",
+    "note": "Auto scale can soften the view while you walk or turn, then bring the cabin back into focus when you stop. The ship also skips unseen patches of the Milky Way and reuses shadows from fittings that stay put.",
+    "tip": "Stand in the cabin and choose ? → Cabin view → Auto scale. Set Walk cap, compare Walking with Standing, then choose Save. The preview shows the current scale. Walking can still feel slow on some devices.",
+    "alt": "The Cabin view panel shows a 90% walk cap and a live 55% preview. A ginger cat naps on the sofa beside a window overlooking Saturn.",
+    "date": "2026-12-21",
+    "build": "543b6fe1bf28",
+    "number": 400,
+    "mb": 51.3,
+    "image": "543b6fe1bf28.jpg"
+  },
+  {
     "sha256": "851f2135cc7f4fab769fda7169e7ef7df48c83f5590467b14dd2544307c4b753",
     "title": "After the nap",
     "note": "The velvet gathers around your sleeping cat’s tail. Adjust the folds, then brush up twelve wisps of fur for a daily yarn. Keep a faint curl in the fabric or clear it without disturbing your brushwork.",

@@ -85360,6 +85360,50 @@ function modelState(){
 // One inertial frame, in parsecs. Equatorial J2000 -> ecliptic -> flight axes.
 let fieldPhotometry
 const skyPointScale={value:1}
+// Keep the original HEALPix corners, triangulation and density. Group
+// adjacent catalogue cells only for camera rejection, never for sampling.
+// The sky is also drawn into small off-axis lenses around the ship.
+function clipGalacticBand(field,n){
+ const side=16,span=side*side*6
+ const source=field.index.array,vertices=field.attributes.position
+ const blocks=new source.constructor(source.length)
+ const boxes=[],point=V()
+ for(let face=0;face<12;face++)for(let y=0;y<n;y+=side)for(let x=0;x<n;x+=side){
+  const box=new T.Box3(),start=boxes.length*span
+  for(let j=0;j<side;j++){
+   const off=((face*n+y+j)*n+x)*6
+   blocks.set(source.subarray(off,off+side*6),start+j*side*6)
+  }
+  for(let j=start;j<start+span;j++)box.expandByPoint(point.fromBufferAttribute(vertices,blocks[j]))
+  boxes.push(box.expandByScalar(.0001))
+ }
+ const visible=new Uint8Array(boxes.length),clip=new T.Matrix4(),lens=new T.Frustum()
+ const index=field.index
+ index.setUsage(T.DynamicDrawUsage)
+ const scale=new T.Matrix4().makeScale(1100,1100,1100)
+ let valid=false
+ sky.onBeforeRender=(renderer,scene,cam)=>{
+  lens.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).multiply(scale))
+  let changed=!valid
+  for(let j=0;j<boxes.length;j++){
+   const show=+lens.intersectsBox(boxes[j])
+   if(visible[j]!==show){changed=true;visible[j]=show}
+  }
+  if(!changed)return
+  let used=0
+  for(let j=0;j<visible.length;){
+   if(!visible[j]){j++;continue}
+   const first=j
+   while(visible[j])j++
+   source.set(blocks.subarray(first*span,j*span),used)
+   used+=(j-first)*span
+  }
+  field.setDrawRange(0,used)
+  index.clearUpdateRanges()
+  if(used){index.addUpdateRange(0,used);index.needsUpdate=true}
+  valid=true
+ }
+}
 function catalogueSky(){
  const axes=alignment.clone().multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),-23.43928*pi/180))
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
@@ -85404,6 +85448,7 @@ function catalogueSky(){
    gl_FragColor=vec4(vec3(.008,.017,.044)+u*u*mix(vec3(.13,.16,.25),vec3(.34,.275,.265),smoothstep(.76,1.,d)),1.);
   }`}))
  band.frustumCulled=false;sky.add(band)
+ clipGalacticBand(field,n)
  const raw=bytes(hygData),data=new DataView(raw.buffer)
  function points(n,local){
   const g=new T.BufferGeometry(),p=attr(new Float32Array(n*3),3),m=attr(new Float32Array(n*2),2)
@@ -86409,6 +86454,7 @@ function drawCabin(dt){
  const pause=seatPose?.pauseView
  if(pause)turnToWindow(pause,dt)
  const {yaw,pitch}=cabinPose
+ walkFrame(yaw,pitch)
  const display=cabinDisplay()
  cabinEye.aspect=eye.aspect;cabinEye.fov=finder?.fov??(tendingPanel()?cellFov():suitDraft?tailorFov():nestEdit?nestFov():pressing?studioFov():armTransit()?armField(eye.aspect):folio?readingFov(eye.aspect):lunarEdit?lunarFov():tableGame?tableFov():artEdit?paperFov():clayEdit?clayFov():kiln?kilnFov():groveView?groveFov():reefView?reefFov():brushing?Math.max(save.pet===2?91:79,360/pi*Math.atan(.68/eye.aspect)):eye.aspect<1?84:68)
  cabinEye.fov+=display.angle
@@ -217352,7 +217398,23 @@ function prepareReflectionPose(){
 // layer. A change of bay or light direction invalidates the projection.
 // Track the actual draws so clipping, hiding a part or moving it
 // invalidates its old silhouette, including on guided room walks.
-let daylightPlate
+let daylightPlate,taskPlate
+// Some flexible furnishings deliberately opt out of the ordinary camera
+// sphere test. A shadow uses current geometry, not the display shader.
+// Bound only rigid, unmodified depth draws. Keep skinned actors live.
+const coneBoxes=new WeakMap(),coneWorld=new T.Box3()
+function outsideCone(light,o,g,m){
+ if(o.frustumCulled||!o.isMesh||o.isSkinnedMesh||o.isInstancedMesh||o.isBatchedMesh||
+    o.morphTargetInfluences||o.customDepthMaterial||m.displacementMap)return false
+ const p=g.attributes.position
+ if(!p||p.isInterleavedBufferAttribute||p.itemSize!==3)return false
+ let r=coneBoxes.get(p)
+ if(!r||r.version!==p.version){
+  r={version:p.version,box:new T.Box3().setFromBufferAttribute(p).expandByScalar(.002)}
+  coneBoxes.set(p,r)
+ }
+ return !light.getFrustum().intersectsBox(coneWorld.copy(r.box).applyMatrix4(o.matrixWorld))
+}
 function makeDaylightPlate(){
  const fixed=new T.WebGLRenderTarget(1,1,{magFilter:T.NearestFilter,minFilter:T.NearestFilter})
  // This direct pass has no scene traversal to upload vertex attributes.
@@ -217451,21 +217513,29 @@ function drawFittings(cam,hidden,screened,target=reflected){
  const early=(cam===cabinEye||cam===wallGlazing?.cam)&&(hidden||screened)?doorScreen(hidden,screened):null
  const cache=cam===cabinEye&&walkDepth(shadow)&&shadow.autoUpdate&&shadow.map&&
   (freeView()||gesture?.kind==='roomWalk')&&renderer.shadowMap.autoUpdate
- let pending=false
- if(cache){
-  daylightPlate??=makeDaylightPlate()
+ const lamp=diningBeam.shadow
+ const cacheLamp=cam===cabinEye&&lamp.map&&lamp.needsUpdate&&renderer.shadowMap.autoUpdate
+ // Three switches targets between the two shadow lenses. Finish each
+ // plate while its live surface and packed far clear value are current.
+ let pending=null
+ if(cache||cacheLamp){
+  if(cache)daylightPlate??=makeDaylightPlate()
+  if(cacheLamp)taskPlate??=makeDaylightPlate()
   renderer.setRenderTarget=function(target){
    if(pending){
-    pending=false
-    daylightPlate.finish(shadow,direct,setTarget)
+    const light=pending
+    pending=null
+    ;(light===lamp?taskPlate:daylightPlate).finish(light,direct,setTarget)
    }
    return setTarget.apply(this,arguments)
   }
  }
  renderer.renderBufferDirect=function(c,s,g,m,o,group){
-  if(cache&&c===shadow.camera&&renderer.getRenderTarget()===shadow.map){
-   pending=true
-   if(daylightPlate.collect(o,g,m,group))return
+  const light=cacheLamp&&c===lamp.camera?lamp:cache&&c===shadow.camera?shadow:null
+  if(light&&renderer.getRenderTarget()===light.map){
+   pending=light
+   if(light===lamp&&outsideCone(light,o,g,m))return
+   if((light===lamp?taskPlate:daylightPlate).collect(o,g,m,group))return
    return direct.call(this,c,s,g,m,o,group)
   }
   if(c===cam&&(!early||!ordinaryFitting(o))&&(hidden?.(o)||screened?.(o)))return
@@ -217520,7 +217590,7 @@ function drawFittings(cam,hidden,screened,target=reflected){
   if(early)cam.screenedByDoor=previous
   renderer.renderBufferDirect=direct
   renderer.setRenderTarget=setTarget
-  if(pending)daylightPlate.reset()
+  if(pending)(pending===lamp?taskPlate:daylightPlate).reset()
   for(const pet of petModels)pet?.fur.coatSample.value.set(16,16)
  }
 }
@@ -247732,14 +247802,60 @@ const viewStock={angle:0,sway:100,smooth:100,sharpness:65,walking:85,glass:1,fin
 function freeView(){
  return mode==='cabin'&&!resting&&!gesture&&!finder&&!scopeView&&!$('#shop:not(.finishWalk)')&&!seatPose
 }
+// Frame budget follows the player, never the photo lens or workbench.
+// Change at most once per group of frames. Ignore stalls on entering
+// a new room and allow more evidence before increasing resolution.
+const walkBudget={scale:100,times:[]}
+function paceScale(state,cap,active,now){
+ if(!active||!state.last||now-state.last>480){
+  state.times.length=0
+  state.last=active?now:0
+  state.scale=Math.min(cap,state.scale)
+  return
+ }
+ const elapsed=now-state.last
+ state.last=now
+ const samples=state.times
+ if(elapsed>1)samples.push(elapsed)
+ if(samples.length<6)return
+ const middle=samples.slice().sort((a,b)=>a-b)[Math.floor(samples.length/2)]
+ let scale=Math.min(state.scale,cap)
+ if(middle>45)scale=Math.max(55,scale-(middle>68?15:5))
+ else if(middle<28&&samples.length>=18)scale=Math.min(cap,scale+5)
+ else if(middle<28)return
+ samples.length=0
+ state.scale=scale
+}
+function walkFrame(yaw,pitch){
+ const test=panel==='viewTune'?$('.viewTune'):null
+ const source=test?.draft||save.cabinView
+ if(!source?.adaptive){
+  walkBudget.last=0;walkBudget.turn=false
+  return
+ }
+ const state=test?.budget||walkBudget,now=performance.now()
+ const change=Math.hypot(yaw-state.yaw,pitch-state.pitch)
+ state.yaw=yaw;state.pitch=pitch
+ state.turn=change>.0008&&now-state.sample<320
+ state.sample=now
+ const active=freeView()&&(test?test.walk:!panel&&(explorer.pace>.095||state.turn))
+ const before=state.scale
+ paceScale(state,clamp(source.walking??85,70,100),active,now)
+ if(test&&active){
+  if(state.scale!==before)test.meter()
+  if(test.samples>0&&--test.samples===0)test.animateStride=test.motion
+ }
+}
 function cabinDisplay(){
  const panelView=panel==='viewTune'?$('.viewTune'):null
  const source=panelView?.draft||save.cabinView||viewStock
  const free=freeView()
- const moving=free&&(panelView?panelView.walk:!panel&&explorer.pace>.095)
+ const budget=panelView?.budget||walkBudget
+ const moving=free&&(panelView?panelView.walk:!panel&&(explorer.pace>.095||source.adaptive&&budget.turn))
+ const maximum=clamp(source.walking??85,70,100)
  return {
   angle:free?clamp(source.angle??0,-12,12):0,
-  scale:moving?clamp(source.walking??85,70,100)*.01:1,
+  scale:moving?(source.adaptive?Math.min(maximum,budget.scale):maximum)*.01:1,
   sharpness:clamp(source.sharpness??65,0,100)*.01,
   smooth:clamp(source.smooth??100,0,100)*.01,
   sway:free?clamp(source.sway??100,0,100)*.01:1,
@@ -247753,7 +247869,7 @@ function cabinViewPanel(){
  const draft={...viewStock,...save.cabinView}
  const slider=(key,title,min,max,step)=>'<label class="viewDial">'+title+'<output for="view-'+key+'"></output><input type="range" id="view-'+key+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>'
  openPanel('viewTune','Cabin view','Aster  /  Display',
-  '<div class="viewSwitch"><button class="sub" id="stillTest">Standing</button><button class="sub" id="walkTest">Walking</button></div>'+
+  '<div class="viewSwitch"><button class="sub" id="stillTest">Standing</button><button class="sub" id="walkTest">Walking</button><button class="sub" id="autoScale" aria-describedby="viewHint">Auto scale</button></div>'+
   slider('angle','Field of view',-12,12,1)+slider('smooth','Edge smoothing',0,100,5)+
   '<div class="walkFocus">'+slider('walking','Walk scale',70,100,5)+slider('sharpness','Sharpness',0,100,5)+'</div>'+slider('sway','Head movement',0,100,5)+
   '<fieldset class="paneQuality"><legend>Forward window reflections</legend><div class="viewSwitch">'+
@@ -247765,6 +247881,11 @@ function cabinViewPanel(){
  const el=$('.viewTune'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  el.draft=draft
  el.walk=false
+ el.budget={scale:draft.adaptive?walkBudget.scale:draft.walking,times:[]}
+ el.meter=()=>{
+  const preview=$('#strideNow')
+  if(preview)preview.textContent=Math.min(el.budget.scale,draft.walking)+'%'
+ }
  const panes=el.querySelectorAll('[data-window]')
  const coats=el.querySelectorAll('[data-fur]')
  coats.forEach(button=>button.onclick=()=>{
@@ -247783,11 +247904,25 @@ function cabinViewPanel(){
    input.previousElementSibling.value=value
    input.setAttribute('aria-valuetext',value)
   }
-  $('#view-sharpness').disabled=draft.walking===100
-  el.animateStride=el.walk&&!reduced&&draft.sway>0
+  $('#view-sharpness').disabled=!draft.adaptive&&draft.walking===100
+  el.motion=el.walk&&!reduced&&draft.sway>0
+  el.samples=el.walk&&draft.adaptive?22:0
+  el.animateStride=el.motion||el.samples>0
+  $('#autoScale').setAttribute('aria-pressed',String(!!draft.adaptive))
+  const slider=$('#view-walking')
+  slider.parentElement.firstChild.textContent=draft.adaptive?'Walk cap':'Walk scale'
+  if(draft.adaptive)slider.setAttribute('aria-valuetext',draft.walking+'% maximum')
   $('#stillTest').setAttribute('aria-pressed',String(!el.walk))
   $('#walkTest').setAttribute('aria-pressed',String(el.walk))
-  $('#viewHint').textContent=reduced?'Reduced motion is on. Head movement stays off.':el.walk?'Previewing your stride. Lower Walk scale for speed or raise Sharpness for detail.':'Full resolution at rest. Choose Walking to preview motion, scale and sharpness.'
+  const hint=$('#viewHint')
+  hint.textContent=draft.adaptive?'Walking and turns use 55–'+draft.walking+'%. Full detail at rest.':reduced?'Reduced motion is on. Head movement stays off.':el.walk?'Previewing your stride. Lower Walk scale for speed or raise Sharpness for detail.':'Full resolution at rest. Choose Walking to preview motion, scale and sharpness.'
+  if(draft.adaptive&&el.walk){
+   const live=document.createElement('strong')
+   live.setAttribute('aria-live','off')
+   live.innerHTML='Preview <span id="strideNow"></span> · '
+   hint.prepend(live)
+   el.meter()
+  }
   redraw=true
  }
  el.refresh=paint
@@ -247804,15 +247939,24 @@ function cabinViewPanel(){
   const input=$('#view-'+key)
   input.oninput=()=>{
    draft[key]=+input.value
+   if(key==='walking'){el.budget.scale=draft.walking;el.budget.last=0}
    if(['walking','sway','sharpness'].includes(key))el.walk=true
    paint()
-   if(key==='sharpness'||key==='walking')$('#viewHint').textContent=draft.walking===100?'Full resolution while walking. Sharpness applies below 100%.':'Walking only · Lower resolution for speed. Raise sharpness to bring out grain and lettering.'
+   if(!draft.adaptive&&(key==='sharpness'||key==='walking'))$('#viewHint').textContent=draft.walking===100?'Full resolution while walking. Sharpness applies below 100%.':'Walking only · Lower resolution for speed. Raise sharpness to bring out grain and lettering.'
   }
+ }
+ $('#autoScale').onclick=()=>{
+  if(draft.adaptive)delete draft.adaptive
+  else draft.adaptive=true
+  el.budget.scale=draft.walking;el.budget.last=0
+  el.walk=true;paint()
  }
  $('#stillTest').onclick=()=>{el.walk=false;paint()}
  $('#walkTest').onclick=()=>{el.walk=true;paint()}
- $('#restoreView').onclick=()=>{Object.assign(draft,viewStock);el.walk=false;paint()}
+ $('#restoreView').onclick=()=>{delete draft.adaptive;Object.assign(draft,viewStock);el.walk=false;paint()}
  $('#keepView').onclick=()=>{
+  walkBudget.last=0;walkBudget.turn=false
+  walkBudget.scale=draft.adaptive?Math.min(draft.walking,el.budget.scale):100
   save.cabinView={...draft};persist();closePanel();tell('Cabin view saved')
  }
  paint()
