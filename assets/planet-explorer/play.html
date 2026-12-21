@@ -2906,6 +2906,23 @@ body:has(.groupLens #crewControls:not([hidden])) #view{inset:auto;left:16px;top:
 #doing.visit label:not([hidden]){display:flex;align-items:center;gap:6px;font-size:13px}
 #doing.visit input{width:100px;accent-color:var(--mint);height:36px;touch-action:none}
 #doing.visit button{min-height:39px}
+#doing.visit.unhurried{bottom:2.6%;display:grid;grid-template-columns:1fr auto auto;gap:4px 9px;width:min(96vw,544px);padding:9px 13px 11px;border-radius:18px;background:#0b1928ef}
+#doing.visit.unhurried span{font-weight:600;font-size:14px;max-width:245px}
+#doing.visit #visitDials:not([hidden]){grid-column:1/-1;grid-row:1;display:flex;gap:15px;border-bottom:1px solid var(--edge);padding-bottom:3px}
+#doing.visit #visitDials label{flex:1;display:grid;grid-template-columns:1fr auto;gap:0 3px;min-width:0}
+#doing.visit #visitDials input{grid-column:1/-1;grid-row:2;width:100%;height:30px;margin:0}
+#visitDials input:focus-visible{outline-offset:-2px;border-radius:9px}
+#visitDials output{color:var(--mint);font-size:12px;font-variant-numeric:tabular-nums}
+#doing.visit #visitSave{grid-row:3;color:#c4d2d6;font-size:12px}
+#doing.visit.unhurried button{grid-row:2/4;padding:8px 16px}
+#doing.visit.unhurried #stayHere{grid-column:2}
+#doing.visit.unhurried [data-a=stopUse]{grid-column:3}
+@media(max-width:530px){
+ #doing.visit.unhurried{padding:10px 10px 7px;gap:7px}
+ #doing.visit #visitDials:not([hidden]){gap:11px}
+ #doing.visit #visitSave{grid-row:2;white-space:normal}
+ #doing.visit.unhurried button{grid-row:2;padding:7px 10px}
+}
 #doing.visit #stayHere{color:#132634;background:var(--mint)}
 @media(max-width:530px){#doing.visit{padding:6px;gap:6px}#doing.visit span{display:none}#doing.visit input{width:clamp(52px,23vw,90px)}#doing.visit button{padding:0 9px}}
 #doing.coatCare{z-index:3;pointer-events:auto}
@@ -86792,7 +86809,7 @@ const glovePads=Array.from({length:8},()=>new T.Vector4(0,0,0,0))
 const brushSpace={value:new T.Matrix4()}
 // Project the undersides of the posed grips onto the same scalp used by
 // drapeGlove. One 3 mm grid travels with the head, independent of camera
-// motion. R = current contact, G = recovering nap, B = nearby shadow.
+// motion. R = contact, G = recovering nap, B = shade, A = combing angle.
 const strokeMap=new T.DataTexture(new Uint8Array(96*96*4),96,96)
 strokeMap.magFilter=strokeMap.minFilter=T.LinearFilter
 strokeMap.needsUpdate=true
@@ -86815,6 +86832,15 @@ function pressCoat(job,limb){
   pixels[i+1]=strokeNap[i>>2]*=rebound
  }
  const inv=crown.matrixWorld.clone().invert(),frame=new T.Matrix4(),p=V()
+ // Measure travel relative to the moving skull. Repeated render passes
+ // and the pause at the end of a stroke must not change the parting.
+ const centre=V(0,0,-.018).applyMatrix4(limb.fingers[1].tip.matrixWorld).applyMatrix4(inv)
+ if(!job.lastGrip)job.lastGrip=centre.clone()
+ const dx=centre.x-job.lastGrip.x,dz=centre.z-job.lastGrip.z
+ if(dx*dx+dz*dz>.000001){
+  job.layAngle=127.5+Math.atan2(dx,-dz)*127.5/pi
+  job.lastGrip.copy(centre)
+ }
  for(const {tip,samples} of limb.fingers){
   frame.multiplyMatrices(inv,tip.matrixWorld)
   for(const pad of samples){
@@ -86830,7 +86856,10 @@ function pressCoat(job,limb){
      if(r2>=25)continue
      const i=4*(x+y*96),weight=load*Math.max(0,1-r2/13)**2
      pixels[i]=Math.max(pixels[i],weight)
-     pixels[i+1]=strokeNap[i>>2]=Math.max(strokeNap[i>>2],weight)
+     if(weight>strokeNap[i>>2]){
+      pixels[i+1]=strokeNap[i>>2]=weight
+      pixels[i+3]=job.layAngle??128
+     }
      pixels[i+2]=Math.max(pixels[i+2],shadow*(1-r2/25)**2)
     }
    }
@@ -88138,13 +88167,23 @@ function coatMaterial(fur,mark,k){
      // grip instead of a sphere. The shadow leaves with the fingers,
      // but the hair takes longer to rise and return to its brushed lay.
      if(zone==5. && strokeOwner==coatSpecies && follicle.y>.032){
-      vec3 pad=texture2D(strokeMap,(follicle.xz+vec2(.144,.096))/.288).rgb;
-      cover=max(cover*.81,pad.b);
+      vec4 pad=texture2D(strokeMap,(follicle.xz+vec2(.144,.096))/.288);
+      // Join the palm and cuff into one tapered occluder, widening
+      // the penumbra with distance. Retain the separate pad shadows.
+      vec3 gloveAxis=glovePads[7].xyz-glovePads[5].xyz;
+      vec3 toGrip=worldTip-glovePads[5].xyz;
+      float alongGrip=clamp(dot(toGrip,gloveAxis)/max(.0001,dot(gloveAxis,gloveAxis)),0.,1.);
+      vec3 offsetGrip=toGrip-alongGrip*gloveAxis;
+      float radiusGrip=mix(.045,.066,alongGrip);
+      float overhead=1.-smoothstep(-.01,.052,offsetGrip.y);
+      float shadeGrip=.76*overhead*exp2(-1.48*max(0.,length(offsetGrip)/radiusGrip-1.));
+      cover=max(pad.b,1.-(1.-.81*cover)*(1.-shadeGrip));
       transformed.y-=.0016*pad.r;
       #ifdef GUARD_HAIR
        if(gl_VertexID%3==2){
         transformed.y-=.76*pad.g*max(0.,transformed.y-follicle.y);
-        transformed.z-=.0033*pad.g;
+        float comb=(pad.a-.5)*6.2831853;
+        transformed.xz+=.0041*pad.g*vec2(sin(comb),-cos(comb));
        }
       #endif
      }else{
@@ -131591,6 +131630,56 @@ function companyReady(){
  return !hiddenFriend&&!walker.quilt&&!walker.pouf&&walker.bed==null&&walker.state==='seat'&&!!walker.bunk===(snuggle==='sleep')&&
   !walker.route&&!walker.carry&&['sit','sleep'].includes(snuggle)
 }
+// The short greeting stays short. Only the unhurried visit uses the
+// chosen rhythm. Keep it local to this reach until the hand comes home.
+function visitControls(j,bar){
+ const saved=save.pets[j.pet].visitRhythm||{}
+ const controls=[
+  ['pace','Tempo','Stroking tempo',35,100,62,'%'],
+  ['sweep','Sweep','Stroke length',30,100,100,'%'],
+  ['pause','Pause','Pause between strokes',0,25,0,'s']
+ ]
+ const format=(n,unit)=>unit==='s'?(n/10).toFixed(1)+' s':n+'%'
+ const rows=controls.map(([key,text,label,min,max,base,unit])=>{
+  const n=clamp(saved[key]??base,min,max)
+  return '<label>'+text+'<input type="range" data-visit-dial="'+key+'" aria-label="'+label+'" min="'+min+'" max="'+max+'" value="'+n+'"><output>'+format(n,unit)+'</output></label>'
+ }).join('')
+ bar.classList.add('visit')
+ bar.querySelector('span').insertAdjacentHTML('afterend',
+  '<div hidden id="visitDials">'+rows+'</div><button class="sub" id="stayHere">Stay awhile</button><small hidden id="visitSave">Finish keeps this rhythm</small>')
+ const stay=bar.querySelector('#stayHere'),dials=bar.querySelector('#visitDials')
+ const v=j.visit={stay}
+ for(const [key] of controls){
+  const unit=key==='pause'?'s':'%'
+  const input=v[key]=dials.querySelector('[data-visit-dial='+key+']')
+  input.setAttribute('aria-valuetext',format(input.valueAsNumber,unit))
+  input.oninput=()=>{
+   input.nextElementSibling.textContent=format(input.valueAsNumber,unit)
+   input.setAttribute('aria-valuetext',input.nextElementSibling.textContent)
+   if(key==='pause')j.waitHere=0
+  }
+ }
+ stay.onclick=()=>{
+  if(j!==gesture||j.leaving||j.t>=2.6)return
+  if(!j.linger){
+   j.linger=true
+   dials.hidden=bar.querySelector('#visitSave').hidden=false
+   bar.classList.add('unhurried')
+   stay.textContent='Finish'
+  }else{
+   j.leaving=true
+   j.waitHere=0
+   stay.disabled=true
+   for(const [key] of controls)v[key].disabled=true
+  }
+ }
+}
+function keepRhythm(j){
+ if(!j.linger||!j.leaving||j.guided||!j.visit)return
+ const p=save.pets[j.pet],{pace,sweep,pause}=j.visit
+ p.visitRhythm={pace:pace.valueAsNumber,sweep:sweep.valueAsNumber,pause:pause.valueAsNumber}
+ return true
+}
 function startCompany(manual=false){
  if(!resting||gesture||!companyReady())return
  const item=headwearVisit()
@@ -131600,25 +131689,7 @@ function startCompany(manual=false){
  j.from=snapshot();j.walking=false;j.sit=1;j.pet=save.pet
  j.left=snuggle==='sleep'
  const bar=$('#doing')
- if(bar){
-  bar.classList.add('visit')
-  bar.querySelector('span').insertAdjacentHTML('afterend',
-   '<label hidden>Tempo <input aria-label="Stroking tempo" type="range" min="35" max="100" value="62"></label><button class="sub" id="stayHere">Stay awhile</button>')
-  const stay=bar.querySelector('#stayHere'),pace=bar.querySelector('input')
-  stay.onclick=()=>{
-   if(j!==gesture||j.leaving||j.t>=2.6)return
-   if(!j.linger){
-    j.linger=true
-    pace.parentNode.hidden=false
-    stay.textContent='Finish'
-   }else{
-    j.leaving=true
-    stay.disabled=true
-    pace.disabled=true
-   }
-  }
-  j.visit={stay,pace}
- }
+ if(bar&&!manual)visitControls(j,bar)
  // Ease back upright but keep the paws in sight. Once the stroke
  // ends the player has full look control again, even mid-knead.
  if(!j.left&&j.pet===0){
@@ -131657,7 +131728,7 @@ function drapeGlove(l,goal){
   const start=goal.curl+petDrape[i]
   let curl=start
   for(let j=0;j<3;j++){
-   flexFinger(digit,l.s,i,curl)
+   flexFinger(digit,l.s,i,curl,goal.spread)
    finger.updateMatrix();tip.updateMatrix()
    frame.multiplyMatrices(root,finger.matrix)
    matrix.multiplyMatrices(frame,tip.matrix)
@@ -131666,7 +131737,10 @@ function drapeGlove(l,goal){
     local.copy(pad).applyMatrix4(matrix)
     gap=Math.min(gap,local.y-top(local.x,local.z))
    }
-   const err=gap-(.0036+.010*lift)
+   // Let the outside fingers lead the release. Keep the middle
+   // pads on the coat until the wrist begins its return.
+   const float=lift+Math.sin(lift*pi)*[.16,-.19,-.08,.235][i]
+   const err=gap-(goal.arc==null?.0036+.010*lift:.0035+float*[.014,.010,.011,.017][i])
    if(Math.abs(err)<.00038)break
    curl=clamp(curl+err*9.1,-.032,.255)
   }
@@ -131677,13 +131751,32 @@ function drapeGlove(l,goal){
 // keeps the hand, nod and lift continuous. Ease back to speed on exit.
 function visitTime(j,dt){
  if(j.guided)return guideClock(j,dt)
+ if(j.linger){
+  const span=j.visit.sweep.valueAsNumber*.01
+  j.span=span+((j.span??1)-span)*Math.exp(-6*dt)
+  if(j.waitHere>0){
+   j.waitHere=Math.max(0,j.waitHere-dt)
+   return
+  }
+ }
  if(j.linger&&j.t>=1.03){
   const speed=j.leaving?1:j.visit.pace.valueAsNumber/100
   j.rate=speed+((j.rate??1)-speed)*Math.exp(-5*dt)
   dt*=j.rate
  }
+ const previous=j.t
  j.t+=dt
- if(j.linger&&!j.leaving&&j.t>=2.6)j.t-=2*Math.PI/6.24
+ if(j.linger&&!j.leaving){
+  // The stroke reverses on the crown at zero forward velocity.
+  // Hold here, before the lift. Two turnarounds precede the loop seam.
+  const period=2*pi/6.24
+  const first=1.03+period*.5
+  const at=previous<first?first:first+period
+  if(previous<at&&j.t>=at&&j.visit.pause.valueAsNumber){
+   j.t=at;j.waitHere=j.visit.pause.valueAsNumber*.1
+  }
+  if(j.t>=2.6)j.t-=period
+ }
  if(j.visit&&j.t>=2.6)j.visit.stay.disabled=true
 }
 function seatedStroke(j,t,curve,pulse){
@@ -131700,9 +131793,12 @@ function seatedStroke(j,t,curve,pulse){
  // rabbit, with a longer sweep down the retriever's broad forehead.
  const phase=(t-1.03)*6.24,g=j.guided
  const follow=g?.turn||0,across=(g?.x||0)*follow
- const sweep=T.MathUtils.lerp(.5+.5*Math.cos(phase),.5+.49*(g?.y||0),follow)
+ const sweep=T.MathUtils.lerp(.5+.5*(j.span??1)*Math.cos(phase),.5+.49*(g?.y||0),follow)
  const lift=T.MathUtils.lerp(Math.max(0,-Math.sin(phase))**2,.47*(1-(g?.press||0)),follow)
  const side=j.left?-1:1,rabbit=j.pet===2
+ const arc=(.5-sweep)*(rabbit?.55:1)
+ const roll=.066*arc+.051*lift,open=.029*(1-lift)+.017*arc
+ const pitch=-.072-.107*arc+.082*lift
  const crown=head.children[0].children[0]
  crown.updateWorldMatrix(true,false)
  const z=rabbit?.056+.018*sweep:j.pet===1?.021+.055*sweep:j.left?.037+.033*sweep:.027+.038*sweep
@@ -131711,8 +131807,8 @@ function seatedStroke(j,t,curve,pulse){
  const target=ray.intersectObject(crown,false)[0]?.point||origin
  target.y+=.0073+.00965*lift
  j.goal={point:target,side,amount:pulse(j.left?.055:.23,1.02,2.63,j.left?3.67:3.56),gentle:true,
-  q:new T.Quaternion().setFromEuler(new T.Euler(-.072,j.left?1.22:.37-.077*across,-.14*across+side*(rabbit?(j.left?.157:.37):j.pet===1?(j.left?.018:.126):.005),'YXZ')),
-  crown,lift,curls:[0,0,0,0],anchor:V(0,-.023,-.149),curl:.115+.019*(1-sweep)-.03*lift}
+  q:new T.Quaternion().setFromEuler(new T.Euler(pitch,(j.left?1.22:.37-.077*across)+side*.117*arc,-.14*across+side*(roll+(rabbit?(j.left?.157:.37):j.pet===1?(j.left?.018:.126):.005)),'YXZ')),
+  arc,spread:open,lift,crown,curls:[0,0,0,0],anchor:V(0,-.023,-.149),curl:.115+.019*(1-sweep)-.03*lift}
  if(t>1&&!j.pressed){j.pressed=true;petTime=time;companionSound(j.pet)}
  if(t>=3.76)endCompany(j,true)
 }
@@ -131729,6 +131825,7 @@ function sharedCloth(p){
  return {covers,match,ready:match&&!!p.skein?.includes(suit.wristYarn)}
 }
 function endCompany(j,finished){
+ const rhythm=finished&&keepRhythm(j)
  const mark=keepArmPatch(j,finished)
  const pair=finished&&j.pet===0&&!j.left&&!companion().kneadPrint
  if(pair)companion().kneadPrint=true
@@ -131755,7 +131852,7 @@ function endCompany(j,finished){
  const tied=j.left?tiedGift(day):''
  const message=reaction+mark+tied+(knit?' · Close knit · +1 dye and 1 flax':'')+(cuffs?' · A familiar thread · Tassel cuffs unlocked':'')+(throwGift?' · Throw +1 yarn':'')+(quilt?' · +1 yarn':'')+(study?' · Sun stripes at the loom':'')+(pair?' · Stitch paws':'')
  if(p.companyDay===day){
-  if(tied||quilt||study||pair||throwGift||cuffs||knit)persist()
+  if(rhythm||tied||quilt||study||pair||throwGift||cuffs||knit)persist()
   return tell(message)
  }
  p.companyDay=day;bondPoint(message)
@@ -239110,8 +239207,8 @@ function clearDigitFolds(l){
  foldDigit(l.thumb,0)
 }
 const pressCurl=.09
-function flexFinger({finger,tip},s,i,curl){
- finger.rotation.set(-.74*curl,s*(1.5-i)*.045,0)
+function flexFinger({finger,tip},s,i,curl,spread=0){
+ finger.rotation.set(-.74*curl,s*(1.5-i)*(.045+spread),0)
  tip.rotation.x=-1.09*curl
 }
 // Find the support point of the extended index in hand coordinates. Use the
@@ -242279,9 +242376,12 @@ function poseExplorer(milling=null,dryer=null){
     // Sweep around the cheek so the glove clears the eyes on the way back.
     if(job.nap)wrist.addScaledVector(right,.184*arc)
     else if(job.left){
-     wrist.z+=.201*arc
+     // Delay the extra lift until the glove is passing the long
+     // muzzle. Leading with it folds the elbow back towards the chest.
+     const dog=job.pet===1
+     wrist.z+=(dog?.165+.036*easeStep((goal.amount-.25)/.20):.201)*arc
      wrist.x-=.077*arc
-     wrist.y+=.024*arc
+     wrist.y+=arc*(.024+(dog?.084*easeStep((goal.amount-.29)/.24):0))
     }
     else wrist.x+=.209*arc
    }
@@ -242406,6 +242506,14 @@ function poseExplorer(milling=null,dryer=null){
   if(reaching&&goal.gentle){
    const target=job.nap?right.clone().multiplyScalar(.84).addScaledVector(forward,-.42).addScaledVector(upAxis,-.26):job.left?V(.35,-.155,.89):V(.83,-.155,.415)
    pole.normalize().lerp(target.normalize(),goal.amount)
+   if(goal.arc!=null&&!job.left){
+    // Rotate the elbow around the line of reach so the forearm can
+    // follow the palm. The wrist and the fitted fingertips stay put.
+    const reach=wrist.clone().sub(shoulder).normalize()
+    const align=forwardAxis.clone().applyQuaternion(orientation).projectOnPlane(reach)
+    const outer=pole.clone().projectOnPlane(reach)
+    pole.addScaledVector(align,-goal.amount*outer.length()*(job.pet?.83:.36))
+   }
   }
   if(reaching&&job.embers)pole.lerp(forward.clone().multiplyScalar(-.97).addScaledVector(upAxis,-.48).addScaledVector(right,-.62),goal.amount)
   if(reaching&&passing)pole.set(.78,-.94,-s*.54).addScaledVector(V(0,0,1).applyQuaternion(orientation),.51*goal.amount)
@@ -242498,7 +242606,7 @@ function poseExplorer(milling=null,dryer=null){
   for(let i=0;i<4;i++){
    const f=i===0&&job?.goal?.press&&s===(job.goal.side??1)?T.MathUtils.lerp(curl,pressCurl,filtering||job.kind==='cells'||job.kind==='growSwitch'?job.goal.amount:1):curl
    const drape=rubbing&&reaching?[.0024,-.0068,-.001,.039][i]:reaching&&goal.gentle?goal.amount*petDrape[i]+(goal.curls?.[i]||0):0
-   flexFinger(l.fingers[i],s,i,f+drape+(stance?(i-1.5)*.064*stance.mix*(1-(s>0?stance.raise:0)):0)-(passing&&goal&&job.cap&&i===1?.114*goal.amount:0))
+   flexFinger(l.fingers[i],s,i,f+drape+(stance?(i-1.5)*.064*stance.mix*(1-(s>0?stance.raise:0)):0)-(passing&&goal&&job.cap&&i===1?.114*goal.amount:0),reaching&&goal.spread?goal.amount*goal.spread:0)
    if(stance?.raise&&s>0)l.fingers[i].finger.rotation.y+=(1.5-i)*.115*stance.raise
    if(rest&&s<0)flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,lounge.curls[i],rest))
    else if(service)trayFingers(l,i,job)
@@ -242541,6 +242649,11 @@ function poseExplorer(milling=null,dryer=null){
    settleThumb(l,false)
   }
   else if(passing&&goal)thumb.rotation.set(-.43-goal.amount*((job.cap?1.14:.7)-.222*goal.close),s*((.61-.48*curl)*(1-goal.amount)-(job.cap?.116:0)*goal.amount),0)
+  else if(reaching&&goal.crown&&goal.arc!=null){
+   const a=goal.amount,flex=.24*goal.arc+.17*goal.lift
+   thumb.position.z-=a*(.009-.009*flex)
+   thumb.rotation.set(-.43+a*(.246+flex),s*(.61-.48*curl-a*(.095+.35*flex)),-s*a*(.18+.41*flex))
+  }
   else if(reaching&&goal.gentle)thumb.rotation.set(-.43+.183*job.goal.amount,.61-.48*curl-.132*job.goal.amount,0)
   else if(carrying)volumeThumb(l,carrying)
   else if(changingBed)thumb.rotation.set(-.43-.72*goal.amount+.32*goal.close,s*((.61-.48*curl)*(1-goal.amount)-.05*goal.amount),0)
