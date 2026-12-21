@@ -1263,6 +1263,21 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
 #shop.cupStitch .flossPair .dial{min-width:0;margin:3px 0}
 #shop.cupStitch .flossPair input{min-width:0}
 #shop.cupStitch .flossSource select{font-size:13px;color:#e6ecef;background:#1a2833;border:1px solid #90acb550;border-radius:6px}
+#shop.edgeLoop .loopDyes{display:flex;gap:8px}
+#shop.edgeLoop .loopDyes label{display:grid;flex:1;gap:4px;margin:0}
+#shop.edgeLoop .loopDyes input{width:100%;height:33px;padding:2px}
+#shop.edgeLoop .edgeCount{display:grid;grid-template-columns:1fr auto;gap:5px;font-size:13px;margin:10px 0 6px}
+.edgeCount input{grid-column:span 2;width:100%;height:25px;accent-color:#90e2d7}
+.edgeCount output{color:#f6cc86}
+.edgeHoles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));background:var(--hide);border:1px solid #fff3;padding:4px;gap:2px;border-radius:8px}
+#shop.edgeLoop .edgeHoles button{display:flex;align-items:center;justify-content:center;padding:0;min-width:0;min-height:34px;background:#080a121f;border:1px solid #fffbec44}
+#shop.edgeLoop .edgeHoles button[aria-pressed=true]{background:#ffffff1f;border-color:#fff9}
+.edgeHoles button::after{content:'';display:block;width:19px;height:5px;border-radius:4px;transform:rotate(-12deg);background:var(--silk);box-shadow:0 1px 3px #000a}
+.edgeHoles button[aria-pressed=true]::after{transform:rotate(12deg)}
+#shop.edgeLoop #edgeHint{display:block;color:#ffdfa9;margin:6px 0}
+#shop.edgeLoop .refitNav{margin-top:6px}
+#shop.edgeLoop .refitNav button{padding-inline:3px}
+@media(max-width:700px){#shop.bespoke.edgeLoop{gap:6px}#shop.edgeLoop .refitNav{margin:5px 0}}
 #shop.bespoke.lapStitch{overflow-y:auto}
 #shop.lapStitch .pinRow{display:flex;align-items:center;gap:10px}
 #shop.lapStitch .pinRow label{white-space:nowrap;margin:0}
@@ -111191,7 +111206,7 @@ function homeProjects(){
    text:'Install a bedroom and plant a little garden under glass. Save your design, mist the leaves with 0.15 L of tank water and gather cuttings after 30 seconds.',
    tip:'Pick each numbered spot to shape the planting. Change the grow light and metalwork under Case. Visit again tomorrow for another harvest.',
    actions:fernRoom()?[['Design',()=>openWardian()]]:[['Rooms +',()=>backHome('rooms')]]},
-  foamTask(),flossJob(edit),lapJob(edit),pinLightJob(edit),journeyJob(),
+  foamTask(),flossJob(edit),loopBorderJob(edit),lapJob(edit),pinLightJob(edit),journeyJob(),
   {id:'byTheBook',name:'Coffee corner',place:'Side room · Window mount',prize:'1 dye + daily seed',
    path:'M3 6h14v7q0 6-7 6t-7-6zM17 8h2q5 1 1 5h-3M2 21h20M7 4l-1-2m5 2-1-2',
    text:'Add a bedroom or another room with a wide window mount. Place a seat and confirm. Set a table for 50 CR, change the coffee glaze and confirm. Sit down, lift the cup and sip.',
@@ -143351,8 +143366,9 @@ function startNeedle(pad,pet=null,pair=false,nap=false,plump=null,guide=null){
 function needleCommand(cmd,el){
  const {id,parts,needle:e}=refit,pad=scatters.get(id)
  const v=parts[id]||{}
- if((cmd==='carryOpen'||cmd==='pinOpen')&&!v.away){
+ if((cmd==='carryOpen'||cmd==='pinOpen'||cmd==='loopBorderOpen')&&!v.away){
   startCarry()
+  if(cmd==='loopBorderOpen'&&refit?.lap)refit.lap.loopBorder=true
   if(cmd==='pinOpen'&&refit?.lap)pinField(refit.lap,0)
   return true
  }
@@ -144009,10 +144025,11 @@ function lapBegin(pad,e,v){
  lapPanel(lap)
 }
 function lapPanel(l){
+ if(l.loopBorder)return loopDetail(l)
  const key=(cmd,name,cl='sub')=>button('refit',name,cl,'data-cmd="lap'+cmd+'"')
  card(l.pins?'Pinpoints of light':'A quiet stitch','<div class="lapTools"><label class="finishLine">Thread<input aria-label="Thread colour" id="lapInk" type="color" value="'+l.line.color+'"></label>'+
   button('refit','Stars','sub','data-cmd="lapStars" aria-pressed="'+!!l.line.stars+'"')+key('Light',cabinEvening()?'Daylight':'Evening')+'</div>'+
-  '<div class="pinRow">'+(l.carry?'<label class="finishLine">Leather loop <input aria-label="Leather loop colour" id="loopTint" type="color" value="'+l.carry.tint+'"></label>':'')+pinControls(l)+'</div>'+pinTools(l)+
+  '<div class="pinRow">'+(l.carry?'<label class="finishLine">Leather loop <input aria-label="Leather loop colour" id="loopTint" type="color" value="'+l.carry.tint+'"></label>':'')+pinControls(l)+'</div>'+(l.carry?key('Edge','Edge the loop'):'')+pinTools(l)+
   '<small id="lapNote" role="status"></small><div class="refitFoot">'+key('Back','Discard')+key('Undo','Undo')+key('Keep',l.carry?'Save':'Return','primary')+'</div>','bespoke lapStitch')
  pinButtons(l)
  if(l.carry)$('#loopTint').oninput=ev=>{l.carry.tint=ev.target.value;dressLoop(l.pad);lapNote(l)}
@@ -144020,10 +144037,11 @@ function lapPanel(l){
  lapNote(l)
 }
 function lapCanSave(l){
- return !l.queue.length&&(l.line.points.length>=2||!l.line.points.length&&l.carry?.tint!==l.carry?.original)
+ return !l.queue.length&&(l.line.points.length>=2||!l.line.points.length&&loopBorderChanged(l.carry))
 }
 function lapNote(l,note){
  const count=l.line.points.length
+ if(l.carry)$('[data-cmd=lapEdge]').disabled=!!l.queue.length
  $('#skyCloth').disabled=!!l.stops.length
  if(l.pins){
   $('#pinSize').disabled=!!l.stops.length
@@ -144054,6 +144072,16 @@ function lapEnd(l){
 function lapCommand(l,cmd){
  const {pad,line}=l
  if(l.returning)return
+ if(cmd==='lapEdge'&&!l.queue.length)return loopDetail(l)
+ if(l.loopBorder){
+  const c=l.carry
+  if(cmd==='lapFlip'){
+   c.history.push(edgeStyle(c));c.pattern=(c.pattern>>8)|((c.pattern&255)<<8)
+   return loopDetail(l)
+  }
+  if(cmd==='lapEdgeUndo'&&c.history.length){Object.assign(c,c.history.pop());return loopDetail(l)}
+  if(cmd==='lapCover'){l.loopBorder=false;return lapPanel(l)}
+ }
  if(cmd==='lapStars'){
   if(line.stars)delete line.stars
   else{
@@ -144091,7 +144119,10 @@ function lapCommand(l,cmd){
    const v=refit.parts[pad.id]??={}
    if(line.catalogue)line.stations=l.stops.map((k,i)=>(l.stops[i+1]??line.points.length)-1)
    if(line.points.length)v.stitches=[...v.stitches||[],line]
-   if(l.carry&&l.carry.tint!==l.carry.original)v.loopTint=l.carry.tint
+   if(loopBorderChanged(l.carry)){
+    const {tint,thread,accent,pattern,pitch}=l.carry
+    Object.assign(v,{loopTint:tint,loopThread:thread,loopAccent:accent,loopPattern:pattern,loopPitch:pitch})
+   }
   }
   syncNeedle(pad,refit.parts[pad.id]||{})
   if(l.carry)return cmd==='lapKeep'?refitCommand({dataset:{cmd:'save'}}):leaveActivity()
@@ -144099,7 +144130,7 @@ function lapCommand(l,cmd){
  }
 }
 function lapPointer(l,event,phase){
- if(phase!=='down'||l.queue.length||l.returning||l.carry&&l.carry.motion!==false)return
+ if(l.loopBorder||phase!=='down'||l.queue.length||l.returning||l.carry&&l.carry.motion!==false)return
  if(l.t<1)return lapNote(l,'Settling the cushion…')
  if(l.pins&&l.stops.length)return lapNote(l,'Tap a light to extend the pattern. Undo to the start to move it.')
  aimRefit(event)
@@ -144139,12 +144170,17 @@ function lapWrist(l,tip){
 function lapFrame(l){
  const {seat,ahead,yaw}=l
  const eye=seat.p.clone().addScaledVector(ahead,.042)
+ if(l.loopBorder&&l.carry.motion===false&&!l.returning){
+  const aim=l.pad.pull.spine[32].clone().applyMatrix4(l.pad.frame.matrixWorld).sub(eye)
+  return standAt(eye.x,eye.y,eye.z,Math.atan2(-aim.x,-aim.z),Math.atan2(aim.y,Math.hypot(aim.x,aim.z)))
+ }
  standAt(eye.x,eye.y,eye.z,yaw,-1.179)
 }
 function lapLens(camera){
  const bounds=$('#shop').getBoundingClientRect(),top=92,mobile=innerWidth<=700
  const w=mobile?innerWidth:bounds.left,h=Math.max(130,(mobile?bounds.top:innerHeight)-top)
- camera.fov=360/pi*Math.atan(innerHeight*Math.max(.844/w,.704/h))
+ const detail=refit.lap.loopBorder&&refit.lap.carry.motion===false&&!refit.lap.returning
+ camera.fov=360/pi*Math.atan(innerHeight*(detail?Math.max(.193/w,.283/h):Math.max(.844/w,.704/h)))
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-top,innerWidth,innerHeight)
 }
 function lapMove(l,dt){
@@ -144174,6 +144210,12 @@ function lapMove(l,dt){
  brace.y+=l.lift
  l.brace={point:brace,q:new T.Quaternion().setFromEuler(new T.Euler(-.087,seat.yaw-.28,.426,'YXZ'))}
  const dest=queue[0],tip=lapPoint(l,l.at)
+ if(l.loopBorder){
+  // Rest the needle outside the binding. Leave the live line and
+  // last punch coordinates intact when returning to embroidery.
+  tip.copy(lapPoint(l,[.96,.51])).addScaledVector(right,.108)
+  tip.y+=.041
+ }
  if(dest){
   const length=tip.distanceTo(lapPoint(l,dest))
   l.u=clamp(l.u+Math.min(.08,dt)/(.186+length*1.37),0,1)
@@ -144290,7 +144332,7 @@ function lapTouch(l){
  // brass feet the contact remains dark as the strap lifts free.
  if(pad.pull){
   const {spine}=pad.pull
-  for(let i=0;i<spine.length;i+=2){
+  for(let i=0;i<spine.length;i+=6){
    contacts.push([spine[i].clone().applyMatrix4(pad.frame.matrixWorld),.024,.44])
   }
   contacts.push([spine.at(-1).clone().applyMatrix4(pad.frame.matrixWorld),.017,.89])
@@ -144812,6 +144854,76 @@ function releaseSpool(mesh){
 
 // Work from the sofa. The cover stays on its frame through pickup,
 // stitching and replacement. A moving loop takes the twist at the welt.
+
+// Two edge rows repeat independently from the same end. A bit selects
+// the accent thread. Changing the stitch count never erases the repeat.
+function loopBorderJob(edit){
+ return {id:'loopBorder',name:'A double row',place:'Sofa · Leatherwork',prize:'1 yarn + 1 dye',
+  path:'M4 4H20V20H4ZM8 6V9M8 11V14M8 16V18M16 6V9M16 11V14M16 16V18',
+  text:'Lift the aft cushion and stitch a two-colour border along both edges of its leather loop.',
+  tip:'Tap two or more stitches in each row. Keep some of the main thread in both rows. Save to put the cushion back.',
+  actions:[save.interiors?.aftPillow?.away?['Restore aft cushion',edit('aftPillow')]:['Edge the loop',edit('aftPillow','loopBorderOpen')]]}
+}
+function loopBorderFit(code,base,accent){
+ if(base===accent)return false
+ for(const row of [code&255,code>>8&255])if(row===255||!(row&(row-1)))return false
+ return true
+}
+function loopBorderPrize(){
+ const v=save.interiors?.aftPillow
+ if(!v||v.away||life.jobs.includes('loopBorder')||!loopBorderFit(v.loopPattern,v.loopThread,v.loopAccent))return ''
+ life.jobs.push('loopBorder');save.loom.yarn++;save.loom.dye++
+ return 'A double row · +1 yarn and 1 dye'
+}
+function edgeStyle({tint,thread,accent,pattern,pitch}){
+ return {tint,thread,accent,pattern,pitch}
+}
+function loopBorderChanged(c){
+ return c&&Object.entries(c.before).some(([key,value])=>value!==c[key])
+}
+function loopDetail(l){
+ const c=l.carry
+ l.loopBorder=true
+ const btn=(cmd,name,style='sub')=>button('refit',name,style,'data-cmd="lap'+cmd+'"')
+ const chips=[['tint','Leather'],['thread','Thread'],['accent','Accent']]
+ const swatches=chips.map(([k,label])=>'<label class="finishLine">'+label+'<input data-hide="'+k+'" type="color" value="'+c[k]+'"></label>').join('')
+ const holes=Array.from({length:16},(_,i)=>'<button class="sub" data-hole="'+i+'" aria-label="Edge '+(1+(i>>3))+', stitch '+(1+i%8)+'"></button>').join('')
+ card('A double row','<div class="refitBody"><div class="loopDyes">'+swatches+'</div>'+
+  '<label class="edgeCount">Stitches per edge <output id="edgeQty"></output><input aria-label="Stitches per edge" type="range" min="24" max="72" value="'+c.pitch+'" id="edgePitch"></label>'+
+  '<div class="edgeHoles">'+holes+'</div><div class="refitNav">'+btn('Flip','Swap rows')+btn('EdgeUndo','Undo')+btn('Light',cabinEvening()?'Daylight':'Evening')+'</div>'+
+  '<small id="edgeHint" role="status"></small></div><div class="refitFoot">'+btn('Back','Discard')+btn('Cover','Cushion')+btn('Keep','Save','primary')+'</div>','bespoke lapStitch edgeLoop')
+ const sync=()=>{
+  const holes=$('.edgeHoles')
+  for(const el of holes.children){
+   const bit=!!(c.pattern&1<<el.dataset.hole)
+   el.setAttribute('aria-pressed',bit)
+   el.style.setProperty('--silk',bit?c.accent:c.thread)
+  }
+  holes.style.setProperty('--hide',c.tint)
+  $('#edgeQty').textContent=c.pitch
+  $('#edgeHint').textContent=c.thread===c.accent?'Pick two different threads.':loopBorderFit(c.pattern,c.thread,c.accent)?
+   life.jobs.includes('loopBorder')?'A double row complete.':'Save for one yarn and one dye.':
+   'Tap at least two stitches in each row. Leave some plain. The eight stitches repeat.'
+  $('[data-cmd=lapEdgeUndo]').disabled=!c.history.length
+  $('[data-cmd=lapKeep]').disabled=!lapCanSave(l)
+  dressLoop(l.pad)
+ }
+ for(const el of $('#shop').querySelectorAll('[data-hide],#edgePitch')){
+  let previous
+  el.oninput=()=>{
+   if(!previous)previous=c.history.push(edgeStyle(c))
+   if(el.dataset.hide)c[el.dataset.hide]=el.value
+   else c.pitch=+el.value
+   sync()
+  }
+  el.onchange=el.onblur=()=>previous=0
+ }
+ for(const el of $('.edgeHoles').children)el.onclick=()=>{
+  c.history.push(edgeStyle(c));c.pattern^=1<<el.dataset.hole;sync()
+ }
+ sync()
+}
+
 function stitchAtSeat(){
  if(gesture||!resting||seatPose?.a!=='sit'||refit)return
  if(explorer.lounge)return tell('Finish relaxing first.')
@@ -144830,6 +144942,9 @@ function startCarry(){
  pad.frame.updateMatrix()
  const tint=loopColour(pad)
  l.carry={at:0,tint,original:tint,home:pad.frame.matrix.clone(),from:refit.seatedStitch?viewBefore:{p:l.seat.p,yaw:l.yaw,pitch:-.52}}
+ const v=refit.parts[pad.id]
+ Object.assign(l.carry,{thread:v?.loopThread??'#ffdfa9',accent:v?.loopAccent??'#8dcfc3',pattern:v?.loopPattern??0,pitch:v?.loopPitch??43,history:[]})
+ l.carry.before=edgeStyle(l.carry)
  l.t=1
  lapCarryBar(l)
 }
@@ -144840,7 +144955,7 @@ function lapCarryBar(l){
  if(l.returning)$('#shop .close').disabled=true
 }
 function loopParts(pad){
- const root=node(pad.frame),runs=19,n=12
+ const root=node(pad.frame),runs=64,n=24
  const web=new T.BufferGeometry(),indexes=[]
  for(let i=0;i<runs;i++)for(let j=0;j<n;j++){
   const a=i*n+j,b=i*n+(j+1)%n
@@ -144848,13 +144963,24 @@ function loopParts(pad){
  }
  for(const key of ['position','color'])web.setAttribute(key,new T.BufferAttribute(new Float32Array((runs+1)*n*3),3))
  web.setIndex(indexes)
- const leather=new T.MeshStandardMaterial({roughness:.61,vertexColors:true,side:T.DoubleSide})
+ const uv=[]
+ for(let i=0;i<=runs;i++)for(let j=0;j<n;j++)uv.push(.23+.13*Math.cos(tau*j/n),i/runs)
+ web.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ const leather=new T.MeshStandardMaterial({map:fabricMap('hide'),bumpMap:fabricMap('hide'),bumpScale:.00034,roughness:.55,vertexColors:true,side:T.DoubleSide})
  const wrap=part(root,web,leather,0,0,0)
  wrap.frustumCulled=false
- const seams=new T.InstancedMesh(new T.CylinderGeometry(.00079,.00079,1,6),new T.MeshStandardMaterial({color:0xffdfa9,roughness:.8}),2*runs)
+ const seams=new T.InstancedMesh(new T.CylinderGeometry(.00079,.00079,1,6),new T.MeshStandardMaterial({color:0xffffff,roughness:.8}),152)
  seams.frustumCulled=false;root.add(seams)
  const brass=new T.MeshStandardMaterial({color:0xb78a51,metalness:.62,roughness:.43})
- const ends=[-1,1].map(()=>part(root,new T.CylinderGeometry(.008,.008,.0045,24),brass,0,0,0))
+ const bronze=new T.MeshStandardMaterial({color:0x684326,metalness:.57,roughness:.47})
+ const ends=[-1,1].map(()=>{
+  const washer=part(root,new T.CylinderGeometry(.0088,.0093,.0026,32),bronze,0,0,0)
+  const lip=part(washer,new T.TorusGeometry(.00763,.00069,8,36),brass,0,.0012,0)
+  lip.rotation.x=pi/2
+  const stud=part(washer,new T.SphereGeometry(.0068,32,14),brass,0,.00135,0)
+  stud.scale.y=.46
+  return washer
+ })
  return {root,leather,web,seams,runs,n,ends,spine:Array.from({length:runs+1},()=>V())}
 }
 function loopColour(pad){
@@ -144865,7 +144991,17 @@ function dressLoop(pad,l){
  const k=pad.pull??=loopParts(pad)
  const {web,seams,leather,n,runs,ends}=k
  const c=l?.carry
- const tint=refit?.lap?.carry?.tint||loopColour(pad)
+ const draft=refit?.lap?.carry,v=(refit?.parts||save.interiors)?.[pad.id]
+ const tint=draft?.tint||loopColour(pad)
+ const thread=draft?.thread??v?.loopThread??'#ffdfa9',pitch=draft?.pitch??v?.loopPitch??43
+ const accent=draft?.accent??v?.loopAccent??'#8dcfc3',pattern=draft?.pattern??v?.loopPattern??0
+ if(k.pitch!==pitch||k.thread!==thread||k.accent!==accent||k.pattern!==pattern){
+  k.tint=null
+  Object.assign(k,{pitch,thread,accent,pattern})
+  const colours=[new T.Color(thread),new T.Color(accent)]
+  for(let i=0;i<2*pitch;i++)seams.setColorAt(i,colours[pattern>>((i>=pitch?8:0)+(i%pitch)%8)&1])
+  seams.instanceColor.needsUpdate=true
+ }
  if(!c&&k.tint===tint&&k.version===pad.faces[0].geometry.attributes.position.version&&!k.working)return
  k.version=pad.faces[0].geometry.attributes.position.version;k.working=!!c
  k.tint=tint;leather.color.set(tint)
@@ -144880,38 +145016,61 @@ function dressLoop(pad,l){
   const inv=c.rotation.clone().invert()
   cross.lerp(V(1,0,0).applyQuaternion(hand).applyQuaternion(inv),taut).normalize()
  }
- centre.x=Math.min(centre.x,a.x,b.x)-.022-.084*taut
+ // The player pulls outward through the turn to clear the sleeve.
+ const out=c?easeStep((c.at-.51)/.073)*(1-easeStep((c.at-.64)/.068)):0
+ centre.x=Math.min(centre.x,a.x,b.x)-.022-(.084+.026*out)*taut
  centre.z+=.021*taut
- const gripStart=centre.clone().addScaledVector(cross,-.057),gripEnd=centre.clone().addScaledVector(cross,.057)
+ const gripStart=centre.clone().addScaledVector(cross,-.067),gripEnd=centre.clone().addScaledVector(cross,.067)
  const {position,color}=web.attributes
  const m=new T.Matrix4(),q=new T.Quaternion(),dir=V()
- let prior
+ // Two eased returns keep the sewn tabs flat against the shell, then
+ // turn into the roll outside the glove. Preserve the central grip axis.
+ const left=new T.CubicBezierCurve3(a,a.clone().lerp(gripStart,.46).addScaledVector(normal,-.008),gripStart.clone().addScaledVector(cross,-.026),gripStart)
+ const right=new T.CubicBezierCurve3(gripEnd,gripEnd.clone().addScaledVector(cross,.026),b.clone().lerp(gripEnd,.46).addScaledVector(normal,-.008),b)
  for(let i=0;i<=runs;i++){
-  const mid=i>=5&&i<=14
-  const f=mid?(i-5)/9:i<5?i/5:(i-14)/5
-  const at=mid?gripStart.clone().lerp(gripEnd,f):i<5?a.clone().lerp(gripStart,f):gripEnd.clone().lerp(b,f)
-  if(!mid)at.z+=.009*Math.sin(pi*f)*(1-taut)
-  k.spine[i].copy(at)
-  const along=mid?cross:i<5?gripStart.clone().sub(a).normalize():b.clone().sub(gripEnd).normalize()
-  const side=normal.clone().cross(along).normalize(),up=along.clone().cross(side)
+  const at=k.spine[i]
+  if(i<22)left.getPoint(i/22,at)
+  else if(i>42)right.getPoint((i-42)/22,at)
+  else at.lerpVectors(gripStart,gripEnd,(i-22)/20)
+ }
+ const rows=[[],[]]
+ // Transport the flat face of the strap through the bend. Never
+ // choose a fresh perpendicular at a nearly vertical tangent.
+ const side=normal.clone().cross(k.spine[1].clone().sub(a)).normalize()
+ if(side.lengthSq()<.5)side.set(0,0,1)
+ for(let i=0;i<=runs;i++){
+  const at=k.spine[i],along=dir.subVectors(k.spine[Math.min(i+1,runs)],k.spine[Math.max(i-1,0)]).normalize()
+  side.addScaledVector(along,-side.dot(along)).normalize()
+  const up=along.clone().cross(side)
+  const rounded=taut*easeStep((Math.min(i,runs-i)-11)/10)
+  const w=.015-.003*rounded,h=.0045+.0075*rounded
+  const contact=1-.24*(c?.grasp||0)*easeStep((Math.min(i,runs-i)-21)/4)
+  const v=V()
   for(let j=0;j<n;j++){
-   const angle=tau*j/n,rounded=mid?taut:0
-   const x=(.015-.003*rounded)*Math.cos(angle),y=(.0045+.0075*rounded)*Math.sin(angle)
-   const v=at.clone().addScaledVector(side,x).addScaledVector(up,y)
-   const shade=(.73+.24*Math.sin(angle))*(mid?1:.73)
+   const angle=tau*j/n,s=Math.sin(angle)
+   v.copy(at).addScaledVector(side,w*Math.cos(angle)).addScaledVector(up,h*s)
+   const edge=Math.exp(-s*s*15),groove=Math.exp(-((s-.707)**2)*150)
+   const shade=(.92+.1*s-.37*edge-.23*groove)*contact*(.76+.24*easeStep(Math.min(i,runs-i)/8))
    position.setXYZ(i*n+j,v.x,v.y,v.z);color.setXYZ(i*n+j,shade,shade,shade)
   }
-  const here=[-1,1].map(s=>at.clone().addScaledVector(side,s*.0095).addScaledVector(up,.004+.004*taut))
-  if(prior)for(let j=0;j<2;j++){
-   dir.subVectors(here[j],prior[j])
-   const length=dir.length()
-   m.compose(prior[j].clone().lerp(here[j],.5),q.setFromUnitVectors(upAxis,dir.normalize()),V(1,length*.68,1))
-   seams.setMatrixAt(2*(i-1)+j,m)
-  }
-  prior=here
+  for(let j=0;j<2;j++)rows[j].push(at.clone().addScaledVector(side,(j?1:-1)*w*Math.SQRT1_2).addScaledVector(up,h*Math.SQRT1_2+.00022))
  }
+ // Space the stitches along the leather itself. A fixed count follows
+ // the same holes as the two legs flex.
+ let stitch=0
+ for(const row of rows){
+  const seam=new T.CatmullRomCurve3(row),count=pitch
+  for(let i=0;i<count;i++){
+   const start=seam.getPointAt((i+.14)/count),finish=seam.getPointAt((i+.86)/count)
+   dir.subVectors(finish,start)
+   const len=dir.length()
+   m.compose(start.lerp(finish,.5),q.setFromUnitVectors(upAxis,dir.normalize()),V(1,len,1))
+   seams.setMatrixAt(stitch++,m)
+  }
+ }
+ seams.count=stitch
  for(let i=0;i<2;i++){
-  ends[i].position.copy(i?b:a).addScaledVector(normal,.007)
+  ends[i].position.copy(i?b:a).addScaledVector(normal,.006)
   ends[i].rotation.z=pi/2
  }
  seams.instanceMatrix.needsUpdate=true
@@ -144927,9 +145086,12 @@ function carryView(l,u){
  const mid=V(1.858,1.383,1.042)
  mid.lerp(V(1.964,1.359,.76),phase(.30,.495))
  eye.lerp(mid,1-back).lerp(c.from.p,1-head)
- const release=phase(.298,.426)*(1-phase(.447,.60))
- standAt(eye.x,eye.y,eye.z,4.133+.36*release+(1-head)*Math.atan2(Math.sin(turn),Math.cos(turn))+(l.yaw-4.133)*back,
-  T.MathUtils.lerp(c.from.pitch,-1.01,head)-.169*back-.456*release+.826*phase(.316,.506)*(1-phase(.674,.89)))
+ // Follow the swing in a single turn. Keep the pitch shallow as the
+ // handle comes up to shoulder height, then look down at the cloth.
+ const swivel=.43*phase(.305,.529)+.57*phase(.557,.824)
+ const follow=phase(.287,.518)*(1-phase(.67,.914))
+ const yaw=4.133+(1-head)*Math.atan2(Math.sin(turn),Math.cos(turn))+(l.yaw-4.133)*swivel
+ standAt(eye.x,eye.y,eye.z,yaw,T.MathUtils.lerp(c.from.pitch,-1.01,head)-.169*back+.756*follow)
 }
 function carryStep(l,dt){
  const {carry:c,pad}=l
@@ -145014,7 +145176,9 @@ function elbowTrack(amount){
 }
 function reachLoop(l,wrist,orientation,pole,curl){
  const c=l.carry
- const dest=c.grip.clone().sub(V(0,-.06,-.094).applyQuaternion(c.q))
+ // Seat a 24 mm roll in the glove's palm. The same local datum is
+ // used throughout the turn and on the way back.
+ const dest=c.grip.clone().sub(V(0,-.035,-.079).applyQuaternion(c.q))
  wrist.lerp(dest,c.reach)
  wrist.z+=.119*Math.sin(pi*c.reach)
  wrist.y+=.081*Math.sin(c.reach*pi)
@@ -145024,6 +145188,9 @@ function reachLoop(l,wrist,orientation,pole,curl){
  const rest=l.brace.point.clone().sub(V(0,-.041,-.118).applyQuaternion(l.brace.q))
  wrist.lerp(rest,c.rest)
  wrist.y+=.096*Math.sin(c.rest*pi)
+ // Give the open fingers room to pass over the rolled edge.
+ const lift=easeStep((c.at-.774)/.046)*(1-easeStep((c.at-.867)/.074))
+ wrist.addScaledVector(V(0,1,0).applyQuaternion(c.q),.046*lift)
  orientation.slerp(l.brace.q,c.rest)
  c.target=wrist.clone()
  const shoulder=V(-.191,.474,-.024).applyQuaternion(explorer.chest.quaternion).add(explorer.chest.position)
@@ -145033,9 +145200,18 @@ function reachLoop(l,wrist,orientation,pole,curl){
 
 function foldLoopDigits(l){
  const c=l.carry,arm=explorer.limbs[0]
+ // Oppose the thumb on approach. Wrap each distal joint beyond
+ // the roll while its first phalanx bears on the near side.
+ const set=c.grasp*c.reach*(1-c.rest)
+ const thumb=easeStep((c.reach-.3)/.57)*(1-easeStep((c.rest-.16)/.47))
+ arm.thumb.rotation.x=T.MathUtils.lerp(arm.thumb.rotation.x,-.7935-.29*(1-c.grasp),thumb)
+ arm.thumb.rotation.y=T.MathUtils.lerp(arm.thumb.rotation.y,.127,thumb)
  for(const [i,finger] of arm.fingers.entries()){
-  const curl=T.MathUtils.lerp(.18,[.832,.871,.842,.657][i],c.grasp)
-  flexFinger(finger,-1,i,T.MathUtils.lerp(.30,T.MathUtils.lerp(curl,l.curls?.[i]??.16,c.rest),c.reach))
+  flexFinger(finger,-1,i,T.MathUtils.lerp(.30,T.MathUtils.lerp(.18,l.curls?.[i]??.16,c.rest),c.reach))
+  const root=[.8483,.8534,.8494,.5652][i],angle=[2.1528,2.339,2.1996,1.3743][i]
+  finger.finger.rotation.x=T.MathUtils.lerp(finger.finger.rotation.x,-root,set)
+  finger.finger.rotation.y*=1-set
+  finger.tip.rotation.x=T.MathUtils.lerp(finger.tip.rotation.x,root-angle,set)
  }
 }
 // Sample the same seat and wool cuts twice, under the seated explorer,
@@ -189039,7 +189215,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
