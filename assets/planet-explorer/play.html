@@ -111694,7 +111694,7 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
-  catchlightJob(),
+  catchlightJob(),boundJob(edit),
   muzzleJob(),
   windowPauseJob(),
   basketJob(edit),
@@ -126385,6 +126385,10 @@ function loom(print){
    life.roseRolls??={}
    if(life.roseRolls[index]==null){life.roseRolls[index]=rose.pet;persist()}
   }
+  if(portraitWeave(design)){
+   const rolls=life.lightRolls??=[]
+   if(!rolls.includes(index)){rolls.push(index);persist()}
+  }
   rememberWoundCloth(index,design)
   if(brushedMatch(plume,design.rows)){
    const saved=life.plumeRolls??=[]
@@ -126590,6 +126594,7 @@ function loom(print){
    return
   }
   changeFinish({finish:'hand',pattern:index,color:'#ffffff',rough:.95,away:false})
+  if(target==='aftPillow'&&lightCover(refit.parts[target]))return needleCommand('bandOpen')
   if(target===sundialID)return openSundial()
   if(mercerIndex(target)>=0)return openMercer(target)
   refitPanel()
@@ -126614,7 +126619,7 @@ function loom(print){
  '</div><div><div class="tiny">Cloth preview</div><canvas id="bolt" width="576" height="192"></canvas>'+
  (print?.wound?'<small>Wound by hand · '+esc(print.wound.name||'Thread')+' · Eight rows loaded. Undo restores your draft.</small>':'')+
  '<button class="sub" id="resetDyes" hidden>Use base weft on all rows</button>'+samples+'<button id="tailStripe" class="sub" hidden>Use tail stripes</button>'+stripePanel()+w.colors.map((col,i)=>'<label class="yarn">'+['Warp','Weft'][i]+'<input aria-label="'+['Warp','Weft'][i]+'" type="color" value="'+col+'" id="thread'+i+'"><span id="chips'+i+'">'+chips(i,palettes[0].swatches)+'</span>'+'</label>').join('')+
- '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="loomStays">Loom sleeves</option><option value="coatLiner">Pet brush case</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="lampShade">Floor lamp shade</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="frameMat">Picture border</option><option value="bookBack">Reading back</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="winterThrow">Winter diamonds · throw</option><option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="osier">Willow wraps</option><option value="ridge">Overhead arch inlay</option><option value="receiver">Survey radio grille</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
+ '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="portPillow">Window cushion</option><option value="aftPillow">Aft cushion</option><option value="loomStays">Loom sleeves</option><option value="coatLiner">Pet brush case</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="lampShade">Floor lamp shade</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="frameMat">Picture border</option><option value="bookBack">Reading back</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="winterThrow">Winter diamonds · throw</option><option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="osier">Willow wraps</option><option value="ridge">Overhead arch inlay</option><option value="receiver">Survey radio grille</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
  [...seatPanels.keys()].map((id,i)=>'<option value="'+id+'">Seat '+(i+1)+' · border</option>').join('')+'<option value="duvet">Bunk quilt</option><option value="pillows">Pillow · Aisle</option><option value="wallPillow">Pillow · Wall</option><option value="bedFold">Bunk sheet &amp; cuff</option><option value="starDrape">Starboard curtain</option><option value="portDrape">Port curtain</option>'+
  (save.rooms.includes('kitchen')?'<option value="kitchen:pull">Engrave galley handles</option>':'')+
  (save.rooms.includes('games')?'<option value="games:baize">Games table</option><option value="games:clubBrass">Engrave expedition handle</option>'+clubIDs.map((id,i)=>'<option value="'+id+'">'+['Left','Centre','Right'][i]+' arcade speaker</option>').join(''):'')+
@@ -126637,6 +126642,7 @@ function loom(print){
  if(save.rooms.includes('dome'))$('#loomTarget').insertAdjacentHTML('beforeend','<option value="'+sundialID+'">Window cushion · Observatory</option>'+mercerNames.map((name,i)=>'<option value="'+mercerId(i)+'">Settee · '+name+'</option>').join(''))
  if(save.rooms.includes('kitchen'))$('#loomTarget').insertAdjacentHTML('beforeend','<option value="enamelBand">Galley · Enamel band</option>')
  if(print?.pour!=null&&save.rooms.includes('kitchen'))$('#loomTarget').value='kitchen:tableLinen'
+ if(print?.bound)$('#loomTarget').value='aftPillow'
  if(print?.stay)$('#loomTarget').value='loomStays'
  if(print?.wool&&save.rooms.includes('lounge'))$('#loomTarget').value='woolEdge'
  if(print?.files&&save.rooms.includes('lounge'))$('#loomTarget').value='sofaFile'
@@ -127097,11 +127103,74 @@ const threadSettings=new WeakMap(),yarnGroups=new WeakMap()
 function clothFinish(v){
  return {threadLoft:v.threadLoft??62,threadTwist:v.threadTwist??46,threadSheen:v.threadSheen??38}
 }
+// One cut in millimetres drives the fold, both leather faces and the
+// front lock stitches. The pattern stays attached as the cushion moves.
+function bootCut(v){
+ return {rise:v.bootOn?(v.bootRise??133):0,bow:v.bootBow??18}
+}
+const bootLayers=new WeakMap()
+function dressBoot(m,v,pad){
+ let kit=bootLayers.get(m)
+ if(!kit){
+  kit={cut:{value:new T.Vector4()},dye:{value:new T.Color()}}
+  bootLayers.set(m,kit)
+  m.defines.CUSHION_BINDING=1
+ }
+ const {rise,bow}=bootCut(v)
+ kit.cut.value.set(574*pad.width,604*pad.height,rise,bow)
+ kit.dye.value.set(v.bootDye||'#78402c')
+}
+function bootShader(shader){
+ const kit=bootLayers.get(this)
+ if(!kit||!finishMaps.has('hide'))return
+ shader.uniforms.bindingCut=kit.cut
+ shader.uniforms.bindingDye=kit.dye
+ shader.uniforms.bindingSkin={value:finishMaps.get('hide')}
+ shader.vertexShader='varying vec2 bindingUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  bindingUV=vec2(uv.x,1.-uv.y);
+ `)
+ shader.fragmentShader=`
+ varying vec2 bindingUV;
+ uniform vec4 bindingCut;
+ uniform vec3 bindingDye;
+ uniform sampler2D bindingSkin;
+ `+shader.fragmentShader.replace('#include <lights_physical_fragment>',`
+  vec2 bindingMM=bindingUV*bindingCut.xy;
+  float underEdge=bindingCut.z+4.*bindingCut.w*bindingUV.x*(1.-bindingUV.x)-bindingMM.y;
+  float footprintMM=max(.06,.53*fwidth(underEdge));
+  vec2 skinUV=bindingMM/342.;
+  vec2 skinDx=dFdx(skinUV),skinDy=dFdy(skinUV);
+  vec3 dxBinding=dFdx(-vViewPosition),dyBinding=dFdy(-vViewPosition);
+  if(bindingCut.z>0. && underEdge>-6.-footprintMM){
+   vec4 leather=textureGrad(bindingSkin,skinUV,skinDx,skinDy);
+   float cutMix=smoothstep(-footprintMM,footprintMM,underEdge);
+   float rimLight=exp(-pow(abs(underEdge-1.7)/1.08,2.));
+   float seamOcclusion=exp(-pow(abs(underEdge+.7)/2.6,2.));
+   vec3 facing=bindingDye*clamp(.85+1.64*(leather.b-.68),.45,1.3);
+   diffuseColor.rgb=mix(diffuseColor.rgb,facing,cutMix)*(1.-.63*seamOcclusion+.48*rimLight);
+   #ifdef USE_COLOR
+    diffuseColor.rgb*=mix(vec3(1.),vColor.rgb,cutMix);
+   #endif
+   roughnessFactor=mix(roughnessFactor,.79+.59*(leather.a-.5)-.19*rimLight,cutMix);
+   vec3 txBinding=cross(dyBinding,nonPerturbedNormal);
+   vec3 tyBinding=cross(nonPerturbedNormal,dxBinding);
+   vec3 acrossSkin=txBinding*skinDx.x+tyBinding*skinDy.x;
+   vec3 upSkin=txBinding*skinDx.y+tyBinding*skinDy.y;
+   float normSkin=faceDirection*inversesqrt(max(1.e-20,max(dot(acrossSkin,acrossSkin),dot(upSkin,upSkin))));
+   vec2 bumpSkin=1.54*(leather.rg-.5)+vec2(0.,rimLight*.36);
+   vec3 nap=normalize(nonPerturbedNormal+normSkin*(acrossSkin*bumpSkin.x+upSkin*bumpSkin.y));
+   normal=normalize(mix(normal,nap,cutMix));
+  }
+  #include <lights_physical_fragment>
+ `)
+}
 function finishCushion(m,v,pad){
+ dressBoot(m,v,pad)
  if(m.normalMap?.name==='hide'){
   // Soft, unpolished hide on the loose covers. Keep the player's
   // roughness and the local finish from rubbing or oiling the leather.
-  if(v.rough==null&&!v.finish)m.roughness=.765
+  if(v.rough==null&&!v.finish)m.roughness=.84
   const kit=hideLayerFor(m)
   kit.cut.value.set(574*pad.width,604*pad.height)
   kit.guide.value.z=0
@@ -127111,7 +127180,7 @@ function finishCushion(m,v,pad){
  }
  const n=v.finish==='hand'&&m.bumpMap?.userData.threads
  if(!n){
-  if(m.onBeforeCompile===wovenCoverShader)m.onBeforeCompile=m.normalMap?mappedShader:T.Material.prototype.onBeforeCompile
+  m.onBeforeCompile=m.normalMap?mappedShader:bootShader
   return
  }
  if(!threadSettings.has(m))threadSettings.set(m,{value:new T.Vector4()})
@@ -127149,6 +127218,7 @@ function spunFilaments(){
  return strandTile
 }
 function wovenCoverShader(shader){
+ bootShader.call(this,shader)
  shader.uniforms.combedYarn={value:spunFilaments()}
  shader.uniforms.threadFinish=threadSettings.get(this)
  shader.uniforms.yarnGroup=yarnGroups.get(this)
@@ -142179,6 +142249,25 @@ function pillowSet(pad,v={}){
 function pillowFoot(pad){
  return pillowSet(pad,pad.style).footOut*.001
 }
+// Spread the small gathers in the stock cut across the backing. Keep
+// the edge coordinates intact. The two shells share one filtered cut
+// across every refit, even when the aft panel is reversed.
+const easedCuts=new WeakMap()
+function easedCut(attr,n){
+ if(easedCuts.has(attr))return easedCuts.get(attr)
+ const eased=new Float32Array(attr.count)
+ for(let k=0;k<attr.count;k++){
+  const col=k%(n+1),span=Math.min(9,col,n-col)
+  let x=0,w=0
+  for(let dx=-span;dx<=span;dx++){
+   const weight=Math.exp(-dx*dx/38)
+   x+=weight*attr.getX(k+dx);w+=weight
+  }
+  eased[k]=x/w
+ }
+ easedCuts.set(attr,eased)
+ return eased
+}
 function shapeScatter(pad,style,support="",paired=false){
  const {j,frame,faces,stock,width,height,piping,n}=pad
  const loft=style.loft??pad.loft,tuft=style.tuft??pad.tension
@@ -142186,7 +142275,9 @@ function shapeScatter(pad,style,support="",paired=false){
  const folds=coverFolds(pad,style)
  const {leftBox,rightBox,shoulderRoll,footOut,notch,tuckAt,tuckWidth,fillAcross,fillUp,fillSpread}=pillowSet(pad,style)
  const toe=footOut*.001
- const spin=style.spin||0,key=[loft,tuft,settle,spin,leftBox,rightBox,shoulderRoll,fillAcross,fillUp,fillSpread,footOut,notch,tuckAt,tuckWidth,support,JSON.stringify(folds)].join(':')
+ const hide=surfaceFamily(pad.id,style.finish)==='hide'
+ const band=bootCut(style)
+ const spin=style.spin||0,key=[hide,band.rise,band.bow,loft,tuft,settle,spin,leftBox,rightBox,shoulderRoll,fillAcross,fillUp,fillSpread,footOut,notch,tuckAt,tuckWidth,support,JSON.stringify(folds)].join(':')
  windBasketCord(pad,style)
  if(pad.shape===key)return
  pad.shape=key
@@ -142212,7 +142303,7 @@ function shapeScatter(pad,style,support="",paired=false){
  const stop=(v,t,r)=>v<t-r?v:t-r*Math.exp(-(v-t+r)/r)
  for(const [index,m] of faces.entries()){
   const g=m.geometry,base=(index?stock.lining:stock.face).attributes
-  const {position:p,color:t}=g.attributes
+  const {position:p,color:t}=g.attributes,eased=easedCut(base.position,n)
   for(let k=0;k<p.count;k++){
    const u=base.uv.getX(k)-.5,v=.5-base.uv.getY(k)
    const r=Math.hypot(u,v),w=Math.max(0,(1-4*u*u)*(1-4*v*v))
@@ -142255,7 +142346,14 @@ function shapeScatter(pad,style,support="",paired=false){
    // Reverse the cut on the aft cover while keeping the needle grid
    // and its saved UVs facing the same way on every cushion.
    const cut=j===2?k+n-2*(k%(n+1)):k
-   const h=base.position.getX(cut)*loft/.146+(index?-1:1)*tuck
+   const bound=band.rise>0
+   const joint=rise-.001*(band.rise+band.bow*flank)
+   const backing=bound?1-T.MathUtils.smoothstep(joint,-.012,.064):0
+   const stiff=hide?1:backing
+   const rest=base.position.getX(cut)
+   const easedHere=(.68+.29*stiff)*(1-T.MathUtils.smoothstep(rise,.12,.252))
+   const h=(rest+easedHere*(eased[cut]-rest))*loft/.146+(index?-1:1)*tuck
+   const binding=bound?(.0029*Math.exp(-(((joint+.016)/.014)**2))-.0037*Math.exp(-((joint/.009)**2)))*T.MathUtils.smoothstep(rim,0,.04):0
    const crease=.5-Math.abs(u)-(.053+.123*(.5-Math.abs(v))+.014*Math.sin(v*18+phase))
    const dart=Math.exp(-((crease/.026)**2))*Math.exp(-(((Math.abs(v)-.42)/.154)**2))
    const softness=settle*T.MathUtils.smoothstep(rim,0,.051)
@@ -142270,7 +142368,12 @@ function shapeScatter(pad,style,support="",paired=false){
    const bunch=Math.sin(61*pull+phase)+.46*Math.sin(107*pull-18*seam)
    const welt=Math.exp(-(((seam-.035)/.019)**2))
    const pinchRoll=T.MathUtils.smoothstep(seam,0,.064)*Math.exp(-seam*9)
-   const creases=pinchRoll*bunch*(.004+.017*Math.abs(grain))-.0036*welt
+   // Long bias folds start at the boxed ends. The stiff lower panel
+   // bridges the short gathers of the lighter cloth underneath.
+   const bias=(rise-.035-.29*across-.013*Math.sin(phase+u*8))/.019
+   const pullFold=(.006*Math.exp(-((bias+.98)**2))-.004*Math.exp(-bias*bias))*
+    T.MathUtils.smoothstep(rim,0,.06)*Math.exp(-((across/.162)**2))
+   const creases=pinchRoll*bunch*(.004+.017*Math.abs(grain))*(1-.91*easedHere-.13*stiff)-.0036*welt
    // Redistribute filling into the two shoulders, away from the
    // lower bulge. Short pressure folds fan out of each boxed corner.
    const rollAmount=shoulderRoll*.01
@@ -142281,7 +142384,7 @@ function shapeScatter(pad,style,support="",paired=false){
    const lip=Math.exp(-(((foldLine-.024)/.013)**2))
    const dartFold=T.MathUtils.smoothstep(rise,0,.037)*T.MathUtils.smoothstep(across,0,.021)
    const foldOut=returnFold*dartFold*(.43-.39*groove+.12*lip)
-   const crown=h*(1+.08*v*settle)+side*(shift+bank+foldOut+.79*creases+.008*w*w*settle)
+   const crown=h*(1+.08*v*settle)+side*(shift+bank+binding+pullFold+foldOut+.79*creases+.008*w*w*settle)
    const roll=toe*flank*Math.sin(pi*high)*(.058+.13*(1-high))
    const shape=side*(roll+.27*ridge*T.MathUtils.smoothstep(rim,0,.112)-Math.min(pinch,Math.abs(crown)*.49))
    const bow=(.016+.022*settle)*(1-.74*T.MathUtils.smoothstep(toe,.066,.185))*Math.sin(pi*high)*Math.exp(-((high-.37)**2)/.14)
@@ -142296,13 +142399,14 @@ function shapeScatter(pad,style,support="",paired=false){
    let wz=clamp(z*c-x*s,-edgeStop,edgeStop)
    if(squeeze)wz=pair.sign*stop(pair.sign*wz,edgeStop-squeeze,Math.min(.018,squeeze))
    p.setXYZ(k,wx*c-wz*s,wy,wx*s+wz*c)
-   const shade=base.color.getX(cut)*Math.exp(-4.4*pinch-1.6*dip)*(1-3.7*tuck)*(1-4.3*returnFold*groove*dartFold)*(1-.24*dart*softness)*(1-.26*welt-.075*pinchRoll*Math.max(0,-bunch))*(.57+.43*T.MathUtils.smoothstep(wy,floor,floor+.104))
+   const shade=base.color.getX(cut)*Math.exp(-4.4*pinch-1.6*dip)*(1-3.7*tuck)*(1-4.3*returnFold*groove*dartFold)*(1-.24*dart*softness)*(1-.26*welt-.075*(1-easedHere)*pinchRoll*Math.max(0,-bunch))*(.57+.43*T.MathUtils.smoothstep(wy,floor,floor+.104))
    t.setXYZ(k,shade,shade,shade)
   }
  }
  if(support){
   bedScatter(pad,settle,phase,leftBox,rightBox)
   if(sofaBacks.size===4)leanScatter(pad)
+  seatWelt(pad)
   cradleScatter(pad,settle)
   // The cover and lining share a sewn perimeter even where the
   // piping curls over a fold or touches the seat back.
@@ -142515,7 +142619,7 @@ function bedScatter(pad,settle,phase,leftBox,rightBox){
    // into the breast. Keep the welt itself on the measured support.
    const foot=(1-Math.exp(-gap/.025))*Math.exp(-gap/.146)
    const flatten=fullness*gap*.44*Math.exp(-((gap/.092)**2))
-   const pleat=.005*Math.sin(a*58+gap*23+phase+1.8*Math.sin(13*a))*Math.exp(-((gap/.093)**2))
+   const pleat=.0018*Math.sin(a*58+gap*23+phase+1.8*Math.sin(13*a))*Math.exp(-((gap/.093)**2))
    p.setY(k,edge[k%(n+1)]+delta+gap-flatten)
    // Spread across the depth of the seat. A local-X displacement on
    // a rotated pillow would push the tucked cloth outside its bay.
@@ -142525,7 +142629,7 @@ function bedScatter(pad,settle,phase,leftBox,rightBox){
    const lip=Math.exp(-(((d+.049)/.041)**2))
    const tuck=Math.exp(-((d/.012)**2))
    const bag=(.037*lip-.018*tuck)*ballast*(1-16*a**4)*T.MathUtils.smoothstep(gap,0,.045)
-   const rollOut=side*(fullness*(foot*(.025+pleat)-.012*wrinkle*T.MathUtils.smoothstep(gap,0,.03))+bag)
+   const rollOut=side*(fullness*(foot*(.025+pleat)-.006*wrinkle*T.MathUtils.smoothstep(gap,0,.03))+bag)
    p.setX(k,p.getX(k)+c*rollOut)
    p.setZ(k,p.getZ(k)+s*rollOut)
    const shade=t.getX(k)*(.43+.57*T.MathUtils.smoothstep(gap,.003,.091))*(1-.32*wrinkle*fullness)*(1-.38*ballast*tuck)
@@ -142534,6 +142638,41 @@ function bedScatter(pad,settle,phase,leftBox,rightBox){
  }
 }
 
+// The backrest can push a rotated insert sideways over a turned seat
+// edge or a hem. Recheck the sewn line after leaning. The deck grid
+// deliberately spans gaps, so use the rounded mesh at those edges.
+function seatWelt(pad){
+ const {faces,frame,n}=pad,edge=faces[1].geometry.attributes.position
+ const root=pad.j===2?throwRug:fittingsByName.get('throw').root
+ const ray=new T.Raycaster(V(),V(0,-1,0),0,1),point=V()
+ for(let i=1;i<n;i++){
+  point.fromBufferAttribute(edge,i).applyQuaternion(frame.quaternion).add(frame.position)
+  const {x,y,z}=point
+  const seat=sofaSeats[clamp(Math.round((z+.05)/1.225)+2,0,3)]
+  ray.ray.origin.set(x,1,z)
+  let top=deckOfSeat(x,z)
+  if(Math.abs(z-seat.position.z)>.505||Math.abs(x-seat.position.x)>.60){
+   seat.updateWorldMatrix(true,false)
+   top=ray.intersectObject(seat,false)[0]?.point.y??top
+  }
+  if(root.visible){
+   const sheet=root.userData.drape.sheet,g=sheet.geometry,full=g.drawRange
+   g.drawRange=clothBelow(g,x)
+   try{top=Math.max(top,ray.intersectObject(sheet,false)[0]?.point.y??0)}
+   finally{g.drawRange=full}
+  }
+  const contact=T.MathUtils.smoothstep(Math.min(i,n-i)/n,.035,.19)
+  const shift=contact*(top+.002-y)
+  if(Math.abs(shift)<.00035)continue
+  for(const face of faces){
+   const p=face.geometry.attributes.position
+   for(let j=0;j<8;j++){
+    const k=i+j*(n+1)
+    p.setY(k,p.getY(k)+shift*(1-T.MathUtils.smoothstep(j,0,8)))
+   }
+  }
+ }
+}
 // Sample the pressed cloth itself. The bottom panels spread on either
 // side of the welt, including across the near edge of a folded throw.
 function seatCloth(root){
@@ -143517,7 +143656,7 @@ function paintLeather(m,strokes=[],preview){
 }
 function cushionLeather(shader){
  const kit=hideLayerFor(this)
- mappedShader(shader)
+ mappedShader.call(this,shader)
  shader.uniforms.padGuide=kit.guide
  shader.uniforms.hideCutSize=kit.cut
  shader.uniforms.rubbedLeather={value:kit.mask}
@@ -144017,9 +144156,10 @@ function cornerFloss(pad,v){
 function syncNeedle(pad,v){
  if(pad.j===2&&!refit?.lap?.carry)dressLoop(pad)
  syncCupThread(pad,v)
+ for(const face of pad.faces)dressBoot(face.material,v,pad)
  const edit=refit?.id===pad.id?refit.needle:null
  const lines=v.stitches||[]
- const key=JSON.stringify([pad.shape,v.loopTint,v.welt,v.edge,v.teeth,v.boxThread,v.boxPitch,v.boxCross,lines,edit?.adjust||edit?.fold!=null?null:edit?.trail,edit?.progress,edit?.draft])
+ const key=JSON.stringify([pad.shape,v.bootSilk,v.loopTint,v.welt,v.edge,v.teeth,v.boxThread,v.boxPitch,v.boxCross,lines,edit?.adjust||edit?.fold!=null?null:edit?.trail,edit?.progress,edit?.draft])
  if(pad.last===key)return
  pad.last=key
  compassSilk(pad,lines)
@@ -144074,6 +144214,17 @@ function syncNeedle(pad,v){
      for(let k=0;k<steps;k++)dash(at((k+.04)/steps),at((k+.88)/steps),.00169,dye)
     }
    }
+  }
+ }
+ if(v.bootOn){
+  const {rise,bow}=bootCut(v)
+  const steps=Math.round(574*pad.width/7.4)
+  for(const depth of [5,12])for(let i=0;i<steps;i++){
+   const point=t=>{
+    const u=.045+.91*(i+t)/steps
+    return [u,(rise+4*bow*u*(1-u)-depth)/(604*pad.height)]
+   }
+   dash(point(0),point(.69),.00083,v.bootSilk||'#f6d79f',.00066)
   }
  }
  cornerFloss(pad,v)
@@ -144280,6 +144431,31 @@ function pocketJob(edit){
   tip:'Use at least 950 g. Bring the balance within 25 mm of centre, spread the filling to 175 mm or more and save.',
   actions:[id?['Fill the hem',edit(id,'weightOpen')]:['Restore cushion',edit('centrePillow')],['Hand loom',()=>loom()]]}
 }
+function portraitWeave(roll){
+ return life.lightBands?.length===32&&roll?.stripes?.some(row=>life.lightBands.every((dye,i)=>row[i]===dye))
+}
+function lightCover(v){
+ return v?.finish==='hand'&&(life.lightRolls?.includes(v.pattern)||portraitWeave(save.textiles[v.pattern]))
+}
+function boundPrize(){
+ const v=save.interiors?.aftPillow
+ if(life.jobs.includes('boundLight')||!v?.bootOn||v.away||!lightCover(v))return ''
+ life.jobs.push('boundLight')
+ save.loom.yarn++;save.loom.dye++
+ return 'Bound in light · 1 yarn + 1 dye'
+}
+function boundJob(edit){
+ const aft=save.interiors?.aftPillow
+ const weave=['Weave light stripes',()=>loom({catchlight:true,bound:true})]
+ const fit=aft?.away?['Restore cushion',edit('aftPillow')]:['Tailor the band',edit('aftPillow','bandOpen')]
+ return {id:'boundLight',name:'Bound in light',place:'Sofa · Aft cushion',prize:'1 yarn · 1 dye',
+  path:'M3 4Q12 7 21 4Q19 12 21 20Q12 18 3 20Q5 12 3 4ZM4 15Q12 11 20 15M7 16H8M11 15H13M16 16H17',
+  text:'Weave the light from a portrait into a cushion for the aft seat. Give the cloth a leather band to protect the lower edge.',
+  tip:!life.lightBands?'Dim a lamp below 40% beside one above 60%. Save lights, then return here to weave.':
+   lightCover(aft)?'Choose Fit band. Drag up to cut it higher or sideways for a curve. Save the cushion when it feels right.':
+   'Use light stripes at the loom. Keep a full row of stripes, weave for the aft cushion, then fit the band and save.',
+  actions:!life.lightBands?[['Portrait lights',openPortrait],fit]:lightCover(aft)?[fit,weave]:[weave,fit]}
+}
 function plumpCard(pad,v,e){
  const {parts,past}=refit,{id}=pad,view=e.plump
  const btn=(key,name,extra='')=>button('refit',name,'sub','data-cmd="'+key+'" '+extra)
@@ -144289,10 +144465,12 @@ function plumpCard(pad,v,e){
  const dial=(k,label,min,max,at,unit=' mm',step=1,factor=1)=>finishDial(k,label,min,max,step,at,factor,unit)
  const scroll=e.fresh?0:$('#shop.plumping .refitBody')?.scrollTop||0
  e.fresh=false
+ const band=e.band&&view!=='sofa'
  const weighted=e.weight&&view!=='sofa',pocket=hemPocket(pad,v)
  const filling=e.fill&&view!=='sofa',boxing=e.box&&view!=='sofa'
  const seam=view==='leftBox'||view==='rightBox'
  const hint=view==='sofa'?(pair.mate?'Drag to slide. Below 110 mm, Lean in curls this cushion towards its neighbour.':pad.j===2?'Drag to adjust the back support. Leave room for your shoulder.':'The full window seat is free. Restore the other cushion in Fabric & position to pair them.'):
+  band?(v.bootOn?'Drag up to raise the band. Slide right to arch it or left to dip it.':'Add a leather band around the base. You can unpick it and reuse your cut.'):
   weighted?'Drag down to add weight or up to lighten. Slide sideways to shift the beads.':
   seam?'Pull up to deepen this tuck. Drag down to release it.':
   boxing?'Drag up on either half to tuck that corner. Drag down to release.':
@@ -144302,11 +144480,14 @@ function plumpCard(pad,v,e){
  card('Shape · '+pad.label,'<div class="refitNav">'+chairs+'</div>'+
   '<div class="refitBody"><div class="refitNav">'+['front','side','sofa'].map((key,i)=>toggle('plumpView',['Front','Side','Sofa'][i],view===key&&!framingPair(),'data-view="'+key+'"')).join('')+
    (pair.mate?toggle('plumpView','Pair',!!framingPair(),'data-view="pair"'):'')+'</div>'+
-  (view==='sofa'?'':'<div class="refitNav">'+toggle('plumpPinch','Pinch',!filling&&!boxing&&!weighted)+toggle('plumpFill','Filling',filling)+toggle('plumpBox','Corners',boxing)+toggle('plumpWeight','Weight',weighted)+'</div>')+
+  (view==='sofa'?'':'<div class="refitNav">'+toggle('plumpPinch','Pinch',!filling&&!boxing&&!weighted&&!band)+toggle('plumpFill','Filling',filling)+toggle('plumpBox','Corners',boxing)+toggle('plumpWeight','Weight',weighted)+toggle('plumpBand','Band',band)+'</div>')+
   '<small id="plumpHint" role="status">'+hint+'</small>'+
   (view==='sofa'?'<div class="refitNav">'+(pair.mate?btn('swapPair','Swap sides'):'')+toggle('day','Day',!cabinEvening())+toggle('evening','Evening',cabinEvening())+'</div>'+
    (pair.mate?dial('cushionGap','Space between',0,pair.room,pair.gap)+dial('leanIn','Lean in',0,100,v.leanIn??65,'%'):''):'')+
-  (weighted?'<div class="refitNav">'+toggle('plumpView','Base',view==='base','data-view="base"')+toggle('day','Day',!cabinEvening())+toggle('evening','Evening',cabinEvening())+'</div>'+
+  (band?'<div class="refitNav">'+btn('fitBand',v.bootOn?'Unpick band':'Fit band')+toggle('plumpView','Base',view==='base','data-view="base"')+toggle('day','Day',!cabinEvening())+toggle('evening','Evening',cabinEvening())+'</div>'+
+   (v.bootOn?'<div class="refitNav boxCord"><label>Leather <input id="bootDye" type="color" value="'+(v.bootDye||'#78402c')+'"></label><label>Thread <input id="bootSilk" type="color" value="'+(v.bootSilk||'#f6d79f')+'"></label></div>'+
+    dial('bootRise','Height',91,183,v.bootRise??133)+dial('bootBow','Curve',-35,45,v.bootBow??18):''):
+   weighted?'<div class="refitNav">'+toggle('plumpView','Base',view==='base','data-view="base"')+toggle('day','Day',!cabinEvening())+toggle('evening','Evening',cabinEvening())+'</div>'+
    dial('pellets','Beads',0,1600,pocket.pellets,' g',10)+dial('pocketBias','Balance',-130,130,pocket.pocketBias)+dial('pocketWidth','Spread',90,240,pocket.pocketWidth)+
    '<small>Zero balance centres the weight. Negative values shift it left.</small>':
    boxing?'<div class="refitNav">'+toggle('plumpView','Left detail',view==='leftBox','data-view="leftBox"')+toggle('plumpView','Right detail',view==='rightBox','data-view="rightBox"')+'</div>'+
@@ -144337,6 +144518,13 @@ function plumpCard(pad,v,e){
    const order=scatterPlan(pad,parts).sign>0?pad:pair.mate
    $('#fitNote').textContent=life.jobs.includes('nook')?'Side by side complete.':nookProgress(parts)?'Save for 1 yarn and 1 dye.':
     (order.j===1?'Linen left ✓':'Swap Linen to the left')+' · Space ≤30 mm'
+   return
+  }
+  if(band){
+   const fitted=parts[id]?.bootOn
+   $('#fitNote').textContent=id==='aftPillow'&&lightCover(parts[id])&&!life.jobs.includes('boundLight')?
+    fitted?'Save for 1 yarn and 1 dye.':'Fit the band to finish Bound in light.':
+    fitted?'Two rows of lock stitches follow your cut.':'The cover stays in place.'
    return
   }
   if(weighted){
@@ -144396,6 +144584,13 @@ function plumpCard(pad,v,e){
   progress()
  }
  e.apply=apply
+ if(band)for(const key of ['bootDye','bootSilk']){
+  const input=$('#'+key)
+  if(!input)continue
+  let group={}
+  input.oninput=()=>apply({[key]:input.value},group)
+  input.onchange=()=>{input.oninput();group={}}
+ }
  const thread=$('#boxThread')
  if(thread){
   const group={}
@@ -144461,6 +144656,12 @@ function pillowGrip(event,phase){
   const r=picker.ray
   const z=r.origin.z+(g.point.x-r.origin.x)*r.direction.z/r.direction.x
   e.apply({pos:Math.round((g.start+z-g.point.z)*1000)/1000},g)
+ }else if(e.band){
+  const v=refit.parts[refit.id]
+  if(!v?.bootOn)return
+  g.original??=bootCut(v)
+  e.apply({bootRise:clamp(Math.round(g.original.rise-dy*g.scale*1000),91,183),
+   bootBow:clamp(Math.round(g.original.bow+dx*g.scale*420),-35,45)},g)
  }else if(e.weight){
   g.original??=hemPocket(scatters.get(refit.id),refit.parts[refit.id])
   e.apply({pellets:clamp(Math.round((g.original.pellets+dy*g.scale*5600)/10)*10,0,1600),
@@ -144836,6 +145037,16 @@ function needleCommand(cmd,el){
   needleCard()
   return true
  }
+ if(e?.plump&&cmd==='fitBand'){
+  e.apply({bootOn:!v.bootOn},{})
+  needleCard()
+  return true
+ }
+ if(cmd==='bandOpen'&&!v.away){
+  startNeedle(pad,null,false,false,'base')
+  needleCommand('plumpBand')
+  return true
+ }
  if(cmd==='weightOpen'&&!v.away){
   startNeedle(pad,null,false,false,'front')
   needleCommand('plumpWeight')
@@ -144861,9 +145072,10 @@ function needleCommand(cmd,el){
   needleCard()
   return true
  }
- if(e?.plump&&['plumpFill','plumpPinch','plumpBox','plumpWeight'].includes(cmd)){
+ if(e?.plump&&['plumpFill','plumpPinch','plumpBox','plumpWeight','plumpBand'].includes(cmd)){
+  e.band=cmd==='plumpBand'
   e.weight=cmd==='plumpWeight'
-  if(e.weight)e.plump='base'
+  if(e.weight||e.band)e.plump='base'
   else if(e.plump==='base')e.plump='front'
   if(e.box&&cmd!=='plumpBox'&&['leftBox','rightBox'].includes(e.plump))e.plump='front'
   e.fill=cmd==='plumpFill';e.box=cmd==='plumpBox';e.fresh=true
@@ -185956,6 +186168,7 @@ function surfaceFamily(id,family){
  return (family?{timber:'timber',hide:'hide',linen:'linen',hand:'linen',twill:'linen'}[family]:originalScans[id]||wing[id.split(':')[1]])||''
 }
 function mappedShader(shader){
+ if(this?.defines?.CUSHION_BINDING)bootShader.call(this,shader)
  // One filtered lookup for all four channels. Three supplies tangents, shadows,
  // environment reflections and the remaining standard material calculations.
  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
@@ -191452,7 +191665,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
