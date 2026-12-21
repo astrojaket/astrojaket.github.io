@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "185b337637290e68923203a53db88907b6a657db0661013929dab47ed0a48492",
+    "title": "Clearer in motion",
+    "note": "Fine lettering, book spines and upholstery keep more detail as you walk. You can adjust sharpness separately from the resolution of the moving view. Turning towards the desk also skips a hidden galley reflection that could interrupt your stride.",
+    "tip": "In the cabin, tap the question mark and choose Cabin view → Walking. Try Walk scale at 85% and Sharpness at 65%. Turn Sharpness down if thin lines shimmer. Choose Standing to compare, then Save. At 100% scale the game already draws at full resolution.",
+    "alt": "A view down the ship’s aisle at walking height, with a tabby on the sofa, a lit desk and Saturn beyond the window garden.",
+    "date": "2026-12-21",
+    "build": "185b33763729",
+    "number": 351,
+    "mb": 50.2,
+    "image": "185b33763729.jpg"
+  },
+  {
     "sha256": "0a253d041b0099f1b6cc90a409ed8039717f9e7239efab401cb295f1deecc738",
     "title": "A sunny corner",
     "note": "Set a side table by the window, choose a close view of your cup or reading seat and steer the light onto it. Watch the shadows soften across wood and cloth as you tune the beam. Your bedroom curtains now stay in place during the light preview.",

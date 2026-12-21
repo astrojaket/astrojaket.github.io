@@ -3418,6 +3418,10 @@ body.shoot:has(#finder.tripod)::after{
 .viewTune .heading{margin-bottom:12px}
 .viewTune h2{font-size:23px}
 .viewTune .viewSwitch,.viewButtons{display:flex;gap:6px}
+.walkFocus{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.walkFocus .viewDial{min-width:0;font-size:12px}
+.walkFocus input{min-width:0}
+.walkFocus label:has(:disabled){opacity:.61}
 .paneQuality{margin:13px 0 0;min-width:0;border:0;padding:0}
 .paneQuality legend{margin-bottom:7px;padding:0;font-size:13px;font-weight:600}
 .viewTune button:not(.close){flex:1;min-width:0;justify-content:center;padding:7px;min-height:36px;font-size:13px}
@@ -68461,10 +68465,47 @@ function getSingularSetter( type ) {
 }
 
 
+// Planet Explorer: many fittings use one program with different materials
+// but identical light and shadow arrays. Remember the last submitted values
+// per program location, just like the single-vector setters. Keep our own
+// copy because both the lighting buffers and flatten() scratch are mutable.
+function matchingArray( uniform, data ) {
+
+	if ( ! ( data instanceof Float32Array || data instanceof Uint32Array ) ) {
+
+		uniform.cache = [];
+		return false;
+
+	}
+
+	const last = uniform.cache;
+	if ( last.length !== data.length || last.constructor !== data.constructor ) {
+
+		uniform.cache = data.slice();
+		return false;
+
+	}
+
+	for ( let i = 0; i < data.length; i ++ ) {
+
+		if ( ! Object.is( last[ i ], data[ i ] ) ) {
+
+			last.set( data );
+			return false;
+
+		}
+
+	}
+
+	return true;
+
+}
+
 // Array of scalars
 
 function setValueV1fArray( gl, v ) {
 
+	if ( matchingArray( this, v ) ) return;
 	gl.uniform1fv( this.addr, v );
 
 }
@@ -68475,6 +68516,7 @@ function setValueV2fArray( gl, v ) {
 
 	const data = flatten( v, this.size, 2 );
 
+	if ( matchingArray( this, data ) ) return;
 	gl.uniform2fv( this.addr, data );
 
 }
@@ -68483,6 +68525,7 @@ function setValueV3fArray( gl, v ) {
 
 	const data = flatten( v, this.size, 3 );
 
+	if ( matchingArray( this, data ) ) return;
 	gl.uniform3fv( this.addr, data );
 
 }
@@ -68491,6 +68534,7 @@ function setValueV4fArray( gl, v ) {
 
 	const data = flatten( v, this.size, 4 );
 
+	if ( matchingArray( this, data ) ) return;
 	gl.uniform4fv( this.addr, data );
 
 }
@@ -68573,6 +68617,7 @@ function setValueV3uiArray( gl, v ) {
 
 function setValueV4uiArray( gl, v ) {
 
+	if ( matchingArray( this, v ) ) return;
 	gl.uniform4uiv( this.addr, v );
 
 }
@@ -79837,6 +79882,10 @@ class WebGLRenderer {
 
 			projectObject( scene, camera, 0, _this.sortObjects );
 
+			// Planet Explorer: pad the already projected point lights before
+			// building the shader lists, without traversing the scene again.
+			if ( scene.onProjectedLights ) scene.onProjectedLights( _this, scene, camera, currentRenderState.state.lightsArray );
+
 			currentRenderList.finish();
 
 			if ( _this.sortObjects === true ) {
@@ -83156,6 +83205,11 @@ function deskMirror(dining=false,rinse=false){
   cabinEye.updateMatrixWorld()
   frustum.setFromProjectionMatrix(view.multiplyMatrices(cabinEye.projectionMatrix,cabinEye.matrixWorldInverse))
   if(!frustum.intersectsBox(bounds))return
+  // A near galley can lie inside the lens but behind the solid command
+  // wall. Apply the same doorway test that hides the receiving surface
+  // before linking or drawing its reflected room. A view through the
+  // open hatch still sees the original glossy top and the damp stone.
+  if((dining||rinse)&&beyondJamb(cabinEye)?.(slab))return
   // Reuse a still view briefly. Editing and hand motion need immediate feedback.
   const now=performance.now()
   if(!gesture&&!refit&&!draft&&now-last<100&&lastView.equals(view)){
@@ -178986,6 +179040,22 @@ function reflectPicture(){
    return !view.intersectsSphere(sphere)
   }
  }
+ // This glass sits against the command room's starboard wall. Its
+ // virtual eye is *outside* that wall, so testing the virtual eye as
+ // a visitor to the adjacent room would open the wrong doors. Every
+ // ray starts at this pane, forward of the gallery. A straight ray
+ // cannot leave through the aft opening then turn into a forward bay.
+ // Keep the opposite hatches and all lamps in the lighting solution.
+ if(!vista&&c.z+halfW<foreDoor-.2&&(save.rooms.length||staging)){
+  const crop=hidden
+  hidden=m=>{
+   if(crop?.(m))return true
+   for(let o=m.parent;o&&o!==deck;o=o.parent){
+    if(o.userData.bay)return o.position.z===foreDoor
+   }
+   return false
+  }
+ }
  cam.position.set(c.x+side*d,p.y,p.z);cam.rotation.y=side*pi/2
  cam.near=d+.004;cam.far=d+11
  const k=cam.near/d,x=side*(p.z-c.z),y=c.y-p.y
@@ -207646,7 +207716,7 @@ function drawFittings(cam,hidden,screened,target=reflected){
  coatProjection(cam,focal)
  const shadow=roomCover.shadow,setTarget=renderer.setRenderTarget
  const previous=cam.screenedByDoor
- const early=cam===cabinEye&&(hidden||screened)?doorScreen(hidden,screened):null
+ const early=(cam===cabinEye||cam===wallGlazing?.cam)&&(hidden||screened)?doorScreen(hidden,screened):null
  const cache=cam===cabinEye&&walkDepth(shadow)&&shadow.autoUpdate&&shadow.map&&
   (freeView()||gesture?.kind==='roomWalk')&&renderer.shadowMap.autoUpdate
  let pending=false
@@ -207975,7 +208045,7 @@ function tendBayFinishes(){
  const target=renderer.getRenderTarget(),programs=renderer.info.programs
  try{
   renderer.setRenderTarget(wideGlass)
-  deck.onBeforeRender(renderer,deck,cabinEye)
+  deck.onProjectedLights(renderer,deck,cabinEye)
   const begin=programs.length,end=begin+4
   renderer.compile({
    traverseVisible(){},
@@ -208037,7 +208107,7 @@ async function prepareDeckPrograms(firstPaint){
  }
  const parallel=renderer.extensions.has('KHR_parallel_shader_compile')
  if(!parallel)await firstPaint
- deck.onBeforeRender(renderer,deck,cabinEye)
+ deck.onProjectedLights(renderer,deck,cabinEye)
  for(let i=0;i<parts.length;){
   const target=renderer.getRenderTarget()
   try{
@@ -208256,7 +208326,7 @@ function prepareWingGlass(p){
   if(suit)showSurveyKit(true)
   renderer.setRenderTarget(wideGlass)
   prepareReflectionPose()
-  deck.onBeforeRender(renderer,deck,cam)
+  deck.onProjectedLights(renderer,deck,cam)
   const subset={
    traverseVisible(){},
    traverse(prepare){
@@ -208553,23 +208623,35 @@ function keepCabinLights(){
  // On smaller devices grow to fit only the lights currently needed.
  const lamps=[]
  let capacity=renderer.capabilities.maxFragmentUniforms>=512?48:32
- deck.onBeforeRender=(renderer,scene,camera)=>{
-  // Record where the reserve occurs, even on frames that use no
-  // spare slots. New room lamps can be installed on either side.
-  let gap=0
+ deck.onProjectedLights=(renderer,scene,camera,projected)=>{
   lamps.length=0
-  spares.visible=true
-  scene.traverseVisible(m=>{
-   if(m===spares)gap=lamps.length
-   if(m.isPointLight&&m.parent!==spares&&camera.layers.test(m.layers))lamps.push(m)
-  })
+  if(projected){
+   // Remove only last frame's dark slots. The lights seen by this
+   // camera are already ordered and filtered for layers and parents.
+   let n=0
+   for(const light of projected){
+    if(light.parent===spares)continue
+    projected[n++]=light
+    if(light.isPointLight)lamps.push(light)
+   }
+   projected.length=n
+  }else{
+   // Shader warm-up has no render list. It needs the right total,
+   // but never samples the lamp mask.
+   scene.traverseVisible(m=>{
+    if(m.isPointLight&&m.parent!==spares&&camera.layers.test(m.layers))lamps.push(m)
+   })
+  }
   const count=lamps.length
   if(count>capacity)capacity=4*Math.ceil(count/4)
   const needed=capacity-count
   while(spares.children.length<needed)spares.add(new T.PointLight(0xffffff,0,1))
   for(let i=0;i<spares.children.length;i++)spares.children[i].visible=i<needed
   spares.visible=needed>0
-  indexLamps(lamps,gap,needed)
+  if(projected){
+   for(let i=0;i<needed;i++)projected.push(spares.children[i])
+   indexLamps(lamps,count,needed)
+  }
  }
 }
 // One pendant stays visible through each facing doorway. Hand its flux
@@ -237040,7 +237122,7 @@ function pickBlock(e){
 
 // View preferences are separate from workshop optics and the finder.
 // The draft lives on its panel and vanishes on any exit without Save.
-const viewStock={angle:0,sway:100,smooth:100,walking:85,glass:1,fineFur:false}
+const viewStock={angle:0,sway:100,smooth:100,sharpness:65,walking:85,glass:1,fineFur:false}
 function freeView(){
  return mode==='cabin'&&!resting&&!gesture&&!finder&&!scopeView&&!$('#shop:not(.finishWalk)')&&!seatPose
 }
@@ -237052,6 +237134,7 @@ function cabinDisplay(){
  return {
   angle:free?clamp(source.angle??0,-12,12):0,
   scale:moving?clamp(source.walking??85,70,100)*.01:1,
+  sharpness:clamp(source.sharpness??65,0,100)*.01,
   smooth:clamp(source.smooth??100,0,100)*.01,
   sway:free?clamp(source.sway??100,0,100)*.01:1,
   glass:[0,1,2].includes(source.glass)?source.glass:1,
@@ -237066,7 +237149,7 @@ function cabinViewPanel(){
  openPanel('viewTune','Cabin view','Aster  /  Display',
   '<div class="viewSwitch"><button class="sub" id="stillTest">Standing</button><button class="sub" id="walkTest">Walking</button></div>'+
   slider('angle','Field of view',-12,12,1)+slider('smooth','Edge smoothing',0,100,5)+
-  slider('walking','Walking detail',70,100,5)+slider('sway','Head movement',0,100,5)+
+  '<div class="walkFocus">'+slider('walking','Walk scale',70,100,5)+slider('sharpness','Sharpness',0,100,5)+'</div>'+slider('sway','Head movement',0,100,5)+
   '<fieldset class="paneQuality"><legend>Forward window reflections</legend><div class="viewSwitch">'+
    ['Smooth','Balanced','Fine'].map((title,i)=>'<button class="sub" data-window="'+i+'">'+title+'</button>').join('')+
   '</div></fieldset><fieldset class="paneQuality"><legend>Companion fur</legend><div class="viewSwitch">'+
@@ -237087,17 +237170,18 @@ function cabinViewPanel(){
   coats.forEach(button=>button.setAttribute('aria-pressed',String((button.dataset.fur==='fine')===draft.fineFur)))
   panes.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===draft.glass)))
   const base=innerWidth<innerHeight?84:68
-  for(const key of ['angle','smooth','walking','sway']){
+  for(const key of ['angle','smooth','walking','sharpness','sway']){
    const input=$('#view-'+key)
    input.value=draft[key]
    const value=key==='angle'?base+draft.angle+'°':key==='sway'&&reduced?'Off':draft[key]+'%'
    input.previousElementSibling.value=value
    input.setAttribute('aria-valuetext',value)
   }
+  $('#view-sharpness').disabled=draft.walking===100
   el.animateStride=el.walk&&!reduced&&draft.sway>0
   $('#stillTest').setAttribute('aria-pressed',String(!el.walk))
   $('#walkTest').setAttribute('aria-pressed',String(el.walk))
-  $('#viewHint').textContent=reduced?'Reduced motion is on. Head movement stays off.':el.walk?'Previewing your stride in place. Lower walking detail for faster drawing.':'Full resolution at rest. Use Walking to preview your stride and resolution.'
+  $('#viewHint').textContent=reduced?'Reduced motion is on. Head movement stays off.':el.walk?'Previewing your stride. Lower Walk scale for speed or raise Sharpness for detail.':'Full resolution at rest. Choose Walking to preview motion, scale and sharpness.'
   redraw=true
  }
  el.refresh=paint
@@ -237110,12 +237194,13 @@ function cabinViewPanel(){
    'Fine doubles reflection width and height. It can slow movement.'
   ][i]
  })
- for(const key of ['angle','smooth','walking','sway']){
+ for(const key of ['angle','smooth','walking','sharpness','sway']){
   const input=$('#view-'+key)
   input.oninput=()=>{
    draft[key]=+input.value
-   if(key==='walking'||key==='sway')el.walk=true
+   if(['walking','sway','sharpness'].includes(key))el.walk=true
    paint()
+   if(key==='sharpness'||key==='walking')$('#viewHint').textContent=draft.walking===100?'Full resolution while walking. Sharpness applies below 100%.':'Walking only · Lower resolution for speed. Raise sharpness to bring out grain and lettering.'
   }
  }
  $('#stillTest').onclick=()=>{el.walk=false;paint()}
@@ -237267,14 +237352,14 @@ function cabinTones(){
 // the current exposure only, so an animal or glove cannot leave a trail.
 function cabinEdges(quad,vertexShader,cam,px){
  const plate=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
- const screen=new T.Scene(),gain={value:1},footprint={value:0}
+ const screen=new T.Scene(),gain={value:1},footprint={value:0},clarity={value:0}
  const ink=new T.ShaderMaterial({
   transparent:true,premultipliedAlpha:true,depthTest:false,depthWrite:false,
-  uniforms:{shot:{value:plate.texture},px,gain,footprint},vertexShader,
+  uniforms:{shot:{value:plate.texture},px,gain,footprint,clarity},vertexShader,
   fragmentShader:`
   uniform sampler2D shot;
   uniform vec2 px;
-  uniform float gain,footprint;
+  uniform float gain,footprint,clarity;
   varying vec2 st;
   float light(vec4 c){return dot(c.rgb,vec3(.25,.65,.10));}
   void main(){
@@ -237290,6 +237375,27 @@ function cabinEdges(quad,vertexShader,cam,px){
    vec4 delta=vec4(light(l),light(r),light(d),light(u))-center;
    vec2 contrast=max(abs(delta.xz),abs(delta.yw));
    float peak=max(contrast.x,contrast.y);
+   // Linear enlargement loses most detail halfway between source
+   // samples. Restore curvature along each axis according to that
+   // fractional offset, reusing the edge pass's four existing taps.
+   // Back off at the bright rim of the window and on fine stripes.
+   vec3 lift=vec3(0.);
+   if(clarity>0.&&peak>.004){
+    vec2 phase=fract(st/px-.5);
+    vec2 spread=phase*(1.-phase);
+    // A thin highlight or a dark groove has both neighbours on
+    // the same side of the centre. Amplifying it would make small
+    // camera movements flicker. Weaken only its crosswise axis.
+    vec2 ridge=min(abs(delta.xz),abs(delta.yw))*step(vec2(0.),delta.xz*delta.yw);
+    spread*=1.-smoothstep(vec2(.004),vec2(.039),ridge);
+    vec3 bend=spread.x*(2.*c.rgb-l.rgb-r.rgb)+spread.y*(2.*c.rgb-d.rgb-u.rgb);
+    float limit=mix(.054,.008,smoothstep(.14,.46,peak));
+    vec3 low=min(min(l.rgb,r.rgb),min(d.rgb,u.rgb));
+    vec3 high=max(max(l.rgb,r.rgb),max(d.rgb,u.rgb));
+    vec3 room=min(vec3(limit),.32*(high-low)+.006);
+    lift=clarity*clamp(.91*bend,-room,room);
+    gl_FragColor.rgb=clamp(c.rgb+lift,0.,1.);
+   }
    if(peak<.045)return;
    vec4 a=textureLod(shot,st-x-y,0.),b=textureLod(shot,st+x-y,0.);
    vec4 e=textureLod(shot,st-x+y,0.),f=textureLod(shot,st+x+y,0.);
@@ -237320,12 +237426,14 @@ function cabinEdges(quad,vertexShader,cam,px){
    // With fewer samples per degree, very fine repeating details
    // can switch phase between steps. Widen the filter on those edges.
    value=mix(value,mean,footprint);
-   gl_FragColor.rgb=mix(c.rgb,value,gain*smoothstep(.045,.15,peak));
+   vec3 smoothed=mix(c.rgb,value,gain*smoothstep(.045,.15,peak));
+   gl_FragColor.rgb=clamp(smoothed+lift*(1.-gain*single*grain),0.,1.);
   }`
  })
  screen.add(new T.Mesh(quad,ink))
- return (scene,size,strength,scale)=>{
-  if(!strength){
+ return (scene,size,strength,scale,sharpness)=>{
+  clarity.value=scale<1?sharpness:0
+  if(!strength&&!clarity.value){
    renderer.setRenderTarget(null);renderer.setClearColor(0,1);renderer.render(scene,cam)
    return
   }
@@ -238036,7 +238144,7 @@ function cabinPass(windowFill,skyFill){
   renderer.setRenderTarget(spread);renderer.render(highlights,cam)
   scatterHighlights()
   renderer.setRenderTarget(ambient);renderer.render(shading,cam)
-  present(scene,size,finder||cabinEye.view?.enabled||gesture?.kind==='pluck'?0:display.smooth,display.scale)
+  present(scene,size,finder||cabinEye.view?.enabled||gesture?.kind==='pluck'?0:display.smooth,display.scale,display.sharpness)
   if(finder?.focus){readFocus();focusPass(finder.focus)}
   else if(gesture?.kind==='pluck'&&gesture.look>.06)focusPass(clippingFocus(gesture))
  }
@@ -241063,26 +241171,27 @@ function flexSleeve(l){
  const ch=Math.cos(h),sh=Math.sin(h),clearance=ch*.93
  const scale=Math.hypot(dir.x,dir.z)
  const ax=scale>1e-7?dir.x/scale:1,az=scale>1e-7?dir.z/scale:0
- const side=V(),along=V()
  for(const {object,rows,sign,shift,rest} of l.panels){
   const {position:p,color,normal}=object.geometry.attributes
-  const a=rest.position
+  const a=rest.position.array,base=rest.color.array
+  const v=p.array,n=normal.array,dye=color.array
   for(const {start,d} of rows){
    const t=Math.min(1,d/.137)
    const spread=1-t*(1.5-.5*t*t)
    const angle=h*spread,cs=Math.cos(angle),sn=Math.sin(angle)
    const pinch=sh*spread,insideTurn=Math.sin(h-angle),fade=1-T.MathUtils.smoothstep(d,.168,.203)
-   for(let i=start;i<=start+80;i++){
-    const x=a.getX(i),z=a.getZ(i),inside=x*ax+z*az
+   const wave=1.5*Math.sin(41*d),pin=Math.min(1,65*d),tension=sh*Math.min(1,d*45)*fade
+   for(let i=start*3;i<start*3+243;i+=3){
+    const x=a[i],z=a[i+2],inside=x*ax+z*az
     const cross=(z*ax-x*az)/.07
     const weight=clamp((inside+.02)/.088,0,1)
     // Pinched diagonal ripples dissipate at the elbow binding. Keep
     // every point of the outside rim on the same side of the joint.
-    const ripple=Math.sin(189*d+sign*2.8*cross+1.5*Math.sin(41*d))
-    const pleat=pinch*weight*Math.min(1,65*d)
+    const ripple=Math.sin(189*d+sign*2.8*cross+wave)
+    const pleat=pinch*weight*pin
     // A taut outer seam fans into shallow diagonal tucks at the
     // sides of the elbow. Pin the folded edge and fade into the cuff.
-    const tuck=sh*Math.min(1,d*45)*fade*cross*cross
+    const tuck=tension*cross*cross
     const crease=Math.sin(119*d+sign*(3.7*weight+2.8*cross)+1.2*Math.sin(52*d+cross))
     const fold=crease*(.58+.42*crease)-.36
     const ease=pleat*(.0058*ripple-.005)+tuck*.0046*fold
@@ -241092,9 +241201,9 @@ function flexSleeve(l){
     // penetration along the common normal at the elbow, not the bone.
     const relief=Math.max(0,w*insideTurn-d*clearance)*fade
     const push=w*(cs-1)-relief*sh
-    p.setXYZ(i,x*r+ax*push,sign*(d+w*sn+relief*ch)-shift,z*r+az*push)
-    const shade=rest.color.getX(i)*(1-pinch*weight*(.38-.19*ripple)+tuck*.235*fold)
-    color.setXYZ(i,shade,shade,shade)
+    v[i]=x*r+ax*push;v[i+1]=sign*(d+w*sn+relief*ch)-shift;v[i+2]=z*r+az*push
+    const shade=base[i]*(1-pinch*weight*(.38-.19*ripple)+tuck*.235*fold)
+    dye[i]=dye[i+1]=dye[i+2]=shade
    }
   }
   // Centred differences keep the duplicated UV seam smooth. Indices run
@@ -241102,11 +241211,13 @@ function flexSleeve(l){
   for(const {start} of rows){
    const low=start?start-81:start,high=start+81<p.count?start+81:start
    for(let j=0;j<80;j++){
-    const i=start+j
-    along.fromBufferAttribute(p,high+j).sub(side.fromBufferAttribute(p,low+j))
-    side.fromBufferAttribute(p,j===79?start:i+1).sub(u.fromBufferAttribute(p,j===0?start+79:i-1))
-    along.cross(side).normalize()
-    normal.setXYZ(i,along.x,along.y,along.z)
+    const i=3*(start+j),hi=3*(high+j),lo=3*(low+j)
+    const next=j===79?3*start:i+3,prev=j?i-3:3*(start+79)
+    const x=v[hi]-v[lo],y=v[hi+1]-v[lo+1],z=v[hi+2]-v[lo+2]
+    const a=v[next]-v[prev],b=v[next+1]-v[prev+1],c=v[next+2]-v[prev+2]
+    const nx=y*c-z*b,ny=z*a-x*c,nz=x*b-y*a
+    const r=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1)
+    n[i]=nx*r;n[i+1]=ny*r;n[i+2]=nz*r
    }
    normal.copyAt(start+80,normal,start)
   }
