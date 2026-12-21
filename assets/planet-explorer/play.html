@@ -1744,6 +1744,11 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop #pictureLight .periods{margin-top:0}
 
 #shop .seatTabs button[aria-pressed=true]{color:#bdf2df;background:#75c7ad22;border-color:#8ee6c391}
+#shop .mendDyes{display:grid;grid-template-columns:minmax(92px,1fr) repeat(5,minmax(24px,32px));gap:5px;align-items:center}
+#shop .mendDyes label{display:flex;align-items:center;gap:7px;font-size:13px}
+#shop #mendDye{flex:1;min-width:32px;height:32px;padding:2px;cursor:pointer}
+#shop .mendDyes button{height:32px;min-width:0;border:1px solid #ffffff47;border-radius:50%;padding:0;background:var(--spool);box-shadow:inset 0 -4px 6px #0003}
+#shop .mendDyes button[aria-pressed=true]{outline:2px solid #80ece2;outline-offset:1px}
 .seatDyes,.seatDyes label{display:flex;align-items:center;gap:8px;font-size:13px;flex:1}
 #shop.bespoke .seatDyes input{min-width:0;width:100%;flex:1;height:32px;padding:2px;cursor:pointer}
 
@@ -111281,6 +111286,7 @@ function homeProjects(){
    text:'Wrap a floor lamp pull in your own weaving. Take the chain and pull once to earn yarn and a seed. The lamp remembers separate day and evening settings.',
    tip:!rolls?'Use the starter flax and dye at the hand loom. Choose Weave & try to fit the new cloth to a pull.':'Choose Pull, then a handwoven wrap. Confirm and tap the hanging grip, or take the chain here.',
    actions:[['Fit lamp',()=>prepareLamp()],...(floorLamp?[['Take chain',()=>{closePanel();useObject(fitting(floorLamp).userData.light.pull.grip.userData.use)}]]:[]),['Hand loom',()=>{loom();$('#loomTarget').value='lampPull'}]]},
+  mendJob(edit),
   {id:'loomStays',name:'A pair of sleeves',place:'Command · Hand loom',prize:'1 yarn + 1 dye',
    path:'M3 20h18M6 19L16 4l3 15M8 13l4 3M11 8l4 3',
    text:'Dress both supports on your loom with your own woven cloth. Save the pair to replenish your yarn and dye.',
@@ -134466,11 +134472,12 @@ function dressSeat(m,style){
  if(!tape){
   const patches=new T.DataTexture(new Uint8Array(8192),32,64)
   patches.magFilter=patches.minFilter=T.NearestFilter
-  tape={brushRing:{value:new T.Vector4()},badgeContact:{value:V()},pieceCloth:{value:null},pieceDyes:{value:patches},weltCut:{value:new T.Vector4()},weltYarn:{value:new T.Color()},quilting:{value:new T.Vector4()},bindingSize:{value:new T.Vector4()},bindingTint:{value:new T.Color()},
+  tape={...mendSpools(),brushRing:{value:new T.Vector4()},badgeContact:{value:V()},pieceCloth:{value:null},pieceDyes:{value:patches},weltCut:{value:new T.Vector4()},weltYarn:{value:new T.Color()},quilting:{value:new T.Vector4()},bindingSize:{value:new T.Vector4()},bindingTint:{value:new T.Color()},
    bindingYarn:{value:new T.Color()},bindingWeave:{value:null},bindingHeight:{value:null},
    bindingCut:{value:new T.Vector4()},bindingPile:{value:0}}
   seatTape.set(m,tape)
  }
+ windMends(tape,style.mends)
  threadWelt(tape,style)
  updatePieces(tape,style)
  velvetMap(tape,style)
@@ -134496,7 +134503,7 @@ function dressSeat(m,style){
    '#include <begin_vertex>\nseatCut=position;edgeGap=hemClearance;weltDistance=weltGap;')
   shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',
    '#include <project_vertex>\npanPoint=(modelMatrix*vec4(transformed,1.)).xyz;')
-  shader.fragmentShader=lapShader+`
+  shader.fragmentShader=lapShader+darnShader+`
    varying vec3 seatCut;
    varying vec2 edgeGap;
    uniform vec4 bindingSize,quilting,weltCut;
@@ -134584,20 +134591,31 @@ function dressSeat(m,style){
     float penumbra=.33*exp2(-gap/(.032+.63*lift)-lift*6.);
     diffuseColor.rgb*=1.-(contact+penumbra)*smoothstep(-.114,-.086,seatCut.y);
     float relief=crown+mask*(.00047*ridge-.0014*groove+.00049*stitch);
-    // Tension from the cord pulls the cut across the warp. Short fine
-    // puckers sit inside longer ripples near the rounded corners.
-    float slack=mask*(1.-smoothstep(.009,.128,dist))*(1.-smoothstep(.002,.009,pixel));
-    if(slack>.0){
-     float phaseZ=(panPoint.z-seatCut.z)*3.17;
-     float wave=s*21.31+phaseZ+inset*9.;
-     float pull=s+.39*inset*sin(wave)+.013*sin(wave*.71);
-     float grooveLine=cos(pull*167.+.68*sin(47.*s-phaseZ));
-     float pinches=smoothstep(-.21,1.,grooveLine);
-     float crease=pinches*pinches;
-     float rollOut=sin(pull*99.+phaseZ);
-     float fine=(.53+.47*sin(wave*1.61))*slack;
-     relief+=fine*(.00142*rollOut-.00185*crease);
-     diffuseColor.rgb*=1.+fine*(.044*rollOut-.118*crease);
+    // Carry short tapered gathers out from the seam. Work on the
+    // original two-dimensional cut: projecting the inside onto a single
+    // perimeter distance used to fold the phase back on itself at corners.
+    float slack=mask*(1.-smoothstep(.006,.104,dist));
+    vec2 cutPx=fwidth(seatCut.xz);
+    float footprint=max(cutPx.x,cutPx.y);
+    if(slack>0.){
+     vec2 uv=seatCut.xz;
+     float seedZ=(panPoint.z-seatCut.z)*4.37;
+     vec2 proximity=abs(uv)-span;
+     // Blend two independent warp directions as the edge turns.
+     float turn=smoothstep(-.116,.116,proximity.x-proximity.y);
+     vec2 d=vec2(.695-edge,.6025-edge)-abs(uv);
+     vec2 coord=uv.yx;
+     vec2 run=coord*21.+seedZ+uv*3.9;
+     vec2 path=coord+.22*d*sin(run)+.009*sin(1.6*run);
+     vec2 ripple=sin(path*87.+seedZ);
+     vec2 line=cos(path*153.+.64*sin(39.*coord-seedZ));
+     vec2 tip=smoothstep(vec2(.06),vec2(1.),line);
+     vec2 bight=(.50+.50*sin(1.34*run+.62*cos(3.1*run)));
+     vec2 pull=slack*bight*vec2(turn,1.-turn);
+     float gather=dot(pull,ripple)*(1.-smoothstep(.005,.017,footprint));
+     float tuck=dot(pull,tip*tip)*(1.-smoothstep(.0018,.007,footprint));
+     relief+=.00136*gather-.00133*tuck;
+     diffuseColor.rgb*=1.+.046*gather-.126*tuck;
     }
     ${weltStitches}
     if(quilting.x>0.){
@@ -134635,6 +134653,7 @@ function dressSeat(m,style){
      diffuseColor.rgb=mix(diffuseColor.rgb,bindingYarn*.91,interior*sew.z);
      relief+=interior*(.00067*sew.z-quilting.x*sew.x);
     }
+    if(mendCount>0&&seatCut.y>.055)threadRows(seatCut.xz*1000.,diffuseColor.rgb,relief);
     #include <color_fragment>
     if(badgeContact.z>0.&&seatCut.y>.055){
      float rimGap=max(0.,length(seatCut.xz-badgeContact.xy)-badgeContact.z);
@@ -134723,7 +134742,7 @@ function coverTools(id,v,select,button){
  const tabs=[...seatPanels.keys()].map((key,i)=>button('seatPick','0'+(i+1),'sub','data-panel="'+key+'" aria-pressed="'+(key===id)+'"')).join('')
  return '<div class="refitNav seatTabs">'+tabs+'</div>'+
   '<div class="refitNav">'+button('quiltSeat',v.quilted?'Unpick':'Quilt seat')+button('weltOpen','Piping')+button('seatClose','Detail')+button('seatWide','Whole sofa')+'</div>'+
-  '<div class="refitNav">'+button('piecesOpen','Patchwork')+button('velvetOpen','Brush velvet')+'</div>'+
+  '<div class="refitNav">'+button('piecesOpen','Patchwork')+button('velvetOpen','Brush velvet')+button('velvetMend','Mend')+'</div>'+
   (id==='seatCover2'?'<div class="refitNav">'+button('landing','Soft landing')+'</div>':'')+
   (id==='seatCover2'&&save.pet===0?'<div class="refitNav">'+button('knead','Test with '+esc(companion().name))+'</div>'+
    finishDial('give','Give under paws',3,16,1,v.give??9,1,' mm')+
@@ -135594,6 +135613,177 @@ function landingPanel(){
  landingEye()
 }
 
+// Each mend is drawn in the flat cut's millimetres. A row stays attached
+// to its original fibres when the cover is quilted, sat on or kneaded.
+const mendLimit=12
+function mendSpools(){
+ const bank=()=>({value:Array.from({length:mendLimit},()=>new T.Vector4())})
+ return {mendCount:{value:0},mendLine:bank(),mendCut:bank(),mendThread:bank()}
+}
+function windMends(tape,lines=[]){
+ tape.mendCount.value=Math.min(mendLimit,lines.length)
+ const colour=new T.Color()
+ for(let j=0;j<tape.mendCount.value;j++){
+  const {x,z,u,v,rows,pitch,space,tight,dye,weight}=lines[j]
+  const len=Math.max(1,Math.hypot(u-x,v-z))
+  tape.mendLine.value[j].set(x,z,(u-x)/len,(v-z)/len)
+  tape.mendCut.value[j].set(len,(rows-1)/2,space,len/Math.max(1,Math.round(len/pitch)))
+  colour.set(dye)
+  tape.mendThread.value[j].set(colour.r,colour.g,colour.b,weight+tight*.001)
+ }
+}
+// Choose the closest row, rather than sampling all the strands. Filter
+// the stitch ends separately across and along its grain. Punctures pull
+// the base cloth down on each side of the raised, twisted strand.
+const darnShader=`
+ uniform int mendCount;
+ uniform vec4 mendLine[${mendLimit}],mendCut[${mendLimit}],mendThread[${mendLimit}];
+ void threadRows(vec2 point, inout vec3 ink, inout float height){
+  vec2 dx=dFdx(point),dy=dFdy(point);
+  for(int j=0;j<mendCount;j++){
+   vec4 line=mendLine[j],cut=mendCut[j],silk=mendThread[j];
+   vec2 a=line.zw,b=vec2(-a.y,a.x),local=point-line.xy;
+   float run=dot(local,a),side=dot(local,b);
+   if(abs(side)>cut.z*cut.y+12. || run< -12. || run>cut.x+12.)continue;
+   float row=clamp(floor(.5+side/cut.z),-cut.y,cut.y);
+   // Width is an integer mm. The fraction stores tension in thousandths.
+   float w=max(.08,.5*(abs(dot(dx,b))+abs(dot(dy,b))));
+   float p=max(.08,.5*(abs(dot(dx,a))+abs(dot(dy,a))));
+   float r=floor(silk.a)*.5, tension=fract(silk.a)*10.;
+   float sway=.16*sin(.085*run+row*5.)+.11*cos(.265*run-row*2.);
+   float fromLine=side-row*cut.z-sway;
+   float dist=abs(fromLine);
+   float phase=run/cut.w+.5*mod(row,2.)+.037*sin(.047*run+row*3.37);
+   float end=abs(fract(phase)-.5)-.317;
+   float tip=max(end*cut.w,max(1.-run,run-cut.x+1.));
+   float yarn=clamp((r+w-dist)/(2.*w),0.,min(1.,r/w));
+   float resolved=1.-smoothstep(.12,.47,p/cut.w);
+   float dash=mix(.634*smoothstep(-p,p,min(run,cut.x-run)),1.-smoothstep(-p,p,tip),resolved);
+   float alpha=yarn*dash;
+   float glint=1.-min(1.,dist/(r+w));
+   float fade=1.-smoothstep(2.5,10.,max(w,p));
+   float twist=sin(5.9*run+2.1*fromLine)*(1.-smoothstep(.12,.57,p));
+   float puncture=exp2(-(dist*dist+tip*tip)/((1.3+r)*(1.3+r)))*resolved;
+   float dent=exp2(-dist*dist/11.)*smoothstep(-4.,2.,min(run,cut.x-run));
+   float pull=(.23+.77*tension)*(.64*puncture+.36*dent);
+   ink*=1.-fade*(pull+.17*dent);
+   ink=mix(ink,silk.rgb*(.68+.56*glint+.13*twist-.25*puncture),alpha);
+   height+=.001*fade*(r*alpha*(.57+.3*glint+.13*twist)-2.1*pull);
+  }
+ }
+`
+function mendJob(edit){
+ return {id:'mending',name:'A stitch in time',place:'Command · Window sofa',prize:'1 yarn + 1 dye',
+  path:'M4 5h3m4 0h3m4 0h2M4 12h3m4 0h3m4 0h2M4 19h3m4 0h3m4 0h2M8 2v5m0 3v5m0 3v4M16 2v5m0 3v5m0 3v4',
+  text:'Reinforce a favourite seat with running stitches. Drag across the fabric, then cross the first strip with a second and save.',
+  tip:'Use two strokes at least 12 cm long. Change the thread colour between passes and see how the stitches sit under your companion.',
+  actions:[['Mend a seat',edit('seatCover2','velvetMend')],['Brush velvet',edit('seatCover2','velvetOpen')]]}
+}
+function crossedThreads(rows){
+ for(const [i,a] of rows.entries()){
+  const x=a.u-a.x,z=a.v-a.z,len=Math.hypot(x,z)
+  if(len<120)continue
+  for(const b of rows.slice(0,i)){
+   const u=b.u-b.x,v=b.v-b.z,width=Math.hypot(u,v),det=x*v-z*u
+   if(width<120||Math.abs(det)<.38*len*width)continue
+   const dx=b.x-a.x,dz=b.z-a.z,t=(dx*v-dz*u)/det,s=(dx*z-dz*x)/det
+   if(Math.min(t,1-t)*len>8&&Math.min(s,1-s)*width>8)return true
+  }
+ }
+ return false
+}
+function mendPrize(r){
+ if(life.jobs.includes('mending')||![...seatPanels.keys()].some(id=>crossedThreads(r.parts[id]?.mends||[])))return ''
+ life.jobs.push('mending');save.loom.yarn++;save.loom.dye++
+ return 'A stitch in time · +1 yarn and 1 dye'
+}
+function mendNote(lines){
+ const progress=life.jobs.includes('mending')?'Yarn and dye collected.':crossedThreads(lines)?'Save for 1 yarn and 1 dye.':
+  lines.some(l=>Math.hypot(l.u-l.x,l.v-l.z)>=120)?'Cross the first line with a second.':'Drag at least 12 cm across the seat.'
+ return lines.length+'/'+mendLimit+' · '+progress
+}
+function mendPanel(btn,nav,seats){
+ const {velvet:v,parts,id,past}=refit,m=v.mend,lines=parts[id]?.mends||[]
+ const dial=(key,label,min,max,unit=' mm',step=1)=>finishDial(key,label,min,max,step,m[key],1,unit).replace('data-prop','data-mend')
+ const swatches=['#ffe4ac','#d99251','#ac422d','#6aa79c','#233749']
+ const hint=v.visit?'Return to the seat to sew.':v.remove?'Tap a strip to unpick it.':'Drag inside the border. Each pass uses the settings below.'
+ card('Visible mending',nav(seats+btn('velvetZoom',v.zoom?'Wide':'Detail',!!v.zoom))+nav(btn('velvetSew','Stitch',!v.remove&&!v.visit)+btn('velvetRip','Unpick',!!v.remove&&!v.visit)+btn('velvetTilt',v.tilt?'Overhead':'Tilt view',v.tilt&&!v.visit))+
+  '<div class="refitBody"><small>'+hint+'</small>'+
+  '<div class="mendDyes"><label>Thread<input id="mendDye" type="color" value="'+m.dye+'"></label>'+
+  swatches.map((c,i)=>'<button style="--spool:'+c+'" aria-pressed="'+(m.dye===c)+'" aria-label="'+['Cream','Ochre','Rust','Jade','Ink'][i]+'" data-spool-dye="'+c+'"></button>').join('')+'</div>'+
+  dial('rows','Rows',1,9,'',2)+dial('space','Row spacing',8,32)+dial('pitch','Stitch pitch',7,32)+dial('weight','Cord width',1,5)+dial('tight','Tension',0,100,'%')+
+  nav(btn('day','Day',!cabinEvening())+btn('evening','Evening',cabinEvening())+(id==='seatCover2'&&save.pet===0?btn('velvetVisit',v.visit?'Return':'With '+esc(companion().name),v.visit):''))+
+  nav(btn('seatPick','Upholstery',null,'data-panel="'+id+'"')+btn('velvetOpen','Brush velvet'))+'</div>'+
+  '<small id="fitNote" role="status">'+mendNote(lines)+'</small>'+
+  '<div class="refitFoot">'+btn('undo','Undo',null,past.length?'':'disabled')+btn('cancel','Cancel')+btn('save','Save'+oilCost(parts),null,'','primary')+'</div>','bespoke needle seedBench landingBench')
+ const dye=$('#mendDye')
+ const chips=document.querySelectorAll('#shop [data-spool-dye]')
+ dye.oninput=()=>{
+  m.dye=dye.value
+  for(const el of chips)el.setAttribute('aria-pressed',String(el.dataset.spoolDye===m.dye))
+ }
+ for(const el of chips)el.onclick=()=>{dye.value=el.dataset.spoolDye;dye.oninput()}
+ for(const el of document.querySelectorAll('#shop [data-mend]'))el.oninput=()=>{
+  m[el.dataset.mend]=+el.value
+  el.previousElementSibling.textContent=el.value+(el.dataset.unit||'')
+ }
+}
+function mendTouch(e,op,p,tape){
+ const {id,parts,velvet:v}=refit,lines=parts[id]?.mends||[],note=$('#fitNote')
+ function commit(next){
+  v.drag=null
+  recordFinish()
+  if(next.length)(parts[id]??={}).mends=next
+  else delete parts[id].mends
+  windMends(tape,next)
+  velvetPanel()
+ }
+ if(op==='down'&&(e.button!==0||v.drag))return
+ if(!v.drag&&op!=='down')return
+ if(!p||p.y<.065){
+  dropComb()
+  note.textContent='Start and finish on the selected seat.'
+  return
+ }
+ const u=Math.round(p.x*1000),zEnd=Math.round(p.z*1000)
+ if(v.remove){
+  const j=lines.findLastIndex(line=>{
+   const {x,z,rows,space}=line,dx=line.u-x,dz=line.v-z
+   const t=clamp(((u-x)*dx+(zEnd-z)*dz)/(dx*dx+dz*dz),0,1)
+   return Math.hypot(u-x-t*dx,zEnd-z-t*dz)<14+space*(rows-1)*.5
+  })
+  if(j<0){note.textContent='Tap closer to the thread.';return}
+  return commit(lines.filter((_,i)=>i!==j))
+ }
+ if(op==='down'){
+  if(lines.length>=mendLimit){note.textContent='Unpick a strip to make room.';return}
+  $('#view').setPointerCapture(e.pointerId)
+  v.drag={pointer:e.pointerId,x:u,z:zEnd}
+ }
+ const {x,z}=v.drag,line={x,z,u,v:zEnd,...v.mend}
+ const len=Math.hypot(u-x,zEnd-z)
+ // Four corners inside a convex inner seam keep every stitch on fabric.
+ const style=coverStyle(parts,id),band=style.band??13,edge=(style.inset??93)+band+6
+ const margin=(line.rows-1)*.5*line.space/Math.max(1,len)
+ const inside=(a,b)=>Math.hypot(Math.max(0,Math.abs(a)-695+edge+55),Math.max(0,Math.abs(b)-602+edge+55))<=55
+ if(![1,-1].every(s=>[[x,z],[u,zEnd]].every(([a,b])=>inside(a+s*margin*(zEnd-z),b-s*margin*(u-x))))){
+  windMends(tape,lines)
+  note.textContent='Move inside the border or use fewer rows.'
+  if(op!=='move')v.drag=null
+  return
+ }
+ if(len<30){
+  windMends(tape,lines)
+  note.textContent='Drag at least 3 cm to sew.'
+  if(op==='up')v.drag=null
+  return
+ }
+ const next=[...lines,line]
+ if(op==='up')return commit(next)
+ windMends(tape,next)
+ note.textContent=Math.round(len/10)+' cm · '+(crossedThreads(next)?'Crossing complete. Release to keep.':'Release to keep this strip.')
+}
+
 // A seat stores the comb paths in millimetres. Rebuild the pile field
 // only for changed seats, sharing a sampler with the patchwork palette.
 const pileCache=new WeakMap()
@@ -135696,13 +135886,19 @@ function velvetPrize(){
 function velvetEye(){
  const {velvet:v,id}=refit,z=seatPanels.get(id).position.z
  if(v.visit)return standAt(1.17,1.06,z+.61,-.94,-.32)
+ if(v.zoom){
+  const last=refit.parts[id]?.mends?.at(-1)
+  const x=last?clamp(2.236+(last.u+last.x)*.0005,1.83,2.39):2.12
+  const centre=z+(last?(last.v+last.z)*.0005:0)
+  return standAt(x-.302,1.146,centre,-pi/2,-1.10)
+ }
  if(v.tilt)return standAt(.93,1.06,z+.41,-1.22,-.46)
  standAt(1.68,1.79,z,-pi/2,-1.29)
 }
 function velvetLens(camera){
  const v=refit.velvet,box=$('#shop').getBoundingClientRect(),small=innerWidth<=700
  const w=small?innerWidth:box.left,h=Math.max(110,(small?box.top:innerHeight)-88)
- const scale=v.visit?Math.max(1.32/w,1.04/h)/2.05:v.tilt?Math.max(1.56/w,1.11/h)/2.46:Math.max(1.42/w,1.26/h)/2.60
+ const scale=v.zoom?Math.max(.535/w,.391/h)/1.30:v.visit?Math.max(1.32/w,1.04/h)/2.05:v.tilt?Math.max(1.56/w,1.11/h)/2.46:Math.max(1.42/w,1.26/h)/2.60
  camera.fov=360/pi*Math.atan(innerHeight*scale)
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-88,innerWidth,innerHeight)
 }
@@ -135716,16 +135912,22 @@ function clearForBrush(pass){
 }
 function velvetCommand(cmd){
  const r=refit,wasBrushing=r.view==='velvet'&&!r.velvet.visit
- if(cmd==='velvetOpen'){
+ if(cmd==='velvetOpen'||cmd==='velvetMend'){
   r.velvet={tool:'comb',width:94,power:78,visit:false,tilt:false}
+  if(cmd==='velvetMend')r.velvet.mend={rows:5,space:17,pitch:19,weight:3,tight:52,dye:'#ffe4ac'}
   r.view='velvet'
  }else{
   const v=r.velvet
-  if(cmd==='velvetVisit'){
+  if(cmd==='velvetZoom'){
+   v.zoom=!v.zoom;v.tilt=v.visit=false
+  }else if(cmd==='velvetSew'||cmd==='velvetRip'){
+   v.visit=false;v.remove=cmd==='velvetRip'
+  }else if(cmd==='velvetVisit'){
+   v.zoom=false
    v.visit=!v.visit
    if(v.visit)r.sampleSeat=sampleKneading()
   }else if(cmd==='velvetTilt'){
-   v.visit=false;v.tilt=!v.tilt
+   v.zoom=false;v.visit=false;v.tilt=!v.tilt
   }else if(cmd==='velvetClear')return combSeat([])
   else if(cmd.startsWith('velvetSeat')){
    v.visit=false
@@ -135745,6 +135947,7 @@ function velvetPanel(){
  const dial=(k,title,min,max,unit)=>finishDial(k,title,min,max,1,v[k],1,unit).replace('data-prop','data-brush')
  const nav=s=>'<div class="refitNav">'+s+'</div>'
  const seats=[0,1,2,3].map(i=>btn('velvetSeat'+i,'0'+(i+1),id==='seatCover'+i)).join('')
+ if(v.mend)return mendPanel(btn,nav,seats)
  const msg=['Brush a line at least 18 cm long.','Brush back the other way on the same seat.','Save for 1 dye and 1 flax.'][velvetAim(parts)]
  card('Brush velvet',nav(seats)+nav(btn('velvetcomb','Freehand',v.tool==='comb'&&!v.visit)+btn('velvetline','Straight',v.tool==='line'&&!v.visit)+btn('velveterase','Smooth',v.tool==='erase'&&!v.visit))+
   '<div class="refitBody"><small>'+(v.visit?'Watch the pile shift under each paw. Pick a brush to return.':v.tool==='erase'?'Drag to restore the original finish.':'Drag inside the seam. Reverse direction to change the sheen.')+'</small>'+
@@ -135775,7 +135978,12 @@ function dropComb(){
  tape.brushRing.value.z=0
  if(v.drag){
   v.drag=null
-  velvetMap(tape,parts[id]||{})
+  if(v.mend){
+   windMends(tape,parts[id]?.mends)
+   const note=$('#fitNote')
+   if(note)note.textContent=mendNote(parts[id]?.mends||[])
+  }
+  else velvetMap(tape,parts[id]||{})
  }
 }
 function velvetTouch(e,op){
@@ -135788,6 +135996,7 @@ function velvetTouch(e,op){
  ray.setFromCamera({x:e.clientX*2/innerWidth-1,y:1-e.clientY*2/innerHeight},cabinEye)
  const hit=ray.intersectObject(seat,false)[0]
  const p=hit&&seat.worldToLocal(hit.point)
+ if(v.mend)return mendTouch(e,op,p,tape)
  const edge=(coverStyle(parts,id).inset??93)+6
  const x=p&&Math.round(p.x*1000),z=p&&Math.round(p.z*1000)
  if(!p||p.y<.065||Math.abs(x)>695-edge||Math.abs(z)>602-edge){
@@ -187750,7 +187959,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -187919,6 +188128,7 @@ function refitCommand(el){
    if(r.clothPage!=='placeRunner'||!wingCloths.has(key))r.clothPage=null
   }
   r.id=key
+  if(r.view==='velvet'&&seatPanels.has(key)&&id!==key){r.velvet.visit=false;settleBlankets();velvetEye()}
   if(reshaping)r.needle=reshaping
   if(r.burnish&&!isTurnedFinish(key,parts[key]))r.burnish=null
   if(r.mount&&old?.away){r.mount=null;refitView(s.view)}
