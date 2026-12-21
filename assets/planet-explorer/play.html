@@ -95,6 +95,24 @@ input{background:#030b15;border-radius:8px;padding:12px 14px;border:1px solid va
 #route div{margin-right:auto}
 #cabinBar,#catTools,#shop{position:absolute;bottom:var(--pad);display:flex;align-items:center;background:var(--panel);gap:20px;padding:14px 20px;border-radius:12px;border:1px solid var(--edge);pointer-events:auto}
 #cabinBar{left:var(--pad)}
+/* Keep the resting animal and the aperture clear of the sofa controls. */
+body:has(#pauseView) header{display:none}
+#pauseView{position:absolute;bottom:var(--pad);left:var(--pad);width:min(325px,94vw);display:grid;gap:9px;color:#eef5f6;background:var(--panel);border:1px solid #b3ece939;box-shadow:0 10px 40px #06111e47;border-radius:18px;padding:14px;pointer-events:auto}
+#pauseView .row{gap:5px;flex-wrap:nowrap;justify-content:space-between}
+#pauseView button{min-height:36px;font-size:13px;padding:0 9px}
+#pauseView b{font-size:14px}
+#pauseView #pauseFrame{padding:0 6px}
+@media(max-width:350px){#pauseView b{font-size:12px}#pauseView .row{gap:2px}}
+#pauseView label{font-size:13px;display:grid;grid-template-columns:62px 1fr 41px;align-items:center;gap:5px}
+#pauseView input{min-width:0;width:100%;margin:0;height:25px;accent-color:var(--mint)}
+#pauseView output{font-variant-numeric:tabular-nums;color:var(--mint);text-align:right}
+#pauseView progress{width:100%;height:4px;accent-color:var(--mint)}
+#pauseView small{font-size:13px;overflow-wrap:anywhere;color:#e4c696}
+@media(max-width:700px),(max-height:520px){
+ #pauseView{left:3vw;bottom:max(10px,env(safe-area-inset-bottom));gap:4px;padding:9px 12px;max-height:78vh;overflow-y:auto}
+ #pauseView button{font-size:12px;padding:0 8px}
+}
+
 #catTools{right:var(--pad);gap:9px;padding:0;background:none;border:0}
 #shop{display:block;left:var(--pad);width:305px;bottom:6%;max-height:75%;overflow:auto}
 .choices{margin:13px 0}
@@ -86320,10 +86338,13 @@ function drawCabin(dt){
  if(gesture?.kind==='roseglass')roseView(gesture)
  if(gesture?.kind==='starLamp')starLampView(gesture)
  const inscriptionFov=inscribing()&&inscriptionEye()
+ const pause=seatPose?.pauseView
+ if(pause)turnToWindow(pause,dt)
  const {yaw,pitch}=cabinPose
  const display=cabinDisplay()
  cabinEye.aspect=eye.aspect;cabinEye.fov=finder?.fov??(tendingPanel()?cellFov():suitDraft?tailorFov():nestEdit?nestFov():pressing?studioFov():armTransit()?armField(eye.aspect):folio?readingFov(eye.aspect):lunarEdit?lunarFov():tableGame?tableFov():artEdit?paperFov():clayEdit?clayFov():kiln?kilnFov():groveView?groveFov():reefView?reefFov():brushing?Math.max(save.pet===2?91:79,360/pi*Math.atan(.68/eye.aspect)):eye.aspect<1?84:68)
  cabinEye.fov+=display.angle
+ if(pause)cabinEye.fov=T.MathUtils.lerp((pause.start||pause.from).angle,pause.angle,easeStep(pause.turn))
  if(gesture?.kind==='fieldSlip'&&!gesture.walking){
   const read=Math.max(60,360/pi*Math.atan(.35/eye.aspect))
   cabinEye.fov=T.MathUtils.lerp(cabinEye.fov,read,easeStep((gesture.t-2.18)/.67))
@@ -86613,6 +86634,7 @@ function drawCabin(dt){
  if(draft?.guide)draft.guide.project()
  if(refit?.view==='jardiniere')crossMarkers()
  if(refit?.view==='sorrel')showSorrelPin()
+ if(pause)windowPauseTick(pause)
  blinkOffer()
  if(galleyRig?.cookRail)resolveSieve(cabinEye)
  curlSteam()
@@ -110401,6 +110423,7 @@ function terminal(){
 }
 // Preview a light circuit without touching the saved time of day.
 function cabinEvening(){
+ if(typeof seatPose!=='undefined'&&seatPose?.pauseView)return seatPose.pauseView.evening
  if(typeof tileEdit!=='undefined'&&tileEdit)return tileEdit.evening
  if(typeof shelfDraft!=='undefined'&&shelfDraft)return shelfDraft.evening
  if(typeof barDraft!=='undefined'&&barDraft)return barDraft.evening
@@ -110461,7 +110484,7 @@ function seatMenu(a){
   home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('support',seatPose?.recline?'Sit up':'Lean back')+button('fireTouch','Stroke','sub','hidden')+button('fireInvite','Together')+button('sidePortrait','Portrait')+button('woolMove',seatPose?.wool?'Fold away':'Tuck in')+button('readingList','Field guides')+button('fireSwitch',life.hearth.heat?'Fire off':'Fire on')+button('lights','Lighting')+button('tea','Tea break')+button('app','Music','sub','data-app="radio"')+'</div>'
   return
  }
- home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?(!save.interiors?.aftPillow?.away?button('carrySeat','Stitch cushion'):'')+(sewnRoutes(save.interiors).length?button('sewnHome','Read stitches'):'')+(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+stackButton()+button('windowBell','Welcome bell')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):tableCrumble()?['Eat crumble · 1/3','Next spoon · 2/3','Finish · 3/3'][spoonCount(tableCrumble())]:'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
+ home.innerHTML='<div id="cabinBar">'+button('stand','Stand up','primary')+button('app','Relax','sub','data-app="relax"')+button('lights','Lighting')+(['sit','sleep'].includes(a)?button('company','Together','sub','disabled'):'')+(a==='sit'?button('windowPause','Window view')+(!save.interiors?.aftPillow?.away?button('carrySeat','Stitch cushion'):'')+(sewnRoutes(save.interiors).length?button('sewnHome','Read stitches'):'')+(save.pet===0?button('guidePet','By hand','sub','disabled')+button('starBlink','Stitch stars','sub',companion().starBlink?'':'hidden'):'')+stackButton()+button('windowBell','Welcome bell')+(sofaWatch()?button('jovSofa','Jupiter watch'):'')+button('headwear','Accessory','sub','hidden')+(save.pet===0&&companion().kneadPrint?button('pawPair','Stitch paws','sub')+button('moonNap','Stitch a nap','sub',companion().moonNap?'':'hidden'):'')+button('readingList','Field guides')+button('tea','Tea break'):a==='starsSeat'?button('watchWall','Observation wall')+button('watchLight','Lamp')+button('lucent','Read cards')+button('tea','Tea break'):a==='readSeat'?button('readingList','Field guides')+libraryCupButton()+button('bookLight','Lamp')+button('starLamp','Star glass')+button('bindBooks','Bookbinding'):a==='privateBed'?button('windowHours','Wind down')+button('readingLight','Lamp')+button('bedCurtains','Curtains')+button('readingList','Read')+button('bedBindings','Bookshelf')+button('bedJournal','Journal I','sub','data-n="0"')+button('bedJournal','Journal II','sub','data-n="1"')+button('nap','Rest 8 hours'):a==='sleep'?button('turnIn','Turn in')+button('nightMarks','Bookmarks')+button('bunkPrints','Field prints')+button('readAlbum','Print album')+button('paperLamp','Lantern')+button('bedToggle',save.interiors?.paperLamp?.power===0?'Lamp on':'Lamp off')+button('nap','Rest 8 hours'):a==='dine'?pendantAction()+breakfastAction()+(voyage.meals?button('eatHere',life.bakery.served>=0?'Eat tart':life.compotes?.length?'Eat '+simmerName(life.compotes[0]):tableCrumble()?['Eat crumble · 1/3','Next spoon · 2/3','Finish · 3/3'][spoonCount(tableCrumble())]:'Eat meal'):button('app','Bake a tart','sub','data-app="bakery"'))+(life.snacks?button('petMeal','Feed pet'):''):button('tea','Tea break'))+'</div>'
 }
 function standUp(){
  unloadRest()
@@ -110526,6 +110549,7 @@ function activity(a,el){
  case 'support':changeSupport();break
  case 'woolMove':woolMove();break
  case 'stand':rise();break
+ case 'windowPause':openWindowPause();break
  case 'company':startCompany();break
  case 'guidePet':startCompany(true);break
  case 'headwear':startHandoff();break
@@ -111288,6 +111312,7 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
+  windowPauseJob(),
   basketJob(edit),
   {id:'fourfold',name:'Fourfold',place:'Hand loom · Sofa cushion',prize:'1 flax + 1 dye',
    path:'M12 1l3 8 8 3-8 3-3 8-3-8-8-3 8-3zM12 9l3 3-3 3-3-3z',
@@ -116575,6 +116600,140 @@ function windJovian(e,start){
   d.last=a;d.at=clamp(d.at+Math.atan2(Math.sin(t),Math.cos(t))*12/tau,0,36)
   if(q.hour!==Math.round(d.at))q.set(Math.round(d.at))
  }
+}
+
+// Use the normal first-person seat, pet AI, optics and head limits.
+// A saved look is relative to the couch. It never moves the ship or sky.
+function windowPauseJob(){
+ return {id:'windowPause',name:'A window for two',place:'Command cabin · Sofa',prize:'1 flax + daily seed',
+  path:'M3 4h18v12H3zM7 20h10M12 16v4M6 11l4-3 3 2 5-3M17 5v4m-2-2h4',
+  text:'Sit by the window with '+esc(companion().name)+'. Keep their face and the middle of the window in view for three seconds, then save the view.',
+  tip:'Drag or use the arrow keys to look around. Widen the view to fit both. Try a different glare setting for day and evening. Return tomorrow for another seed.',
+  actions:[['Sit by the window',visitWindowPause]]}
+}
+function visitWindowPause(){
+ if(travel)finishTravel(true)
+ if(mode!=='cabin'||$('#shop')||resting&&seatPose?.a!=='sit')enterCabin()
+ closePanel()
+ if(seatPose?.a==='sit')return openWindowPause()
+ takeSeat('sit')
+ if(gesture)gesture.windowPause=true
+}
+function pauseFraming(){
+ // Leave room for the upright pet's ears as well as the sleeping pose.
+ return innerWidth<innerHeight?{yaw:.085,pitch:-.32,angle:94}:{yaw:.252,pitch:-.267,angle:82}
+}
+function openWindowPause(){
+ if(seatPose?.a!=='sit'||gesture||seatPose.pauseView)return
+ keys.clear()
+ const look=life.sofaLook||pauseFraming(),source=save.interiors?.blind
+ const night=cabinEvening()
+ const v=seatPose.pauseView={
+  from:{yaw:cabinPose.yaw,pitch:cabinPose.pitch,angle:cabinEye.fov},
+  to:{yaw:clamp(look.yaw,seatPose.yaw-1.56,seatPose.yaw+1.56),pitch:clamp(look.pitch,-1.27,1.27)},
+  evening:night,angle:clamp(look.angle,52,98),
+  glare:{day:source?.day?.coating??62,evening:source?.evening?.coating??28},
+  changed:new Set(),turn:0,hold:0
+ }
+ const dial=(id,label,value,lo,hi,unit)=>'<label>'+label+'<input type="range" id="'+id+'" value="'+value+'" min="'+lo+'" max="'+hi+'"><output>'+value+unit+'</output></label>'
+ const btn=(id,s,cls='sub')=>'<button class="'+cls+'" id="'+id+'">'+s+'</button>'
+ home.innerHTML='<div id="pauseView"><div class="row between"><b>Window view</b>'+btn('pauseFrame','Reframe')+btn('pauseFold','Hide controls')+'</div>'+
+  '<small id="pauseHint" role="status">Drag to look around</small><progress max="3" value="0" aria-label="Time together"></progress>'+
+  dial('pauseAngle','View',v.angle,52,98,'°')+dial('pauseGlare','Glare cut',v.glare[night?'evening':'day'],0,100,'%')+
+  '<div class="row">'+btn('pauseLight',night?'Try day':'Try evening')+btn('pauseLeave','Cancel')+btn('pauseSave','Save view','primary')+'</div></div>'
+ $('#pauseSave').disabled=true
+ const angle=$('#pauseAngle'),glare=$('#pauseGlare')
+ const period=()=>v.evening?'evening':'day'
+ angle.oninput=()=>{v.angle=+angle.value;angle.nextElementSibling.value=v.angle+'°'}
+ glare.oninput=()=>{
+  v.changed.add(period())
+  v.glare[period()]=+glare.value
+  glare.nextElementSibling.value=glare.value+'%'
+  panes.get('').material.uniforms.coating.value=+glare.value/100
+  lastGlint=-Infinity
+ }
+ $('#pauseLight').onclick=e=>{
+  v.evening=!v.evening
+  lighting()
+  e.currentTarget.textContent=v.evening?'Try day':'Try evening'
+  glare.value=v.glare[period()]
+  glare.nextElementSibling.value=glare.value+'%'
+  panes.get('').material.uniforms.coating.value=+glare.value/100
+  lastGlint=-Infinity
+ }
+ $('#pauseFrame').onclick=()=>{
+  v.start={yaw:cabinPose.yaw,pitch:cabinPose.pitch,angle:cabinEye.fov}
+  v.to=pauseFraming();v.angle=v.to.angle;v.turn=0
+  angle.value=v.angle;angle.nextElementSibling.value=v.angle+'°'
+  $('#pauseSave').disabled=true
+ }
+ $('#pauseSave').onclick=()=>closeWindowPause(true)
+ $('#pauseLeave').onclick=()=>closeWindowPause(false)
+ $('#pauseFold').onclick=()=>{
+  quiet=true;document.body.classList.add('quiet')
+  tell('Drag to look · Tap to show controls')
+ }
+}
+function turnToWindow(v,dt){
+ if(v.turn>=1)return
+ v.turn=quietMotion.matches||drag||keys.size?1:Math.min(1,v.turn+dt/1.2)
+ const f=easeStep(v.turn),start=v.start||v.from
+ if(!drag&&!keys.size){
+  cabinPose.yaw=T.MathUtils.lerp(start.yaw,v.to.yaw,f)
+  cabinPose.pitch=T.MathUtils.lerp(start.pitch,v.to.pitch,f)
+ }
+ $('#pauseSave').disabled=v.turn<1
+}
+function windowPauseTick(v){
+ cabinEye.updateMatrixWorld()
+ const inside=(p,r)=>{
+  p.applyMatrix4(cabinEye.matrixWorldInverse)
+  if(p.z>=-r)return false
+  const y=-p.z*Math.tan(cabinEye.fov*pi/360)
+  return Math.abs(p.y)+r<y&&Math.abs(p.x)+r<y*cabinEye.aspect
+ }
+ const ready=companyReady(),name=companion().name
+ const outside=inside(V(0,1.85,-4.468),.32)
+ const face=ready&&inside(petModels[save.pet].head.getWorldPosition(V()),.082)
+ const daily=life.sofaDay!==puzzleDay()
+ const together=face&&outside&&v.turn===1
+ // A slow renderer should not stretch three seconds into a long wait.
+ // Background tabs and interruptions break the continuous interval.
+ const now=performance.now(),elapsed=(now-(v.last??now))/1000
+ v.last=now
+ v.hold=together&&!document.hidden&&elapsed<1?Math.min(3,v.hold+elapsed):0
+ const hint=!daily?'Today’s seed collected · Drag to look':v.turn<1?'Settling in…':!ready?'Waiting for '+name:!outside?'Look towards the window':!face?'Look down towards '+name:v.hold<3?'Stay with '+name+' for a moment':'Save for '+(life.jobs.includes('windowPause')?'a seed':'a seed and flax')
+ const node=$('#pauseHint')
+ if(node.textContent!==hint)node.textContent=hint
+ const meter=$('#pauseView progress')
+ meter.value=daily?v.hold:3
+}
+function closeWindowPause(keep){
+ const v=seatPose.pauseView
+ if(!v)return
+ delete seatPose.pauseView
+ keys.clear()
+ if(quiet)wake()
+ let note='Window view saved'
+ if(keep){
+  life.sofaLook={yaw:cabinPose.yaw,pitch:cabinPose.pitch,angle:v.angle}
+  for(const period of v.changed){
+   const blind=(save.interiors??={}).blind??={}
+   ;(blind[period]??={}).coating=v.glare[period]
+  }
+  if(v.hold>=3&&life.sofaDay!==puzzleDay()){
+   life.sofaDay=puzzleDay();save.seeds++;note+=' · +1 seed'
+   if(!life.jobs.includes('windowPause')){
+    life.jobs.push('windowPause');save.loom.flax++;note+=' · +1 flax'
+   }
+  }
+  persist()
+  tell(storage?note:'View applied for this session · Storage unavailable')
+ }else{
+  cabinPose.yaw=v.from.yaw;cabinPose.pitch=v.from.pitch
+ }
+ lighting();lastGlint=-Infinity
+ seatMenu('sit')
 }
 
 // The reading alcove ends at the third rib. Keep the power rail on the
@@ -212993,7 +213152,7 @@ function paneGlass(root,x,y,z,w,h,id){
  // entire mip block on the pane. The main cabin keeps its HDR target.
  reflected??=wideGlass=paneTarget(448,224)
  const m=cabinShader({
-  uniforms:{horizonFilm:{value:horizonFilm},...(id==='kitchen'?{dewLens:{value:new T.Vector4(0,0,1,0)},dewTint:{value:new T.Color()},heated:{value:null},beads:{value:null}}:{}),frit:{value:new T.Vector4()},ink:{value:new T.Color()},printMap:{value:null},art:{value:new T.Vector3()},
+  uniforms:{viewOutside:portSample.glass,horizonFilm:{value:horizonFilm},...(id==='kitchen'?{dewLens:{value:new T.Vector4(0,0,1,0)},dewTint:{value:new T.Color()},heated:{value:null},beads:{value:null}}:{}),frit:{value:new T.Vector4()},ink:{value:new T.Color()},printMap:{value:null},art:{value:new T.Vector3()},
    portraitCrop:{value:new T.Vector4(1,1,0,0)},portrait:{value:null},portraitDepth:{value:null},returnRange:{value:12},opposite:{value:new T.Vector4()},farMetal:{value:new T.Vector4()},hasSprig:{value:0},
    silver:{value:new T.Vector4(0,0,0,0)},foil:{value:new T.Color()},sprig:{value:null},
    roomDepth:{value:reflected.depthTexture},paneScale:{value:1},parallax:{value:new T.Vector3()},depthRange:{value:new T.Vector2()},
@@ -213079,6 +213238,7 @@ function paneGlass(root,x,y,z,w,h,id){
    uniform vec3 parallax;
    uniform float paneScale;
    uniform vec2 depthRange;
+   uniform sampler2D viewOutside;
    uniform sampler2D image;uniform float weight,flip,absorption,coating,lateral;
    void main(){
     vec2 p=vec2(mix(st.x,1.-st.x,flip),st.y);
@@ -213135,7 +213295,24 @@ function paneGlass(root,x,y,z,w,h,id){
     // A dim interior leaves deep sky dark. Roll off the narrow lamp
     // strips more than midtones on the unsilvered command pane.
     vec3 reflection=vec3(.028,.057,.079)+room*weight;
-    if(flip>.5)reflection=vec3(.004,.008,.012)+weight*room*1.12/(1.+room*.85);
+    if(flip>.5){
+     // The forward pane used to be exposed like a thin silhouette.
+     // Its weak reflection was attenuated again in display space.
+     // Mark it as glazing, just like the wing ports.
+     surfaceInfo=vec4(0.,0.,1.,.25);
+     reflection=vec3(.0008,.0015,.002)+weight*room*.73/(1.+room*.85);
+     // The final background is already display RGB. Estimate how much
+     // of the return is visible above the transmitted radiance. Use
+     // the angular sky probe for brightness only, never for the image.
+     vec2 sight=.5-incident.xy*vec2(4.468/9.92,4.468/7.08)/max(.001,incident.z);
+     vec3 field=textureLod(viewOutside,clamp(sight,.003,.997),.65).rgb;
+     float bg=dot(field,vec3(.2126,.7152,.0722))*(1.-alpha);
+     float inside=dot(reflection,vec3(.2126,.7152,.0722))*shine;
+     // sqrt(B² + R) - B relative to the return on black sky.
+     float b=bg*inversesqrt(.001+inside);
+     float contrast=1./(sqrt(1.+b*b)+b);
+     reflection*=mix(.068,1.,contrast*contrast);
+    }
     if(frit.y>0.)reflection=vec3(.0003,.00065,.0011)+(room/(.82+room))*weight*mix(.76,0.25,distant);
     vec3 rgb=mix(vec3(.006,.014,.021),reflection,shine/alpha);
     if(flip>.5){
@@ -250162,6 +250339,7 @@ function updateUse(dt){
     if(j.portrait)return openSidePortrait()
     if(s.windowSet)nookReward(s)
     if(j.roseVisit)return startRose()
+    if(j.windowPause)return openWindowPause()
     if(j.watchTable!=null)readJovian(jovTables().find(o=>o.id===j.watchTable))
     if(j.readByFire)guidePicker()
    })}
@@ -252584,6 +252762,12 @@ window.addEventListener('keydown',e=>{
  if(draft?.chimes&&!panel&&/^[123]$/.test(k)&&!e.repeat&&!e.altKey&&!e.metaKey&&!e.ctrlKey){
   e.preventDefault();draft.chimes.strike(+k-1);return
  }
+ if(seatPose?.pauseView){
+  if(quiet&&!k.startsWith('arrow')){wake();return}
+  if(k==='escape'){e.preventDefault();closeWindowPause(false)}
+  if(k.startsWith('arrow')&&e.target.type!=='range'){keys.add(k);e.preventDefault()}
+  return
+ }
  if(seatPose?.portrait&&!panel&&$('#pairView')){
   if(k==='escape')exitSidePortrait()
   else if(k===' '&&!e.repeat&&e.target.tagName!=='BUTTON'){e.preventDefault();seatPose.portrait.take=true}
@@ -253209,7 +253393,7 @@ $('#view').onpointerup=e=>{
  if(finder?.focus&&pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6)pickFocus(e.clientX,e.clientY)
  else if(quiet){if(pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6)wake()}
  else if(!finder&&drag&&pressStart&&Math.hypot(e.clientX-pressStart[0],e.clientY-pressStart[1])<6){
-  if(resting){if(!tapArm(e.clientX,e.clientY))tapBreakfast(e.clientX,e.clientY)}
+  if(resting){if(!seatPose?.pauseView&&!tapArm(e.clientX,e.clientY))tapBreakfast(e.clientX,e.clientY)}
   else if(pickingFinish())editFinishAt(e.clientX,e.clientY)
   else useObject(pickAt(e.clientX,e.clientY))
  }
