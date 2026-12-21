@@ -1643,6 +1643,21 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.inlay .refitNav button[aria-pressed=true]{background:#3e5d59;border-color:#80c6ba77}
 
 #shop.tieBench .tieSpools{display:flex;gap:6px}
+#shop.tipBench .cutEnd{box-shadow:inset 0 -3px #e1a860}
+#shop.dropBench.tipBench .dial{margin:4px 0;padding:0}
+#shop.dropBench.tipBench #fitNote{min-height:0;margin:3px 0}
+@media(max-width:700px){
+ #shop.dropBench.tipBench .dial{display:grid;grid-template-columns:61px minmax(0,1fr) 57px;align-items:center;gap:4px;margin:0}
+ #shop.dropBench.tipBench .dial input{grid-column:2;grid-row:1;margin:0}
+ #shop.tipBench .dial output{text-align:right}
+ #shop.dropBench.tipBench .knotGrid{margin:5px 0}
+ #shop.dropBench.tipBench .refitNav{margin:1px 0}
+}
+#shop.tipBench .dial input{height:30px}
+#shop.tipBench .refitBody{align-content:start}
+#shop.tipBench #tipCount{color:#ffdb9c}
+#shop.tipBench .refitNav button{min-width:0;padding:0 3px}
+#shop.tipBench .knotGrid .sub[aria-pressed=true]{background:var(--mint);color:#102031}
 
 
 #shop .sorrelStrip{flex:none;display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin:2px 0}
@@ -86331,6 +86346,7 @@ function drawCabin(dt){
  if(refit?.lap?.pins)pinPositions(refit.lap)
  if(refit?.clothPage==='crewel')markCrewel()
  if(refit?.trim?.shape)dropGuide()
+ if(refit?.trim?.tips)tasselMarkers()
  if(brushing||gesture?.phase==='coat'){cabinEye.updateMatrixWorld();guideBrush(brushing||gesture)}
  if(draft?.guide)draft.guide.project()
  if(refit?.view==='jardiniere')crossMarkers()
@@ -110634,7 +110650,7 @@ function homeProjects(){
    text:'Draw a repeating inlay for a leather collar. Make three marks with the tip and save your companion’s look.',
    tip:'Try a crescent with a star on either side. Turn your companion to see how the pattern meets the buckle.',
    actions:[['Tool leather',()=>{backHome('pets');openLeather()}],['Hand loom',()=>loom()]]},
-  bowJob(),shearJob(edit,rug,runnerLabel),nightEyeJob(),irisRoseJob(),fleckJob(),
+  tasselJob(edit),bowJob(),shearJob(edit,rug,runnerLabel),nightEyeJob(),irisRoseJob(),fleckJob(),
   {id:'starlitEyes',name:'Starlit eyes',place:'Companions · Window colours',prize:'2 dyes',
    path:'M2 12Q12 0 22 12Q12 24 2 12ZM12 8a4 4 0 1 0 4 4M17 2v6m-3-3h6',
    text:'Pick two different colours from the forward view. Try a planet for the iris and a ring for the accent. Save your companion’s look.',
@@ -137569,6 +137585,261 @@ function wireCapsTable(){
  draw()
 }
 
+// Shape the plied wool below the collar drawn in Art/make_settee.py.
+// Preserve the six feeders and the four windings. Each of the eight
+// triple cords can splay and curl without loosening its metal cuff.
+function looseWool(g){
+ if(g.morphAttributes.position)return
+ const {position:p,normal:n,color:c}=g.attributes
+ const field=()=>new T.BufferAttribute(new Float32Array(p.count*3),3)
+ const [dx,dz,splay,turn,kink,...loops]=g.morphAttributes.position=Array.from({length:11},field)
+ const [nx,nz]=g.morphAttributes.normal=Array.from({length:11},field)
+ g.morphTargetsRelative=true
+ const start=6*11*7,cord=15*6*3
+ const {uv}=g.attributes
+ // Local grain follows the wound neck and the twisted legs. Keep
+ // the two feeder ends inside the binding even on a steep fold.
+ for(let i=0;i<p.count;i++){
+  const neck=i>=start+8*cord
+  if(i<start){
+   const side=i<start/2?0:3
+   const u=1-T.MathUtils.smoothstep(uv.getY(i),0,.65)
+   // The original feeder begins at (-1.4,5,+/-10) mm. Translate
+   // the entire first ring and ease to zero inside the winding.
+   loops[side].setX(i,u*.01)
+   loops[side+1].setY(i,u*.01)
+   loops[side+2].setZ(i,u*.01)
+  }
+  uv.setXY(i,uv.getX(i)*(neck?.37:.073),uv.getY(i)*(neck?.135:i<start?.17:.38))
+ }
+ for(let i=start;i<start+8*cord;i++){
+  const bundle=Math.floor((i-start)/cord),angle=bundle*pi/4
+  const x=p.getX(i)+.002,y=p.getY(i),z=p.getZ(i)
+  const t=clamp((-y-.021)/.042,0,1),bend=t*t*(1.72-.72*t)
+  const curl=t*t*Math.sin(5.1*t+angle)
+  const slope=t*(3.44-2.16*t)/.042
+  // A shallow bend leaves the last few millimetres free to hang.
+  dx.setX(i,bend*.01);dz.setZ(i,bend*.01)
+  nx.setY(i,n.getX(i)*slope*.01);nz.setY(i,n.getZ(i)*slope*.01)
+  splay.setXYZ(i,x*bend*.44,.002*t*t,z*bend*.44)
+  turn.setXYZ(i,-z*.52*bend,.0028*Math.sin(angle*3)*bend,x*.52*bend)
+  kink.setXYZ(i,.0024*curl,-.0021*Math.cos(3*angle)*t*t,.0035*curl)
+  // The yarn is darkest under the winding and between adjacent plies.
+  const tone=(.55+.45*T.MathUtils.smoothstep(t,0,.48))*(.78+.22*clamp(Math.hypot(x,z)/.01,0,1))
+  c.setXYZ(i,c.getX(i)*tone,c.getY(i)*tone,c.getZ(i)*tone)
+ }
+ g.computeBoundingSphere()
+ g.boundingSphere.radius+=.026
+}
+function tasselCut(style,i){
+ const cut=style.ends?.[i]
+ return {length:cut?.length??style.length,lean:cut?.lean??0,fan:cut?.fan??0}
+}
+function dressPlies(knots,i,style,turn,width,drop,feet){
+ const {lean,fan}=tasselCut(style,i)
+ const seed=i*2.39996
+ const pinned=!!style.ends?.[i]
+ // Local faces rotate around the curled blanket. Brush strokes stay
+ // in the player's horizontal plane even on a rolled corner.
+ const offset=V(-.0019+.002*Math.sin(seed*3),0,pinned?lean*.001:.0046*Math.cos(seed*1.87))
+ offset.applyQuaternion(turn.clone().invert()).multiplyScalar(100/width)
+ const span=clamp(drop/.057,.56,1.17)
+ const values=[offset.x*span,offset.z*span,pinned?fan*.01:.51*Math.sin(seed),.68*Math.cos(seed*1.16),.87*Math.sin(seed*3.27)]
+ for(const [j,foot] of feet.entries()){
+  const local=foot.clone().applyQuaternion(turn.clone().invert())
+  // Unscale the instance before measuring offsets in 10 mm units.
+  local.divide(V(width,drop/.063,width)).sub(V(-.0014,.005,j?.010:-.010))
+  values.push(local.x/.01,local.y/.01,local.z/.01)
+ }
+ knots.setMorphAt(i,{morphTargetInfluences:values})
+}
+
+// Put the weight of each hanging pleat into a broad roll with a
+// narrower return. Take a little cloth from the neighbouring flat.
+function hangWool(d,folds){
+ const {base:p,sheet}=d,{widthSegments:w,heightSegments:h}=sheet.geometry.parameters
+ const smooth=T.MathUtils.smoothstep
+ for(let row=Math.floor(h*.674);row<=h;row++){
+  const v=row/h,drop=smooth(v,.674,.973),loose=drop*folds*.01
+  for(let i=0;i<=w;i++){
+   const k=row*(w+1)+i,u=i/w
+   const phase=u*23.7+.83*Math.sin(12.6*u+.9)+2.3*(1-v)*Math.cos(10*u)
+   const edge=smooth(Math.min(u,1-u),0,.118)
+   const billow=(.008+.004*Math.sin(u*16.7))*Math.sin(phase)+.0038*Math.sin(phase*2-.51)
+   const curl=.0022*Math.cos(phase*3.7+4*v)
+   const warp=.012*Math.cos(phase-.82)+.005*Math.sin(u*39-v*1.8)
+   const x=p.getX(k),y=p.getY(k)
+   // Taper the extra thickness before the binding curls into the aisle.
+   const pocket=(billow+curl+.005)*loose*(.46+.54*edge)
+   p.setXYZ(k,x-clamp(pocket,(x-1.464)*.24,Math.max(0,x-1.395)),
+    y+warp*loose*drop*.66,p.getZ(k)+.0035*edge*loose*Math.cos(phase))
+  }
+ }
+}
+
+// Freehand finishing. Keep the fitted measurements separate from the
+// common skein so dyes, repeated colours and cuff edits remain independent.
+function tasselJob(edit){
+ return {id:'woolTips',name:'A scalloped edge',place:'Sofa · Draped blanket',prize:'1 yarn + 1 flax',
+  path:'M3 4h18v4H3zM5 8v3m-2 6 2-6 2 6m5-9v6m-2 6 2-6 2 6m5-12v3m-2 6 2-6 2 6',
+  text:'Finish four tassels by hand. Make one short (44 mm or less) and one long (62 mm or more), then save your throw.',
+  tip:'Drag the yarn down for length and sideways for a curve. Use Spread to loosen the ends.',
+  actions:[['Shape tassels',edit('throw','tieTips')],['Knot the fringe',edit('throw','tieStart')]]}
+}
+function tasselProgress(plan){
+ const ends=plan.ends?.filter(Boolean)||[]
+ const short=ends.some(t=>t.length<=44),long=ends.some(t=>t.length>=62)
+ return {n:ends.length,short,long,ready:short&&long&&ends.length>=4}
+}
+function tasselPrize(){
+ const v=save.interiors.throw
+ if(!v||v.away||life.jobs.includes('woolTips')||!tasselProgress(threadPlan(v)).ready)return ''
+ life.jobs.push('woolTips')
+ save.loom.yarn++;save.loom.flax++
+ return 'A scalloped edge · +1 yarn and 1 flax'
+}
+function tasselPanel(btn){
+ const t=refit.trim
+ card('Shape tassels',
+  '<div class="refitNav">'+[0,1,2,3].map(i=>btn('tiePage',(i*6+1)+'–'+(i*6+6),'data-i="'+i+'"')).join('')+btn('tieOverview','All')+'</div>'+
+  '<div class="refitBody"><small id="fitNote" role="status">'+(t.all?'Choose a group to work up close.':'Pull a tassel down or brush it sideways.')+'</small>'+
+  '<div class="knotGrid">'+Array.from({length:6},(_,j)=>btn('tieEnd',1+j+6*t.group,'data-i="'+(j+6*t.group)+'"')).join('')+'</div>'+
+  finishDial('length','Length',32,74,1,58,1,' mm')+
+  finishDial('lean','Curve',-12,12,1,0,1,' mm')+
+  finishDial('fan','Spread',-80,100,1,0,1,'%')+
+  '<div class="refitNav">'+btn('tieRelease','Release')+btn('tieReflect','Mirror ends')+btn('undo','Undo','id="undoFinish"')+'</div>'+
+  '<small id="tipCount"></small></div>'+
+  '<div class="refitFoot">'+btn('tieStart','Fringe')+btn('cancel','Cancel')+button('refit','Save'+oilCost(refit.parts),'primary','data-cmd="save"')+'</div>',
+  'bespoke tieBench dropBench tipBench')
+ const marks=document.createElement('div')
+ marks.id='hemMarks';marks.setAttribute('aria-hidden','true')
+ t.marks=Array.from({length:6},(_,j)=>{
+  const el=document.createElement('span')
+  el.textContent=1+6*t.group+j;marks.appendChild(el)
+  return {el,i:j+6*t.group}
+ })
+ marks.hidden=t.all
+ home.appendChild(marks)
+ for(const el of $('#shop').querySelectorAll('input')){
+  let first=true
+  el.oninput=()=>{
+   const v=tasselCut(threadPlan(refit.parts.throw),t.end)
+   v[el.dataset.prop]=+el.value
+   updateFringe(p=>pinEnd(p,t.end,v),first)
+   first=false
+  }
+  el.onchange=el.onblur=()=>first=true
+ }
+ syncEnds()
+}
+function pinEnd(plan,i,v){
+ plan.ends??=Array(fringeCount).fill(null)
+ plan.ends[i]=v
+ if(!plan.ends.some(Boolean))delete plan.ends
+}
+function syncEnds(plan=threadPlan(refit.parts.throw)){
+ const t=refit.trim,v=tasselCut(plan,t.end)
+ for(const el of $('#shop').querySelectorAll('[data-cmd=tiePage]'))el.setAttribute('aria-pressed',!t.all&&+el.dataset.i===t.group)
+ $('[data-cmd=tieOverview]').setAttribute('aria-pressed',!!t.all)
+ for(const el of $('#shop').querySelectorAll('[data-cmd=tieEnd]')){
+  const i=+el.dataset.i
+  el.setAttribute('aria-pressed',i===t.end)
+  el.classList.toggle('cutEnd',!!plan.ends?.[i])
+ }
+ for(const el of $('#shop').querySelectorAll('[data-prop]')){
+  el.value=v[el.dataset.prop]
+  el.previousElementSibling.value=el.value+el.dataset.unit
+ }
+ const {n,short,long,ready}=tasselProgress(plan)
+ $('#tipCount').textContent=life.jobs.includes('woolTips')?'A scalloped edge complete · '+n+' shaped':
+  ready?'Save for one yarn and one flax.':Math.min(n,4)+' / 4 shaped · '+(short?'Short ✓':'One ≤44 mm')+' · '+(long?'Long ✓':'One ≥62 mm')
+ $('#undoFinish').disabled=!refit.past.length
+ $('[data-cmd=tieRelease]').disabled=!plan.ends?.[t.end]
+ $('[data-cmd=tieReflect]').title=t.end<12?'Copy shaped ends from 1–12 onto 24–13':'Copy shaped ends from 13–24 onto 12–1'
+ $('[data-cmd=tieReflect]').disabled=!plan.ends?.slice(t.end<12?0:12,t.end<12?12:24).some(Boolean)
+}
+function tasselAction(cmd,i){
+ const t=refit.trim
+ if(cmd==='tieRelease')return updateFringe(p=>pinEnd(p,t.end,null))
+ if(cmd==='tieReflect')return updateFringe(p=>{
+  const a=t.end<12?0:12
+  for(let k=a;k<a+12;k++){
+   const v=p.ends[k]
+   if(v)pinEnd(p,23-k,{...v,lean:-v.lean})
+  }
+ })
+ if(cmd==='tiePage'){t.end=6*i;t.group=i;t.all=false}
+ if(cmd==='tieEnd'){t.end=i;t.all=false}
+ if(cmd==='tieOverview')t.all=!t.all
+ return refitPanel()
+}
+function tasselCamera(root){
+ const t=refit.trim,a=root.userData.drape.edge.ties.slice(6*t.group,6*t.group+6).map(k=>k.at)
+ const low=Math.min(...a.map(v=>v.y)),high=Math.max(...a.map(v=>v.y))
+ const z=(a[0].z+a.at(-1).z)*.5+root.position.z
+ const mobile=innerWidth<=700
+ const w=mobile?innerWidth:innerWidth-350,h=mobile?innerHeight*.51-94:innerHeight-105
+ const dist=Math.max(.223,innerHeight/Math.max(170,w)*.208,innerHeight/Math.max(h,130)*(.149+high-low))
+ standAt(1.391-dist,(low+high)*.5-.027+.11*dist,z,-pi/2,-.108)
+}
+function tasselMarkers(){
+ const t=refit.trim
+ if(t.all||!t.marks)return
+ cabinEye.updateMatrixWorld()
+ const {knots}=fittingsByName.get('throw').root.userData.drape.edge
+ const m=new T.Matrix4(),v=V()
+ for(const a of t.marks){
+  knots.getMatrixAt(a.i,m)
+  v.set(-.002,-.015,0).applyMatrix4(m).applyMatrix4(knots.matrixWorld)
+  const unit=innerHeight/(2*Math.tan(cabinEye.fov*pi/360)*v.distanceTo(cabinEye.position))
+  v.project(cabinEye)
+  a.x=(v.x+1)*innerWidth*.5;a.y=(1-v.y)*innerHeight*.5;a.mm=1000/unit
+  a.el.dataset.on=a.i===t.end
+  a.el.style.transform='translate('+a.x+'px,'+(a.y-24-.024*unit)+'px)'
+ }
+}
+
+// Preview only the moving bundle in the mesh. The draft and its undo
+// stack are touched once on release. Lost capture discards the stroke.
+function brushTassel(e,phase){
+ const t=refit.trim,root=fittingsByName.get('throw').root,plan=threadPlan(refit.parts.throw)
+ if(phase==='down'){
+  if(!e.isPrimary||e.button!==0||t.drag)return
+  if(t.all){$('#fitNote').textContent='Choose a group of six to work up close.';return}
+  let distance=Infinity,pick
+  for(const a of t.marks){
+   const dx=Math.abs(a.x-e.clientX),dy=e.clientY-a.y
+   const d=dx+.21*Math.min(Math.abs(dy),Math.abs(dy+24+24/a.mm))
+   if(dy>=-42-26/a.mm&&dy<16+64/a.mm&&dx<Math.max(20,22/a.mm)&&d<distance){pick=a;distance=d}
+  }
+  if(!pick){$('#fitNote').textContent='Start on a tassel or one of its numbers.';return}
+  t.end=pick.i
+  t.drag={id:e.pointerId,x:e.clientX,y:e.clientY,mm:pick.mm,start:tasselCut(plan,t.end)}
+  e.currentTarget.setPointerCapture(e.pointerId)
+  $('#fitNote').textContent='Pull down for length or sideways for a curve.'
+  return syncEnds()
+ }
+ const g=t.drag
+ if(!g||g.id!==e.pointerId)return
+ if(phase==='lost'){
+  t.drag=null;tieFringe(root,plan);return syncEnds()
+ }
+ if(phase==='up'){
+  t.drag=null
+  if(g.next)return updateFringe(p=>pinEnd(p,t.end,g.next))
+  return
+ }
+ const x=e.clientX-g.x,y=e.clientY-g.y
+ if(!g.next&&Math.hypot(x,y)<3)return
+ const length=clamp(Math.round(g.start.length+g.mm*y),32,74)
+ const lean=clamp(Math.round(g.start.lean+g.mm*x),-12,12)
+ const trial=structuredClone(plan)
+ g.next={...g.start,length,lean}
+ pinEnd(trial,t.end,g.next)
+ tieFringe(root,trial)
+ syncEnds(trial)
+}
+
 // Keep the binding and its cords on the actual edge of the drape. The
 // seat pressure solver changes the supported area only, above this drop.
 let blanketStock,cuffStock
@@ -137578,10 +137849,13 @@ function threadPlan(style){
   ties:Array.from({length:fringeCount},(_,i)=>[0,0,2,1,1,2,0,0][i%8])}
 }
 function finishHem(root,gingham){
- const wool=new T.MeshStandardMaterial({roughness:1,vertexColors:true})
+ const wool=finishSurface(new T.MeshStandardMaterial({roughness:1,vertexColors:true}),linenMap,.0014)
+ looseWool(blanketStock)
  const knots=new T.InstancedMesh(blanketStock,wool,fringeCount)
+ knots.receiveShadow=knots.castShadow=true
+ knots.userData.fibres=true
  root.add(knots)
- const rim=part(root,new T.BufferGeometry(),new T.MeshStandardMaterial({roughness:.96}),0,0,0)
+ const rim=part(root,new T.BufferGeometry(),finishSurface(new T.MeshStandardMaterial({roughness:.96,vertexColors:true}),linenMap,.0016),0,0,0)
  root.userData.drape.edge={knots,rim,ties:[]}
  bindDrop(root)
  const style=threadPlan()
@@ -137593,14 +137867,39 @@ function bindDrop(root){
  const stride=sheet.geometry.parameters.widthSegments+1
  const points=Array.from({length:stride},(_,i)=>V().fromBufferAttribute(p,p.count-stride+i))
  rim.geometry.dispose()
- rim.geometry=new T.TubeGeometry(new T.CatmullRomCurve3(points),192,.0044,8)
+ const path=new T.CatmullRomCurve3(points)
+ rim.geometry=new T.TubeGeometry(path,384,.0044,10)
+ const {position:piping,uv}=rim.geometry.attributes
+ const shade=new T.BufferAttribute(new Float32Array(3*piping.count),3)
+ const samples=Array.from({length:fringeCount},(_,i)=>points[i*4+2])
+ const centre=V()
+ for(let j=0;j<piping.count;j+=11){
+  path.getPointAt(uv.getX(j),centre)
+  let gap=1
+  for(const a of samples)gap=Math.min(gap,Math.abs(centre.distanceTo(a)-.009))
+  const contact=.96-.44*Math.exp(-((gap/.004)**2))
+  for(let i=j;i<j+11;i++){
+   const dy=piping.getY(i)-centre.y
+   const light=contact*(1-.39*T.MathUtils.smoothstep(dy,.0004,.004))
+   shade.setXYZ(i,light,light,light)
+   uv.setXY(i,uv.getX(i)*5.9,uv.getY(i)*.21)
+  }
+ }
+ rim.geometry.setAttribute('color',shade)
  for(let i=0;i<fringeCount;i++){
   const center=(i+.5)*(stride-1)/fringeCount
   const at=points[center]
   const side=points[center+1].clone().sub(points[center-1])
   const heading=Math.atan2(side.x,side.z)
   const turn=new T.Quaternion().setFromEuler(new T.Euler(.037*Math.sin(i*3.6),heading,.062*Math.sin(i*7.91),'YXZ'))
-  ties[i]={at,turn}
+  // Follow the binding on both sides of the grip. Keep the lower
+  // feeder above the shortest metal sleeve, even beneath a high tuck.
+  const feet=[-1,1].map(sign=>{
+   const v=points[center+sign].clone().sub(at)
+   const step=Math.min(1,.009/v.length(),.0036/Math.max(.0001,-v.y))
+   return path.getPoint((center+sign*step)/(stride-1)).sub(at)
+  })
+  ties[i]={at,turn,feet}
  }
  knots.userData.plan=null
 }
@@ -137697,6 +137996,7 @@ function fitDrop(root,style){
    }
   }
   gatherWool(drape,fold)
+  hangWool(drape,folds)
   curlCorners(drape)
   bindDrop(root)
  }else if(root.visible&&drape.back)refreshBinding(root)
@@ -137704,7 +138004,7 @@ function fitDrop(root,style){
 }
 function tieFringe(root,style){
  const {knots,rim,ties}=root.userData.drape.edge
- const key=[...style.yarn,...style.ties,...(style.cuffs||[]),style.length,style.fullness].join('.')
+ const key=[...style.yarn,...style.ties,...(style.cuffs||[]),style.length,style.fullness,JSON.stringify(style.ends)].join('.')
  if(knots.userData.plan===key)return
  knots.userData.plan=key
  const matrix=new T.Matrix4(),colours=style.yarn.map(c=>new T.Color(c))
@@ -137712,11 +138012,14 @@ function tieFringe(root,style){
  for(const [i,{at,turn}] of ties.entries()){
   // Clearance includes the actual folds at the low points of the hem,
   // a little twist at each tip and the raised edge of the deck plate.
-  const drop=Math.min(style.length*.001,at.y-.063)*(.962+.037*Math.cos(4.16*i))
+  const len=tasselCut(style,i).length
+  const drop=Math.min(len*.001,at.y-.068)*(style.ends?.[i]?1:.935+.057*Math.cos(4.16*i))
+  dressPlies(knots,i,style,turn,style.fullness*.01,drop,ties[i].feet)
   const width=style.fullness*.01
   knots.setMatrixAt(i,matrix.compose(at,turn,V(width,drop/.063,width)))
   knots.setColorAt(i,colours[style.ties[i]])
  }
+ knots.morphTexture.needsUpdate=true
  knots.instanceMatrix.needsUpdate=knots.instanceColor.needsUpdate=true
  knots.computeBoundingSphere()
  dressCuffs(root,style)
@@ -137727,6 +138030,7 @@ function frameFringe(){
  if(refit.trim.bind)return frameBinding(root)
  if(refit.trim.shape)return frameDrop(root)
  if(refit.trim.cuff!=null)return inspectCuffs(root)
+ if(refit.trim.tips&&!refit.trim.all)return tasselCamera(root)
  const width=innerWidth<=700?innerWidth:innerWidth-346
  const back=Math.max(.411,(innerWidth<=700?.491:.685)*innerHeight/Math.max(240,width))
  const ties=root.userData.drape.edge.ties
@@ -137764,18 +138068,19 @@ function fringePanel(){
  const {parts,trim}=refit,plan=threadPlan(parts.throw)
  const btn=(key,title,attrs='')=>button('refit',title,'sub','data-cmd="'+key+'" '+attrs)
  if(trim.cuff!=null)return cuffPanel(btn,plan)
+ if(trim.tips)return tasselPanel(btn)
  const earned=life.jobs.includes('quietCompany')
  const samples=throwSamples()
  const spools=plan.yarn.map((hex,i)=>'<div>'+btn('tieSelect',['Binding','Wool','Accent'][i],'data-i="'+i+'"')+
   '<input type="color" aria-label="Thread '+(i+1)+'" data-spool="'+i+'" value="'+hex+'"></div>').join('')
  card('Blanket · knotted fringe',
-  (earned?btn('tieCuffs','Fit tassel cuffs'):'')+
+  '<div class="refitNav">'+btn('tieTips','Shape tassels')+(earned?btn('tieCuffs','Fit tassel cuffs'):'')+'</div>'+
   '<div class="refitBody"><div class="tieSpools">'+spools+'</div>'+
   yarnSwatches(btn,'tieDye',samples)+
   '<small id="fitNote" role="status">Choose a thread, then tap the fringe or a number. Binding also colours the hem.</small>'+
   '<div class="knotGrid">'+plan.ties.map((_,i)=>btn('tieKnot',String(i+1),'data-i="'+i+'"')).join('')+'</div>'+
   '<div class="refitNav">'+btn('tieRepeat','Repeat 1–6')+btn('tieMirror','Mirror')+btn('undo','Undo','id="undoFinish"')+'</div>'+
-  finishDial('length','Length',32,74,1,plan.length,1,' mm')+
+  finishDial('length',plan.ends?'Unshaped length':'Length',32,74,1,plan.length,1,' mm')+
   finishDial('fullness','Fullness',62,116,1,plan.fullness,1,'%')+
   '<small id="tieOrder"></small></div>'+
   '<div class="refitFoot">'+btn('tieShape','Shape')+btn('tieExit','Fabric')+btn('cancel','Cancel')+button('refit','Save'+oilCost(parts),'primary','data-cmd="save"')+'</div>','bespoke tieBench')
@@ -137798,6 +138103,7 @@ function fringePanel(){
  refreshFringe()
 }
 function refreshFringe(){
+ if(refit.trim.tips)return syncEnds()
  const plan=threadPlan(refit.parts.throw),{spool}=refit.trim
  for(const el of $('#shop').querySelectorAll('[data-cmd=tieSelect]'))el.setAttribute('aria-pressed',+el.dataset.i===spool)
  for(const el of $('#shop').querySelectorAll('[data-cmd=tieKnot]')){
@@ -137828,6 +138134,12 @@ function updateFringe(edit,remember=true){
 }
 function fringeCommand(cmd,el){
  const r=refit,i=+el?.dataset.i
+ if(cmd==='tieTips'){
+  if(r.parts.throw?.away){recordFinish();changeFinish({away:false})}
+  r.trim={tips:true,group:0,end:0}
+  r.view='fringe';frameFringe();return refitPanel()
+ }
+ if(r.trim?.tips&&cmd!=='tieStart')return tasselAction(cmd,i)
  if(cmd==='tieYarn'){
   const hex=throwSamples()[i]
   if(!hex)return
@@ -187980,6 +188292,10 @@ function refitCommand(el){
  if(refit?.damask)return el.dataset.cmd==='cancel'?leaveActivity():undefined
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
+ if(r.trim?.tips&&r.trim.drag){
+  r.trim.drag=null
+  tieFringe(fittingsByName.get('throw').root,threadPlan(parts.throw))
+ }
  if(id==='loomFrame'&&cmd.startsWith('stay'))return stayCommand(cmd,+el.dataset.n)
  if(id===lunarWalkID&&cmd.startsWith('moon'))return lunarWalkAction(cmd,Number(el.dataset.slot))
  if(id===peaID&&cmd.startsWith('pea'))return peaCommand(cmd,el)
@@ -188475,7 +188791,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -249338,6 +249654,7 @@ $('#view').onpointerdown=e=>{
  if(refit?.stow?.kit)return pocketPointer(e,'down')
  if(refit?.stow?.guard)return traceGuard(e,'down')
  if(refit?.stow?.carve)return inlayPointer(e,'down')
+ if(refit?.trim?.tips)return brushTassel(e,'down')
  if(refit?.trim)return refit.trim.shape?tugDrop(e,'down'):pickFringe(e)
  if(arrangingPaper())return dragSheet(e,'down')
  if(shelfDraft)return shelfVaseDrag(e,'down')
@@ -249472,6 +249789,7 @@ $('#view').onpointerup=e=>{
  if(shelfDraft)return shelfVaseDrag(e,'end')
  if(refit?.mount)return dragPrint(e,'end')
  if(refit?.trim?.shape)return tugDrop(e,'end')
+ if(refit?.trim?.tips)return brushTassel(e,'up')
  if(refit?.sew?.folding)return foldPointer(e,'up')
  if(refit?.lampTurn)return turnBedLight(e,'up')
  if(refit?.handTies)return tiePointer(e,'up')
@@ -249578,6 +249896,7 @@ $('#view').onlostpointercapture=e=>{
  if(globeEdit&&!panel)globeEdit.touch=null
  if(gesture?.kind==='filterCare')filterPointer(gesture,e,'up')
  if(refit?.trim?.shape)return tugDrop(e,'end')
+ if(refit?.trim?.tips)return brushTassel(e,'lost')
  if(refit?.sew?.folding)return foldPointer(e,'lost')
  if(refit?.lampTurn)return turnBedLight(e,'lost')
  if(refit?.handTies)return tiePointer(e,'lost')
@@ -249696,6 +250015,7 @@ $('#view').onpointermove=e=>{
  if(shelfDraft)return shelfVaseDrag(e,'move')
  if(refit?.mount)return dragPrint(e,'move')
  if(refit?.trim?.shape)return tugDrop(e,'move')
+ if(refit?.trim?.tips)return brushTassel(e,'move')
  if(refit?.sew?.folding)return foldPointer(e,'move')
  if(refit?.lampTurn)return turnBedLight(e,'move')
  if(refit?.handTies)return tiePointer(e,'move')
