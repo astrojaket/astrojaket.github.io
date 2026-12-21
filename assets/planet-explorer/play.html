@@ -3287,6 +3287,9 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
 #launch progress::-webkit-progress-bar{background:#293e50}
 #launch progress::-webkit-progress-value{background:var(--mint)}
 #launch progress::-moz-progress-bar{background:var(--mint)}
+#launchTime{font-size:13px;color:#a7bacb;line-height:1.3;font-variant-numeric:tabular-nums}
+@media(max-height:465px){#launch:has(#launchTime){gap:6px}#launch:has(#launchTime)>svg{width:min(26vh,130px)}}
+@media(max-height:330px){#launchTime{display:none}}
 #launchSize{font:12px ui-monospace,monospace;color:var(--mint);letter-spacing:.08em}
 #launchRetry{padding:12px 24px;border-radius:30px}
 @media (prefers-reduced-motion:no-preference){
@@ -3671,6 +3674,18 @@ body:has(#doing.passage) header{display:none}
 .bearingLink svg{width:20px;flex:none}
 .bearingLink small{margin-left:auto;color:#d2ddd9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #arrivalPrint{width:min(430px,84vw,78vh);margin:0 0 9px;transform:rotate(-2deg);padding:9px;background:#f2e8d4;box-shadow:0 10px 40px #0005;border-radius:2px}
+#shop.piece #matLine{display:flex;gap:6px;align-items:center}
+#shop.piece #matLine .finishLine{flex:1;min-width:0}
+#shop.piece #matRoll{min-width:0;padding:8px 4px}
+#shop.piece #matLine button{padding:0 8px;min-height:36px;font-size:12px;flex:none}
+#shop.piece #matLine button[aria-pressed=true]{color:#acf4e7;border-color:#8de4ce87;background:#7ae8d223}
+#shop.piece .refitNav:has([data-easel=border]){margin-bottom:7px}
+#shop.piece .refitBody:has(#matRoll) .dial{display:grid;grid-template-columns:85px minmax(0,1fr) 50px;align-items:center;font-size:12px;margin:3px 0;padding:0}
+#shop.piece .refitBody:has(#matRoll) .dial input{grid-area:1/2;min-width:0;height:29px;margin:0}
+#shop.piece .refitBody:has(#matRoll) .dial output{grid-area:1/3;text-align:right}
+#arrivalPrint:has(canvas){border:7px solid;outline:1px solid;outline-offset:-5px;box-shadow:0 15px 35px #0008,inset 0 0 4px #261310}
+#arrivalPrint canvas{display:block;width:100%;height:auto;aspect-ratio:40/23}
+#arrivalPrint:has(canvas) figcaption{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(14px,2.25vh,20px);letter-spacing:.02em}
 #arrivalPrint img{width:100%;height:auto;aspect-ratio:2;display:block}
 #arrivalPrint figcaption{color:#3b3533;font:italic 18px Georgia,serif;overflow-wrap:anywhere;padding:10px 5px 4px}
 #launch:has(#arrivalPrint)>svg{display:none}
@@ -69392,7 +69407,35 @@ function generateCubeUVSize( parameters ) {
 
 }
 
-function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
+// Planet Explorer: many materials share one complete shader stage.
+// Reuse identical source only while programs for this context are
+// linking. Each program still owns its own attributes and uniforms.
+function pendingStage( gl, map, type, source ) {
+
+	let stage = map.get( source );
+	if ( stage === undefined ) {
+
+		stage = { shader: WebGLShader( gl, type, source ), users: 0, source, map };
+		map.set( source, stage );
+
+	}
+	stage.users ++;
+	return stage;
+
+}
+
+function releaseStage( gl, stage ) {
+
+	if ( -- stage.users === 0 ) {
+
+		stage.map.delete( stage.source );
+		gl.deleteShader( stage.shader );
+
+	}
+
+}
+
+function WebGLProgram( renderer, cacheKey, parameters, bindingStates, linking ) {
 
 	// TODO Send this event to Three.js DevTools
 	// console.log( 'WebGLProgram', cacheKey );
@@ -69814,8 +69857,19 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 	// console.log( '*VERTEX*', vertexGlsl );
 	// console.log( '*FRAGMENT*', fragmentGlsl );
 
-	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );
-	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );
+	let vertexStage = pendingStage( gl, linking.vertex, gl.VERTEX_SHADER, vertexGlsl );
+	let fragmentStage = pendingStage( gl, linking.fragment, gl.FRAGMENT_SHADER, fragmentGlsl );
+	const glVertexShader = vertexStage.shader;
+	const glFragmentShader = fragmentStage.shader;
+
+	function releaseStages() {
+
+		if ( vertexStage === null ) return;
+		releaseStage( gl, vertexStage );
+		releaseStage( gl, fragmentStage );
+		vertexStage = fragmentStage = null;
+
+	}
 
 	gl.attachShader( program, glVertexShader );
 	gl.attachShader( program, glFragmentShader );
@@ -69837,8 +69891,11 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 	function onFirstUse( self ) {
 
-		// check for link errors
-		if ( renderer.debug.checkShaderErrors ) {
+		// Planet Explorer: reading three successful diagnostic logs can
+		// synchronise the browser and GPU process for every surface.
+		// Always test LINK_STATUS. Retain Three's full failure path.
+		if ( renderer.debug.checkShaderErrors && ( renderer.debug.logSuccessfulShaders !== false ||
+			gl.getProgramParameter( program, gl.LINK_STATUS ) === false ) ) {
 
 			const programInfoLog = gl.getProgramInfoLog( program ) || '';
 			const vertexShaderInfoLog = gl.getShaderInfoLog( glVertexShader ) || '';
@@ -69922,8 +69979,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 		// gl.detachShader( program, glVertexShader );
 		// gl.detachShader( program, glFragmentShader );
 
-		gl.deleteShader( glVertexShader );
-		gl.deleteShader( glFragmentShader );
+		releaseStages();
 
 		cachedUniforms = new WebGLUniforms( gl, program );
 		cachedAttributes = fetchAttributeLocations( gl, program );
@@ -69985,6 +70041,11 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 	this.destroy = function () {
 
+		// A cancelled preview can be disposed before onFirstUse.
+		// Retiring its stages while ANGLE is still linking can leave
+		// INVALID_VALUE on the next draw. Settle only this unused link.
+		if ( vertexStage !== null ) gl.getProgramParameter( program, gl.LINK_STATUS );
+		releaseStages();
 		bindingStates.releaseStatesOfProgram( this );
 
 		gl.deleteProgram( program );
@@ -70131,6 +70192,8 @@ class WebGLShaderStage {
 }
 
 function WebGLPrograms( renderer, cubemaps, cubeuvmaps, extensions, capabilities, bindingStates, clipping ) {
+
+	const linking = { vertex: new Map(), fragment: new Map() };
 
 	const _programLayers = new Layers();
 	const _customShaders = new WebGLShaderCache();
@@ -70736,7 +70799,7 @@ function WebGLPrograms( renderer, cubemaps, cubeuvmaps, extensions, capabilities
 
 		if ( program === undefined ) {
 
-			program = new WebGLProgram( renderer, cacheKey, parameters, bindingStates );
+			program = new WebGLProgram( renderer, cacheKey, parameters, bindingStates, linking );
 			programs.push( program );
 
 		}
@@ -85103,6 +85166,9 @@ void main(){
 
 const $=s=>document.querySelector(s)
 const renderer=new T.WebGLRenderer({canvas:$('#view'),antialias:true,alpha:false,powerPreference:'high-performance'})
+// Keep diagnostics for failed links. Successful shader logs are
+// still available in a debug session via renderer.debug.
+renderer.debug.logSuccessfulShaders=false
 renderer.autoClear=false
 const sky=new T.Scene(),space=new T.Scene(),deck=new T.Scene(),outside=new T.Scene()
 const eye=new T.PerspectiveCamera(54,1,.001,30000),chase=new T.PerspectiveCamera(38,1,.1,200)
@@ -85440,6 +85506,20 @@ function display(words,colour='#83eee3'){
 }
 // Only the player's first boarding yields between stations. A job can
 // also open the cabin and position a tool immediately in the same call.
+// The last stage still has to compile the graphics pipeline on some
+// drivers. Let the browser paint between checks, without blocking on
+// gl.finish() or advancing the simulation behind the boarding card.
+async function firstCabinView(){
+ const gl=renderer.getContext()
+ drawCabin(0)
+ const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+ if(!sync)return
+ try{
+  gl.flush()
+  while(!gl.isContextLost()&&gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED)
+   await new Promise(resolve=>setTimeout(resolve,40))
+ }finally{gl.deleteSync(sync)}
+}
 let boarding=false
 async function boardCabin(welcome=false){
  if(boarding)return
@@ -85448,6 +85528,15 @@ async function boardCabin(welcome=false){
  document.documentElement.setAttribute('data-boot','')
  keys.clear()
  let station=0,stopCoats
+ const start=performance.now(),elapsed=document.createElement('small')
+ elapsed.id='launchTime'
+ launchScreen.querySelector('progress').after(elapsed)
+ function update(){
+  const s=Math.floor((performance.now()-start)/1000)
+  elapsed.textContent=(s>=10?'First visit can take a minute or more':'Preparing your first view')+'  ·  '+Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s'
+ }
+ update()
+ const clock=setInterval(update,500)
  const step=label=>{
   launchScreen.board(label,++station,9)
   return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
@@ -85458,7 +85547,7 @@ async function boardCabin(welcome=false){
   const tip=plan.done?'Today’s cushion is finished.':!plan.pet?'Brush '+esc(companion().name)+' for yarn.':!plan.petals.length?'Harvest the window garden for dye.':'Your '+plan.motif+' pattern is ready to weave.'
   hint.innerHTML=(welcome&&scoreOnBoard(companion()))||pawSketch(plan)+'<div><b>Missions  ›  Petal &amp; paw  ·  '+plan.steps+' / 3</b>'+tip+'</div>'
   launchScreen.append(hint)
-  if(welcome)arrivalPrint()
+  boardingPrint(welcome)
   // A direct link can board before the packed finishes have decoded.
   // Settle their completion callback before materials() creates cloth,
   // otherwise it can refinish a partially assembled desk or sofa.
@@ -85469,7 +85558,9 @@ async function boardCabin(welcome=false){
   enterCabin(true)
   if(welcome)boardBearing()
   await prepareDeckPrograms(step('Lighting the cabin'))
-  await step('Bringing the view into focus')
+  await step('Drawing the first view')
+  await firstCabinView()
+  $('#launch progress').value=9
   boarding=false
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
    launchScreen.ready()
@@ -85478,7 +85569,7 @@ async function boardCabin(welcome=false){
  }catch(error){
   window.onerror(String(error))
   console.error(error)
- }finally{stopCoats?.()}
+ }finally{clearInterval(clock);stopCoats?.()}
 }
 function makeCabin(){
  for(const _ of cabinAssembly()){}
@@ -105339,6 +105430,53 @@ function bearingTitle(v){
 }
 // The little print is optional and replaceable. Its quota and lifetime
 // must never prevent a new save. Only a matching photo can be shown.
+// Reconstruct from the same album entry, crop and cloth. No second JPEG
+// or stale thumbnail survives removal of a photograph or storage of a table.
+function boardingPrint(welcome){
+ const v=welcomeTable()?.still.print
+ const fallback=()=>{if(welcome)arrivalPrint()}
+ if(!v)return fallback()
+ const p=fieldPhoto(v),src=getPhoto(v.photo)
+ if(!src?.startsWith('data:image/'))return fallback()
+ const image=new Image()
+ image.onerror=fallback
+ image.onload=()=>{
+  if(launchScreen.hidden)return
+  const card=document.createElement('figure'),title=document.createElement('figcaption')
+  const c=canvas(960,552),a=image.naturalWidth,b=image.naturalHeight
+  const {w,h,u,t,left,top}=frameCrop(v,a/b)
+  const {roll,inset,pitch,dx,dy}=frameMat(v)
+  c.translate(480,276)
+  c.fillStyle=v.boardTint||'#e3d7bd'
+  c.fillRect(-480,-276,960,552)
+  c.imageSmoothingQuality='high'
+  c.drawImage(image,a*left,b*top,a*u,b*t,-2000*w,-2000*h,4000*w,4000*h)
+  if(roll!=null){
+   const sample=loomTexture(roll).image
+   const cloth=c.createPattern(sample,'repeat')
+   cloth.setTransform(new DOMMatrix().translate(4000*dx-2000*pitch,4000*dy-2000*pitch).scale(4000*pitch/sample.width))
+   const edge=inset*4000,x=480-edge,y=276-edge
+   c.save()
+   c.fillStyle=cloth
+   c.beginPath()
+   c.rect(-480,-276,960,552)
+   c.rect(-x,-y,2*x,2*y)
+   c.fill('evenodd')
+   c.restore()
+   c.strokeStyle='#160f0db0';c.lineWidth=5;c.shadowBlur=9;c.shadowColor='#190e0a';c.shadowOffsetY=3
+   c.strokeRect(-x,-y,2*x,2*y)
+  }
+  card.id='arrivalPrint'
+  card.style.background=v.boardTint||'#e3d7bd'
+  card.style.borderColor=v.wood||'#78412a'
+  card.style.outlineColor=v.metal||'#d0a367'
+  title.style.color=v.letterInk||'#452e24'
+  title.textContent=cardTitle(v,p)
+  c.canvas.setAttribute('aria-label',p.title)
+  card.append(c.canvas,title);launchScreen.prepend(card)
+ }
+ image.src=src
+}
 function arrivalPrint(){
  const v=save.bearing
  if(!v||!v.print||v.room&&!save.rooms.includes(v.room))return
@@ -110169,6 +110307,7 @@ function homeProjects(){
    actions:save.rooms.includes('bedroom')?[['Tend flowers',()=>openApp('bloomBath')],['Window garden',()=>backHome('garden')],['Hand loom',()=>loom()]]:[['Rooms +',()=>backHome('rooms')]]},
   guideLiftJob(),folioFileJob(),changeViewJob(),taskJob(),flaskMission(),plateMission(edit,here),sampleMission(here,groom),solJob(edit),hearthSongJob(),claySkyJob(),veilJob(),firesideJob(),quiltJob(),hushJob(),sofaFileJob(),woolJob(),channelJob(),supportJob(),glowJob(),vistaJob(edit),spreadJob(edit),shelfVaseJob(),sidePortraitJob(),
   readingRoundJob(),
+  welcomePrintJob(),
   fieldFrameJob(),
   tableSprayJob(),
   teaClothJob(),
@@ -111163,7 +111302,7 @@ function openTeaShelf(tool,photo){
  const room=bayAt(cabinEye.position.z)
  const old=life.furniture.filter(q=>q.kind==='table'&&q.room>=0)
  const packed=tool==='clock'&&life.furniture.find(q=>q.kind==='table'&&q.room<0&&q.still?.clock)
- const piece=(tool==='books'&&(readingStacks().find(t=>t.room===room)||readingStacks()[0]))||(tool==='clock'&&(sofaWatch()||jovTables()[0]))||old.find(q=>q.room===room)||old[0]||
+ const piece=(tool==='print'&&photo==null&&welcomeTable())||(tool==='books'&&(readingStacks().find(t=>t.room===room)||readingStacks()[0]))||(tool==='clock'&&(sofaWatch()||jovTables()[0]))||old.find(q=>q.room===room)||old[0]||
   (packed&&{...packed,room,x:undefined,z:undefined})
  planner(piece?{...piece}:{id:life.next,kind:'table',room,angle:3,color:'#86593e',tint:1,still:{cup:teaItem('cup')}},true)
  if(tool==='clock'){
@@ -111900,6 +112039,91 @@ function makeFieldFrame(item){
  item.glass.userData.noShadow=true
  item.glass.raycast=()=>{}
 }
+// A single continuous cut of the player's cloth covers the mount.
+// The four edges turn over a 1.5 mm board below the original glazing.
+// The aperture coordinates are also used to crop the boarding print.
+function frameMat(v){
+ const roll=save.textiles[v.matRoll]?v.matRoll:null
+ const inset=roll==null?0:clamp(v.matWidth??14,6,24)*.001
+ // The cloth texture contains many eight-thread repeats. Scale one
+ // repeat, retaining the full run of stripes across the mat.
+ const design=save.textiles[roll],repeat=clamp(v.matPitch??16,8,40)*.001
+ const pitch=design&&!design.damask?repeat*threadCount(design)/8:repeat*4
+ const dx=(v.matX??0)*.001,dy=(v.matY??0)*.001
+ return {roll,inset,w:.24-2*inset,h:.138-2*inset,pitch,dx,dy}
+}
+function frameCrop(v,aspect){
+ const mat=frameMat(v),ratio=aspect*mat.h/mat.w
+ const w=mat.w*(v.fill?1:Math.min(1,ratio)),h=mat.h*(v.fill?1:Math.min(1,1/ratio))
+ const zoom=v.fill?(v.zoom??100)*.01:1
+ const u=v.fill?Math.min(1,1/ratio)/zoom:1,t=v.fill?Math.min(1,ratio)/zoom:1
+ return {w,h,u,t,left:(1-u)*(v.cropX??50)*.01,top:(1-t)*(v.cropY??50)*.01}
+}
+function lineEasel(item,v){
+ const {roll,inset,pitch,dx,dy}=frameMat(v)
+ if(roll==null){
+  if(item.welt)item.welt.visible=false
+  return
+ }
+ const {colour,bump}=wovenMap(roll)
+ if(!item.welt){
+  const geo=new T.BufferGeometry()
+  const pos=new T.BufferAttribute(new Float32Array(4*6*3),3)
+  const tex=new T.BufferAttribute(new Float32Array(4*6*2),2)
+  const indices=[]
+  for(let ring=0;ring<5;ring++)for(let j=0;j<4;j++){
+   const a=4*ring+j,b=4*ring+(j+1)%4
+   indices.push(a,b,b+4,a,b+4,a+4)
+  }
+  geo.setAttribute('position',pos);geo.setAttribute('uv',tex);geo.setIndex(indices)
+  const cloth=new T.MeshStandardMaterial({map:colour,bumpMap:bump,bumpScale:.00031,roughness:.86})
+  item.welt=part(item.board,geo,cloth,0,.010,0)
+ }
+ const mesh=item.welt,geo=mesh.geometry,m=mesh.material
+ mesh.visible=true
+ m.map=colour;m.bumpMap=bump
+ const key=[pitch,inset,dx,dy].join('/')
+ if(mesh.userData.cut===key)return
+ mesh.userData.cut=key
+ const {position,uv}=geo.attributes
+ let i=0
+ for(const [r,z] of [[-.001,.00635],[-.0006,.00782],[.00016,.00813],[inset-.0013,.00813],[inset-.0004,.00788],[inset,.00648]]){
+  for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+   const a=x*(.12-r),b=y*(.069-r)
+   position.setXYZ(i,a,b,z)
+   uv.setXY(i++,.5+(a-dx)/pitch,.5+(b+dy)/pitch)
+  }
+ }
+ position.needsUpdate=uv.needsUpdate=true
+ geo.computeVertexNormals();geo.computeBoundingSphere()
+}
+function welcomeTable(){
+ return life.furniture.find(q=>q.room>=0&&q.kind==='table'&&q.still?.print?.onBoard&&fieldPhoto(q.still.print))
+}
+function pinTable(o){
+ if(o.kind!=='table'||!o.still?.print?.onBoard)return ''
+ // Only a confirmed change transfers the pin. The previous frame keeps
+ // its original print and all its material and cropping adjustments.
+ for(const other of life.furniture)if(other.id!==o.id&&other.still?.print?.onBoard)
+  other.still={...other.still,print:{...other.still.print,onBoard:false}}
+ const v=o.still.print
+ if(!fieldPhoto(v)||frameMat(v).roll==null||life.jobs.includes('welcomePrint'))return ''
+ life.jobs.push('welcomePrint');save.seeds++;save.loom.yarn++
+ return ' · A familiar sight · +1 seed and yarn'
+}
+function welcomePrintJob(){
+ return {id:'welcomePrint',name:'A familiar sight',place:'Camera · Loom · Side table',prize:'1 seed + 1 yarn',
+  path:'M2 4h20v16H2zM5 7h14v9H5zM8 13l3-3 4 4M3 18h2m2 0h2m2 0h2m2 0h2m2 0h2',
+  text:'Keep a sky photograph. Weave a border for the frame on your side table, then pin that picture to the boarding screen.',
+  tip:'Keep print saves the photo. On the loom choose Weave & try. In the frame, choose Border, then Show on boarding and confirm. A new table costs 50 CR.',
+  actions:[['Sky camera',()=>cameraMode(false)],['Weave border',()=>{loom();$('#loomTarget').value='frameMat'}],['Choose print',()=>{closePanel();openTeaShelf('print')}]]}
+}
+function edgeProject(index){
+ openTeaShelf('print')
+ $('[data-easel=border]')?.click()
+ const list=$('#matRoll')
+ if(list){list.value=index;list.onchange()}
+}
 function fieldPhoto(v){
  return v.photo&&life.photos.find(q=>q.id===v.photo&&getPhoto(v.photo))
 }
@@ -111961,12 +112185,9 @@ function frameLettering(item,v,p){
 
 function fitFieldImage(item,s){
  const {image}=item,t=image.material.map,aspect=t===item.custom?t.image.width/t.image.height:.24/.138
- const ratio=aspect*.138/.24
- const sx=s.fill?1:Math.min(1,ratio),sy=s.fill?1:Math.min(1,1/ratio)
- const zoom=s.fill?(s.zoom??100)*.01:1
- const u=item.spanX=s.fill?Math.min(1,1/ratio)/zoom:1
- const v=item.spanY=s.fill?Math.min(1,ratio)/zoom:1
- const left=(1-u)*(s.cropX??50)*.01,bottom=(1-v)*(100-(s.cropY??50))*.01
+ const {w,h,u,t:v,left,top}=frameCrop(s,aspect),bottom=1-v-top
+ item.spanX=u;item.spanY=v
+ const sx=w/.24,sy=h/.138
  const uv=image.geometry.attributes.uv
  for(let i=0;i<4;i++)uv.setXY(i,left+(i%2)*u,bottom+(i<2?v:0))
  uv.needsUpdate=true
@@ -111976,6 +112197,7 @@ function fitFieldImage(item,s){
 function setTeaPrint(item,v){
  const p=fieldPhoto(v),id=p?.id||0
  item.viewSpec=v
+ lineEasel(item,v)
  if(item.photo!==id){
   item.photo=id
   item.custom?.dispose();item.custom=null
@@ -111997,7 +112219,7 @@ function setTeaPrint(item,v){
  if(key!==item.letterKey){frameLettering(item,v,p);item.letterKey=key}
 }
 function newFramePhoto(photo){
- return {photo:photo||0,caption:null,memo:null,fill:false,zoom:100,cropX:50,cropY:50,tone:0}
+ return {photo:photo||0,...(!photo?{onBoard:false}:{}),caption:null,memo:null,fill:false,zoom:100,cropX:50,cropY:50,tone:0}
 }
 function fieldFrameEditor(o,t,current,patch,remember,paint,refresh,leave){
  let view='front',focused=false
@@ -112025,6 +112247,13 @@ function fieldFrameEditor(o,t,current,patch,remember,paint,refresh,leave){
  }
  function hint(){
   if(vaseBlocksSeat(o,'print'))return 'The frame blocks the cup lift. Choose Back, then Clear reach.'
+  if(view==='border'){
+   const v=current()
+   if(!fieldPhoto(v))return 'Choose an album photo under Front to pin this frame.'
+   if(!v.onBoard)return 'Show on boarding pins the print for the next load.'
+   if(frameMat(v).roll==null)return 'Weave a border on the hand loom for the job.'
+   return life.jobs.includes('welcomePrint')?'Confirm to update your boarding picture.':'Confirm for a seed and yarn. Reload to see your photo.'
+  }
   if(life.jobs.includes('fieldFrame'))return 'Back to turn, resize or move the frame.'
   if(!fieldPhoto(current()))return 'Choose an album print to begin the cabin job.'
   return frameSigned(current())?'Confirm for 1 flax and 2 dyes.':'Add a caption or write on the reverse.'
@@ -112035,6 +112264,17 @@ function fieldFrameEditor(o,t,current,patch,remember,paint,refresh,leave){
   const tabs='<div class="refitNav">'+btn('back','Back')+btn('front','Front')+btn('finish','Materials')+btn('reverse','Reverse')+'</div>'
   const dial=(k,title,lo,hi,n)=>finishDial(k,title,lo,hi,1,v[k]??n,1,'%')
   const input=(k,title,value,len)=>'<label class="finishLine">'+title+' <input type="text" id="'+k+'" style="min-width:0;width:70%" maxlength="'+len+'" value="'+esc(value)+'"></label>'
+  if(view==='border'){
+   const mats='<option value="-1">Plain card</option>'+save.textiles.map((q,i)=>'<option value="'+i+'" '+(v.matRoll===i?'selected':'')+'>Handwoven · '+(i+1)+'</option>').join('')
+   const band=(k,label,min,max,d)=>finishDial(k,label,min,max,1,v[k]??d,1,' mm')
+   const prior=welcomeTable()
+   return tabs+'<div id="matLine"><label class="finishLine">Border<select id="matRoll">'+mats+'</select></label>'+
+    btn('pin',v.onBoard?'Unpin':'Show on boarding',!!v.onBoard)+'</div>'+
+    (frameMat(v).roll!=null?band('matWidth','Width',6,24,14)+band('matPitch','Pattern size',8,40,16)+band('matX','Across',-60,60,0)+band('matY','Down',-60,60,0):
+      '<small>Choose a roll from the hand loom. The album original stays intact.</small>')+
+
+    '<small>'+(!p?'Keep a photograph and select it under Front.':prior&&prior.id!==o.id?'Pinning replaces your other boarding frame.':v.onBoard?'Drag to adjust the pattern. Your arrival spot stays the same.':'Only this browser will show your picture.')+'</small>'
+  }
   if(view==='reverse'){
    const body=frameSubject(p)
    const subject=body?designation(body)+' · '+fieldMetric(body):p?.title||'Ridgeline'
@@ -112050,14 +112290,20 @@ function fieldFrameEditor(o,t,current,patch,remember,paint,refresh,leave){
   const photos=[[0,'Ridgeline'],...life.photos.map(q=>[q.id,q.title])]
   return tabs+'<label class="finishLine">Album <select id="easelPhoto" style="min-width:0;max-width:70%">'+photos.map(([id,label])=>'<option value="'+id+'" '+(id===(p?.id||0)?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
    input('caption','Caption',cardTitle(v,p),32)+
+   '<div class="refitNav">'+btn('border','Border & boarding')+'</div>'+
    '<div class="refitNav">'+btn('fit','Fit',!v.fill)+btn('fill','Crop',!!v.fill)+(v.fill?btn('centre','Centre'):'')+'</div>'+
    (v.fill?'<small>Drag the print or use the arrows to reframe.</small>'+dial('zoom','Zoom',100,260,100)+dial('cropX','Across',0,100,50)+dial('cropY','Down',0,100,50):'<small>Crop fills the opening. The album original stays intact.</small>')
  }
  function wire(){
+  if($('#matRoll'))$('#matRoll').onchange=()=>{remember();patch({matRoll:+$('#matRoll').value});paint()}
   if($('#easelPhoto'))$('#easelPhoto').onchange=e=>{remember();patch(newFramePhoto(+e.target.value));paint()}
   for(const el of home.querySelectorAll('[data-easel]'))el.onclick=()=>{
    const k=el.dataset.easel
    if(k==='back')return leave()
+   if(k==='pin'){
+    if(!fieldPhoto(current())&&!current().onBoard)return tell('Select an album photo under Front.')
+    remember();patch({onBoard:!current().onBoard});return paint()
+   }
    if(k==='fit'||k==='fill'||k==='centre'){
     remember();patch(k==='centre'?{cropX:50,cropY:50}:{fill:k==='fill'})
    }else view=k
@@ -112090,24 +112336,48 @@ function fieldFrameEditor(o,t,current,patch,remember,paint,refresh,leave){
   }
   refresh()
  }
+ function offset(x,y,h){
+  const v=current(),matX=clamp(Math.round(x),-60,60),matY=clamp(Math.round(y),-60,60)
+  if(matX===(v.matX??0)&&matY===(v.matY??0))return
+  if(!h.began){remember();h.began=true}
+  patch({matX,matY})
+  for(const k of ['matX','matY']){
+   const el=$('#shop input[data-prop='+k+']')
+   el.value=current()[k];el.previousElementSibling.value=el.value+el.dataset.unit
+  }
+  refresh()
+ }
  function nudge(k){
   const v=current()
+  if(view==='border'&&frameMat(v).roll!=null)return offset((v.matX??0)+(k==='arrowright'?1:k==='arrowleft'?-1:0),(v.matY??0)+(k==='arrowdown'?1:k==='arrowup'?-1:0),{})
   if(view==='front'&&v.fill)move((v.cropX??50)+(k==='arrowright'?-2:k==='arrowleft'?2:0),(v.cropY??50)+(k==='arrowup'?2:k==='arrowdown'?-2:0),{})
  }
  function pointer(e,start){
-  if(panel||view!=='front'||!current().fill||!e.isPrimary||start&&e.button!==0)return
+  const slide=view==='border'&&frameMat(current()).roll!=null
+  if(panel||(!slide&&(view!=='front'||!current().fill))||!e.isPrimary||start&&e.button!==0)return
   const item=t.items.print,b=item.board,ray=new T.Raycaster()
   b.updateWorldMatrix(true,false)
   ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cabinEye)
   const p=ray.ray.applyMatrix4(b.matrixWorld.clone().invert()).intersectPlane(new T.Plane(V(0,0,1),-.00662),V())
   if(!p)return
+  if(slide){
+   if(start){
+    if(Math.abs(p.x)>.122||Math.abs(p.y-.01)>.071)return
+    e.target.setPointerCapture(e.pointerId)
+    draft.grip={id:e.pointerId,p,x:current().matX??0,y:current().matY??0}
+   }
+   const h=draft.grip
+   if(h?.id===e.pointerId)offset(h.x+(p.x-h.p.x)*1000,h.y-(p.y-h.p.y)*1000,h)
+   return
+  }
   if(start){
-   if(Math.abs(p.x)>.12||Math.abs(p.y-.01)>.069)return
+   const {w,h}=frameMat(current())
+   if(Math.abs(p.x)>w*.5||Math.abs(p.y-.01)>h*.5)return
    e.target.setPointerCapture(e.pointerId)
    draft.grip={id:e.pointerId,p,x:current().cropX??50,y:current().cropY??50}
   }
   const h=draft.grip,u=item.spanX,v=item.spanY
-  if(h?.id===e.pointerId)move(h.x-(u<.999?(p.x-h.p.x)*100*u/(.24*(1-u)):0),h.y+(v<.999?(p.y-h.p.y)*100*v/(.138*(1-v)):0),h)
+  if(h?.id===e.pointerId)move(h.x-(u<.999?(p.x-h.p.x)*100*u/(frameMat(current()).w*(1-u)):0),h.y+(v<.999?(p.y-h.p.y)*100*v/(frameMat(current()).h*(1-v)):0),h)
  }
  return {content,frame,hint,wire,nudge,pointer,restore,mark}
 }
@@ -121634,7 +121904,7 @@ function planner(o,direct=false){
   if(store)o.room=-1
   if(old)life.furniture[life.furniture.indexOf(old)]={...o}
   else acquireFurniture(o,price)
-  const prize=store?'':benchPrize+potTrailAward(o)+rulePrize(o)+nightLanternAward(o)+wovenShadePrize(o)+samplerAward(o)+tuftAward(o)+relicRewards(o)+shelfAward(o)+fieldFramePrize(o)+tableSprayPrize(o)+teaClothPrize(o)+moonAward(o)+standPrize(o.still?.needlework)
+  const prize=store?'':benchPrize+potTrailAward(o)+rulePrize(o)+nightLanternAward(o)+wovenShadePrize(o)+samplerAward(o)+tuftAward(o)+relicRewards(o)+shelfAward(o)+fieldFramePrize(o)+pinTable(o)+tableSprayPrize(o)+teaClothPrize(o)+moonAward(o)+standPrize(o.still?.needlework)
   if(draft?.pump?.walk){
    const {start,end}=draft.pump.walk
    persist()
@@ -123757,6 +124027,7 @@ function loom(print){
   }
   if(target==='speaker')return newEcho(index)
   if(target==='pennant')return previewRelic('pennant',null,index)
+  if(target==='frameMat')return edgeProject(index)
   if(target==='bookBack')return readingBackProject(index)
   if(target==='footrest')return restFit(index)
   if(target==='trimCase0'||target==='trimCase1')return openTrimCase(+target.at(-1),index)
@@ -123938,7 +124209,7 @@ function loom(print){
  '</div><div><div class="tiny">Cloth preview</div><canvas id="bolt" width="576" height="192"></canvas>'+
  (print?.wound?'<small>Wound by hand · '+esc(print.wound.name||'Thread')+' · Eight rows loaded. Undo restores your draft.</small>':'')+
  '<button class="sub" id="resetDyes" hidden>Use base weft on all rows</button>'+samples+'<button id="tailStripe" class="sub" hidden>Use tail stripes</button>'+stripePanel()+w.colors.map((col,i)=>'<label class="yarn">'+['Warp','Weft'][i]+'<input aria-label="'+['Warp','Weft'][i]+'" type="color" value="'+col+'" id="thread'+i+'"><span id="chips'+i+'">'+chips(i,palettes[0].swatches)+'</span>'+'</label>').join('')+
- '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="coatLiner">Pet brush case</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="lampShade">Floor lamp shade</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="bookBack">Reading back</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="winterThrow">Winter diamonds · throw</option><option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="osier">Willow wraps</option><option value="ridge">Overhead arch inlay</option><option value="receiver">Survey radio grille</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
+ '<label class="skeins">Try cloth on<select id="loomTarget"><option value="centrePillow">Cushion</option><option value="coatLiner">Pet brush case</option><option value="biasCut">Seat 03 · patchwork</option><option value="stepLight">Deck lantern</option><option value="lampPull">Floor lamp pull</option><option value="lampShade">Floor lamp shade</option><option value="palmRest">Palm rest</option><option value="stoneSilk">Specimen tray</option><option value="voyageBlock">Voyage quilt · C3</option><option value="letterBand">Letters home · Tie</option><option value="fieldLiner">Field print mat</option><option value="lampBinding">Bedside lantern trim</option>'+(isWood('worktop',save.interiors?.worktop)?'<option value="oilCloth">Desk polishing cloth</option>':'')+'<option value="studCaps">Sofa buttons</option><option value="frameMat">Picture border</option><option value="bookBack">Reading back</option><option value="footrest">New footstool</option><option value="speaker">Arcade speaker</option>'+(leagueWins().length?'<option value="pennant">League pennant</option>':'')+'<option value="winterThrow">Winter diamonds · throw</option><option value="throwTape">Throw binding</option><option value="journalRibbon">Field journal ribbon</option><option value="rack">Textile locker</option>'+(save.rooms.includes('bedroom')?'<option value="trimCase0">Trim case · 01</option><option value="trimCase1">Trim case · 02</option>':'')+'<option value="'+currentRug()+'">Aisle runner</option>'+save.rooms.map((room,i)=>'<option value="'+room+':rug">'+esc(roomName(i+1))+' · runner</option>').join('')+'<option value="throw">Draped blanket</option><option value="blind">Window blind</option><option value="grip">Drawer grip covers</option><option value="volume:library">Field guide cover</option><option value="volume:papers">Logbook cover</option><option value="drawerMetal">Engrave desk handles</option><option value="osier">Willow wraps</option><option value="ridge">Overhead arch inlay</option><option value="receiver">Survey radio grille</option><option value="cableKeeper">Keyboard cable keeper</option><option value="blotter">Desk mat</option><option value="picture">Landscape frame · lining</option>'+
  [...seatPanels.keys()].map((id,i)=>'<option value="'+id+'">Seat '+(i+1)+' · border</option>').join('')+'<option value="duvet">Bunk quilt</option><option value="pillows">Pillow · Aisle</option><option value="wallPillow">Pillow · Wall</option><option value="bedFold">Bunk sheet &amp; cuff</option><option value="starDrape">Starboard curtain</option><option value="portDrape">Port curtain</option>'+
  (save.rooms.includes('kitchen')?'<option value="kitchen:pull">Engrave galley handles</option>':'')+
  (save.rooms.includes('games')?'<option value="games:baize">Games table</option><option value="games:clubBrass">Engrave expedition handle</option>'+clubIDs.map((id,i)=>'<option value="'+id+'">'+['Left','Centre','Right'][i]+' arcade speaker</option>').join(''):'')+
@@ -207326,7 +207597,13 @@ async function prepareDeckPrograms(firstPaint){
    visit(explorer.root)
   }finally{showSurveyKit(false)}
  }
- const bar=$('#launch progress'),pending=new Set()
+ const bar=$('#launch progress'),size=$('#launchSize'),pending=new Set()
+ function report(done,total,label,base,weight){
+  const text=done+' / '+total+' '+label
+  bar.value=base+weight*done/Math.max(1,total)
+  bar.setAttribute('aria-valuetext',text)
+  size.textContent=text
+ }
  const parallel=renderer.extensions.has('KHR_parallel_shader_compile')
  if(!parallel)await firstPaint
  deck.onBeforeRender(renderer,deck,cabinEye)
@@ -207342,12 +207619,17 @@ async function prepareDeckPrograms(firstPaint){
      do{fn(parts[i++])}while(i<parts.length&&renderer.info.programs.length<max&&performance.now()<until)
     }
    }
-   for(const m of renderer.compile(group,cabinEye,deck)){
+   const programs=renderer.info.programs,begin=programs.length
+   const materials=renderer.compile(group,cabinEye,deck)
+   // A two-sided or instanced surface may link multiple programs.
+   // currentProgram alone only tracks the last one.
+   for(let j=begin;j<programs.length;j++)pending.add(programs[j])
+   for(const m of materials){
     const p=renderer.properties.get(m).currentProgram
     if(p?.program)pending.add(p)
    }
   }finally{renderer.setRenderTarget(target)}
-  bar.value=7+.8*i/parts.length
+  report(i,parts.length,'surfaces queued',7,.35)
   if(firstPaint&&parallel){
    await firstPaint
    firstPaint=null
@@ -207364,8 +207646,8 @@ async function prepareDeckPrograms(firstPaint){
    }
    if(performance.now()>=until)break
   }
-  bar.value=8-.2*pending.size/total
-  if(pending.size)await new Promise(requestAnimationFrame)
+  report(total-pending.size,total,'shaders ready',7.35,.65)
+  if(pending.size)await new Promise(resolve=>setTimeout(resolve,12))
  }
 }
 // A short lateral step by the sill moves the reflected wearer much
