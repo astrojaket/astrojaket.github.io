@@ -4848,7 +4848,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">51.3 MB</small>
+ <small id="launchSize">51.4 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -4884,7 +4884,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 51.3 MB'
+   size.textContent=pc+'% of 51.4 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -66569,6 +66569,14 @@ class PMREMGenerator {
 
 		this._dispose();
 
+		if ( this._backgroundBox ) {
+
+			this._backgroundBox.geometry.dispose();
+			this._backgroundBox.material.dispose();
+			this._backgroundBox = null;
+
+		}
+
 		if ( this._cubemapMaterial !== null ) this._cubemapMaterial.dispose();
 		if ( this._equirectMaterial !== null ) this._equirectMaterial.dispose();
 
@@ -66707,14 +66715,16 @@ class PMREMGenerator {
 
 		}
 
-		const backgroundMaterial = new MeshBasicMaterial( {
+		// Planet Explorer updates adjacent room probes in the same frame.
+		// Keep the solid backdrop with the generator so the driver does
+		// not have to link and retire one program per room per update.
+		const backgroundBox = this._backgroundBox ??= new Mesh( new BoxGeometry(), new MeshBasicMaterial( {
 			name: 'PMREM.Background',
 			side: BackSide,
 			depthWrite: false,
 			depthTest: false,
-		} );
-
-		const backgroundBox = new Mesh( new BoxGeometry(), backgroundMaterial );
+		} ) );
+		const backgroundMaterial = backgroundBox.material;
 
 		let useSolidColor = false;
 		const background = scene.background;
@@ -66776,9 +66786,6 @@ class PMREMGenerator {
 			renderer.render( scene, cubeCamera );
 
 		}
-
-		backgroundBox.geometry.dispose();
-		backgroundBox.material.dispose();
 
 		renderer.toneMapping = toneMapping;
 		renderer.autoClear = originalAutoClear;
@@ -87743,7 +87750,7 @@ function contactHand(){
  }else brushSpace.value.elements[15]=0
  glovePads[0].w=0
  const stroke=gesture?.hello?.goal?.crown?gesture.hello:gesture
- if(!explorer.root.visible||!stroke?.goal?.gentle&&gesture?.kind!=='goodnight'&&gesture?.kind!=='carryApple'&&gesture?.kind!=='orchardPress'&&gesture?.kind!=='simmer'&&gesture?.kind!=='washstand')return
+ if(!explorer.root.visible||!stroke?.goal?.gentle&&gesture?.kind!=='drawer'&&gesture?.kind!=='goodnight'&&gesture?.kind!=='carryApple'&&gesture?.kind!=='orchardPress'&&gesture?.kind!=='simmer'&&gesture?.kind!=='washstand')return
  const limb=explorer.limbs[stroke?.goal?.side===-1?0:1]
  const p=V()
  function write(i,mesh,y,z,r){
@@ -112609,7 +112616,7 @@ function homeProjects(){
    tip:rolls?'Turn the roll to find a favourite detail. The pattern stays available for other projects.':clothTip(),
    actions:[['Textile locker',()=>{closePanel();lowerTextiles()}],['Hand loom',()=>loom({rackSlot:0})]]},
   stillJob(edit),
-  caseLightJob(edit),
+  caseGlazeJob(edit),caseLightJob(edit),
   {id:'gildedSprig',name:'Gilded sprig',place:'Window garden · Desk',prize:'1 flax + 1 dye',
    path:'M3 5h18v14H3zM6 15q1-7 8-7-1 7-8 7m0 0 5-5M16 9h2m-2 3h2m-2 3h2',
    text:'Fit a pressed leaf behind a drawer handle. Zoom in and draw a line at least 12 mm long beside it. Save the design for loom supplies.',
@@ -162459,6 +162466,219 @@ function ruleLeaders(root){
  }
 }
 
+// The finish is a 1 cm grid in drawer space, shared by the three
+// separate faces. A long stroke costs the same save space as a dab.
+const glazeSize=96*72
+function glazeRecipe(v){
+ return {tone:/^#[0-9a-f]{6}$/i.test(v?.tone)?v.tone:'#884820',
+  sheen:Number.isFinite(v?.sheen)?clamp(v.sheen,0,100):74,
+  tint:Number.isFinite(v?.tint)?clamp(v.tint,0,100):54,
+  coat:typeof v?.coat==='string'&&v.coat.length===glazeSize*4/3&&!/[^A-Za-z0-9+/]/.test(v.coat)?v.coat:''}
+}
+function bindGlaze(bin,g){
+ if(!bin.glaze){
+  const t=new T.DataTexture(new Uint8Array(glazeSize),96,72,T.RedFormat)
+  t.magFilter=t.minFilter=T.LinearFilter
+  bin.glaze={rubPad:{value:new T.Vector4()},rubLayer:{value:t},rubTint:{value:new T.Color()},rubMix:{value:new T.Vector3()}}
+ }
+ const u=bin.glaze
+ u.rubTint.value.set(g.tone)
+ u.rubMix.value.set(g.sheen*.01,g.tint*.01,cabinEvening()?.13:1)
+ if(bin.lastCoat!==g.coat){
+  const t=u.rubLayer.value,data=t.image.data
+  if(!g.coat)data.fill(0)
+  else{
+   const bytes=atob(g.coat)
+   for(let i=0;i<data.length;i++)data[i]=bytes.charCodeAt(i)
+  }
+  t.needsUpdate=true;bin.lastCoat=g.coat
+ }
+ return u
+}
+const rubbingLightGLSL=`
+ uniform sampler2D rubLayer;
+ uniform vec3 rubTint,rubMix;
+ uniform vec4 rubPad;
+ uniform vec4 caseHand[8];
+ // A broad reflected window, softened by the finish. Use world space
+ // for the aperture, so the return slides as the drawer comes out.
+ vec3 caseReturn(vec3 world,vec3 axis,float rough,float nv){
+  float haze=rough*rough;
+  float reach=max(.025,-axis.z);
+  vec2 image=world.xy+axis.xy*(4.468+world.z)/reach;
+  float spread=.054+(.36+4.468+world.z)*haze/reach;
+  float d=seatDistance(image-vec2(0.,1.86),vec2(2.42,1.16),.29);
+  float port=(1.-smoothstep(-spread,spread,d))*smoothstep(.03,.24,reach);
+  float fresnel=.045+.58*pow(1.-clamp(nv,0.,1.),4.);
+  vec3 sky=vec3(.79,1.16,1.56)*port*rubMix.z;
+  float width=.029+haze*.65;
+  float band=1.-smoothstep(0.,width,abs(axis.y-.54));
+  vec3 rail=vec3(.94,.64,.36)*band*(.033/width);
+  vec3 floorBounce=vec3(.29,.144,.068)*smoothstep(.05,.68,-axis.y);
+  return (sky+rail+floorBounce)*fresnel*smoothstep(-.22,.2,axis.x)/(1.+5.*haze);
+ }
+ float casePalm(vec3 world){
+  float shade=0.;
+  if(caseHand[0].w>0.)for(int i=0;i<8;i++){
+   float r=caseHand[i].w;
+   vec3 offset=caseHand[i].xyz-world;
+   shade+=r*r/max(r*r,dot(offset,offset));
+  }
+  return 1.-.66*min(1.,shade*.48);
+ }
+`
+const glazeFragment=`
+ vec2 glazeUV=(casePoint.xy-vec2(0.,.489))/vec2(.946,.712)+.5;
+ float glazeLoad=texture2D(rubLayer,glazeUV).r;
+ // Keep the open pores and the underlying colour of each material.
+ vec3 dye=mix(vec3(1.),.19+rubTint*1.17,glazeLoad*rubMix.y);
+ diffuseColor.rgb*=dye*(1.-.12*glazeLoad*rubMix.x);
+ roughnessFactor=clamp(roughnessFactor+glazeLoad*(mix(.63,.135,rubMix.x)-roughnessFactor)*.88,.056,1.);
+`
+
+// Keep a stroke out of the draft until the pointer is released. Pointer
+// loss or a second control restores the previous texture without undo.
+function coatArea(bytes){
+ let n=0
+ for(const x of bytes)n+=x
+ return Math.round(100*n/(255*glazeSize))
+}
+function caseGlazeJob(edit){
+ return {id:'satinDrawer',name:'Hand rubbed',place:'Desk · Drawer finish',prize:'1 dye',
+  path:'M3 5h18v14H3zM8 9h8m-6 0v2h4V9M5 16l3-2m1 2 3-2m1 2 3-2m1 2 2-1',
+  text:'Work tinted wax into a drawer front. Choose a colour and rub in a coat of at least 12%. Save the finish to earn dye for the loom.',
+  tip:'Each pass builds up the finish. Try a dark glaze along the edges and lift a little out of the centre.',
+  actions:[['Rub in wax',edit('drawers','caseWax')],['Window garden',()=>backHome('garden')],['Hand loom',()=>loom()]]}
+}
+function caseGlazeReward(){
+ if(life.jobs.includes('satinDrawer')||!stowStyle(save.interiors.drawers).bins.some(({glaze:g})=>
+  g.coat&&g.tint>0&&coatArea(Uint8Array.from(atob(g.coat),x=>x.charCodeAt(0)))>=12))return ''
+ life.jobs.push('satinDrawer')
+ save.loom.dye++
+ return 'Hand rubbed · +1 dye'
+}
+function glazeHint(s,g){
+ const el=$('#coatArea')
+ if(!el)return
+ const n=coatArea(deskBins[s.i].glaze.rubLayer.value.image.data)
+ $('#coatMeter').style.width=n+'%'
+ el.textContent='Coat '+n+'% · '+(life.jobs.includes('satinDrawer')?'Each pass builds the finish.':!g.tint?'Raise the tint to earn dye.':n<12?'Reach 12% to earn dye.':'Save to earn 1 dye.')
+}
+function glazeChange(s,bins,g){
+ bins[s.i].glaze=g
+ const parts=refit.parts.drawers??={}
+ parts.bins=bins
+ bindGlaze(deskBins[s.i],g)
+ glazeHint(s,g)
+ lastGlint=-Infinity
+}
+function glazeStore(s,bins,bytes){
+ const coat=bytes.some(x=>x)?btoa(String.fromCharCode(...bytes)):''
+ if(coat===bins[s.i].glaze.coat)return
+ recordFinish()
+ glazeChange(s,bins,{...bins[s.i].glaze,coat})
+}
+function dropRub(s){
+ if(!s.stroke)return
+ const bin=deskBins[s.i]
+ bindGlaze(bin,s.stroke.bins[s.i].glaze)
+ delete s.stroke
+}
+function glazeEdit(r,cmd,el){
+ const s=r.stow
+ if(s?.glazing)dropRub(s)
+ if(cmd==='caseWax'){
+  const open=drawers.findIndex(d=>d.userData.open)
+  r.stow={i:s?.i??(open<0?2:open),glazing:true,closed:true,size:186,pressure:73}
+ }else if(!s?.glazing)return false
+ else if(cmd==='coatExit')r.stow={i:s.i,closed:true}
+ else if(cmd==='bin'){s.i=+el.dataset.bin;s.angle=false}
+ else if(cmd==='coatAngle')s.angle=!s.angle
+ else if(cmd==='coatPad'||cmd==='coatLift')s.lift=cmd==='coatLift'
+ else if(cmd==='coatFull'||cmd==='coatStrip'||cmd==='coatFlower'){
+  const {bins}=stowStyle(r.parts.drawers),g=bins[s.i].glaze
+  if(cmd==='coatFlower'){
+   recordFinish();glazeChange(s,bins,{...g,tone:bandInks()[+el.dataset.ink]})
+  }else glazeStore(s,bins,new Uint8Array(glazeSize).fill(cmd==='coatFull'?255:0))
+ }else return false
+ refitView('bin');refitPanel()
+ return true
+}
+function glazeEye(s,scale){
+ const a=s.angle?(s.i===4?-.59:.59):0,d=Math.max(.813,.558/scale)+(s.angle?.122:0)
+ standAt(-1.65+d*Math.cos(a),.489+.129*d,s.i-2.64+d*Math.sin(a),pi/2-a,-.128)
+}
+function glazePanel(s,bins,btn,nav){
+ const g=bins[s.i].glaze,dyes=bandInks()
+ const press=on=>'aria-pressed="'+!!on+'"'+(on?' style="background:#254741;border-color:#74d9c8;color:#b4fff1"':'')
+ const dial=(k,name,min,max,unit='%')=>finishDial(k,name,min,max,1,g[k]??s[k],1,unit)
+ card('Hand rubbed',nav+'<div class="refitBody">'+
+  '<div class="refitNav">'+btn('coatExit','Drawers')+btn('coatAngle',s.angle?'Front view':'Side light')+btn(cabinEvening()?'day':'evening',cabinEvening()?'Day':'Night')+'</div>'+
+  '<small>Drag across the drawer to work in wax. Colour and sheen affect the whole coat.</small>'+
+  '<div class="finishLine">'+btn('coatPad','Rub in',press(!s.lift))+btn('coatLift','Lift out',press(s.lift))+
+  '<label for="coatTone">Wax</label><input type="color" id="coatTone" value="'+g.tone+'"></div>'+
+  '<small id="coatArea" role="status"></small>'+
+  '<div aria-hidden="true" style="background:#35404a;height:3px;margin:6px 0"><div id="coatMeter" style="height:100%;background:#92e2cf"></div></div>'+
+  dial('size','Pad width',40,290,' mm')+dial('pressure','Pressure',5,100)+dial('tint','Tint',0,100)+dial('sheen','Sheen',0,100)+
+  (dyes.length?'<div class="tiny">Window garden</div><div class="refitSwatches">'+dyes.map((hex,i)=>btn('coatFlower','','data-ink="'+i+'" style="background:'+hex+'" aria-label="Flower '+(i+1)+'"')).join('')+'</div>':'')+
+  '<div class="refitNav">'+btn('coatFull','Full coat')+btn('coatStrip','Strip wax')+'</div></div>'+
+  '<div class="refitFoot">'+btn('undo','Undo','id="undoFinish" '+(refit.past.length?'':'disabled'))+btn('cancel','Cancel')+btn('save','Save design','style="flex:1.6;padding-inline:6px"','primary')+'</div>','bespoke')
+ const body=$('#shop .refitBody')
+ body.scrollTop=s.scroll||0
+ body.onscroll=()=>s.scroll=body.scrollTop
+ glazeHint(s,g)
+ for(const input of body.querySelectorAll('input')){
+  let editing=false
+  input.oninput=()=>{
+   dropRub(s)
+   const k=input.dataset.prop
+   if(k)input.previousElementSibling.value=input.value+input.dataset.unit
+   if(k==='size'||k==='pressure'){s[k]=+input.value;return}
+   if(!editing){recordFinish();editing=true}
+   const current=stowStyle(refit.parts.drawers).bins
+   glazeChange(s,current,{...current[s.i].glaze,[k||'tone']:k?+input.value:input.value})
+  }
+  input.onblur=input.onchange=()=>editing=false
+ }
+}
+function rubDrawer(e,phase){
+ const s=refit.stow,bin=deskBins[s.i],tex=bin.glaze.rubLayer.value,data=tex.image.data
+ if(phase!=='down'&&s.stroke?.id!==e.pointerId)return
+ if(phase==='lost'||phase==='up'){
+  const {bins}=s.stroke
+  if(phase==='lost')dropRub(s)
+  else{delete s.stroke;glazeStore(s,bins,data)}
+  glazeHint(s,bins[s.i].glaze)
+  return
+ }
+ if(phase==='down'&&(s.stroke||e.button!==0))return
+ const ray=new T.Raycaster()
+ ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+ const p=ray.ray.intersectPlane(new T.Plane(V(1,0,0),1.662-bin.root.position.x),V())
+ if(!p)return
+ const x=(s.i-2.64-p.z+.473)*1000,y=(p.y-.133)*1000
+ if(phase==='down'){
+  if(x<0||x>946||y<0||y>712)return
+  bin.lastCoat=null
+  s.stroke={id:e.pointerId,x,y,base:data.slice(),bins:stowStyle(refit.parts.drawers).bins}
+  e.currentTarget.setPointerCapture(e.pointerId)
+ }
+ // Distance to the swept pad, evaluated once per texel. Accumulate
+ // only between strokes so slow devices deposit the same amount.
+ const d=s.stroke,dx=x-d.x,dy=y-d.y,r=s.size/2
+ for(let j=0;j<72;j++)for(let i=0;i<96;i++){
+  const px=(i+.5)*946/96-d.x,py=(j+.5)*712/72-d.y
+  const t=clamp((dx*px+dy*py)/Math.max(.001,dx*dx+dy*dy),0,1)
+  const a=px-t*dx,b=py-t*dy
+  if(a*a+b*b>=r*r)continue
+  const w=1-T.MathUtils.smoothstep(Math.sqrt(a*a+b*b)/r,.32,1)
+  const at=j*96+i,v=Math.round(T.MathUtils.lerp(d.base[at],s.lift?0:255,w*s.pressure*.01))
+  data[at]=s.lift?Math.min(data[at],v):Math.max(data[at],v)
+ }
+ d.x=x;d.y=y
+ tex.needsUpdate=true;glazeHint(s,d.bins[s.i].glaze)
+}
+
 // The slot stays on the desk. In each moving drawer frame, X runs along
 // the pull and Z is distance out of the cabinet. Units here are metres.
 const caseFaces=new WeakMap()
@@ -162496,31 +162716,46 @@ function fitDrawerLight(bin,v){
  const profile=bin.profile??=new T.Vector4()
  profile.set(v.guard.width*.0005,v.guard.radius*.001,+v.field.face,bin.grip.root.visible?.019:.015)
  guard.contact=profile
+ const glaze=bindGlaze(bin,v.glaze)
  const source=bin.source??=new T.Vector4()
  source.set(shift,centre,.09-bin.root.position.x,half)
  // zone() makes independent material copies. Bind the copy currently
  // on the fitting, also after a workshop surface-family change.
  for(const [m,y] of [[panel.material,.489],[guard.face.material,.722],[field.face,.298]]){
-  if(!caseFaces.has(m))caseFaces.set(m,{caseBase:{value:y},caseProfile:{value:profile},caseSlot:{value:source}})
+  if(!caseFaces.has(m))caseFaces.set(m,{...glaze,caseHand:{value:glovePads},caseBase:{value:y},caseProfile:{value:profile},caseSlot:{value:source}})
   m.onBeforeCompile=caseShader
  }
 }
 function caseShader(shader){
- if(this.normalMap)mappedShader(shader)
+ if(this.normalMap)mappedShader.call(this,shader)
  Object.assign(shader.uniforms,caseFaces.get(this))
  shader.vertexShader='uniform float caseBase;varying vec3 casePoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
   #include <begin_vertex>
   casePoint=position+vec3(0.,caseBase,0.);
  `)
- shader.fragmentShader='#define STOW_FACE\n'+drawerLightGLSL+shader.fragmentShader.replace('#include <aomap_fragment>',`
+ shader.fragmentShader='#define STOW_FACE\n'+drawerLightGLSL+rubbingLightGLSL+shader.fragmentShader
+ .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n'+glazeFragment)
+ .replace('#include <opaque_fragment>',`
+  if(rubPad.z>0.){
+   float rim=length(casePoint.xy-rubPad.xy)-rubPad.z;
+   float pixel=max(.0004,fwidth(rim));
+   vec3 pen=mix(vec3(.26,.85,.71),vec3(1.,.62,.21),rubPad.w);
+   outgoingLight*=.3+.7*smoothstep(pixel,2.6*pixel,abs(rim));
+   outgoingLight=mix(outgoingLight,pen,1.-smoothstep(.22*pixel,1.24*pixel,abs(rim)));
+  }
+  #include <opaque_fragment>
+ `)
+ .replace('#include <aomap_fragment>',`
   #include <aomap_fragment>
-  float contact=caseContact(casePoint.xy);
+  vec3 worldCase=cameraPosition-vViewPosition*mat3(viewMatrix);
+  float contact=caseContact(casePoint.xy)*casePalm(worldCase);
+  vec3 axis=reflect(-geometryViewDir,geometryNormal)*mat3(viewMatrix);
+  reflectedLight.indirectSpecular+=caseReturn(worldCase,axis,material.roughness,dot(geometryNormal,geometryViewDir));
   reflectedLight.indirectDiffuse*=contact;
   reflectedLight.indirectSpecular*=contact;
   // The rim also screens the grazing rays along the painted sheet.
   reflectedLight.directDiffuse*=mix(.55,1.,contact);
   reflectedLight.directSpecular*=mix(.68,1.,contact);
-  vec3 axis=reflect(-geometryViewDir,geometryNormal)*mat3(viewMatrix);
   if(axis.x>.03&&casePoint.y>.48&&casePoint.z<.066){
    float run=(.084-casePoint.z)/axis.x;
    vec2 q=casePoint.xy+vec2(-axis.z,axis.y)*run;
@@ -162555,8 +162790,9 @@ const drawerLightGLSL=`
   if(caseProfile.z>.5)d=min(d,seatDistance(p-vec2(0.,.298),vec2(.428,.126),.037));
   float bolt=length(abs(p-vec2(0.,.489))-vec2(.432,.332))-.012;
   float lip=-seatDistance(p-vec2(0.,.489),vec2(.473,.356),.021);
-  float tight=.35+.65*smoothstep(-.001,.009,min(d,bolt));
-  return tight*(.78+.22*smoothstep(.001,.039,d))*(.6+.4*smoothstep(0.,.027,lip));
+  float tight=.46+.54*smoothstep(-.001,.005,min(d,bolt));
+  float head=smoothstep(.0,.08,caseSlot.z)*smoothstep(.723,.856,p.y);
+  return tight*(.88+.12*smoothstep(.001,.025,d))*(.74+.26*smoothstep(0.,.016,lip))*(1.-.32*head);
  }
  // Occlusion from the two posts, projecting handle and raised hardware
  // at a sample on the finite emitter. Look along the pull axis in YZ.
@@ -163070,7 +163306,7 @@ function stowStyle(v={}){
   return {enamel:/^#[0-9a-f]{6}$/i.test(b.enamel)?b.enamel:'#283a3b',
    lettering:Number.isFinite(b.lettering)?clamp(b.lettering,42,82):80,
    spacing:Number.isFinite(b.spacing)?clamp(b.spacing,0,20):5,
-   guard:guardStyle(b.guard),beam:drawerBeam(b.beam),field:inlayStyle(b.field),name:typeof b.name==='string'?b.name.slice(0,18):name,
+   glaze:glazeRecipe(b.glaze),guard:guardStyle(b.guard),beam:drawerBeam(b.beam),field:inlayStyle(b.field),name:typeof b.name==='string'?b.name.slice(0,18):name,
    lamp:Number.isFinite(b.lamp)?clamp(b.lamp,0,100):52,
    light:/^#[0-9a-f]{6}$/i.test(b.light)?b.light:'#ffdaaa',
    dye:/^#[0-9a-f]{6}$/i.test(b.dye)?b.dye:['#59696c','#707556','#935941','#9a856b','#607168'][i],
@@ -163163,6 +163399,10 @@ function slideStow(dt){
   const strength=bin.lamp
   bin.source.z=.09-d.position.x
   bin.profile.z=+bin.field.root.visible
+  bin.glaze.rubMix.value.z=cabinEvening()?.13:1
+  const s=refit?.stow,pad=bin.glaze.rubPad.value
+  if(s?.glazing&&s.i===bin.i&&s.stroke)pad.set(s.stroke.x*.001-.473,s.stroke.y*.001+.133,s.size*.0005,+!!s.lift)
+  else pad.z=0
   // Warm the label as the tray clears the lip. Narrow slots concentrate
   // some of the flux, but still lose power behind their end shutters.
   const gain=Math.min(1.85,Math.sqrt(.398/-bin.wash.distance))
@@ -163486,6 +163726,7 @@ function frameBin(){
  const {i,closed}=refit.stow,aspect=innerWidth/innerHeight,mobile=innerWidth<=700
  const span=mobile?aspect:(innerWidth-352)/innerHeight
  const tan=Math.tan((aspect<1?42:34)*pi/180),pitch=closed?.27:1.335
+ if(refit.stow.glazing)return glazeEye(refit.stow,span*tan)
  if(refit.stow.slot)return caseLightEye(refit.stow,span*tan)
  if(refit.stow.spices)return spiceView(refit.stow)
  if(refit.stow.roast)return roastView(refit.stow)
@@ -163513,6 +163754,7 @@ function frameBin(){
 }
 function stowCommand(cmd,el){
  const r=refit
+ if(glazeEdit(r,cmd,el))return true
  if(slotEdit(r,cmd,el))return true
  if(r.stow?.spices&&cmd.startsWith('jar')){millCommand(r.stow,cmd,el);return true}
  if(windTools(cmd,el))return true
@@ -163571,6 +163813,7 @@ function stowPanel(){
   return '<label class="finishLine"'+(refit.stow.tabs?' style="flex:1;min-width:0;margin:0"':'')+'>'+label+'<select data-place="'+at+'">'+order.map((id,n)=>option(id,stowTools[id]+' · 0'+(1+Math.floor(n/3)),order[at])).join('')+'</select></label>'
  })
  const nav='<div class="refitNav periods">'+bins.map((v,n)=>btn('bin','0'+(n+1),'data-bin="'+n+'" aria-pressed="'+(n===i)+'"')).join('')+'</div>'
+ if(refit.stow.glazing)return glazePanel(refit.stow,bins,btn,nav)
  if(refit.stow.slot)return slotPanel(refit.stow,bins,btn,nav)
  if(refit.stow.tabs)return tabPanel(refit.stow,btn,nav,slots)
  const carving=refit.stow.carve
@@ -163579,7 +163822,7 @@ function stowPanel(){
   nav+
   '<div class="refitBody">'+(guard?guardControls(refit.stow,b,btn):carving?drawerInlayControls(refit.stow,bins,btn):'<div class="finishLine">'+btn('fronts','Finishes')+btn('toggleBin',closed?'Open tray':'See label')+
   btn('undo','Undo','id="undoFinish" '+(refit.past.length?'':'disabled'))+'</div>'+
-  '<div class="refitNav">'+btn('carve','Shape & inlay')+btn('fingerplate','Finger plate')+btn('toolTabs','Tool tabs')+'</div><div class="refitNav">'+btn('kit','Field kit')+btn('kit','Samples','data-tool="grow"')+btn('slotLamp','Lights')+'</div><div class="refitNav">'+btn('windOpen','Winding bench')+btn('rule','Folding rule')+'</div><div class="refitNav">'+btn('roast','Coffee tin')+btn('spices','Baking spices')+'</div>'+
+  '<div class="refitNav">'+btn('carve','Shape & inlay')+btn('fingerplate','Finger plate')+btn('toolTabs','Tool tabs')+'</div><div class="refitNav">'+btn('kit','Field kit')+btn('kit','Samples','data-tool="grow"')+btn('slotLamp','Lights')+'</div><div class="refitNav">'+btn('windOpen','Winding bench')+btn('rule','Folding rule')+btn('caseWax','Wax')+'</div><div class="refitNav">'+btn('roast','Coffee tin')+btn('spices','Baking spices')+'</div>'+
   '<label class="finishLine">Label <input id="binName" maxlength="18" placeholder="'+stowNames[i]+'" value="'+esc(b.name)+'"></label>'+
   '<div class="finishLine"><label for="binLight">Tray light</label><input type="color" id="binLight" value="'+b.light+'">'+
   '<input type="range" id="binLevel" aria-label="Tray brightness" min="0" max="100" value="'+b.lamp+'"><output>'+b.lamp+'%</output></div>'+
@@ -193515,7 +193758,7 @@ function recordFinish(){
  if(r.joinPage)r.past.at(-1).joinPage=r.joinPage
  const mate=otherScatter(r.id)
  if(mate)r.past.at(-1).neighbour={mate,style:structuredClone(r.parts[mate])}
- if(r.stow?.tabs||r.stow?.slot)r.past.at(-1).drawer=r.stow.i
+ if(r.stow?.tabs||r.stow?.slot||r.stow?.glazing)r.past.at(-1).drawer=r.stow.i
  if(r.stow?.wind)r.past.at(-1).wind={...r.stow.wind,turn:0}
  if(liningTray())r.past.at(-1).pad={mode:r.trayMode,socket:r.socket,cloth:structuredClone(r.parts.trayLiner)}
  if(rails.get(r.id)?.overhead){
@@ -194721,7 +194964,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),curlPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),icePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),leafPrize(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),curlPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),icePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),leafPrize(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseGlazeReward(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -194904,7 +195147,7 @@ function refitCommand(el){
   if(r.stow?.spices)spicePrint(spicePlan())
   if(r.stow?.roast){r.stow.scooping=null;roastPrint(roastPlan())}
   if(r.stow?.wind&&step.wind){winderReset();r.stow.wind=step.wind;frameBin()}
-  if((r.stow?.tabs||r.stow?.slot)&&step.drawer!=null){r.stow.i=step.drawer;frameBin()}
+  if((r.stow?.tabs||r.stow?.slot||r.stow?.glazing)&&step.drawer!=null){r.stow.i=step.drawer;frameBin()}
   if(r.stow?.kit){r.stow.touch=null;frameBin()}
   if(panel!=null){r.panel=panel;refitView('panelCut')}
   else if(inBoardView())refitView(fittingsByName.get(key).view)
@@ -257509,6 +257752,7 @@ $('#view').onpointerdown=e=>{
  if(refit?.view==='fieldPen'&&!panel)return penTouch(e,'down')
  if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'down')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'down')
+ if(refit?.stow?.glazing&&!panel)return rubDrawer(e,'down')
  if(refit?.guide==='ice'&&!panel)return iceDrag(e,'down')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'down')
  if(brushEdit?.view==='lace'&&!panel)return touchGrip(e)
@@ -257694,6 +257938,7 @@ $('#view').onpointerup=e=>{
  if(refit?.view==='fieldPen'&&!panel)return penTouch(e,'up')
  if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'up')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'up')
+ if(refit?.stow?.glazing&&!panel)return rubDrawer(e,'up')
  if(refit?.guide==='ice'&&!panel)return iceDrag(e,'up')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'up')
  if(refit?.damask&&!panel)return damaskDrag(e,'up')
@@ -257827,6 +258072,7 @@ $('#view').onlostpointercapture=e=>{
  if(refit?.view==='fieldPen'&&!panel)return penTouch(e,'lost')
  if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'lost')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'lost')
+ if(refit?.stow?.glazing&&!panel)return rubDrawer(e,'lost')
  if(refit?.guide==='ice'&&!panel)return iceDrag(e,'lost')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'lost')
  if(refit?.damask&&!panel)return damaskDrag(e,'lost')
@@ -257934,6 +258180,7 @@ $('#view').onpointermove=e=>{
  if(refit?.view==='fieldPen'&&!panel)return penTouch(e,'move')
  if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'move')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'move')
+ if(refit?.stow?.glazing&&!panel)return rubDrawer(e,'move')
  if(refit?.guide==='ice'&&!panel)return iceDrag(e,'move')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'move')
  if(refit?.damask&&!panel)return damaskDrag(e,'move')
