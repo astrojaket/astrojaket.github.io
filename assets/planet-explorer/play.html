@@ -2681,6 +2681,20 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #hemMarks span{position:absolute;left:-14px;top:-14px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;font:600 13px monospace;color:#fff;border:1px solid #f9e4bdc4;box-shadow:0 2px 7px #15100862;background:#101d29cc}
 #hemMarks [data-on=true],#shop.dropBench [aria-pressed=true]{background:var(--mint);border-color:#eafef8;color:#122b2b}
 #shop.dropBench .dial{margin:13px 0}
+#shop.starGarden .sub[aria-pressed=true]{background:#9ce6d9;color:#0d1c26}
+#shop.starGarden [data-cmd=spraySlot][style]::before{content:"";display:inline-block;width:11px;height:11px;margin-right:5px;border:1px solid #1118;border-radius:50%;background:var(--petal)}
+#shop.starGarden .glazeColours label{flex-direction:row;justify-content:center}
+#shop.starGarden .dial{display:grid;grid-template-columns:54px 55px minmax(0,1fr)}
+#shop.starGarden .dial input[type=range]{width:100%;margin:0;height:28px}
+#shop.starGarden .refitBody small{margin:1px 0}
+@media(max-width:700px){
+ #shop.starGarden .refitBody{gap:4px;scrollbar-width:thin}
+ #shop.starGarden .refitNav{margin:1px 0}
+ #shop.starGarden .refitBody small{font-size:11px}
+ #shop.starGarden #fitNote{margin:2px 0}
+}
+#shop.starGarden .pipingDyes button[aria-pressed=true]{outline:2px solid white}
+#shop.starGarden .refitNav .sub{min-width:0;padding:0 3px}
 #shop.woolPalm #woolMap{display:block;width:100%;height:auto;border:1px solid #46636d;border-radius:9px;touch-action:none;cursor:crosshair;margin:7px 0}
 #shop.woolPalm .woolPicks .sub{min-width:0;flex:1 1 0;padding:0}
 #shop.woolPalm .woolPicks [data-cmd=tiePalmRemove]{flex:0 0 68px}
@@ -86294,6 +86308,7 @@ function drawCabin(dt){
  if(cartVisit)cartTick(dt)
  if(hemEdit)hemCamera()
  if(oatEdit){oatCamera();oatTick(dt)}
+ if(refit?.view==='sprays')sprayAim()
  if(refit?.view==='moss')mossAim()
  if(refit?.view==='velvet')velvetEye()
  if(vitrineEdit)vitrineAim()
@@ -96968,6 +96983,7 @@ function syncFlowerPot(i){
   dressBud(f,s,j,growth)
  }
  dressFoliage(i,plan.foliage)
+ dressSprays(i)
 }
 function syncWindow(){
  if(!planters.length)return
@@ -97365,9 +97381,10 @@ function flowerCommand(el){
  }
  if(cmd==='watch'){focusCells='bloom';return windowCare()}
  if(cmd==='unwatch'){focusCells=false;return windowCare()}
- if(cmd==='finish'||cmd==='marker'||cmd==='moss'){
+ if(cmd==='finish'||cmd==='marker'||cmd==='moss'||cmd==='sprays'){
   clearCellQueue();sillRig=null;releaseCells();openRefit('pot'+gardenSeat)
   if(cmd==='marker')tagCommand('tagOpen')
+  if(cmd==='sprays')return sprayCommand('sprayOpen')
   if(cmd==='moss')return mossCommand('mossOpen')
   return
  }
@@ -97485,7 +97502,7 @@ function windowCare(preserve=false){
   '<div class="refitNav">'+manage+'</div>'+seedTagNote(gardenSeat)+
   (flowerPlan(gardenSeat).press?'<small>'+leafCaption(flowerPlan(gardenSeat).press)+' will be pressed at the next harvest here.</small>':
    save.leafPrints?.[gardenSeat]?'<small>'+leafCaption(save.leafPrints[gardenSeat])+' pressed · Choose Pot finish → Shape & glaze.</small>':'')+care+
-  (!crop&&!stored?button('flowerCmd','Moss & ferns','sub','data-flower="moss"')+button('flowerCmd','Nameplate','sub','data-flower="marker"'):'')+
+  (!crop&&!stored?button('flowerCmd','Star flowers','sub','data-flower="sprays"')+button('flowerCmd','Moss & ferns','sub','data-flower="moss"')+button('flowerCmd','Nameplate','sub','data-flower="marker"'):'')+
   (!crop?'<div class="refitNav">'+(save.fitted.includes('ivy')?button('ivyCare',save.ivy?.glass&&ivyGrown(save.ivy.glass)?'Ivy · Rooted':'Trailing ivy','sub'):'')+button('filterCare','Garden filter'+(lotsLeft()?' · '+lotsLeft()+' ready':''),'sub')+'</div>':'')+
   (!crop?button('flowerCmd','Seed cabinet'+(seedLots().includes(2)?' · Ready':''),'sub','data-flower="seedCase"'):'')+
   (!save.seeds&&!crop?'<p>Earn seeds by surveying or playing with your companion.</p>':'')+
@@ -97746,6 +97763,7 @@ function syncCells(){
   dressSorrel(i)
   if(grid){syncFlowerPot(i);wakeCrossBeds()}
   plantUndergrowth(i)
+  dressSprays(i)
   const scale=grid ? .345+.072*save.crop.bestLit+(save.crop.watered?.052:0):0
   const animate=!!sillRig||!!$('#shop.windowCare')
   setMintGrowth(mint,scale,animate&&mint.stock.visible&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -98212,7 +98230,7 @@ function planterControls(v,btn,select){
  const glazed=v.finish==='glazed'
  let html=(prayerId(refit.id)?prayerControls(v,btn,select):refit.id==='vinePot'?vineTools(v,btn):'')+
   '<div class="refitNav">'+btn('potGlaze',glazed?'View glaze':'Shape & glaze')+btn('potSoil','View soil')+(/^pot[0-2]$/.test(refit.id)?btn('padOpen','Keypad','sub',v.away?'disabled':''):'')+'</div>'
- if(/^pot[012]$/.test(refit.id))html+='<div class="refitNav">'+btn('tagOpen','Nameplate','sub',v.away?'disabled':'')+btn('restOpen','Handrest','sub',v.away?'disabled':'')+btn('sorrelOpen','Sorrel border')+'</div><div class="refitNav">'+btn('mossOpen','Moss & ferns')+btn('osierOpen','Willow wraps')+'</div>'
+ if(/^pot[012]$/.test(refit.id))html+='<div class="refitNav">'+btn('tagOpen','Nameplate','sub',v.away?'disabled':'')+btn('restOpen','Handrest','sub',v.away?'disabled':'')+btn('sorrelOpen','Sorrel border')+'</div><div class="refitNav">'+btn('mossOpen','Moss & ferns')+btn('sprayOpen','Star flowers')+btn('osierOpen','Willow wraps')+'</div>'
  if(glazed){
   const options={'':'Copy a fired glaze…'}
   for(const o of life.furniture)if(o.vessel)options[o.id]=esc(pieceName(o))+' · '+o.id
@@ -98494,6 +98512,360 @@ function prayerJamb(rail,side){
   }
  }
  function boltSocket(){return botany.socket??=new T.CylinderGeometry(.004,.004,.0015,6)}
+}
+
+// Dwarf companion flowers on the outer crown. Each spray is a single
+// continuous cut of stems, leaves, buds and open corollas in millimetres.
+function starSpray(i,j){
+ return {height:[222,249,271,229][j]+[8,-9,1][i],swing:[-5,7,-3,5][j],
+  span:[66,58,72,63][j],count:[10,8,12,9][j],
+  tint:[['#92bafa','#fff0d8'],['#fff4dc','#bea1ef'],['#aec8fb','#ffd6ba']][i][j%2],
+  eye:'#ffb33b'}
+}
+function sprayRow(i,parts=refitDefaults()){
+ return parts['pot'+i]?.sprays||[starSpray(i,0),starSpray(i,1),null,null]
+}
+function sprayAngle(j,v){return ([-60,60,-143,143][j]+v.swing)*pi/180}
+function sprayMesh(i,j,v,stage,obstacles){
+ const rng=seed(3367+i*900+j*41)
+ const points=[],uvs=[],indices=[],dyes=[]
+ const angle=sprayAngle(j,v),radial=V(Math.sin(angle),0,Math.cos(angle))
+ const side=V(radial.z,0,-radial.x),up=V(0,1,0)
+ const green=new T.Color(0x799945),leaf=new T.Color(0x749c56),petal=new T.Color(v.tint)
+ const eye=new T.Color(v.eye),cream=new T.Color(0xfff5d4),umber=new T.Color(0x703921)
+ function vertex(pt,ink,value,u=.5,v=.8){
+  // Keep even the longest outer leaves inside the rail clearance.
+  const r=Math.hypot(pt.x,pt.z)
+  const f=r<=140?1:(140+4*Math.tanh((r-140)/4))/r
+  points.push(pt.x*.001*f,pt.y*.001,pt.z*.001*f)
+  dyes.push(ink.r*value,ink.g*value,ink.b*value)
+  uvs.push(u,v)
+ }
+ function sheet(w,h,build){
+  const start=points.length/3
+  for(let y=0;y<=h;y++)for(let x=0;x<=w;x++){
+   if(x&&y){
+    const n=start+y*(w+1)+x
+    indices.push(n-w-2,n-w-1,n,n-w-2,n,n-1)
+   }
+   build(x/w,y/h)
+  }
+ }
+ function shoot(curve,r,h,tone){
+  sheet(6,h,(u,t)=>{
+   const dir=curve.getTangent(t),a=V().crossVectors(dir,side).normalize()
+   const b=V().crossVectors(dir,a),r0=r*(1-.51*t)
+   vertex(curve.getPoint(t).addScaledVector(a,r0*Math.sin(tau*u)).addScaledVector(b,r0*Math.cos(tau*u)),green,tone*(.62+.34*t+.16*Math.cos(tau*u)))
+  })
+ }
+ function floret(at,axis,r,open){
+  const a=V().crossVectors(axis,side).normalize(),b=V().crossVectors(axis,a)
+  const turn=rng()*tau
+  function ring(phi){return a.clone().multiplyScalar(Math.cos(phi)).addScaledVector(b,Math.sin(phi))}
+  // Five overlapping scalloped lobes fold upward around the golden eye.
+  const shade=.81+.29*rng()
+  for(let k=0;k<5;k++){
+   const phi=turn+k*tau/5
+   const edge=ring(phi),cross=ring(phi+pi/2),length=r*(.91+.16*rng())
+   const curl=.09+.22*rng()
+   sheet(6,6,(s,t)=>{
+    const x=s*2-1
+    const lip=Math.pow(Math.sin(pi*(.035+.938*t)),.48)
+    const w=length*x*lip*(.25+.32*t)*(.36+.64*open)
+    const d=length*(.058+.93*t-.13*x*x*t+.032*Math.sin(x*5)*t**4)
+    const arc=(.16+.86*open)*d
+    const y=(1-open)*d+length*(.13*Math.sin(t*pi)+curl*t*t+.077*x*x+.042*x)
+    const pt=at.clone().addScaledVector(edge,arc).addScaledVector(cross,w).addScaledVector(axis,y)
+    const pigment=petal.clone().lerp(cream,.74*(1-T.MathUtils.smoothstep(t,.18,.46)))
+    vertex(pt,pigment,shade*(.66+.34*t),s,t)
+   })
+  }
+  // Five pairs of anthers nest inside the throat. Keep the seed
+  // stream for the stem layout independent of this fine detail.
+  for(let k=0;k<5;k++){
+   const phi=turn+tau*k/5+.18
+   const edge=ring(phi),cross=ring(phi+pi/2)
+   const base=at.clone().addScaledVector(axis,r*(.214+.017*Math.cos(phi*3))).addScaledVector(edge,r*.128)
+   sheet(6,4,(u,t)=>{
+    const y=Math.cos(pi*t),d=r*.039*Math.sin(pi*t)
+    const pt=base.clone().addScaledVector(axis,r*.071*y)
+     .addScaledVector(edge,d*Math.cos(tau*u)).addScaledVector(cross,d*1.48*Math.sin(tau*u))
+    vertex(pt,eye.clone().lerp(cream,.37+.17*y),.89+.28*y)
+   })
+  }
+  // Annular throat, recessed centre and the rounded green calyx below.
+  const profile=[[-.43,.04,green],[-.2,.24,green],[.05,.29,green],[.18,.29,eye],[.24,.221,eye],[.209,.13,cream],[.135,.094,umber],[.12,.002,umber]]
+  sheet(30,7,(u,t)=>{
+   const [y,w,c]=profile[Math.round(t*7)]
+   vertex(at.clone().addScaledVector(axis,r*y).addScaledVector(ring(u*tau),r*w*(1+.09*Math.cos(5*u*tau)+.036*Math.sin(9*u*tau+turn))),c,.6+.45*t)
+  })
+ }
+ const height=v.height*(.84+.16*stage)
+ const base=radial.clone().multiplyScalar(69).addScaledVector(up,-8)
+ const p=planters[i]
+ if(p.mint.stock.visible&&Math.cos(angle+p.root.rotation.y)>.77){
+  const sign=Math.sin(angle+p.root.rotation.y)<0?-1:1
+  base.addScaledVector(side,sign*36)
+ }
+ const tip=radial.clone().multiplyScalar(98).addScaledVector(up,height-14)
+ const arc=new T.QuadraticBezierCurve3(base,radial.clone().multiplyScalar(126).addScaledVector(side,j%2?21:-22).addScaledVector(up,height*.57),tip)
+ shoot(arc,1.68,16,1)
+ for(let k=0;k<9;k++){
+  const s=k%2===0?1:-1,t=.26+k*.073
+  const start=arc.getPoint(t)
+  const len=(51-22*t)*(.88+.24*rng())
+  const axis=side.clone().multiplyScalar(s).addScaledVector(radial,.32+.6*rng()).normalize()
+  const cross=V().crossVectors(up,axis)
+  sheet(4,10,(u,f)=>{
+   const w=(2*u-1)*len*.184*Math.sin(pi*f)**.74
+   const y=len*((.81+.39*t)*f-.65*f*f)+Math.abs(w)*.46
+   const pt=start.clone().addScaledVector(axis,len*f).addScaledVector(up,y).addScaledVector(cross,w)
+   vertex(pt,leaf,(.56+.48*f)*(u===.5?1.27:1),u,f)
+  })
+ }
+ const centres=[]
+ for(let n=0;n<v.count;n++){
+  const phi=n*2.4+i*1.56+j*.726
+  const size=(8.9+2.5*rng())*(.61+.39*stage)
+  const open=T.MathUtils.smoothstep(stage-.72*n/(v.count-1),.03,.77)
+  const radius=size*(1.27-.14*open)
+  const s=n/v.count
+  let at
+  for(let trial=0;trial<16;trial++){
+   const a=phi+.782*trial,l=v.span*(.18+.339*Math.sqrt(s))
+   const pt=tip.clone().addScaledVector(side,l*Math.sin(a))
+    .addScaledVector(radial,l*.83*Math.cos(a)).addScaledVector(up,18-s*54+9*Math.cos(2*a)-trial*1.25)
+   if(Math.hypot(pt.x,pt.z)+radius>143)continue
+   if(centres.some(c=>pt.distanceTo(c.pt)<radius+c.r+1))continue
+   if(obstacles.some(c=>pt.distanceTo(c.pt)<radius+c.r+2))continue
+   at=pt;break
+  }
+  if(!at)continue
+  const axis=V(Math.sin(phi)*.69,.51+rng()*.67,.66+.49*Math.cos(phi)).addScaledVector(radial,.34).normalize()
+  const foot=arc.getPoint(.96-.36*s)
+  const join=new T.QuadraticBezierCurve3(foot,foot.clone().lerp(at,.59).addScaledVector(axis,-9),at)
+  shoot(join,.88,6,1.17)
+  floret(at,axis,size,open)
+  centres.push({pt:at,r:radius})
+ }
+ const g=new T.BufferGeometry()
+ for(const [name,data,width] of [['position',points,3],['color',dyes,3],['uv',uvs,2]])g.setAttribute(name,new T.Float32BufferAttribute(data,width))
+ g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere()
+ g.userData.centres=centres
+ return g
+}
+function dressSprays(i,override){
+ const pot=planters[i],row=override||sprayRow(i),crop=save.crop
+ const stage=crop&&(crop.seat??0)===i ? .37+.63*(crop.bestLit||0)/9:1
+ const buds=flowerPlan(i).stems.slice(),next=nextBloom(i)
+ if(next&&flowerEdit?.i!==i)buds.push(next)
+ const key=JSON.stringify([row,stage,pot.root.rotation.y,pot.mint.stock.visible,buds.map(s=>[s.x,s.z,s.h,s.size,s.kind,s.bend,s.lean])])
+ if(key===pot.sprayKey)return
+ pot.sprayKey=key
+ const obstacles=[]
+ for(const s of buds){
+  obstacles.push({pt:V(s.x,s.h,s.z),r:flowerRadius(s)})
+  for(const pt of stemCurve(s).getPoints(23))obstacles.push({pt:pt.multiplyScalar(1000),r:5})
+ }
+ const sprays=pot.sprays??=[]
+ for(let j=0;j<4;j++){
+  const v=row[j]
+  if(!v){if(sprays[j])sprays[j].visible=false;continue}
+  const g=sprayMesh(i,j,v,stage,obstacles)
+  let m=sprays[j]
+  if(!m){
+   if(!botany.starlight){
+    const mat=botany.silk.clone()
+    mat.onBeforeCompile=starTissue
+    botany.starlight=mat
+   }
+   m=sprays[j]=part(pot.crown,g,botany.starlight,0,0,0)
+   m.userData.spray=j
+   m.castShadow=m.receiveShadow=true
+  }else{
+   m.geometry.dispose();m.geometry=g
+  }
+  m.visible=true
+  obstacles.push(...g.userData.centres)
+ }
+}
+function starTissue(shader){plantLight(shader,true)}
+
+// A cutting is earned through the existing seed and watering cycle.
+// Using a dye in the garden samples the colour without consuming it.
+function starGardenJob(edit){
+ const i=planters.findIndex(p=>p.root.visible)
+ const garden=['Window garden',()=>backHome('garden')]
+ const shape=['Arrange star flowers',edit('pot'+Math.max(0,i),'sprayOpen')]
+ return {id:'starGarden',name:'A spray of stars',place:'Window garden · Star flowers',prize:'1 seed · 1 dye',
+  path:'M12 22Q14 12 8 7M12 18Q14 12 18 12M7 1L9 5L13 6L9 8L7 12L5 8L1 6L5 5ZM18 7L19 10L22 11L19 13L18 16L17 13L14 11L17 10',
+  text:'Grow a second layer of little flowers between the leaves and the taller blooms. Match the petals to a colour from your harvest.',
+  tip:save.petalDyes?.length?'Choose an empty spot and plant a third spray. Pick a harvest colour and save.':
+   'Plant one seed and light all nine cells. Return here after the harvest to plant a third spray and use a petal dye.',
+  actions:save.petalDyes?.length?[shape,garden]:[garden,shape]}
+}
+function starGardenReady(row){
+ return row.filter(Boolean).length>=3&&row.some(s=>s&&save.petalDyes?.includes(s.tint))
+}
+function starGardenPrize(){
+ if(life.jobs.includes('starGarden'))return ''
+ if(!planters.some((p,i)=>!save.interiors['pot'+i]?.away&&starGardenReady(sprayRow(i,save.interiors))))return ''
+ life.jobs.push('starGarden');save.loom.dye++;save.seeds++
+ return 'A spray of stars · 1 seed and 1 dye'
+}
+function currentSpray(){
+ const {parts,id,spray:t}=refit,i=+id.at(-1),row=sprayRow(i,parts)
+ return {i,row,t,s:row[t.j],p:planters[i],stored:!!parts[id]?.away}
+}
+function sprayAim(){
+ const {p,t,s}=currentSpray()
+ const o=p.root.position
+ if(t.lens===2)return standAt(.25,1.478,-2.98,0,-.353)
+ if(t.lens===1&&s){
+  const a=sprayAngle(t.j,s)+p.root.rotation.y
+  const x=o.x+.098*Math.sin(a),z=o.z+.098*Math.cos(a)
+  const yaw=.58*Math.sin(a)
+  const distance=.261+.097*Math.max(0,-Math.cos(a))
+  return standAt(x+distance*Math.sin(yaw),.87+s.height*.001-.022+.74*distance,z+distance*Math.cos(yaw),yaw,-.637)
+ }
+ standAt(o.x,1.303,o.z+.53,0,-.46)
+}
+function sprayLens(cam){
+ const box=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
+ const w=mobile?innerWidth:box.left,h=Math.max(112,(mobile?box.top:innerHeight)-94)
+ const {t,s}=currentSpray()
+ const zoom=t.lens===2?Math.max(1.51/w,.89/h)/2.32:t.lens===1&&s?Math.max(.193/w,.167/h)/.66:Math.max(.53/w,.61/h)/1.18
+ cam.fov=360/pi*Math.atan(innerHeight*zoom)
+ cam.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-94,innerWidth,innerHeight)
+}
+function sprayNote(text){
+ const {row,t,p,s,stored}=currentSpray()
+ const heads=p.sprays[t.j]?.geometry.userData.centres.length||0
+ const advice=stored?'Restore this pot before planting.':!s?'Choose Plant here to add a spray.':
+  heads<s.count?heads+' of '+s.count+' flowers fit. Widen or turn the spray.':'Drag a spray up or sideways. Tap to select.'
+ const progress=life.jobs.includes('starGarden')?'':starGardenReady(row)&&!stored?'Save for 1 seed and 1 dye.':
+  !save.petalDyes?.length?'Harvest or sample ivy to unlock more spots.':row.filter(Boolean).length<3?'Plant a third spray.':'Pick a harvest colour.'
+ $('#fitNote').textContent=text||[advice,progress].join(' ')
+ $('#undoFinish').disabled=!refit.past.length
+}
+function setSpray(v,group={}){
+ const {i,row,t,stored}=currentSpray()
+ if(stored)return
+ if(!group.changed){
+  recordFinish()
+  refit.past.at(-1).spraySlot=t.j
+  group.changed=true
+ }
+ const next=[...row]
+ next[t.j]=v
+ ;(refit.parts[refit.id]??={}).sprays=next
+ dressSprays(i)
+ if(cabinProbe)cabinProbe.dirty=true
+ sprayNote()
+}
+function sprayPanel(){
+ const {i,t,s,row,stored}=currentSpray()
+ const btn=(cmd,name,n,on,extra='')=>button('refit',name,'sub','data-cmd="spray'+cmd+'" '+(n==null?'':'data-n="'+n+'" ')+(on==null?'':'aria-pressed="'+on+'" ')+extra)
+ const dyes=(save.petalDyes||[]).map((c,j)=>btn('Dye','',j,s?.tint===c,'style="background:'+esc(c)+'" aria-label="Harvest colour '+(j+1)+'"')).join('')
+ const dial=(key,name,lo,hi,unit=' mm')=>finishDial(key,name,lo,hi,1,s[key],1,unit)
+ card('Star flowers',
+  '<div class="refitNav">'+gardenSeats.map((name,n)=>btn('Pot',name,n,n===i)).join('')+'</div>'+
+  '<div class="refitNav">'+['Planter','Close','Window'].map((name,n)=>btn('Lens',name,n,n===t.lens,n===1&&!s?'disabled':'')).join('')+'</div>'+
+  '<div class="refitBody"><div class="refitNav">'+row.map((v,j)=>btn('Slot',(j+1)+(v?'':' +'),j,j===t.j,v?'style="--petal:'+esc(v.tint)+'"':'')).join('')+'</div>'+
+  (stored?btn('Restore','Restore pot'):!s?btn('Add','Plant here'):'<div class="glazeColours"><label>Petals<input type="color" id="sprayTint" value="'+s.tint+'"></label>'+
+  '<label>Centre<input type="color" id="sprayEye" value="'+s.eye+'"></label></div>'+
+  (dyes?'<small>Harvest colours</small><div class="pipingDyes">'+dyes+'</div>':'')+
+  dial('height','Height',175,309)+dial('swing','Turn',-22,22,'°')+dial('span','Spread',44,86)+dial('count','Flowers',5,15,'')+
+  '<div class="refitNav">'+btn('Remove','Lift out')+btn('Back','Pot finish')+'</div>')+'</div>'+
+  '<small role="status" id="fitNote"></small>'+
+  '<div class="refitFoot">'+button('refit','Undo','sub','id="undoFinish" data-cmd="undo"')+button('refit','Cancel','sub','data-cmd="cancel"')+
+  button('refit','Save'+oilCost(refit.parts),'primary','data-cmd="save"')+'</div>','bespoke tailor starGarden')
+ for(const input of document.querySelectorAll('#shop.starGarden input')){
+  let group={}
+  const key=input.dataset.prop||(input.id==='sprayTint'?'tint':'eye')
+  input.oninput=()=>{
+   if(t.grab)return
+   const value=input.type==='color'?input.value:+input.value
+   if(input.dataset.prop)input.previousElementSibling.value=value+input.dataset.unit
+   setSpray({...currentSpray().s,[key]:value},group)
+   if(key==='tint')$('#shop [data-cmd=spraySlot][aria-pressed=true]').style.setProperty('--petal',value)
+   if(key==='tint')for(const el of document.querySelectorAll('[data-cmd=sprayDye]'))el.setAttribute('aria-pressed',String(save.petalDyes[+el.dataset.n]===value))
+  }
+  input.onchange=input.onblur=()=>group={}
+ }
+ sprayNote()
+}
+function sprayCommand(cmd,n){
+ const r=refit
+ if(cmd==='sprayOpen'){r.view='sprays';r.spray={lens:0,j:0};return sprayPanel()}
+ if(r.view!=='sprays')return
+ const {i,t,row,s}=currentSpray()
+ if(cmd==='sprayBack'){r.view='';return fitSelection(r.id,true)}
+ if(cmd==='sprayRestore'){
+  recordFinish();r.parts[r.id].away=false;finishCabin()
+ }
+ if(cmd==='sprayPot'){r.id='pot'+n;t.j=0}
+ if(cmd==='spraySlot')t.j=n
+ if(cmd==='sprayLens')t.lens=n
+ if(cmd==='sprayAdd'&&!s){
+  if(row.filter(Boolean).length>=2&&!save.petalDyes?.length)return sprayNote('Harvest one pot or sample ivy for the first dye to unlock more spots.')
+  setSpray(starSpray(i,t.j))
+ }
+ if(cmd==='sprayRemove')setSpray(null)
+ if(cmd==='sprayDye'&&s)setSpray({...s,tint:save.petalDyes[n]})
+ if(!currentSpray().s&&t.lens===1)t.lens=0
+ sprayPanel()
+}
+
+function sprayAbort(){
+ const {i,t}=currentSpray()
+ if(!t.grab)return
+ delete t.grab
+ dressSprays(i)
+ sprayPanel()
+}
+function sprayTouch(e,phase){
+ const {p,row,t,i,stored}=currentSpray(),g=t.grab
+ if(stored&&t.lens!==2)return
+ if(phase==='down'){
+  if(e.button!==0||g)return
+  aimRefit(e)
+  const pots=t.lens===2?planters:[p]
+  const meshes=pots.filter(q=>q.root.visible).flatMap(q=>q.sprays.filter(m=>m?.visible))
+  const hit=picker.intersectObjects(meshes,false)[0]
+  if(!hit)return
+  const selected=pots.find(q=>q.sprays.includes(hit.object))
+  refit.id='pot'+planters.indexOf(selected)
+  t.j=hit.object.userData.spray
+  const start=currentSpray().s
+  const scale=2000*hit.distance*Math.tan(cabinEye.fov*pi/360)/innerHeight
+  const theta=sprayAngle(t.j,start)+selected.root.rotation.y
+  t.grab={id:e.pointerId,start,x:e.clientX,y:e.clientY,scale,turn:Math.cos(theta)<0?-.61:.61}
+  e.target.setPointerCapture(e.pointerId)
+  sprayPanel()
+  return
+ }
+ if(!g||g.id!==e.pointerId)return
+ if(phase==='lost')return sprayAbort()
+ if(phase==='up'){
+  delete t.grab
+  if(g.preview)setSpray(g.preview)
+  return sprayPanel()
+ }
+ const x=e.clientX-g.x,y=e.clientY-g.y
+ if(!g.preview&&Math.hypot(x,y)<3)return
+ const height=T.MathUtils.clamp(Math.round(g.start.height-y*g.scale),175,309)
+ const swing=T.MathUtils.clamp(Math.round(g.start.swing+x*g.scale*g.turn),-22,22)
+ g.preview={...g.start,height,swing}
+ const trial=row.slice()
+ trial[t.j]=g.preview
+ dressSprays(i,trial)
+ for(const name of ['height','swing']){
+  const input=$('#shop [data-prop="'+name+'"]')
+  input.value=g.preview[name]
+  input.previousElementSibling.value=input.value+input.dataset.unit
+ }
+ sprayNote('Release to keep this shape in the preview.')
 }
 
 // Low planting on the three window pots. Coordinates in the saved brush
@@ -111700,7 +112072,7 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
-  catchlightJob(),boundJob(edit),palmJob(edit),
+  catchlightJob(),boundJob(edit),palmJob(edit),starGardenJob(edit),
   muzzleJob(),
   windowPauseJob(),
   basketJob(edit),
@@ -191094,6 +191466,7 @@ function refitPanel(){
  if(refit.id==='osier')return osierPanel()
  if(refit.id==='ridge')return ribPanel()
  if(refit.id==='receiver'){receiverEye();return receiverPanel()}
+ if(refit.view==='sprays'&&/^pot[012]$/.test(refit.id))return sprayPanel()
  if(refit.view==='moss'&&/^pot[012]$/.test(refit.id))return mossPanel()
  if(refit.view==='velvet'&&seatPanels.has(refit.id))return velvetPanel()
  if(refit.id===lightPrintID)return litShelfCard()
@@ -191484,6 +191857,8 @@ function refitCommand(el){
   if(cmd==='save'&&r.listen&&!broadcast(d).lock)return receiverHint('Tune to the marker or end the preview to save just the design.')
  }
  stopBellCut()
+ if(r.view==='sprays')sprayAbort()
+ if(cmd.startsWith('spray')&&/^pot[012]$/.test(id))return sprayCommand(cmd,+el.dataset.n)
  if(r.view==='moss')mossAbort()
  if(cmd.startsWith('moss')&&/^pot[012]$/.test(id))return mossCommand(cmd)
  stopShears()
@@ -191945,7 +192320,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -191995,6 +192370,7 @@ function refitCommand(el){
   if(step.rib!=null)r.rib=step.rib
   if(step.lampIndex!=null)r.lampIndex=step.lampIndex
   r.joinPage=step.joinPage
+  if(step.spraySlot!=null&&r.view==='sprays')r.spray.j=step.spraySlot
   if(step.sprig!=null&&r.sprig&&r.view==='sorrel')r.sprig.j=step.sprig
   if(step.crew!=null)r.crew=step.crew
   if(step.pocket!=null){
@@ -192100,7 +192476,7 @@ function refitCommand(el){
   if(r.view==='slipCut'&&r.id!==key){r.etch=null;refitView(fittingsByName.get(key).view)}
   const switchRoom=fittingsByName.get(r.id).room!==fittingsByName.get(key).room
   if(r.id!==key){
-   if(r.view==='hillCloth'||r.view==='reedwork'||r.view==='watchlight'||r.view==='pressRow'||r.view==='wingback'||r.view==='gardenKeys'||r.view==='sundial'||r.view==='mercer'&&mercerIndex(key)<0||r.view==='washEdit'||r.view==='cast'||r.view==='seedTag'||r.view==='handrest')refitView(fittingsByName.get(key).view)
+   if(r.view==='sprays'&&!/^pot[012]$/.test(key)||r.view==='hillCloth'||r.view==='reedwork'||r.view==='watchlight'||r.view==='pressRow'||r.view==='wingback'||r.view==='gardenKeys'||r.view==='sundial'||r.view==='mercer'&&mercerIndex(key)<0||r.view==='washEdit'||r.view==='cast'||r.view==='seedTag'||r.view==='handrest')refitView(fittingsByName.get(key).view)
    r.cardClose=false;r.lightingCase=false
    if(r.mintIndex!=null){lightMint();delete r.mintIndex}
    r.cutTape=null;r.pieces=null;r.rose=null;r.hanging=null
@@ -192659,6 +193035,7 @@ function refitLens(camera){
  if(draft?.napTrial)return knitTrialLens(camera)
  if(refit?.view==='basketCloth')return basketLens(camera)
  if(refit?.damask)return damaskLens(camera)
+ if(refit?.view==='sprays')return sprayLens(camera)
  if(refit?.view==='moss')return mossLens(camera)
  if(refit?.view==='velvet')return velvetLens(camera)
  if(refit?.view==='landing')return landingLens(camera)
@@ -253972,6 +254349,7 @@ for(let b of document.querySelectorAll('[data-key]')){
  b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
 $('#view').addEventListener('pointerleave',()=>{
+ if(refit?.view==='sprays')sprayAbort()
  if(refit?.view==='moss'&&!refit.bank.drag)mossAbort()
  if(bootEdit&&!bootEdit.wiping)cancelRub()
  if(refit?.clothPage==='shear'&&!refit.shears.drag)stopShears()
@@ -254002,6 +254380,7 @@ $('#view').onpointerdown=e=>{
  if(refit?.view==='wingback'&&!panel)return wingTouch(e,'down')
  if(refit?.view==='mercer'&&!panel)return mercerTouch(e,'down')
  if(refit?.view==='slipCut'&&!panel)return slipCutTouch(e,'down')
+ if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'down')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'down')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'down')
  if(brushEdit?.view==='lace'&&!panel)return touchGrip(e)
@@ -254184,6 +254563,7 @@ $('#view').onpointerup=e=>{
  if(refit?.view==='wingback'&&!panel)return wingTouch(e,'up')
  if(refit?.view==='mercer'&&!panel)return mercerTouch(e,'up')
  if(refit?.view==='slipCut'&&!panel)return slipCutTouch(e,'up')
+ if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'up')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'up')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'up')
  if(refit?.damask&&!panel)return damaskDrag(e,'up')
@@ -254314,6 +254694,7 @@ $('#view').onlostpointercapture=e=>{
  if(refit?.view==='wingback'&&!panel)return wingTouch(e,'lost')
  if(refit?.view==='mercer'&&!panel)return mercerTouch(e,'lost')
  if(refit?.view==='slipCut'&&!panel)return slipCutTouch(e,'lost')
+ if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'lost')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'lost')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'lost')
  if(refit?.damask&&!panel)return damaskDrag(e,'lost')
@@ -254418,6 +254799,7 @@ $('#view').onpointermove=e=>{
  if(refit?.view==='wingback'&&!panel)return wingTouch(e,'move')
  if(refit?.view==='mercer'&&!panel)return mercerTouch(e,'move')
  if(refit?.view==='slipCut'&&!panel)return slipCutTouch(e,'move')
+ if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'move')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'move')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'move')
  if(refit?.damask&&!panel)return damaskDrag(e,'move')
