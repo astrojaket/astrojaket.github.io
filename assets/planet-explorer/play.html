@@ -83326,7 +83326,7 @@ function deskOptics(shader,dining=false,rinse=false){
  }
  Object.assign(shader.uniforms,(rinse?rinseReturn:dining?tableReturn:deskReturn).values)
  shader.fragmentShader=`
-  ${!dining&&!rinse?controllerShade+'uniform vec2 teaSole,lampSole;':''}
+  ${!dining&&!rinse?controllerShade+'uniform vec2 teaSole,lampSole;uniform float cupCastStrength;':''}
   uniform highp float deskWeight;
   uniform highp vec4 deskRegion;
   uniform highp vec3 deskRange;
@@ -83376,6 +83376,11 @@ function deskOptics(shader,dining=false,rinse=false){
   float seatShadow=.45*exp2(-teaGap*440.)+.19*exp2(-teaGap*84.)
                   +.52*exp2(-lampGap*289.)+.23*exp2(-lampGap*52.)
                   +parkedShoe*controllerSole(topPoint.xz);
+  // The cup blocks light above the much lower cork. Follow the tray
+  // and taper the soft part of the shadow as it falls toward the aisle.
+  vec2 cupCast=topPoint.xz-teaSole-vec2(.021,.061);
+  float cupRadius=length(cupCast*vec2(1.,.78));
+  seatShadow+=cupCastStrength*.27*(1.-smoothstep(.046,.153,cupRadius));
   outgoingLight*=1.-min(.87,seatShadow)*smoothstep(.977,.985,topPoint.y);
   float outsidePad=max(length(max(pad,vec2(0.)))+min(max(pad.x,pad.y),0.)-.034,0.);
   outgoingLight*=1.-.48*exp2(-outsidePad*260.)*smoothstep(.977,.985,topPoint.y);
@@ -110236,6 +110241,11 @@ function homeProjects(){
    text:'Move the mug on your desk and inlay a compass around its foot. Save the setting, then take a sip at the desk and set the cup back down.',
    tip:teaNote(life.teaSetting),
    actions:[['Tea setting',teaWorkshop],['Take a sip',()=>{closePanel();useObject(deskCup.userData.use)}],['Botanical coaster',printHerbs],['Mug glaze',edit('deskMug')]]},
+  {id:'diameter',name:'Worlds to scale',place:'Desk · Mat',prize:'1 dye + 1 seed',
+   path:'M2 4h20v16H2zM5 17h14M5 15v2m4-2v2m4-2v2m4-2v2M8 7a3 3 0 1 0 .1 0M17 9a1 1 0 1 0 .1 0',
+   text:'Survey a world beyond Earth in flight. Compare it with Earth or another discovery. Line up the blue calipers with the smaller disc, press foil and save your desk mat.',
+   tip:'Each new survey you print earns a seed for the window garden. The first also earns dye for the loom.',
+   actions:[['Print diameters',openDiameter],['Desk mat',edit('blotter')],['Hand loom',loom]]},
   {id:'palmRest',name:'A softer landing',place:'Desk · Keyboard',prize:'1 dye + 1 seed',
    path:'M2 5h20v10H2zM3 18h18v2H3zM5 8h2m2 0h2m2 0h2m2 0h2M6 12h12',
    text:'Weave cloth for the palm rest. In Writing desk, fit the rest and choose your cloth. Slide and angle the keyboard, set the spacing and save.',
@@ -148209,7 +148219,7 @@ function makeTrackball(){
 // Follow the base in world millimetres independently of the spinning ball.
 const deskFeet={
  ballFoot:{value:new T.Vector4()},parkedShoe:{value:0},
- teaSole:{value:new T.Vector2(-1.851,.26)},lampSole:{value:new T.Vector2(-2.607,.574)}
+ cupCastStrength:{value:0},teaSole:{value:new T.Vector2(-1.851,.26)},lampSole:{value:new T.Vector2(-2.607,.574)}
 }
 const controllerShade=`
  uniform vec4 ballFoot;
@@ -148578,19 +148588,19 @@ function paintWatch(c,o,status,stamp,note,d,layout){
  else{
  rule(56,113,1328);rule(56,713,1328)
  type('✧',52,85,58,d.accent,'serif')
- type('A S T E R   /   ORBITAL',128,75,30)
- type(stamp+'  TDB',638,75,29,muted,'monospace',434)
+ type('ASTER  /  ORBITAL',128,78,38,light,'monospace',432)
+ type(stamp+' TDB',601,78,35,muted,'monospace',478)
  rule(1110,52,18,18,d.scale)
- type(status,1156,75,35,d.scale,'monospace',230)
+ type(status,1156,78,40,d.scale,'monospace',230)
  watchIllustration(c,o,d,visible)
- type(status==='ON WATCH'?'PINNED SURVEY':status==='PREVIEW'?'ATLAS SURVEY':'FLIGHT TARGET',738,196,32,d.accent)
- type(designation(o),732,290,98,light,'Georgia, serif')
- type(visible?o.kind.toUpperCase():'UNRESOLVED SIGNAL',738,342,36,d.scale)
+ type(status==='ON WATCH'?'PINNED SURVEY':status==='PREVIEW'?'ATLAS SURVEY':'FLIGHT TARGET',738,178,38,d.accent)
+ type(designation(o),732,292,128,light,'Georgia, serif')
+ type(visible?o.kind.toUpperCase():'UNRESOLVED SIGNAL',738,353,42,d.scale,'monospace',640)
  rule(738,381,642)
  for(const [i,[title,value]] of [['SHIP RANGE',range(km)],['LIGHT TIME',lightDelay(km)]].entries()){
   const x=738+i*331
-  type(title,x,434,31,muted)
-  type(value,x,494,48,light,'monospace',309)
+  type(title,x,434,37,muted)
+  type(value,x,507,59,light,'monospace',293)
  }
  rule(738,532,642)
  if(note){
@@ -148606,11 +148616,11 @@ function paintWatch(c,o,status,stamp,note,d,layout){
    type(row,738,634+46*i,40,light,'Georgia, serif')
   }
  }else{
-  type(visible?'ATLAS   /   '+(o.exo||o.star&&o.id!==10?'MODEL RADIUS':o.minor?'EST. RADIUS':'RADIUS'):'TRACKING',738,593,31,d.accent)
-  type(visible?num(o.r,o.r<1?3:o.r<10?2:0)+' km':'Approach to identify',738,657,50)
+  type(visible?'ATLAS   /   '+(o.exo||o.star&&o.id!==10?'MODEL RADIUS':o.minor?'EST. RADIUS':'RADIUS'):'TRACKING',738,591,37,d.accent)
+  type(visible?num(o.r,o.r<1?3:o.r<10?2:0)+' km':'Approach to identify',738,677,69)
  }
- type(visible?'‹  ILLUSTRATION   /   SIMULATED RANGE':'‹  SIMULATED RANGE',56,784,29,muted,'monospace',645)
- type('LARGE READOUT  ›',956,787,42,d.scale,'monospace',424)
+ type(visible?'‹  ILLUSTRATION   /   SIMULATED RANGE':'‹  SIMULATED RANGE',56,784,34,muted,'monospace',645)
+ type('LARGE READOUT  ›',956,787,46,d.scale,'monospace',424)
  }
  rule(0,0,1440,832,'rgba(1,4,7,'+((100-d.power)*.01)+')')
  c.restore()
@@ -148858,6 +148868,244 @@ function watchPanel(){
  }
 }
 
+// A 360 × 160 mm die on the free strip between the display shoe and
+// the keyboard. Both discs use the same km/mm, even below print resolution.
+const dieX=-2.151,dieZ=-1.054
+const diameterStock={ink:'#a6d6cd',metal:'#edbd78',shift:0,hatch:34,angle:-28}
+function diameterPair(v){
+ const a=byId.get(v?.first),b=byId.get(v?.second)
+ if(!a||!b||a===b||!found(a)||b.id!==399&&!found(b))return
+ if(![a,b].every(o=>Number.isFinite(o.r)&&o.r>0))return
+ const large=a.r>=b.r?a:b,small=a===large?b:a
+ return {a,b,large,small,ratio:small.r/large.r}
+}
+function dieOpen(){return refit?.id==='blotter'&&refit.view==='padDie'}
+function showDiameter(v){
+ const p=writingPad,u=p.uniforms,pair=diameterPair(v)
+ u.impressed.value=pair?1:0
+ if(!pair)return
+ u.ruleInk.value.set(v.ink);u.ruleMetal.value.set(v.metal)
+ u.ruleCentre.value.set(dieX+2.163,dieZ+.694-v.shift*.001)
+ const gap=dieOpen()&&!v.struck?refit.jaws??66:null
+ const key=JSON.stringify([v.first,v.second,v.hatch,v.angle,v.title,gap])
+ if(key===p.ruleKey)return
+ p.ruleKey=key
+ if(!p.rule){
+  p.rule=canvas(1620,720)
+  const map=u.ruleMap.value=texture(p.rule)
+  map.anisotropy=8;map.colorSpace=T.NoColorSpace
+ }
+ drawDiameter(p.rule,pair,v,gap)
+ u.ruleMap.value.needsUpdate=true
+}
+function diameterText(o){
+ const km=2*o.r
+ const qualifier=o.exo||o.star&&o.id!==10?'MODEL ':o.minor?'EST. ':''
+ return qualifier+'Ø '+(km<1?Number(km.toPrecision(3)):num(km,km<100?1:0))+' km'
+}
+function diameterRatio(pair){
+ const n=1/pair.ratio
+ return n<1000?num(n,n>=100?1:2):Number(n.toPrecision(3)).toLocaleString('en-US')
+}
+function drawDiameter(c,pair,v,gap){
+ const metal='#ff0000',ink='#00ff00',guide='#0000ff'
+ c.save();c.fillStyle='black';c.fillRect(0,0,1620,720)
+ const line=(x,y,u,w,col=metal,size=2)=>{
+  c.strokeStyle=col;c.lineWidth=size;c.beginPath();c.moveTo(x,y);c.lineTo(u,w);c.stroke()
+ }
+ const name=(text,x,y,size,width,col=ink,font='sans-serif')=>{
+  c.fillStyle=col;c.textAlign='center';c.font='600 '+size+'px '+font;c.fillText(text,x,y,width)
+ }
+ // Centimetre scale along the front edge, independent of the survey.
+ for(let i=0;i<=340;i++){
+  const x=45+4.5*i
+  line(x,682,x,682-(i%5?10:i%10?19:30),metal,i%5?1.3:2.6)
+  if(!(i%20))name(String(i/10),x,641,26,50)
+ }
+ line(45,683,1575,683,metal,3)
+ line(45,42,600,42);line(1020,42,1575,42)
+ name(v.title?.trim().toUpperCase()||'D I A M E T E R    /    01',810,53,32,396,metal)
+ const {a,b,small,ratio}=pair
+ for(const [o,x] of [[a,370],[b,1250]]){
+  const r=210*(o===small?ratio:1)
+  c.save();c.translate(x,293)
+  for(const sign of [-1,1]){
+   line(sign*(r+9),0,sign*259,0,ink)
+   line(sign*248,-9,sign*248,9,ink)
+   line(0,sign*(r+8),0,sign*228,ink)
+  }
+  if(r>=1){
+   c.beginPath();c.arc(0,0,r,0,tau)
+   c.save();c.clip()
+   c.rotate(v.angle*pi/180)
+   const spacing=440/v.hatch
+   for(let i=-v.hatch;i<=v.hatch;i++){
+    const y=i*spacing
+    line(-220,y,220,y,ink,spacing*(.36+.19*Math.sin(y*.036)))
+   }
+   // The hatch suggests relief, not observed albedo.
+   for(const k of [-.88,-.58,0,.58,.88]){
+    c.beginPath();c.ellipse(k*r*.5,0,(1-Math.abs(k)*.53)*r,r,0,0,tau)
+    c.lineWidth=2;c.strokeStyle=metal;c.stroke()
+   }
+   c.restore()
+   c.beginPath();c.arc(0,0,r,0,tau);c.lineWidth=Math.min(6,r);c.strokeStyle=metal;c.stroke()
+  }else name('BELOW PRINT SIZE',0,-40,22,216,metal)
+  if(o===small&&gap!=null){
+   const reach=210*gap/100
+   for(const s of [-1,1]){
+    const xx=s*reach
+    line(xx,-224,xx,224,guide,5)
+    line(xx,-223,xx+s*28,-223,guide,8)
+    line(xx,223,xx+s*28,223,guide,8)
+   }
+  }
+  name(designation(o).toUpperCase(),0,268,44,627,metal,'Georgia, serif')
+  name(diameterText(o),0,310,33,602)
+  c.restore()
+ }
+ line(810,103,810,199);line(810,383,810,566)
+ name(diameterRatio(pair)+'×',810,302,61,299,metal,'Georgia, serif')
+ name('LARGER / SMALLER',810,346,25,279)
+ name('cm',810,642,24,46,metal)
+ c.restore()
+}
+function dieView(){
+ const z=dieZ-(refit.parts.blotter?.diameter?.shift??0)*.001
+ // Park the monitor on its own slide. Its saved fit is unchanged.
+ poseMonitor({lift:115,swivel:18,tilt:0})
+ const pitch=1.26
+ standAt(dieX+.52*Math.cos(pitch),.992+.52*Math.sin(pitch),z,pi/2,-pitch)
+}
+function dieLens(camera){
+ const panel=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
+ const w=mobile?innerWidth:panel.left,h=Math.max(120,(mobile?panel.top:innerHeight)-95)
+ camera.fov=360/pi*Math.atan(innerHeight*Math.max(.417/w,.21/h)/1.04)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-95,innerWidth,innerHeight)
+}
+function openDiameter(){
+ closePanel();viewBefore=snapshot();openRefit('blotter')
+ refitView('padDie');refitPanel()
+}
+function diameterPrize(){
+ const v=save.interiors?.blotter?.diameter,pair=diameterPair(v)
+ if(!pair||!v.struck||life.jobs.includes('disc:'+v.first))return ''
+ const first=!life.jobs.includes('diameter')
+ if(first){life.jobs.push('diameter');save.loom.dye++}
+ life.jobs.push('disc:'+v.first);save.seeds++
+ return 'Worlds to scale · +1 seed'+(first?' · +1 dye':'')
+}
+function diePanel(){
+ const r=refit,v=r.parts.blotter?.diameter,pair=diameterPair(v)
+ const bodies=save.finds.map(id=>byId.get(id)).filter(o=>o&&found(o)&&o.r>0)
+ const refs=[...new Set([byId.get(399),...bodies])]
+ const btn=(k,s)=>button('refit',s,'sub','data-cmd="'+k+'"')
+ const pick=(id,title,choices,current)=>'<label class="finishLine">'+title+'<select id="'+id+'">'+
+  (current==null?'<option value="">Choose…</option>':'')+
+  choices.map(o=>'<option value="'+o.id+'" '+(current===o.id?'selected':'')+'>'+esc(designation(o))+'</option>').join('')+'</select></label>'
+ const colour=(id,label)=>'<label class="finishLine">'+label+'<input type="color" data-die="'+id+'" value="'+v[id]+'"></label>'
+ const dial=(id,label,min,max,value,unit)=>'<label class="dial">'+label+' <output>'+value+unit+'</output><input type="range" data-die="'+id+'" min="'+min+'" max="'+max+'" value="'+value+'" data-unit="'+unit+'"></label>'
+ const ready=bodies.length>0&&refs.length>1
+ const offset=$('#dieTools')?.scrollTop||0
+ const hint=ready?'Pick a discovery and a reference. Only the discs are to scale.':'Survey a world beyond Earth in flight to make a print.'
+ card('Worlds to scale','<div class="refitNav">'+btn('dieBack','‹ Desk mat')+(pair?btn('dieLift','Lift print'):'')+'</div>'+
+  '<div class="refitBody" id="dieTools">'+(ready?pick('dieSubject','Survey',bodies,pair?.a.id):'')+
+  (!pair?'<p>'+hint+'</p>':pick('dieRef','Compare with',refs.filter(o=>o!==pair.a),v.second)+
+  '<small>'+esc(designation(pair.large))+' is about '+diameterRatio(pair)+'× as wide as '+esc(designation(pair.small))+'. The hatching is decorative. Diameters use the Atlas radii.</small>'+
+  (v.struck?'<small>Impression ready. Save to keep it on the mat.</small>':
+  dial('jaws','Calipers',0,100,r.jaws??66,'%')+'<small role="status" id="dieHint"></small>'+
+  '<div class="refitNav">'+btn('diePress','Press foil')+'</div>')+
+  '<label class="finishLine">Inscription <input id="dieTitle" maxlength="22" size="15" placeholder="Diameter / 01" value="'+esc(v.title??'')+'"></label>'+
+  '<div class="glazeColours">'+colour('metal','Foil')+colour('ink','Hatch')+'</div>'+
+  dial('angle','Hatch angle',-90,90,v.angle,'°')+dial('hatch','Lines',12,52,v.hatch,'')+
+  dial('shift','Slide right',-35,35,v.shift,' mm')+
+  '<small>The edge ruler measures cabin centimetres. '+(life.jobs.includes('disc:'+v.first)?'Try a new survey to earn a seed.':'Save this survey for a seed'+(life.jobs.includes('diameter')?'.':' and dye.'))+'</small>')+
+  '</div><div class="refitFoot">'+button('refit','Undo','sub','data-cmd="undo" id="undoFinish" '+(r.past.length?'':'disabled'))+btn('cancel','Cancel')+
+  button('refit','Save design','primary','data-cmd="save"')+'</div>','bespoke paperDesk')
+ $('#dieTools').scrollTop=offset
+ function choose(first,second){
+  if(first===second||second==null)second=refs.find(o=>o.id!==first).id
+  r.jaws=66
+  setDie({...diameterStock,...v,first,second,struck:false})
+ }
+ if(ready)$('#dieSubject').onchange=e=>{if(e.target.value)choose(+e.target.value,v?.second)}
+ if(!pair)return
+ $('#dieRef').onchange=e=>choose(v.first,+e.target.value)
+ showDiameter(v)
+ function readGap(){
+  const diff=(r.jaws??66)-100*pair.ratio
+  const fit=Math.abs(diff)<=1.5
+  $('#dieHint').textContent=fit?'Aligned. Press the foil to set the disc edges.':
+   'Drag a blue guide to the edge of '+designation(pair.small)+'. '+(diff>0?'Close the calipers.':'Open the calipers.')
+  $('#shop [data-cmd=diePress]').disabled=!fit
+ }
+ const title=$('#dieTitle')
+ let writing=false
+ title.oninput=()=>{
+  if(!writing)recordFinish()
+  writing=true;v.title=title.value
+  showDiameter(v);lastGlint=-Infinity
+ }
+ title.onchange=()=>writing=false
+ if(!v.struck)readGap()
+ for(const input of $('#dieTools').querySelectorAll('[data-die]')){
+  let held=false
+  input.oninput=()=>{
+   const k=input.dataset.die,val=input.type==='color'?input.value:+input.value
+   if(input.type==='range')input.previousElementSibling.value=val+input.dataset.unit
+   if(k==='jaws'){r.jaws=val;readGap()}
+   else{
+    if(!held)recordFinish()
+    held=true;v[k]=val
+    if(k==='shift')dieView()
+   }
+   showDiameter(v);lastGlint=-Infinity
+  }
+  input.onchange=()=>held=false
+ }
+}
+function setDie(diameter){
+ recordFinish()
+ const mat=refit.parts.blotter??={}
+ if(diameter)mat.diameter=diameter
+ else delete mat.diameter
+ showDiameter(diameter);dieView();diePanel()
+}
+function dieCommand(cmd){
+ const v=refit.parts.blotter?.diameter
+ if(cmd==='dieLift'){setDie(null);return true}
+ if(cmd==='diePress'&&diameterPair(v)){
+  if(Math.abs((refit.jaws??66)-100*diameterPair(v).ratio)<=1.5)setDie({...v,struck:true})
+  return true
+ }
+ if(cmd==='dieBack'){
+  if(v&&!v.struck)tell('Press the foil or lift the print before leaving the die.')
+  else{refitView('padDesk');refitPanel()}
+  return true
+ }
+ return false
+}
+// Intersect the same horizontal plane used by the leather shader. Either
+// jaw can be picked, including a finger-sized margin for very small discs.
+function dragJaws(e,start){
+ const v=refit.parts.blotter?.diameter,pair=diameterPair(v)
+ if(!pair||v.struck||(!start&&!refit.pick?.jaws))return true
+ aimRefit(e)
+ const hit=picker.ray.intersectPlane(new T.Plane(upAxis,-.992),V())
+ if(!hit)return true
+ const centre=pair.a===pair.small?370:1250
+ const x=(dieZ-hit.z-v.shift*.001)*4500+810-centre
+ const y=(hit.x-dieX)*4500+360-293
+ if(start){
+  if(Math.abs(y)>274||Math.abs(x)>273)return true
+  refit.pick={jaws:true}
+ }
+ const slider=$('[data-die=jaws]')
+ slider.value=clamp(Math.round(Math.abs(x)/2.1),0,100)
+ slider.oninput()
+ return true
+}
+
 // Local X runs from the rail towards the player. The sole lands on
 // the slab at 985 mm, leaving the keyboard and keeper seats at 992 mm.
 let writingPad
@@ -148876,7 +149124,7 @@ function buildPad(stock){
  root.add(links)
  const plate=canvas(1024,256),die=texture(plate)
  die.colorSpace=T.NoColorSpace;die.anisotropy=8
- writingPad={root,split,skin,links,plate,uniforms:{keyOrigin:{value:new T.Vector4()},restZ:{value:-2},bindingTone:{value:new T.Color()},wovenFace:{value:0},stampMap:{value:die},stampInk:{value:new T.Color()},stampZ:{value:0}}}
+ writingPad={root,split,skin,links,plate,uniforms:{impressed:{value:0},ruleMap:{value:die},ruleInk:{value:new T.Color()},ruleMetal:{value:new T.Color()},ruleCentre:{value:new T.Vector2()},keyOrigin:{value:new T.Vector4()},restZ:{value:-2},bindingTone:{value:new T.Color()},wovenFace:{value:0},stampMap:{value:die},stampInk:{value:new T.Color()},stampZ:{value:0}}}
  finishPad({})
 }
 // Keep the radius fixed at each corner. Fit each leg and quarter turn
@@ -148917,6 +149165,7 @@ function punchStars(c,dots,x,y,step,r){
 function finishPad(style){
  if(!writingPad)return
  const p=writingPad,v={...padTrim,...style},dots=v.dots??padStars
+ showDiameter(v.diameter)
  p.split.material.color.set(v.edgeDye)
  p.links.material.color.set(v.wax)
  p.links.visible=!!v.weight
@@ -148954,7 +149203,10 @@ function padShader(shader){
   padXZ=position.xz;`)
  shader.fragmentShader=`
   varying vec2 padXZ;
-  uniform sampler2D stampMap;
+  uniform sampler2D stampMap,ruleMap;
+  uniform highp vec3 ruleInk,ruleMetal;
+  uniform highp float impressed;
+  uniform highp vec2 ruleCentre;
   uniform vec3 stampInk,bindingTone;
   uniform float wovenFace;
   uniform float stampZ,restZ;
@@ -148986,19 +149238,34 @@ function padShader(shader){
   }
   diffuseColor.rgb=mix(diffuseColor.rgb,stampInk*.84,printMask);
   diffuseColor.rgb*=1.+.41*lip;
+  vec3 dieColour=vec3(0.);
+  if(impressed>.5){
+   vec2 at=.5+(ruleCentre.yx-padXZ.yx)/vec2(.36,.16);
+   dieColour=texture2D(ruleMap,at).rgb;
+   float impression=dot(dieColour,vec3(1.));
+   vec3 dye=dieColour.r*ruleMetal+dieColour.g*ruleInk;
+   diffuseColor.rgb=diffuseColor.rgb*(1.-impression)+dye*(.64+.36*vColor.rgb);
+   totalEmissiveRadiance+=dieColour.b*vec3(.12,.82,1.7);
+  }
   #include <roughnessmap_fragment>
+  roughnessFactor=mix(roughnessFactor,.32,dieColour.r);
   roughnessFactor=mix(mix(roughnessFactor,.58,tape),.39,printMask);
  `).replace('#include <metalnessmap_fragment>',`
   #include <metalnessmap_fragment>
-  metalnessFactor=mix(metalnessFactor,.54,printMask);`).replace('#include <opaque_fragment>',`
+  metalnessFactor=mix(metalnessFactor,.54,max(printMask,dieColour.r));`).replace('#include <opaque_fragment>',`
   vec2 delta=padXZ-keyOrigin.xy;
   vec2 local=mat2(keyOrigin.w,keyOrigin.z,-keyOrigin.z,keyOrigin.w)*delta;
   float lipShadow=padShadow(local,vec2(.226,.104),.01,.008);
+  // A soft source toward the window casts a broader penumbra away
+  // from the feet. Keep the shadow attached as the board turns.
+  vec2 shade=mat2(keyOrigin.w,keyOrigin.z,-keyOrigin.z,keyOrigin.w)*(delta-vec2(.006,.017));
   float foot=length(abs(local)-vec2(.195,.083));
   float blocks=.61*lipShadow+.23*exp2(-max(0.,foot-.011)/.003);
+  blocks+=.19*padShadow(shade,vec2(.226,.102),.015,.023);
   blocks+=.57*padShadow(local-vec2(0.,restZ),vec2(.206,.027),.011,.0036);
   blocks+=.46*padShadow(padXZ-vec2(.348,.436),vec2(.082,.145),.016,.006);
   vec2 base=mat2(cos(1.416),sin(1.416),-sin(1.416),cos(1.416))*(padXZ+vec2(.235,.119));
+  blocks+=.18*padShadow(base-vec2(-.02,.009),vec2(.173,.122),.02,.029);
   blocks+=.56*padShadow(base,vec2(.1705,.1135),.014,.005);
   blocks+=.31*padShadow(base,vec2(.182,.125),.011,.016);
   blocks+=(1.-parkedShoe)*controllerSole(padXZ-vec2(2.163,.694));
@@ -149006,6 +149273,7 @@ function padShader(shader){
   #include <opaque_fragment>`)
 }
 function padView(view){
+ if(view==='padDie')return dieView()
  const narrow=innerWidth<=700
  if(view==='padSeam'){
   const d=narrow?.266:.194
@@ -149029,7 +149297,7 @@ function padControls(style,btn){
   finishDial('interval','Stitch spacing',4,10,1,v.interval,1,' mm')+
   finishDial('weight','Thread weight',0,125,5,v.weight,1,'%')+
   '<small>Set weight to zero to leave the channel bare.</small>'
- if(view!=='padPrint')return nav
+ if(view!=='padPrint')return nav+'<div class="refitNav">'+btn('padView','Worlds to scale','sub','data-view="padDie"')+'</div>'
  return nav+'<label class="finishLine">Name <input id="padName" maxlength="16" value="'+esc(v.mark)+'" placeholder="Leave blank"></label>'+
   '<div class="finishLine">'+ink('foil','Foil')+btn('clearStars','Clear stars')+'</div>'+
   finishDial('offset','Along edge',-455,455,5,v.offset,1,' mm')+
@@ -156013,7 +156281,7 @@ function stowStyle(v={}){
  return {order:order.map(id=>id||rest.next().value),bins:stowNames.map((name,i)=>{
   const b=v.bins?.[i]||{}
   return {enamel:/^#[0-9a-f]{6}$/i.test(b.enamel)?b.enamel:'#283a3b',
-   lettering:Number.isFinite(b.lettering)?clamp(b.lettering,42,82):68,
+   lettering:Number.isFinite(b.lettering)?clamp(b.lettering,42,82):80,
    spacing:Number.isFinite(b.spacing)?clamp(b.spacing,0,20):5,
    guard:guardStyle(b.guard),beam:drawerBeam(b.beam),field:inlayStyle(b.field),name:typeof b.name==='string'?b.name.slice(0,18):name,
    lamp:Number.isFinite(b.lamp)?clamp(b.lamp,0,100):52,
@@ -184433,6 +184701,7 @@ function ceilingPanel(v,btn){
   btn('glassOpen','Botanical glass')+finishDial('head'+n,'Lamp '+(n+1)+' · share of row brightness',0,100,1,v['head'+n],1,'%')
 }
 function refitView(view){
+ if(refit.view==='padDie'&&view!=='padDie')poseMonitor(refit.parts.terminal)
  if(refit.slideBook)closeSlideView()
  // The virtual close-up camera may be inside a placed lamp.
  if(refit.view==='saddlery'){loadBooth(0);refit.previewLoad=0}
@@ -184541,7 +184810,7 @@ function refitView(view){
  if(view==='utensils')return toolView()
  if(view==='canisters')return tinView()
  if(view==='bouquet')return budView()
- if(['padDesk','padSeam','padPrint'].includes(view))return padView(view)
+ if(['padDesk','padSeam','padPrint','padDie'].includes(view))return padView(view)
  if((refit.id==='cableKeeper'||refit.id==='powerBus')&&wireView(view))return
  if(view==='leaves'&&prayerId(refit.id))return prayerView()
  if(view==='keyDeck')return centreBank()
@@ -185173,6 +185442,7 @@ function refitPanel(){
  if(tuningBrewer())return regulatorPanel()
  if(refit.id==='trackball')return ballPanel()
  if(arrangingKeys())return palmPanel()
+ if(dieOpen())return diePanel()
  if(watchingDesk())return watchPanel()
  if(refit.id==='manuals')return volumePanel()
  if(arrangingPaper())return paperPanel()
@@ -185557,6 +185827,7 @@ function refitCommand(el){
  if((id===regulatorID||id==='kitchen:coffee')&&regulatorCommand(cmd))return
  if(id==='trackball'&&cmd.startsWith('ball'))return ballCommand(cmd)
  if(id==='keyboardCase'&&palmCommand(cmd))return
+ if(id==='blotter'&&dieOpen()&&dieCommand(cmd))return
  if(id==='terminal'&&watchCommand(cmd))return
  if(id==='manuals'&&volumeCommand(cmd))return
  if(id==='fieldBoard'&&fieldCommand(cmd))return
@@ -185934,6 +186205,10 @@ function refitCommand(el){
  if(cmd==='saveSeedLot'&&(id!=='seedCase'||!r.taking?.done||r.taking.stored||r.taking.i!==r.seedIndex||seedLots()[r.seedIndex]!==2))return
  if(cmd==='saveSeedLot'||cmd==='smockFinish'||cmd==='save'||cmd==='saveSpice'||cmd==='saveBatch'||cmd==='saveFloss'||cmd==='saveWool'||cmd==='saveCrop'||cmd==='saveWhisk'||cmd==='caseLoom'||cmd==='signalLoom'||cmd==='labelLoom'||cmd==='awardLoom'||cmd==='cardLoom'){
   if(bayDialsOpen())(parts[id]??={}).beacon??=baySpec(s.room,parts[id])
+  if(parts.blotter?.diameter&&!parts.blotter.diameter.struck){
+   fitSelection('blotter',true);refitView('padDie');refitPanel()
+   return tell('Align the calipers and press the foil, or lift the print.')
+  }
   if($('#hexDye')&&!$('#hexDye').reportValidity()||$('#pathHex')&&!$('#pathHex').reportValidity())return
   if(parts[croftID]||parts[croftVase]||save.interiors?.[croftVase]){
    // Freeze the actual positions on first edit, including legacy saves
@@ -185966,7 +186241,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -186192,6 +186467,7 @@ function refitCommand(el){
  if(r.view==='door'&&r.doorPart>=3)doorView(fittingsByName.get(r.id).room,r.doorPart)
  if(r.view==='bouquet')budView()
  if(r.view==='keyTie')wireView('keyTie')
+ if(dieOpen())dieView()
  if(r.view==='padPrint')padView('padPrint')
  if(r.view==='lampGlass')lampBench()
  if(r.joinPage)bandEye()
@@ -186321,6 +186597,7 @@ function selectFitting(e){
  if(liningTray())return liningPick(e)
  if(refit.id==='trackball')return true
  if(arrangingKeys())return boardDrag(e,true)
+ if(dieOpen())return dragJaws(e,true)
  if(watchingDesk())return grabEncoder(e)
  if(refit.id==='terminal'&&grabMonitor(e))return
  if(refit.id==='manuals')return pickVolume(e)
@@ -186409,6 +186686,7 @@ function moveFitting(e){
  if(refit.view==='lampGlass')return slidePrint(e)
  if(refit.id==='trackball')return true
  if(arrangingKeys())return boardDrag(e,false)
+ if(dieOpen())return dragJaws(e,false)
  if(watchingDesk())return turnEncoder(e)
  if(refit.pick?.rise)return moveMonitor(e)
  if(refit.id===croftID)return slideCroft(e)
@@ -186465,7 +186743,7 @@ function chooseFitting(e){
  if(refit.id===stepID)return
  if(refit.id===rackID)return
  if(refit.view==='lampGlass')return releasePrint(e)
- if(refit.pick?.rise||watchingDesk()||arrangingKeys()||tuningBrewer()){refit.pick=null;return}
+ if(dieOpen()||refit.pick?.rise||watchingDesk()||arrangingKeys()||tuningBrewer()){refit.pick=null;return}
  if(refit.id===croftID)return dropCroft()
  if(refit.id===cookRailID)return dropUtensil()
  if(refit.view==='wax')return pickWax(e)
@@ -186691,6 +186969,7 @@ function refitLens(camera){
  }
  if(refit?.id==='trackball')return ballLens(camera)
  if(arrangingKeys())return palmLens(camera)
+ if(dieOpen())return dieLens(camera)
  if(refit?.id==='terminal')return watchLens(camera)
  if(refit?.id==='manuals')return volumeLens(camera)
  if(arrangingPaper())return paperLens(camera)
@@ -238089,6 +238368,7 @@ function cabinPass(windowFill,skyFill){
   if(display.scale<1)size.multiplyScalar(display.scale).floor().clampScalar(1,Infinity)
   rt.setSize(size.x,size.y)
   seatShadow();stepOccluders()
+  deskFeet.cupCastStrength.value=deskCup?.visible?clamp(1-deskCup.position.distanceTo(mugRest)*7,0,1):0
   deskReturn.values.deskWeight.value=tableReturn.values.deskWeight.value=rinseReturn.values.deskWeight.value=0
   film.uniforms.px.value.set(1/size.x,1/size.y)
   const h=Math.tan(cabinEye.fov*pi/360)
