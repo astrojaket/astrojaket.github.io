@@ -85117,6 +85117,12 @@ function reflectedCabin(){
  // probe fills this target in place before the deck is rendered.
  deck.environment=atlas.sheet.texture
  cabinProbe={atlas,dirty:true,output:null,update(){
+  if(steeringLight){
+   const now=performance.now()
+   if(this.dirty&&draft&&steeringLight.owner===draft&&!panel&&
+      now<steeringLight.until)return
+   steeringLight=null
+  }
   atlas.update(this.dirty)
   const moved=movedOutside()
   if(!this.dirty&&!moved)return
@@ -114120,6 +114126,9 @@ function poolPrize(o){
  life.jobs.push('poolLight');save.loom.dye++;save.seeds++
  return ' · Light on the grain · +1 dye and seed'
 }
+// Update the direct beam, shadow and highlight as the pointer moves.
+// Group closely spaced nudges into one indirect room reflection update.
+let steeringLight
 function aimLamp(o,t,current,patch,remember,refresh){
  const field=()=>cabinEvening()?'duskAim':'dawnAim'
  const centre=()=>current()[field()]||[current().x,current().z]
@@ -114130,6 +114139,8 @@ function aimLamp(o,t,current,patch,remember,refresh){
   if(!h?.began)remember()
   if(h)h.began=true
   patch({[field()]:target});refresh()
+  const now=performance.now()
+  steeringLight={owner:draft,until:now+115}
  }
  function nudge(k){
   const [x,z]=centre(),a=o.angle*pi/2,step=5*Math.sign(o.x)
@@ -114710,14 +114721,136 @@ function tableCutIssue(cuts){
  }
  return ''
 }
+// A flower vase sees its own cabin, without the galley trough's strip
+// reflection. Leave the stems visible below the surface and raise a
+// meniscus along the inside of the fired clay.
+function vaseWater(){
+ const m=new T.MeshStandardMaterial({color:0x4f898d,roughness:.092,transparent:true,depthWrite:false})
+ m.onBeforeCompile=s=>{
+  s.vertexShader='varying float meniscus;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nmeniscus=position.y;')
+  s.fragmentShader='varying float meniscus;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+   float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),5.);
+   float waterAlpha=mix(.67,.96,rim);
+   float curl=smoothstep(.00002,.00065,meniscus);
+   vec3 bounce=reflectedLight.indirectDiffuse*(1.+curl*1.7);
+   vec3 glint=vec3(.071,.11,.135)*pow(max(0.,dot(normal,normalize(vViewPosition))),12.)*curl;
+   vec3 reflection=reflectedLight.directSpecular+reflectedLight.indirectSpecular;
+   outgoingLight=outgoingLight-reflection+bounce+glint+reflection*(.74+.26*rim)/waterAlpha;
+   diffuseColor.a=waterAlpha;
+   #include <opaque_fragment>
+  `)
+ }
+ return m
+}
+// Retain the 96 individual samples of the slightly asymmetric mouth.
+// Follow the same inner wall chords as ceramicBody, including flared
+// necks whose width can change rapidly as water is added.
+function waterShape(pot,scale,depth){
+ const h=pot.height,wall=(h-21)/32
+ const profile=[[0,0],[.73,0],[.89,0],[.945,.04],[.975,.23],[.991,.59],[1,1.18]]
+ const vertices=[],tri=[]
+ let inside=Infinity
+ for(let j=0;j<profile.length;j++){
+  const [f,lift]=profile[j],rise=lift*.001,y=h-(depth-rise)*1000/scale
+  const k=Math.max(0,(h-8-y)/wall),a=Math.floor(k)
+  const sample=i=>radiusAt(pot,1-i/32)-14
+  const r=T.MathUtils.lerp(sample(a),sample(a+1),k-a)
+  const border=r*.001*scale
+  inside=Math.min(inside,border-.00061*scale)
+  for(let i=0;i<96;i++){
+   const t=tau*i/96
+   const wobble=.21*Math.cos(t*4+y/h*7)+.36*Math.sin(t*3-y/h*6)
+   const edge=border+Math.min(1,r/55)*wobble*scale*.001
+   const radius=f*edge+(j===profile.length-1?.00022:0)
+   vertices.push(radius*Math.sin(t),rise,radius*Math.cos(t))
+   if(j){
+    const b=j*96+i,c=j*96+(i+1)%96
+    if(j>1)tri.push(b-96,c,c-96)
+    tri.push(b-96,b,c)
+   }
+  }
+ }
+ const surface=new T.BufferGeometry()
+ surface.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ surface.setIndex(tri);surface.computeVertexNormals()
+ return {surface,inside}
+}
+function loosePetal(){
+ const v=[],indices=[],color=[]
+ for(let i=0;i<=18;i++){
+  const u=i/18,lobe=Math.sin(pi*u**1.33)**.55
+  for(let j=0;j<=12;j++){
+   const t=(j-6)/6,x=(u-.5)*2-.085*t*t*lobe
+   const vein=.5+.5*Math.cos(13*t+.4*Math.sin(4*u))
+   const y=.035+.12*t*t*lobe+.06*x*x+.028*t+.016*vein
+   v.push(x,y,t*(.07+.45*lobe))
+   const tone=(.59+.41*u)*(.78+.22*vein)
+   color.push(tone,tone*(.7+.3*u),tone*(.52+.48*u))
+   const n=i*13+j
+   if(i&&j)indices.push(n-14,n-1,n,n-14,n,n-13)
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(v,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(color,3))
+ g.setIndex(indices);g.computeVertexNormals()
+ return g
+}
+function waterline(item,pot,scale,bunch){
+ const depth=scale*.001*pot.height*(1-(bunch.fill??92)*.01)
+ const stock=tableSprayStock
+ if(!item.pool||item.pool.parent!==item.stems){
+  item.petals=[]
+  item.collars=[]
+  item.pool=part(item.stems,new T.BufferGeometry(),stock.water,0,0,0)
+  item.pool.userData.sprig=item.pool.userData.noShadow=true
+ }
+ const pool=item.pool
+ if(pool.position.y!==-depth||item.poolBody!==item.body){
+  const {surface,inside}=waterShape(pot,scale,depth)
+  pool.geometry.dispose();pool.geometry=surface;pool.position.y=-depth
+  item.waterRadius=inside;item.poolBody=item.body
+  item.mouth=pot.radii[8]*.001*scale
+ }
+ const r=item.waterRadius,turn=(bunch.drift??0)*pi/180
+ for(const [i,s] of bunch.cuts.entries()){
+  let collar=item.collars[i]
+  if(!s){if(collar)collar.visible=false;continue}
+  if(!collar){
+   collar=item.collars[i]=turned(item.stems,stock.water,0,0,0,
+    [[.00182,.00148],[.00211,.00055],[.00275,.00019],[.00361,.00005],[.0046,0]])
+   collar.userData.sprig=collar.userData.noShadow=true
+   collar.renderOrder=1
+  }
+  collar.visible=true
+  collar.position.copy(tableArc(s,i).v0);collar.position.y=-depth+.000018
+ }
+ const blooms=bunch.cuts.filter(Boolean)
+ for(let i=0;i<5;i++){
+  let p=item.petals[i]
+  if(i>=(bunch.floaters??0)||!blooms.length){if(p)p.visible=false;continue}
+  if(!p){
+   const dye=new T.MeshStandardMaterial({roughness:.55,side:T.DoubleSide,vertexColors:true})
+   p=item.petals[i]=part(item.stems,stock.petal,dye,0,0,0)
+   p.userData.shed=true
+  }
+  const a=turn+[0,.84,3.22,4.16,2.19][i],radius=Math.max(.0103,r*(.69+.049*Math.cos(7*i)))
+  const size=Math.min(.009,.21*r,(r-.001-radius)*.87,[.009,.006,.008,.006,.007][i])
+  p.visible=size>.001
+  p.position.set(radius*Math.sin(a),-depth+.00004,radius*Math.cos(a))
+  p.rotation.y=a+.69*Math.sin(4+i*2)
+  p.scale.setScalar(size)
+  p.material.color.set(blooms[i%blooms.length].b.tint).multiplyScalar(1.38)
+ }
+}
 function trimmingStock(){
  const shapes=sewnStock(artData.tableSpray)
  const leaf=botany.greens[0].clone()
  leaf.onBeforeCompile=bladeLight
  leaf.color.set(0x95bd8f)
  const bells=new T.MeshStandardMaterial({vertexColors:true,color:0xffedce,roughness:.66,side:T.DoubleSide})
- const water=springGlass(new T.MeshStandardMaterial({color:0x274240,roughness:.12,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true}))
- return {...shapes,leaf,bells,water}
+ const water=vaseWater(),petal=loosePetal()
+ return {...shapes,leaf,bells,water,petal}
 }
 function dressTableCut(root,s,i){
  const a=tableSprayStock,curve=tableArc(s,i)
@@ -114755,6 +114888,7 @@ function dressTableCut(root,s,i){
 function releaseCut(group){
  group.traverse(m=>{
   if(m.userData.sprig)m.geometry.dispose()
+  if(m.userData.shed)m.material.dispose()
   if(m.userData.petals){
    if(m.geometry.userData.opening!=null)m.geometry.dispose()
    m.material.dispose()
@@ -114762,16 +114896,14 @@ function releaseCut(group){
  })
  group.clear()
 }
-function dressTableSpray(item,cuts,pot,scale){
- const stock=tableSprayStock??=trimmingStock(),group=item.stems
+function dressTableSpray(item,bunch,pot,scale){
+ tableSprayStock??=trimmingStock()
+ const cuts=bunch.cuts,group=item.stems
  if(!item.set){
   releaseCut(group)
   item.set=[]
-  item.pool=turned(group,stock.water,0,0,0,[[1,.00156],[.98,.00046],[.88,0],[0,0]])
-  item.pool.userData.sprig=true
  }
- const r=(pot.radii[8]-14)*scale*.001
- item.pool.scale.set(r,scale,r);item.pool.position.y=-.008*scale
+ waterline(item,pot,scale,bunch)
  // Only the adjusted stem changes during a drag. Hull coordinates share
  // the root's XZ axes. Include the real curled leaf and bud silhouettes.
  const bounds=item.potHull.slice()
@@ -114803,8 +114935,35 @@ function tableSprayJob(){
   actions:[['Arrange stems',()=>{closePanel();openTeaShelf('cuts')}],['Window garden',()=>backHome('garden')]]}
 }
 
+// Choose the clearest sight line on each side of the vase. The flowers
+// stay in the scene, even when a tall head hangs over the lip.
+function vaseSight(cuts,orbit){
+ const centre=V(0,-.011,0),direction=V(),candidate=V()
+ let best=-Infinity
+ for(const angle of [0,.19,-.19,.38,-.38])for(const pitch of [.68,.88,1.07]){
+  const yaw=orbit+angle
+  candidate.set(Math.sin(yaw)*pitch,1,Math.cos(yaw)*pitch).normalize()
+  let score=-.064*Math.abs(angle)-.032*Math.abs(pitch-.68)
+  for(const [i,s] of cuts.entries()){
+   if(!s)continue
+   const arc=tableArc(s,i)
+   for(const t of [1,.46,.24]){
+    if(t<1&&!s.sprig)continue
+    const delta=arc.getPoint(t).sub(centre)
+    const depth=delta.dot(candidate)
+    if(depth<=0)continue
+    const distance=delta.addScaledVector(candidate,-Math.min(.26,depth)).length()
+    const radius=t===1?flowerRadius({...s.b,size:s.size})*.001:t*.035
+    score-=(t===1?5:.84)*Math.max(0,radius+.041-distance)
+   }
+  }
+  if(score>best){best=score;direction.copy(candidate)}
+ }
+ return direction
+}
 function tableCutEditor(o,t,current,patch,remember,paint,refresh,leave){
- let pick=0,above=false
+ let pick=0,above=false,water=false,orbit=0
+ const wetControls={fill:['Water level',76,94,92,'%'],floaters:['Petals',0,5,0,''],drift:['Petal angle',-180,180,0,'°']}
  const vase=()=>t.items.flowers
  const cuts=()=>tableCuts(current().bunch)
  const controls={x:['Across',-132,132,' mm'],h:['Height',112,325,' mm'],z:['Depth',-114,114,' mm'],
@@ -114819,11 +114978,19 @@ function tableCutEditor(o,t,current,patch,remember,paint,refresh,leave){
  function frame(scale){
   // Overhead, keep the whole place setting visible to judge spacing.
   // From the side a tall shade or picture can obscure the stem handles.
-  if(!above)for(const other of Object.values(t.items))if(other!==vase()&&other.root.visible){
+  if(water||!above)for(const other of Object.values(t.items))if(other!==vase()&&other.root.visible){
    if(!hidden.includes(other.root))hidden.push(other.root)
    other.root.visible=false
   }
   const root=vase().stems
+  if(water){
+   const span=Math.max(.122,vase().mouth*2.96)
+   const look=root.localToWorld(V(0,-.011,0))
+   const dir=vaseSight(cuts(),orbit)
+   standLook(look,dir.normalize().applyQuaternion(root.getWorldQuaternion(new T.Quaternion())).multiplyScalar(.26*scale))
+   draft.needleZoom=2.78*span/.26
+   return
+  }
   const aim=root.localToWorld(V(0,.156,0))
   const d=(above?.574:.544)*scale
   const offset=above?V(0,1,.018):V(0,.29,1)
@@ -114833,7 +115000,7 @@ function tableCutEditor(o,t,current,patch,remember,paint,refresh,leave){
  function mark(){
   // updateTea restores all placed objects on every pointer movement.
   // Keep the close-up and contact receivers in the same state until Back.
-  if(!above){
+  if(water||!above){
    for(const root of hidden)root.visible=false
    settleBreakfast(t,{flowers:current()})
   }
@@ -114849,7 +115016,11 @@ function tableCutEditor(o,t,current,patch,remember,paint,refresh,leave){
  function content(){
   const all=cuts(),s=all[pick]
   const button=(id,text,on=false)=>'<button class="sub" data-florist="'+id+'" aria-pressed="'+on+'">'+text+'</button>'
-  const nav='<div class="refitNav">'+button('back','Back')+button('side','Front',!above)+button('above','Above',above)+'</div>'+
+  const views='<div class="refitNav">'+button('back','Back')+button('side','Front',!above&&!water)+button('above','Above',above&&!water)+button('water','Water',water)+'</div>'
+  if(water)return views+'<div class="refitNav">'+button('left','Turn left')+button('right','Turn right')+'</div>'+
+   Object.entries(wetControls).map(([k,[name,lo,hi,value,unit]])=>finishDial(k,name,lo,hi,1,current().bunch?.[k]??value,1,unit)).join('')+
+   '<small>Loose petals take their colours from the stems you’ve arranged. The water level is decorative and uses no drinking water.</small>'
+  const nav=views+
    '<div class="refitNav cutSlots">'+[0,1,2].map(i=>button(i,budIcon(all[i]?.b)+' '+(i+1),pick===i)).join('')+'</div>'
   const choices='<label class="finishLine">Stem '+(pick+1)+' <select id="cutLibrary">'+
    '<option value="">'+(s?(s.harvest?'Harvest · ':'')+flowerNames[s.b.kind]:'Add a cutting…')+'</option>'+
@@ -114862,6 +115033,7 @@ function tableCutEditor(o,t,current,patch,remember,paint,refresh,leave){
  function hint(){
   const all=cuts()
   if(vaseBlocksSeat(o))return 'Flowers block the cup lift. Choose Back, then Clear reach.'
+  if(water)return all.some(Boolean)?'Turn the view to see past the stems.':'Add a stem in Front to float its petals.'
   if(!all[pick])return 'Select a cutting for this stem.'
   if(!life.jobs.includes('tableSpray')){
    if(!all.some(s=>s?.harvest))return save.pressings?.some(b=>b.kind<3)?'Choose a Harvest flower from the stem list.':'Harvest the window garden for the cabin job.'
@@ -114886,7 +115058,7 @@ function tableCutEditor(o,t,current,patch,remember,paint,refresh,leave){
  }
  function wire(){
   const choices=library()
-  $('#cutLibrary').onchange=e=>{
+  if(!water)$('#cutLibrary').onchange=e=>{
    if(e.target.value==='')return
    const {b,harvest}=choices[+e.target.value]
    remember();replace({...(cuts()[pick]||tableCut(b,pick)),b:flowerSample(b),harvest});paint()
@@ -114894,7 +115066,9 @@ function tableCutEditor(o,t,current,patch,remember,paint,refresh,leave){
   for(const el of home.querySelectorAll('[data-florist]'))el.onclick=()=>{
    const k=el.dataset.florist
    if(k==='back')return leave()
-   if(k==='side'||k==='above')above=k==='above'
+   if(k==='side'||k==='above'||k==='water'){
+    water=k==='water';above=k==='above'
+   }else if(k==='left'||k==='right')orbit+=(k==='left'?-1:1)*pi/3
    else if(k.length===1)pick=+k
    else{
     const s=cuts()[pick]
@@ -114906,7 +115080,14 @@ function tableCutEditor(o,t,current,patch,remember,paint,refresh,leave){
   for(const el of home.querySelectorAll('#shop input[data-prop]')){
    const sequence={}
    el.onchange=el.onblur=()=>{sequence.began=false}
-   el.oninput=()=>adjust({[el.dataset.prop]:+el.value},sequence)
+   el.oninput=()=>{
+    const k=el.dataset.prop
+    if(!water)return adjust({[k]:+el.value},sequence)
+    if(!sequence.began){remember();sequence.began=true}
+    patch({bunch:{...current().bunch,cuts:cuts(),[k]:+el.value}})
+    el.previousElementSibling.value=el.value+wetControls[k][4]
+    refresh()
+   }
   }
  }
  function move(x,y,seq){
@@ -114916,12 +115097,13 @@ function tableCutEditor(o,t,current,patch,remember,paint,refresh,leave){
   if(s.x!==x||s[k]!==y)adjust({x,[k]:y},seq)
  }
  function nudge(key){
+  if(water)return
   const s=cuts()[pick]
   if(s)move(s.x+(key==='arrowleft'?-2:key==='arrowright'?2:0),s[above?'z':'h']+
    (above?-2:2)*(key==='arrowup'?1:key==='arrowdown'?-1:0),{})
  }
  function pointer(e,start){
-  if(panel||!e.isPrimary||start&&e.button!==0)return
+  if(water||panel||!e.isPrimary||start&&e.button!==0)return
   const item=vase(),root=item.stems,ray=new T.Raycaster()
   root.updateWorldMatrix(true,true)
   ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cabinEye)
@@ -117050,7 +117232,7 @@ function fillTeaVase(item,v){
   item.potHull=furnitureHull(item.body).map(([x,z])=>[x*s,z*s])
   group.position.y=s*pot.height*.001
  }
- if(v.bunch?.cuts)return dressTableSpray(item,v.bunch.cuts,pot,s)
+ if(v.bunch?.cuts)return dressTableSpray(item,v.bunch,pot,s)
  // Keep the exact footprint of cuttings fitted before the arranging tool.
  item.sweep=item.set=item.cutIssue=null
  releaseCut(group)
@@ -216833,6 +217015,36 @@ function drawFittings(cam,hidden,screened,target=reflected){
   for(const pet of petModels)pet?.fur.coatSample.value.set(16,16)
  }
 }
+// The two ends of a long rug share one draw. Its combined sphere can
+// surround the eye even with both ends behind the edges of the image.
+// Keep instance order, ray hits and shadow draws intact. Reject only
+// batches whose every local block is outside this particular lens.
+const stitchBlocks=new WeakMap()
+function outsideStitches(cam){
+ const view=new T.Matrix4(),test=new T.Frustum(),bounds=new T.Box3(),unit=new T.Matrix4()
+ cam.updateMatrixWorld()
+ const clip=new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+ return o=>{
+  if(!o.isInstancedMesh||!(o.userData.fibres||o.userData.plugs)||!o.count)return false
+  const g=o.geometry,p=g.attributes.position,a=o.instanceMatrix
+  if(g.morphAttributes.position||o.morphTexture||o.material.displacementMap)return false
+  let state=stitchBlocks.get(o)
+  if(!state||state.count!==o.count||state.a!==a||state.av!==a.version||state.p!==p||state.pv!==p.version){
+   const box=new T.Box3().setFromBufferAttribute(p),blocks=[]
+   for(let i=0;i<o.count;i++){
+    if(i%8===0||i*2===o.count)blocks.push(new T.Box3())
+    o.getMatrixAt(i,unit)
+    blocks[blocks.length-1].union(bounds.copy(box).applyMatrix4(unit))
+   }
+   for(const b of blocks)b.expandByScalar(.001)
+   state={count:o.count,a,av:a.version,p,pv:p.version,blocks}
+   stitchBlocks.set(o,state)
+  }
+  test.setFromProjectionMatrix(view.multiplyMatrices(clip,o.matrixWorld))
+  for(const b of state.blocks)if(test.intersectsBox(b))return false
+  return true
+ }
+}
 function drawThroughHatch(){
  const jamb=beyondJamb(cabinEye),hatch=hatchSight(cabinEye),screened=passageSight(cabinEye.position)
  const hidden=jamb&&hatch?m=>jamb(m)||hatch(m):jamb||hatch
@@ -216850,7 +217062,8 @@ function drawThroughHatch(){
   easels=reflectEasels()
   for(const e of easels)e.pane.visible=true
   if(pane)pane.visible=true
-  drawFittings(cabinEye,hidden,screened)
+  const outside=outsideStitches(cabinEye)
+  drawFittings(cabinEye,hidden,o=>outside(o)||screened?.(o))
  }
  finally{
   if(easels)for(const e of easels)e.pane.visible=false
