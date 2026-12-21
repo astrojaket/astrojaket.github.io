@@ -2681,6 +2681,8 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #hemMarks span{position:absolute;left:-14px;top:-14px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;font:600 13px monospace;color:#fff;border:1px solid #f9e4bdc4;box-shadow:0 2px 7px #15100862;background:#101d29cc}
 #hemMarks [data-on=true],#shop.dropBench [aria-pressed=true]{background:var(--mint);border-color:#eafef8;color:#122b2b}
 #shop.dropBench .dial{margin:13px 0}
+#shop.penTransfer progress{width:100%;height:7px;accent-color:#8be3d9;margin:7px 0}
+#shop.penTransfer #liftStage{display:block;color:#d4e4e7;padding:5px 0}
 #shop.penBench .refitNav .sub{min-width:0;padding:0 4px}
 #shop.penBench .sub[aria-pressed=true]{background:#9be4d8;color:#12232f}
 #shop.penBench .pipingDyes button[aria-pressed=true]{outline:2px solid white}
@@ -154059,7 +154061,9 @@ function penBuilder(){
  root.userData.finish='blotter'
  const mat=(roughness,metalness=0)=>new T.MeshStandardMaterial({roughness,metalness,vertexColors:true,side:T.DoubleSide})
  const instrument=node(root)
+ instrument.position.y=2.6
  const stocks={hide:mat(.59),loops:mat(.51),glint:mat(.28,.79),stud:mat(.34,.72),barrel:mat(.21,.14),ebony:mat(.36,.16)}
+ const hardware=penHardware(root,stocks)
  const bunch=new Map()
  function cloth(label,w,h,point){
   let b=bunch.get(label)
@@ -154083,7 +154087,9 @@ function penBuilder(){
    for(const [key,data,d] of [['position',b.positions,3],['color',b.colours,3],['uv',b.uvs,2]])
     g.setAttribute(key,new T.Float32BufferAttribute(data,d))
    g.setAttribute('uv1',g.attributes.uv.clone());g.setIndex(b.faces);g.computeVertexNormals()
-   const m=part(label==='hide'||label==='loops'?root:instrument,g,stocks[label],0,0,0)
+   const gate=label.startsWith('catch')
+   const fixed=label==='hide'||label==='loops'||label==='stud'
+   const m=part(gate?hardware.gates[+label.at(-1)]:fixed?root:instrument,g,gate?stocks.loops:stocks[label],0,0,0)
    m.castShadow=m.receiveShadow=true
   }
   bunch.clear()
@@ -154104,11 +154110,14 @@ function penBuilder(){
  // leather under the barrel. The straps cast their own contact shade.
  const bands=[-22,29]
  const bound=z=>85+Math.sqrt(Math.max(0,25-Math.max(0,Math.abs(z)-14)**2))
- cloth('hide',144,64,(u,v)=>{
+ const first=bunch.get('hide').colours.length/3,shadow=[]
+ cloth('hide',144,64,(u,v,i,j)=>{
   const z=38*v-19,x=(2*u-1)*bound(z)
   const k=Math.min(...bands.map(b=>Math.abs(x-b)))
   const below=Math.exp(-((z/8)**2))*(1-T.MathUtils.smoothstep(Math.abs(x),77,86))
-  return [x,3.16,z,.97*(1-.71*below)*(1-.53*Math.exp(-Math.max(0,k-6)/1.7))]
+  const lit=.97*(1-.53*Math.exp(-Math.max(0,k-6)/1.7))
+  if(below>.001)shadow.push([first+j*145+i,lit,.71*below])
+  return [x,3.16,z,lit*(1-.71*below)]
  })
  // Supple bands over the tapers, brass eyelets and recessed rivets.
  for(const mid of bands){
@@ -154117,15 +154126,16 @@ function penBuilder(){
   for(let j=0;j<=26;j++)profile.push([-r*Math.cos(pi*j/26),11.7+r*Math.sin(pi*j/26)])
   profile.push([r,6.7],[10,5.1],[12,4.47],[14,4.39],[17,4.3],[18,3.12])
   const seam=[[-6.1,-1.1,.29],[-6.2,-.45,.6],[-5.88,0,1.1],[-5.1,0,.91],[-4.6,-.23,.39],[-4.2,0,.91],[0,.15,1],[4.2,0,.93],[4.6,-.23,.39],[5.1,0,.91],[5.88,0,1.1],[6.2,-.45,.6],[6.1,-1.1,.29],[-6.1,-1.1,.22]]
-  cloth('loops',seam.length-1,profile.length-1,(u,v,i,j)=>{
+  for(const [k,sign] of [-1,1].entries())cloth('catch'+k,seam.length-1,17,(u,v,i,n)=>{
+   const j=19+sign*n
    const [z,y]=profile[j],[x,t,k]=seam[i],a=Math.atan2(z,Math.max(.02,y-11.7))*T.MathUtils.smoothstep(y,5,9)
-   return [x+mid,y+t*Math.cos(a),z+t*Math.sin(a),k,x+mid,55*v]
+   return [x+mid,y+2.6+t*Math.cos(a)-6.92,z+t*Math.sin(a)-14*sign,k,x+mid,55*v]
   })
-  for(const z of [-13.9,13.9]){
+  for(const z of [-18.9,18.9]){
    const dome=[[2.32,4.32,.39],[2.16,4.74,1],[1.82,4.83,.55],[1.65,4.88,1],[1,5.29,1],[0,5.36,.8]]
    cloth('stud',28,dome.length-1,(u,v,i,j)=>{
     const [r,h,k]=dome[j]
-    return [mid+r*Math.cos(tau*u),h,z+r*Math.sin(tau*u),k]
+    return [mid+r*Math.cos(tau*u),h-1.2,z+r*Math.sin(tau*u),k]
    })
   }
  }
@@ -154133,7 +154143,11 @@ function penBuilder(){
  for(const [x,h] of [[-22,1.26],[29,2.16]]){
   cloth('loops',14,10,(u,v)=>{
    const a=u*tau
-   return [x+5.9*Math.cos(a),3.11+h*v+.55*(Math.sin(a)**2)*v,5*Math.sin(a),.28+.32*v]
+   return [x+5.9*Math.cos(a),3.11+(h+2.6)*v+.55*(Math.sin(a)**2)*v,5*Math.sin(a),.28+.32*v]
+  })
+  cloth('loops',14,6,(u,v)=>{
+   const a=u*tau,r=1-v,z=r*Math.sin(a)
+   return [x+5.9*r*Math.cos(a),5.71+h+.55*z*z,5*z,.60+.17*v]
   })
  }
  // Turned resin, with a continuous pearlescent ribbon curling around
@@ -154184,6 +154198,17 @@ function penBuilder(){
  }
  turn('glint',[[81.55,.44],[82,.5],[82.46,.21],[82.67,0]])
  draw()
+ const leather=root.children.find(m=>m.material===stocks.hide).geometry.attributes.color
+ let amount=1
+ function shade(next){
+  if(amount===next)return
+  amount=next
+  for(const [i,lit,attenuation] of shadow){
+   const c=lit*(1-amount*attenuation)
+   leather.setXYZ(i,c,c,c)
+  }
+  leather.needsUpdate=true
+ }
  // Saddle stitches follow the four arcs as well as the straight runs.
  const stitches=new T.InstancedMesh(new T.SphereGeometry(1,10,6),new T.MeshStandardMaterial({roughness:.73}),182)
  root.add(stitches)
@@ -154211,7 +154236,7 @@ function penBuilder(){
   })
   stitches.count=pairs.length;stitches.instanceMatrix.needsUpdate=true;stitches.computeBoundingSphere()
  }
- fieldPen={root,instrument,stocks,stitches,stitch}
+ fieldPen={root,instrument,stocks,stitches,stitch,shade,...hardware}
 }
 
 function dressPen(v=penPlan()){
@@ -154220,7 +154245,8 @@ function dressPen(v=penPlan()){
  root.visible=!v.away
  root.position.set((173-v.back)*.001,.007,(694-v.across)*.001)
  root.rotation.y=v.turn*pi/180
- writingPad.uniforms.penFoot.value.set(root.visible?root.position.x:-8,root.position.z,Math.sin(root.rotation.y),Math.cos(root.rotation.y))
+ alignRunner()
+ fieldPen.metal.color.set(v.trim)
  for(const k of ['hide','loops']){
   changeGrain(stocks[k],finishMaps.get('hide'),{scale:42},'blotter')
   stocks[k].color.set(v[k])
@@ -154243,11 +154269,7 @@ function penMix(v){
 }
 function leavePen(){
  if(!fieldPen)return
- const {root,instrument}=fieldPen
- if(instrument.parent===root)return
- root.add(instrument)
- instrument.scale.setScalar(1);instrument.quaternion.identity()
- instrument.position.set(0,0,0)
+ if(fieldPen.instrument.parent!==fieldPen.root||fieldPen.lift.rotation.z)resetCarrier()
 }
 const quillPoint=V(82.67,11.65,0)
 function drawWithPen(book,tip,axis){
@@ -154416,6 +154438,217 @@ function penTouch(e,phase){
   el.value=n[key];el.previousElementSibling.value=n[key]+el.dataset.unit
  }
  penNote('Release to preview here.')
+}
+
+// A shallow runner in the blotter, twin rockers and two pairs of
+// outward-opening leather catches. All dimensions below are mm.
+function penHardware(root,stocks){
+ const lift=node(root,-43,4.9,0)
+ const fork=node(lift,95,0,0)
+ const metal=new T.MeshStandardMaterial({metalness:.78,roughness:.32})
+ const oxide=new T.MeshStandardMaterial({color:0x323333,metalness:.58,roughness:.45})
+ const gates=[-1,1].map(side=>node(root,0,6.92,14*side))
+ const axle=(base,x,y,z,r,l,stock)=>{const m=tube(base,stock,x,y,z,r,l);m.rotation.x=pi/2;return m}
+ const rail=node(writingPad.root,0,.007,.516)
+ rail.scale.setScalar(.001);rail.userData.finish='blotter'
+ // Inset steel ribbon. The keeper's magnetic foot slides along it
+ // before lifting the shaft so even the far end is reachable.
+ box(rail,oxide,-175,.025,0,540,.15,5.8)
+ for(const side of [-1,1])box(rail,metal,-175,.132,2.36*side,540,.078,.54)
+ for(const x of [-441,91])tube(rail,metal,x,.19,0,1.49,.28)
+ const collars=[],carriage=node(rail)
+ box(carriage,oxide,0,.54,0,13,.76,8)
+ for(const side of [-1,1]){
+  const z=10.83*side
+  box(lift,oxide,47.5,0,z,95,2.64,2.46)
+  box(lift,metal,47.5,.31,z+1.23*side,92,.49,.22)
+  for(const x of [0,95]){
+   axle(lift,x,0,z,1.82,3.56,metal)
+   axle(lift,x,0,z+1.84*side,1.01,.28,oxide)
+  }
+  // Split magnetic jaws engage the waist on the nib collar.
+  box(fork,oxide,0,4.78,z,3.82,9.52,2.46)
+  const collar=node(fork)
+  collars.push(collar)
+  axle(collar,0,9.35,8.72*side,1.77,5.4,metal)
+  axle(collar,0,9.35,11.59*side,1.19,.44,oxide)
+  for(const mid of [-22,29]){
+   const hinge=tube(root,metal,mid,6.92,14*side,1.67,14.4)
+   hinge.rotation.z=pi/2
+   for(const end of [-1,1])box(root,oxide,mid+6.65*end,4.96,14*side,1.85,4.5,3.4)
+  }
+ }
+ return {lift,fork,collars,metal,gates,rail,carriage}
+}
+function alignRunner(){
+ const {rail,root,carriage}=fieldPen
+ // The concealed transverse shoe follows the narrow width adjustment.
+ rail.visible=root.visible
+ rail.position.z=root.position.z
+ carriage.position.x=root.position.x*1000
+ writingPad.uniforms.penFoot.value.set(root.visible?root.position.x:-8,root.position.z,Math.sin(root.rotation.y),Math.cos(root.rotation.y))
+}
+function resetCarrier(){
+ if(!fieldPen)return
+ const {root,lift,fork,gates,instrument}=fieldPen
+ lift.rotation.z=fork.rotation.z=0
+ fieldPen.shade(1)
+ fieldPen.collars.forEach(c=>c.position.z=0)
+ gates.forEach(g=>g.rotation.x=0)
+ if(instrument.parent!==root)root.add(instrument)
+ instrument.scale.setScalar(1);instrument.quaternion.identity()
+ instrument.position.set(0,2.6,0)
+ dressPen()
+}
+
+const penDuration=3.74
+function poisePen(d){
+ return V(.044,.018,.233-(d.sketch.grip==='left'?-.055:.055))
+}
+function presentPen(d,returning=false,after){
+ const s=d.sketch
+ const run=s.run={t:returning?penDuration:0,returning,after,at:returning&&s.at?s.at.clone():poisePen(d)}
+ s.drag=s.rest=null
+ if(d.book.nibShade)d.book.nibShade.visible=false
+ $('#view').classList.remove('usingNib')
+ if(quietMotion.matches)return finishPenRun(d)
+ card(returning?'Return pen':'Field pen',
+  '<div class="refitBody"><small id="liftStage" role="status"></small><progress id="liftTime" max="1"></progress></div>'+
+  '<div class="refitFoot"><button id="holdPen" class="sub">Pause</button><button id="skipPen" class="primary">Skip</button></div>',
+  'bespoke penTransfer')
+ $('#holdPen').onclick=()=>{
+  run.hold=!run.hold
+  $('#holdPen').textContent=run.hold?'Continue':'Pause'
+ }
+ $('#skipPen').onclick=()=>finishPenRun(d)
+ travelStroke(d,0)
+}
+function finishPenRun(d){
+ const s=d.sketch,run=s.run
+ if(!run)return
+ s.run=null
+ if(run.returning){
+  resetCarrier();s.writer=null
+  return run.after()
+ }
+ moveKeeper(penDuration)
+ penPose(d,run.at)
+ fieldSketchTools()
+}
+function moveKeeper(t){
+ const {root,lift,fork,gates}=fieldPen,v=penPlan()
+ const a=easeStep((t-.04)/.54)
+ fieldPen.shade(1-easeStep((t-.76)/.21))
+ fieldPen.collars.forEach((c,i)=>c.position.z=(i?1:-1)*3.4*easeStep((t-1.78)/.12))
+ // Straighten before moving across the keeper slot. Rotation first
+ // keeps all four corners in bounds even at the ends of the rail.
+ const x=T.MathUtils.lerp(173-v.back,88,a)
+ root.position.set(x*.001,.007,(694-v.across)*.001)
+ root.rotation.y=v.turn*pi/180*(1-easeStep(t/.28))
+ alignRunner()
+ const release=easeStep((t-.37)/.38)
+ gates.forEach((g,i)=>g.rotation.x=(i?1:-1)*release*1.34)
+ const theta=1.063*easeStep((t-.76)/.52)
+ lift.rotation.z=theta;fork.rotation.z=-theta
+ return fork.localToWorld(V(0,9.35,0))
+}
+// The magnetic jaw supports the collar until the grip closes. While
+// crossing the desk the fingers and nib share one rigid transform.
+function travelStroke(d,dt){
+ const s=d.sketch,r=s.run,{root:book}=d.book
+ const {root, instrument}=fieldPen
+ if(!r.hold)r.t+=(r.returning?-1:1)*dt
+ if(r.returning?r.t<=0:r.t>=penDuration)return finishPenRun(d)
+ const t=r.t,side=s.grip==='left'?-1:1
+ const E=(a,b)=>easeStep((t-a)/(b-a))
+ if(s.dirty){illustrateJournal();s.dirty=false}
+ const axle=moveKeeper(t)
+ const time=$('#liftTime')
+ if(time){
+  time.value=r.returning?1-t/penDuration:t/penDuration
+  const step=t<.65?0:t<1.35?1:t<2.03?2:3
+  const text=(r.returning?['Lock the catches','Lower the cradle','Settle into the fork','Lift off the page']:
+   ['Release the catches','Raise the nib collar','Take the pen','Across to the journal'])[step]
+  if($('#liftStage').textContent!==text)$('#liftStage').textContent=text
+ }
+ const tilt=-2.116*E(1.02,1.49)
+ const cradle=new T.Quaternion().setFromAxisAngle(V(0,0,1),-2.116)
+ const dockTip=axle.clone().add(V(.03067,0,0).applyQuaternion(cradle))
+ const sideStep=E(2.05,3.46),carry=E(2.1,3.37)
+ const reach=E(1.14,1.72),pinch=E(1.63,1.87)
+ const to=book.localToWorld(r.at.clone())
+ const centre=book.localToWorld(V(.009,0,.233))
+ const grip=quillGrip(d,to)
+ const worldQ=book.getWorldQuaternion(new T.Quaternion())
+ const destinationQ=worldQ.clone().multiply(new T.Quaternion().setFromUnitVectors(V(-1,0,0),grip.inBook))
+ const pose=cradle.clone().slerp(destinationQ,carry)
+ const tip=dockTip.clone().lerp(to,carry)
+ const clear=E(1.9,2.4)*(1-E(3.11,3.74))
+ tip.y+=.208*clear
+ tip.x+=.095*clear
+ if(t<=1.9){
+  if(instrument.parent!==root)root.add(instrument)
+  instrument.scale.setScalar(1)
+  instrument.rotation.set(0,0,tilt)
+  instrument.position.copy(root.worldToLocal(axle.clone())).sub(V(52,11.65,0).applyQuaternion(instrument.quaternion))
+ }else{
+  if(instrument.parent!==book)book.add(instrument)
+  instrument.scale.setScalar(.001)
+  instrument.quaternion.copy(worldQ.invert().multiply(pose))
+  instrument.position.copy(book.worldToLocal(tip.clone())).sub(quillPoint.clone().multiplyScalar(.001).applyQuaternion(instrument.quaternion))
+ }
+ const axis=V(-1,0,0).applyQuaternion(pose)
+ const q=grip.q.premultiply(new T.Quaternion().setFromUnitVectors(grip.axis,axis))
+ const wrist=tip.clone().addScaledVector(axis,.051).sub(V(-.0388794*side,-.060116,-.10954).applyQuaternion(q))
+ const depart=root.position.z-.694+.094*side,arrive=centre.z+.094*side
+ const hips=T.MathUtils.lerp(depart,arrive,sideStep)
+ wrist.x+=.28*(1-reach);wrist.y+=.112*(1-reach);wrist.z-=side*.08*(1-reach)
+ const feet=[]
+ for(const sign of [-1,1]){
+  // Alternate planted steps along the aisle. Move the leading (left)
+  // foot first and gather the trailing boot at the journal.
+  const stride=2*E(2.02,3.54),cycle=Math.min(1,Math.floor(stride))
+  const u=easeStep((stride-cycle)*2-(sign>0?1:0))
+  feet.push({z:T.MathUtils.lerp(depart,arrive,(cycle+u)/2)-.13*sign,lift:.038*Math.sin(pi*u)})
+ }
+ centre.z=hips-.094*side
+ s.writer=s.grip==='pen'?null:{kind:'writing',side,wrist,q,tip,centre,feet,pinch,reach}
+ if(t>3.28)nibShade(d.book,book.worldToLocal(tip.clone()),axis.clone().applyQuaternion(book.quaternion.clone().invert()),s.grip!=='pen')
+ // Start close enough to see the split bands and follow the pen
+ // across the worktop before settling exactly at the paper camera.
+ const focus=root.localToWorld(V(10,28,0)).lerp(dockTip,E(.78,1.54)).lerp(tip,E(1.74,1.97))
+ const move=E(1.03,2.31),end=E(2.86,3.74)
+ const eye=focus.clone().add(V(.174+.074*move,.228+.172*move,side*(.257+.071*move)))
+ const aim=book.localToWorld(V(.009,0,.233+.16*side))
+ eye.lerp(book.localToWorld(V(.034,.435,.233+.16*side)),end)
+ focus.lerp(aim,end)
+ const delta=eye.clone().sub(focus)
+ standAt(...eye.toArray(),Math.atan2(delta.x,delta.z),-Math.atan2(delta.y,Math.hypot(delta.x,delta.z)))
+ r.view={end,move,side}
+}
+function penRunLens(camera,w,h){
+ const {move,end,side}=fieldRead.sketch.run.view
+ const size=Math.max(.288/w,.236/h)
+ const open=Math.max((.46+.27*move)/w,(.305+.193*move)/h)
+ camera.fov=360/pi*Math.atan(innerHeight*T.MathUtils.lerp(open/(.772+.37*move),size/.8714,end))
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2+side*.16*end/size,(innerHeight-h)/2-95,innerWidth,innerHeight)
+}
+function pauseWriting(d){
+ const s=d.sketch
+ if(!d.travelPen||s.rig)return dockNib(d.book)
+ if(s.run||!s.at||s.rest)return
+ s.rest={t:0,start:s.at.clone()}
+ $('#view').classList.remove('usingNib')
+}
+function easeNib(d,dt){
+ const s=d.sketch,b=s.rest
+ if(!b)return
+ b.t+=dt
+ const a=easeStep(b.t/.36)
+ const at=b.start.clone().lerp(poisePen(d),a)
+ at.y+=.019*Math.sin(pi*a)
+ penPose(d,at)
+ if(a>=1)s.rest=null
 }
 
 // The frame stays fixed to its drawer. Each fitted field owns its material
@@ -183946,7 +184179,8 @@ function turnJournal(dt){
  hinge.rotation.x=pi*open;shade.visible=open>.976
  if(d.flip)bendDiary(d,dt)
  if(d.sketch?.rig)return tickPunch(d,dt)
- if(d.sketch)return sketchCamera(d)
+ if(d.sketch?.run)return travelStroke(d,dt)
+ if(d.sketch){easeNib(d,dt);return sketchCamera(d)}
  const narrow=innerWidth<=700
  const width=narrow?innerWidth:Math.max(220,innerWidth-350)
  const height=Math.max(140,innerHeight-(narrow?$('#shop').offsetHeight:0)-112)
@@ -183959,6 +184193,7 @@ function turnJournal(dt){
 function putJournalAway(){
  settleLeaf(fieldRead)
  if(fieldRead.sketch?.rig)stopPunch(fieldRead)
+ if(fieldRead.sketch?.run)resetCarrier()
  dockNib(fieldRead.book)
  const {book}=fieldRead,{root,hinge,shade}=book
  if(book.id)setLeaf(book,0)
@@ -184634,11 +184869,10 @@ function nibShade(book,at,axis,glove){
  g.children[1].material.opacity=.15+.16*contact
  g.children[2].visible=glove
 }
-function penPose(d,at){
- const {root,pen}=d.book,s=d.sketch
+function quillGrip(d,tip){
+ const {root}=d.book,s=d.sketch
  const side=s.grip==='left'?-1:1
  const centre=root.localToWorld(V(.009,0,.233))
- const tip=root.localToWorld(at.clone())
  const turn=pi/2+side*.29+root.rotation.y*.22+(tip.z-centre.z)*.56
  const basis=new T.Quaternion().setFromEuler(new T.Euler(.028,turn,-.135*side,'YXZ'))
  // The three pads meet the cut grip about 51 mm up the barrel.
@@ -184646,9 +184880,15 @@ function penPose(d,at){
  const q=basis.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(-.173124,.278165*side,-.314434*side,'YXZ')))
  const anchor=V(-.0388794*side,-.060116,-.10954)
  const wrist=tip.clone().addScaledVector(axis,.051).sub(anchor.applyQuaternion(q))
- const inBook=axis.applyQuaternion(root.quaternion.clone().invert())
+ const inBook=axis.clone().applyQuaternion(root.quaternion.clone().invert())
+ return {inBook,axis,side,wrist,q,centre}
+}
+function penPose(d,at){
+ const {root,pen}=d.book,s=d.sketch
+ const tip=root.localToWorld(at.clone())
+ const {inBook,side,wrist,q,centre}=quillGrip(d,tip)
  if(s.rig){s.writer={kind:'writing',side,wrist,q,centre,tip,punch:true};return inBook}
- if(d.travelPen)drawWithPen(d.book,at,inBook)
+ if(d.travelPen){s.at=at.clone();drawWithPen(d.book,at,inBook)}
  else{
   pen.quaternion.setFromUnitVectors(V(-1,0,0),inBook)
   pen.position.copy(at).sub(penTipLocal.clone().applyQuaternion(pen.quaternion))
@@ -184669,12 +184909,12 @@ function penArm(job,limb,wrist,orientation,pole){
   orientation.setFromEuler(new T.Euler(-1.2,pi/2,-side*.52,'YXZ'))
  }
 }
-function writeDigits(l){
+function writeDigits(l,pinch=1){
  const s=l.s
  const bends=[[-.35793,-1.19534,.09755],[-.99025,-1.06441,.22163],[-.92,-1.54,-.035],[-1.02,-1.58,-.11]]
  for(const [i,{finger,tip}] of l.fingers.entries()){
   const [curl,bend,spread]=bends[i]
-  finger.rotation.set(curl,s*spread,0);tip.rotation.set(bend,0,0)
+  finger.rotation.set(curl+.26*(1-pinch),s*spread,0);tip.rotation.set(bend+.33*(1-pinch),0,0)
  }
  const thumb=l.thumb
  thumb.position.set(-.06474*s,-.03047,-.04186)
@@ -184703,6 +184943,7 @@ function writeDigits(l){
   }
   g.computeVertexNormals();g.computeBoundingSphere()
  }
+ thumb.position.x-=s*.018*(1-pinch)
  shell.geometry=l.penLeather
 }
 function restWritingGlove(l){
@@ -184731,6 +184972,7 @@ function sketchCamera(d){
 function fieldSketchLens(camera){
  const p=$('#shop').getBoundingClientRect(),small=innerWidth<=700
  const w=small?innerWidth:p.left,h=Math.max(110,(small?p.top:innerHeight)-95)
+ if(fieldRead.sketch.run)return penRunLens(camera,w,h)
  const size=fieldRead.sketch.rig?Math.max(.251/w,.215/h):Math.max(.288/w,.236/h)
  // Frame at the height of the taut cloth when the hoop is in use.
  camera.fov=360/pi*Math.atan(innerHeight*size/(fieldRead.sketch.rig?.8355:.8714))
@@ -184747,10 +184989,21 @@ function startFieldSketch(){
  d.t=1
  d.sketch={rail:d.book.root.position.z,grip:['left','pen'].includes(life.penGrip)?life.penGrip:'right',lines:[...d.entry.sketch||[]],past:[],redo:[],color:d.entry.ink||'#21394e',size:5,angle:22,form:'outline',tool:'ink',guide:!d.entry.sketch?.length,dirty:true}
  positionStudy(d)
+ if(d.travelPen)return presentPen(d)
  fieldSketchTools()
 }
-function closeFieldSketch(apply){
+function closeFieldSketch(apply,returned=false){
  const d=fieldRead
+ if(d.travelPen&&!d.sketch.rig&&!returned){
+  if(d.sketch.run){
+   if(d.sketch.run.closing)return finishPenRun(d)
+   resetCarrier()
+   return closeFieldSketch(false,true)
+  }
+  presentPen(d,true,()=>closeFieldSketch(apply,true))
+  if(d.sketch?.run)d.sketch.run.closing=true
+  return
+ }
  if(d.sketch.rig)stopPunch(d)
  if(apply){
   if(d.sketch.lines.length)d.entry.sketch=d.sketch.lines
@@ -184784,7 +185037,13 @@ function fieldSketchTools(){
  $('#paperTools').scrollTop=scroll
  $('#shop .close').setAttribute('aria-label','Cancel sketch')
  for(const grip of ['left','right','pen'])$('#pen'+grip).onclick=()=>{
-  if(s.drag)return
+  if(s.drag||s.grip===grip)return
+  if(fieldRead.travelPen){
+   const d=fieldRead
+   return presentPen(d,true,()=>{
+    s.grip=grip;positionStudy(d);presentPen(d)
+   })
+  }
   dockNib(fieldRead.book)
   s.grip=grip;positionStudy(fieldRead)
   fieldSketchTools()
@@ -184824,11 +185083,11 @@ function fieldStylus(e,phase){
  const d=fieldRead,s=d.sketch
  if(!s)return pullJournal(d,e,phase)
  if(s.rig)return drawPunch(d,e,phase)
- if(!s||panel||s.drag&&s.drag.id!==e.pointerId)return
+ if(!s||s.run||panel||s.drag&&s.drag.id!==e.pointerId)return
  const book=d.book
  if(phase==='lost'&&!s.drag)return
  if(phase==='lost'||phase==='up'&&e.pointerType==='touch'){
-  s.drag=null;dockNib(book);return
+  s.drag=null;pauseWriting(d);return
  }
  if(phase==='up')s.drag=null
  if(phase==='down'&&(s.drag||e.button!==0))return
@@ -184837,10 +185096,10 @@ function fieldStylus(e,phase){
  const sheet=book.pages[0],hit=picker.intersectObject(sheet.mesh,false)[0]
  const x=hit&&Math.round(hit.uv.x*768-110),y=hit&&Math.round((1-hit.uv.y)*1024-268)
  if(!hit||x<0||x>548||y<0||y>548){
-  s.drag=null;dockNib(book);return
+  s.drag=null;pauseWriting(d);return
  }
  if(s.tool==='lift'){
-  dockNib(book)
+  pauseWriting(d)
   if(phase==='down'){
    const c=sheet.c
    c.save();c.lineCap=c.lineJoin='round'
@@ -184876,6 +185135,7 @@ function fieldStylus(e,phase){
  }else if(e.pointerType==='touch')return
  const at=book.root.worldToLocal(hit.point)
  at.y+=s.drag?.00005:.004
+ s.rest=null
  penPose(d,at)
  $('#view').classList.add('usingNib')
 }
@@ -250796,6 +251056,11 @@ function poseExplorer(milling=null,dryer=null){
   else if(planted||seat?.windowSet)foot.copy(sofaBoot(seat||job.pose,s))
   const tread=stepping?bootFloor(foot.x,foot.z,(pivot?.yaw??(shoe?shoe.yaw:yaw))-.1*s,s):bayAt(eye.z,eye.x)?.084:typeof rugHeight==='function'?rugHeight(foot.x,foot.z):.046
   foot.y=tread+(atSill?.0855:.086)+sideLift+(pivot?.064*pivot.lift:(shoe&&shoe.swing!=null?.067:.089)*lift)
+  if(writing?.feet){
+   const step=writing.feet[s>0?1:0]
+   foot.z=step.z
+   foot.y=bootFloor(foot.x,foot.z,yaw-.1*s,s)+.0855+step.lift
+  }
   if(job?.kind==='goodnight'&&(!job.perch||job.perch.room))foot.y-=.038
   if(privateBed||sitting==='lampSeat'||sitting==='starsSeat'||sitting==='ottoman'||sitting==='readSeat')foot.y=T.MathUtils.lerp(foot.y,bootFloor(foot.x,foot.z,yaw-.1*s,s)+.0855,seated)
   if(sitting==='dine'||job?.kind==='studio'||sitting==='reefSeat')foot.y-=.045*seated
@@ -251159,6 +251424,14 @@ function poseExplorer(milling=null,dryer=null){
     orientation.premultiply(new T.Quaternion().slerp(relief,1-bendLimit/angle))
    }
   }
+  // Keep the unladen wrist aligned with its sleeve until the fingers
+  // approach the presented grip. Preserve the exact grip once seated.
+  if(writing?.reach<1&&writing.side===s){
+   const fore=upAxis.clone().applyQuaternion(l.arm.quaternion)
+   const point=forwardAxis.clone().applyQuaternion(orientation)
+   const relief=new T.Quaternion().setFromUnitVectors(point,fore)
+   orientation.premultiply(new T.Quaternion().slerp(relief,.63*(1-writing.reach)))
+  }
   if(readKey){
    const fore=upAxis.clone().applyQuaternion(l.arm.quaternion)
    const point=forwardAxis.clone().applyQuaternion(orientation)
@@ -251270,7 +251543,7 @@ function poseExplorer(milling=null,dryer=null){
   const fittingFree=fitting&&!suitDraft.treading&&!suitDraft.embroidery
   if(!free&&!pointing&&!fittingFree)clearDigitFolds(l)
   if(writing?.leaf&&writing.side===s){restWritingGlove(l);easeDigits(l,.48,1,false)}
-  else if(writing&&writing.side===s||s>0&&job?.etch?.writer)writeDigits(l)
+  else if(writing&&writing.side===s||s>0&&job?.etch?.writer)writeDigits(l,writing?.pinch)
   else if(l.penLeather)restWritingGlove(l)
   if(dryer?.kind==='packet')packetDigits(dryer,l,curl)
   else if(dryer?.kind==='pump')pumpDigits(dryer,l)
@@ -255198,7 +255471,7 @@ $('#view').onlostpointercapture=e=>{
  if(groveView){if(groveView.drag?.id===e.pointerId)groveView.drag=null;return}
  if(shelfDraft)shelfDraft.drag=null
  drag=null;if(refit?.stow?.kit)pocketPointer(e,'end');if(refit?.stow?.guard)traceGuard(e,'lost');if(refit?.stow?.carve)inlayPointer(e,'end');if(refit?.paperDrag)dragSheet(e,'end');if(refit?.mount)dragPrint(e,'end');if(refit?.needle)needlePointer(e,'lost');if(planters[gardenSeat]?.pod.held?.id===e.pointerId)withdrawCell(planters[gardenSeat].pod.held);if(flowerEdit)releaseBloom(e,true);if(polishing)polishing.drag=null;if(draft?.grip?.id===e.pointerId)draft.grip=null;if(markTrial?.drawing)finishInk(e,true)}
-$('#view').onpointerleave=()=>{cursor=null;if(refit?.needle?.rub)guidePad(scatters.get(refit.id),refit.needle.rub,null);if(fieldRead?.sketch&&!fieldRead.sketch.rig&&!fieldRead.sketch.drag)dockNib(fieldRead.book);if(markTrial)markTrial.ring.hidden=true}
+$('#view').onpointerleave=()=>{cursor=null;if(refit?.needle?.rub)guidePad(scatters.get(refit.id),refit.needle.rub,null);if(fieldRead?.sketch&&!fieldRead.sketch.rig&&!fieldRead.sketch.drag)pauseWriting(fieldRead);if(markTrial)markTrial.ring.hidden=true}
 $('#view').onpointermove=e=>{
  if(gesture?.kit&&!panel)return pollenPointer(gesture,e,false)
  if(gesture?.etch)return inkFoam(gesture,e,'move')
