@@ -4864,7 +4864,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">51.4 MB</small>
+ <small id="launchSize">51.5 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -4900,7 +4900,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 51.4 MB'
+   size.textContent=pc+'% of 51.5 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -86639,6 +86639,7 @@ function drawCabin(dt){
  if(refit?.view==='mercer')cabinEye.fov=mercerLens()
  if(gesture?.kind==='lucent'&&!gesture.walking)cabinEye.fov=lucentLens(gesture,cabinEye.fov)
  if(gesture?.kind==='flatfile'&&!gesture.walking)cabinEye.fov=fileFov(gesture)
+ if(gesture?.kind==='nookCase'&&!gesture.walking)cabinEye.fov=nookFov(gesture)
  if(gesture?.kind==='keepsake'&&!gesture.walking)cabinEye.fov=keepFov(gesture)
  if(gesture?.kind==='coverBank'&&!gesture.walking)cabinEye.fov=quiltDrawerLens(gesture)
  if(gesture?.kind==='blanketDrawer'&&!gesture.walking)cabinEye.fov=blanketFov(gesture)
@@ -86855,7 +86856,7 @@ function drawCabin(dt){
  curlSteam()
  solarMotion()
  eye.fov=cabinEye.fov;eye.updateProjectionMatrix();if(gesture?.guided)eye.setViewOffset(innerWidth,innerHeight,cabinEye.view.offsetX,cabinEye.view.offsetY,innerWidth,innerHeight)
- else if(gesture?.kind==='bell'||gesture?.etch||bathEdit||memoryRailEdit||gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||coveEdit||tileEdit||fountainEdit||oatEdit||hemEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='coverBank'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||veilBench||fireSew||hushDraft||fileDraft||woolDraft||channelDraft||barDraft||shelfDraft||supportDraft||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit||staging)refitLens(eye)
+ else if(gesture?.kind==='bell'||gesture?.etch||bathEdit||memoryRailEdit||gesture?.kind==='roseglass'||gesture?.kind==='starLamp'||gesture?.bookTray||keySong||pourTrial?.setting||checkDraft||wayEdit||jovSession||bootEdit||chaseEdit||ribbonEdit||courseEdit||brushEdit||supperEdit||cartVisit||coveEdit||tileEdit||fountainEdit||oatEdit||hemEdit||toyEdit||wardianEdit||ivyEdit||orbitDesk||globeEdit||gesture?.kind==='pressSlide'||gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer'||gesture?.kind==='sewingTray'||gesture?.kind==='posy'||gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='nookCase'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='coverBank'||gesture?.kind==='surveyTray'||pantryEdit||dishEdit||rollDraft||lesson||flowerEdit||$('#shop.windowCare')||polishing||nestEdit||pressing||refit||draft||petTrial||vitrineEdit||bindDraft||folio||quiltDraft||suitDraft||reefView||groveView||veilBench||fireSew||hushDraft||fileDraft||woolDraft||channelDraft||barDraft||shelfDraft||supportDraft||kiln||lunarEdit||tableGame||artEdit||clayEdit||swatchEdit||staging)refitLens(eye)
  if(finder?.tripod&&finder.remaining){
   try{tripodExposure(finder)}finally{cabinEye.position.copy(still)}
   return
@@ -108823,7 +108824,7 @@ function stepPet(dt){
  if(typeof watchSteps==='function')watchSteps(dt)
  if(typeof gatherWalkers==='function')gatherWalkers()
  if(typeof gesture!=='undefined'&&gesture?.kind==='teaRun')gesture.yieldTo=null
- if(typeof gesture!=='undefined'&&['cardDrawer','fobDrawer','scarfDrawer','swatchDrawer','coverBank'].includes(gesture?.kind))gesture.petNear=false
+ if(typeof gesture!=='undefined'&&['nookCase','cardDrawer','fobDrawer','scarfDrawer','swatchDrawer','coverBank'].includes(gesture?.kind))gesture.petNear=false
  const lead=walker,k=petTrial?.index??save.pet
  if(typeof nestGathering!=='undefined'&&save.life&&save.rooms.includes('sanctuary')){
   nestGathering=aboard().some(i=>{
@@ -109240,7 +109241,7 @@ function walkFriend(dt,k){
    }
    if(w.goal||w.wait<=0){w.greetTurn=null;w.bowlStand=0}
    const side=typeof gesture!=='undefined'&&gesture?.kind==='teaRun'&&gesture.phase==='walk'
-    ?passTray(w,k,dt):gesture?.chapter||gesture?.sofaCup&&!gesture.hold?chapterLane(w,k):gesture?.kind==='cardDrawer'?catalogueLane(w,k):gesture?.kind==='coverBank'?coverLane(w,k):(gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer')?scarfLane(w,k):gesture?.kind==='fobDrawer'?fobLane(w,k):typeof draft!=='undefined'&&draft?.pump?pumpLane(w,k):typeof refit!=='undefined'&&refit?.taking?seedLane(w,k):typeof refit!=='undefined'&&refit?.id==='sheaf'&&refit.reach?dryerLane(w,k):typeof passWalker==='function'&&passWalker(w,k,dt)
+    ?passTray(w,k,dt):gesture?.chapter||gesture?.sofaCup&&!gesture.hold?chapterLane(w,k):gesture?.kind==='nookCase'?nookLane(w,k):gesture?.kind==='cardDrawer'?catalogueLane(w,k):gesture?.kind==='coverBank'?coverLane(w,k):(gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer')?scarfLane(w,k):gesture?.kind==='fobDrawer'?fobLane(w,k):typeof draft!=='undefined'&&draft?.pump?pumpLane(w,k):typeof refit!=='undefined'&&refit?.taking?seedLane(w,k):typeof refit!=='undefined'&&refit?.id==='sheaf'&&refit.reach?dryerLane(w,k):typeof passWalker==='function'&&passWalker(w,k,dt)
    if(side?.depart&&side.depart.u<1){
     pivot=side.depart
     pivot.u=Math.min(1,pivot.u+dt/(pivot.beats*.092))
@@ -112094,7 +112095,7 @@ function homeProjects(){
    text:'Pick two different colours from the forward view. Try a planet for the iris and a ring for the accent. Save your companion’s look.',
    tip:'Keep an awake portrait with Look here in the camera. The hand loom picks up the eye colours from the print.',
    actions:[['Window colours',()=>{backHome('pets');openWindowDyes()}],['Hand loom',()=>loom()]]},
-  windowCuttingsJob(),roseJob(),vitrineJob(),catalogueJob(),wingJob(edit),starLampJob(),
+  windowCuttingsJob(),roseJob(),vitrineJob(),catalogueJob(),nookCaseJob(),wingJob(edit),starLampJob(),
   bookCoffeeJob(),
   fobJob(),
   readingLightJob(edit),
@@ -196801,7 +196802,7 @@ function refitLens(camera){
   return
  }
  if(sillRig)return sillLens(camera)
- if((gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='coverBank'||gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer')&&gesture.look){
+ if((gesture?.kind==='lucent'||gesture?.kind==='flatfile'||gesture?.kind==='nookCase'||gesture?.kind==='keepsake'||gesture?.kind==='blanketDrawer'||gesture?.kind==='coverBank'||gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer'||gesture?.kind==='inkDrawer'||gesture?.kind==='cardDrawer'||gesture?.kind==='fobDrawer')&&gesture.look){
   const mobile=innerWidth<=700,u=gesture.look
   camera.setViewOffset(innerWidth,innerHeight,mobile?0:167*u,(mobile?innerHeight*.248-36:-35)*u,innerWidth,innerHeight)
   return
@@ -238222,11 +238223,7 @@ function readingChair(root,oak,bronze){
  for(const side of [-1,1]){
   const g=node(root,-2.201,0,2.55+side*.995)
   mill(g,graphite,0,.143,0,.649,.193,.66,.042)
-  mill(g,oak,0,.416,0,.717,.489,.728,.045,'writing')
-  mill(g,bronze,0,.638,0,.722,.012,.734,.005)
-  mill(g,oak,0,.687,0,.789,.07,.779,.026,'writing')
-  mill(g,oak,.364,.467,0,.028,.276,.658,.012,'writing')
-  mill(g,bronze,.395,.542,0,.045,.018,.169,.008)
+  buildNookCase(g,side,oak,bronze)
   if(side<0){
    const diary=station(node(g,.048,.746,.059),'Write a journal entry','notes')
    journalDetail(diary)
@@ -239167,6 +239164,396 @@ function stampStudio(d,id){
   bindingPanel()
  }
  render();previewBinding(d)
+}
+
+// The two library pedestals share the ship's Blender case hardware.
+// Local -Z is out. At the open tray the player looks down, with right
+// and near in millimetres measured from the centre of the lining.
+const nookCases={},nookStroke=.61
+let nookStock,nookRim
+function nookPlan(id){
+ return structuredClone(life.nookCases?.[id]||{
+  lining:id==='lamp'?'#663934':'#254941',metal:'#d7aa67',leather:'#653b2c',
+  pieces:[{x:-105,y:-35,size:158,turn:0,source:{kind:'edition',id:id==='lamp'?301:399},title:''},null,null,null]})
+}
+// Millimetre-scale stitched diamonds pressed into the nap. Use one
+// height field for both cases, with wall contact baked into the colour.
+let nookQuilt
+function nookFelt(){
+ if(nookQuilt)return nookQuilt
+ const w=1132,h=914,c=canvas(w,h),image=c.createImageData(w,h),random=seed(9853)
+ for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k+=4){
+  const a=Math.abs(i+j-1023)%178,b=Math.abs(i-j-109)%178
+  const joint=Math.min(a,b,178-a,178-b)
+  const edge=Math.min(i,j,w-i,h-j)
+  const seam=Math.min(joint,Math.abs(edge-37)*1.41)
+  const shade=.85+.15*Math.min(1,edge/67)
+  const grain=12*Math.sin(pi*i*.63)*Math.cos(pi*j*.67)+27*(random()-.5)
+  const loft=17*Math.min(1,seam/32)-41*Math.exp(-seam*.26)
+  const v=shade*(215+loft+grain)
+  image.data[k]=image.data[k+1]=image.data[k+2]=v
+  image.data[k+3]=255
+ }
+ c.putImageData(image,0,0)
+ c.setLineDash([7,5]);c.strokeStyle='#fff5d894';c.lineWidth=1.6
+ c.strokeRect(37,37,w-74,h-74)
+ const map=texture(c);map.anisotropy=8
+ return nookQuilt=map
+}
+function buildNookCase(g,side,oak,bronze){
+ const id=side>0?'lamp':'journal',y=.467
+ const shell=node(g,.346,0,0)
+ shell.rotation.y=-pi/2
+ const wood=(x,h,z,w,a,d,r=.007)=>mill(shell,oak,x,h,z,w,a,d,r,'writing')
+ // Structural cheeks and sill leave the entire opening clear.
+ wood(0,.404,.69,.718,.46,.026)
+ wood(0,.25,.335,.716,.167,.701,.021)
+ wood(0,.612,.335,.716,.041,.701,.009)
+ mill(g,bronze,0,.638,0,.722,.012,.734,.005)
+ mill(g,oak,0,.687,0,.789,.07,.779,.026,'writing')
+ const bank=usable(node(shell,0,y),'Open '+id+' drawer','nookCase')
+ bank.userData.nook=id;bank.userData.use.point=V(0,0,-.12)
+ const inner=node(bank),slides=node(shell,0,y),pull=node(bank,0,0,-.12)
+ const kit=nookStock??=sewnStock(artData.keepsakes)
+ const trim=finishSurface(clockMetal(0xc59b59,.31,.68),fineGrain,.00015)
+ const wrap=finishSurface(clockMetal(0x633c2e,.61,0),fabricMap('hide'),.00052)
+ const fittings=trim.clone();fittings.vertexColors=false
+ const front=oak.clone();front.vertexColors=true;front.side=T.DoubleSide
+ const boxwood=front.clone();boxwood.color.set(0xaa7149)
+ const panel=part(bank,kit.recess,front,0,0,0)
+ panel.userData.roomPart='writing'
+ const {position,uv,uv1}=panel.geometry.attributes
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i),h=position.getY(i)
+  uv.setXY(i,x*1.67+.5,h*2.52+.5);uv1.setXY(i,x+.5,h+.5)
+ }
+ part(bank,kit.keyline,trim,0,0,0)
+ part(bank,kit.rosettes,trim,0,0,0)
+ part(bank,kit.wrap,wrap,0,0,0)
+ part(inner,kit.basket,boxwood,0,0,0)
+ for(const s of [-1,1]){
+  wood(s*.34,y,.336,.042,.27,.687)
+  mill(shell,graphite,s*.315,y,.32,.008,.082,.602,.002)
+  mill(slides,fittings,s*.308,y,.32,.006,.053,.594,.002)
+  mill(inner,graphite,s*.303,0,.285,.004,.036,.522,.001)
+  for(const z of [.061,.24,.45])tube(inner,trim,s*.306,0,z,.005,.002).rotation.z=pi/2
+ }
+ const felt=finishSurface(matClone(0x254941),nookFelt(),.00091)
+ felt.map=nookFelt()
+ felt.roughness=.96
+ const bed=node(inner,0,-.075,.268)
+ const pad=mill(bed,felt,0,-.006,0,.566,.012,.457,.005)
+ measureSurface(pad,side*.18)
+ // Bound edge and a recessed maker's plate on the pull side.
+ for(const s of [-1,1]){
+  mill(bed,fittings,s*.275,.0005,0,.002,.0018,.442,.0008)
+  mill(bed,fittings,0,.0005,s*.221,.551,.0018,.002,.0008)
+  for(const d of [-1,1]){
+   tube(bed,fittings,s*.268,.001,d*.214,.005,.003)
+   box(bed,seam,s*.268,.0026,d*.214,.007,.0004,.001).rotation.y=.73*s
+  }
+ }
+ const c=canvas(512,132),tag=texture(c)
+ c.fillStyle='#211c18';c.fillRect(0,0,512,132)
+ c.fillStyle='#f1d398';c.font='bold 55px monospace';c.textAlign='center'
+ c.fillText(id==='lamp'?'02  LAMP':'01  JOURNAL',256,86)
+ mill(bank,fittings,.211,0,-.018,.132,.039,.006,.003)
+ part(bank,new T.PlaneGeometry(.119,.031),new T.MeshStandardMaterial({map:tag}),.211,0,-.0216).rotation.y=pi
+ for(const s of [-1,1]){
+  const stud=tube(bank,fittings,.211+s*.062,0,-.0218,.0022,.0018)
+  stud.rotation.x=pi/2
+  box(bank,seam,stud.position.x,0,-.0228,.0034,.00055,.00035).rotation.z=s*.55
+ }
+ const r=nookCases[id]={id,fittings,bank,slides,pull,inner,bed,y,z:g.position.z,trim,felt,wrap,medals:[]}
+ slideNook(r,0)
+ dressNook(r,nookPlan(id))
+}
+function slideNook(r,d){
+ r.bank.position.z=-d;r.slides.position.z=-d/2
+ r.inner.visible=r.slides.visible=d>0
+}
+function dressNook(r,v){
+ r.felt.color.set(v.lining);r.wrap.color.set(v.leather)
+ r.trim.color.set(v.metal);r.fittings.color.copy(r.trim.color)
+}
+function nookMedal(r){
+ const root=node(r.bed)
+ const rim=node(root)
+ rim.rotation.x=-pi/2
+ const geo=nookRim??=sewnStock(artData.vitrine).engineTurned
+ part(rim,geo,r.trim,0,0,0)
+ const c=canvas(768),map=texture(c);map.anisotropy=8
+ const paper=new T.MeshStandardMaterial({map,roughness:.52})
+ part(rim,new T.CircleGeometry(.103,96),paper,0,0,.002)
+ shadow(root,0,-.0167,0,.327,.327,.95)
+ return {root,c,map}
+}
+function layNook(j){
+ const {v,r}=j
+ dressNook(r,v)
+ v.pieces.forEach((p,i)=>{
+  if(!p){if(r.medals[i])r.medals[i].root.visible=false;return}
+  const m=r.medals[i]??=nookMedal(r)
+  const scale=p.size/250
+  m.root.visible=true
+  m.root.position.set(-p.x*.001,.017*scale,-p.y*.001)
+  m.root.rotation.y=pi-p.turn*pi/180
+  m.root.scale.setScalar(scale)
+  const key=JSON.stringify([p.source,p.title])
+  if(key!==m.key){
+   vitrinePrint(m,{id:p.source.id,bloom:p.source.bloom,base:'#222f32',colour:'#edc98e',title:p.title,turn:0,spread:100},false)
+   m.key=key
+  }
+ })
+}
+
+function nookLane(w,k){
+ const j=gesture,b=berthFor(j.room)
+ const x=(w.x-b.x)*b.sign,z=(w.z-b.z)*b.sign
+ if(x>-.03||Math.abs(z-j.r.z)>1.06)return
+ if(x<-.52&&Math.abs(z-j.r.z)<.75)j.petNear=true
+ return deckPoint(j.room,.15+.31*k,0,j.r.z)
+}
+function openNook(id){
+ const r=nookCases[id],room=save.rooms.indexOf('library')+1
+ if(!room||!r||gesture)return
+ const z=r.z+.2,x=-.884
+ const j=approach(r.bank.userData.use,deckPoint(room,x,1.61,z),berthFor(room).yaw+pi/2,-.83)
+ Object.assign(j,{r,room,x,z,quick:matchMedia('(prefers-reduced-motion: reduce)').matches,
+  look:0,close:0,front:0,zoom:0,pan:0,depth:0,slot:0,past:[],v:nookPlan(id)})
+ layNook(j)
+}
+function stopNook(j,now=false){
+ if(gesture!==j)return
+ j.drag=null
+ if(!j.closing){
+  j.v=nookPlan(j.r.id)
+  layNook(j)
+ }
+ if(now||j.walking||!j.t){
+  slideNook(j.r,0);gesture=null;cursor=null;keys.clear()
+  if(!j.walking){cabinEye.position.copy(j.dest);cabinPose.pitch=j.pitch;cabinPose.yaw=j.yaw}
+  cabinMenu()
+  if(j.notice)tell(j.notice)
+  return
+ }
+ j.edit=j.detail=j.hardware=false;j.closing=true;home.innerHTML=''
+}
+function tickNook(j,dt){
+ if(!j.t&&j.petNear&&!j.closing)return
+ const t=j.t=clamp(j.t+(j.closing?-1:1)*(j.quick?blanketEnd:dt),0,blanketEnd)
+ if(!t&&j.closing)return stopNook(j,true)
+ const {r}=j
+ const {eyeX,drop,lift}=drawerPose(j,t,j.x,nookStroke,(d,y,s)=>{
+  const p=deckPoint(j.room,d,y,j.z+s)
+  if(s)p.y+=.0855+bootFloor(p.x,p.z,j.yaw,s<0?1:-1)
+  return p
+ },travel=>slideNook(r,travel))
+ const v=j.v.pieces[j.slot],focus=j.detail&&v
+ const smooth=(a,b)=>T.MathUtils.lerp(a,b,j.quick?1:1-Math.exp(-dt*14))*lift
+ j.zoom=smooth(j.zoom,focus?1:0)
+ j.front=smooth(j.front,j.hardware?1:0)
+ j.pan=smooth(j.pan,focus?-v.x*.001:0)
+ j.depth=smooth(j.depth,focus?-v.y*.001:0)
+ const centre=r.bed.localToWorld(V(j.pan,0,j.depth))
+ const over=centre.clone().addScaledVector(V(Math.sin(j.yaw),0,Math.cos(j.yaw)),.072)
+ over.y=eyeX.y
+ cabinEye.position.copy(eyeX).lerp(over,lift)
+ cabinPose.yaw=j.yaw
+ const angle=Math.atan2(eyeX.y-r.y,Math.abs(r.pull.getWorldPosition(V()).x-eyeX.x))
+ cabinPose.pitch=T.MathUtils.lerp(T.MathUtils.lerp(j.pitch,-angle,drop),-Math.atan2(eyeX.y-centre.y,.072),lift)
+ if(j.front){
+  cabinEye.position.lerp(r.bank.localToWorld(V(0,.202,-.623)),j.front)
+  cabinPose.pitch=T.MathUtils.lerp(cabinPose.pitch,-.35,j.front)
+ }
+ if(t===blanketEnd&&!j.edit&&!j.closing){j.edit=true;nookPanel(j)}
+}
+function nookFov(j){
+ const h=innerHeight,w=innerWidth,phone=w<=700
+ const width=Math.max(148,w-(phone?22:355)),height=Math.max(125,phone?h*.5-114:h-121)
+ const fit=Math.max((.756-.474*j.zoom)*h/width,(.778-.503*j.zoom)*h/height)
+ const d=Math.hypot(cabinEye.position.y-j.r.y+.075,.072)
+ const front=Math.max(.776*h/width,.488*h/height)
+ return T.MathUtils.lerp(phone?86:67,360/pi*Math.atan(T.MathUtils.lerp(fit/(2*d),front/1.23,j.front)),j.look)
+}
+function nookCaseJob(){
+ const ready=save.rooms.includes('library')
+ const open=id=>()=>{if(benchReady())openNook(id)}
+ return {id:'nookCase',name:'Pocket worlds',place:'Library · Reading chair',prize:'1 seed + 1 dye',
+  path:'M3 5h18v14H3zM3 9h18M9 13h6M8 13v2h8v-2',
+  text:'Mount a world you surveyed and a pressed flower in the same reading drawer. Arrange the medals, choose a lining and save.',
+  tip:'Survey a world in Flight and harvest a window flower. The starter library illustrations are decorative. Mounting a copy keeps the original.',
+  actions:ready?[['Journal drawer',open('journal')],['Lamp drawer',open('lamp')],['Window garden',()=>backHome('garden')]]:[['Rooms +',()=>backHome('rooms')]]}
+}
+function nookCaseReady(v){
+ const pieces=v.pieces.filter(Boolean)
+ return pieces.some(p=>p.source.kind==='press')&&pieces.some(p=>p.source.kind==='survey'&&save.finds.includes(p.source.id))
+}
+function storeNook(j){
+ if(j.drag||!j.edit)return
+ const {v,r}=j
+ if(v.pieces.some((p,i)=>p&&nookBlock(v,i,p)))return nookHint(j,'Move the medals apart and inside the binding before saving.')
+ ;(life.nookCases??={})[r.id]=structuredClone(v)
+ j.notice='Reading drawer saved'
+ if(nookCaseReady(v)&&!life.jobs.includes('nookCase')){
+  life.jobs.push('nookCase');save.seeds++;save.loom.dye++
+  j.notice='Pocket worlds · 1 seed and 1 dye'
+ }
+ persist()
+ if(!storage)j.notice='Storage unavailable · Kept for this visit'
+ stopNook(j)
+}
+// Keep the disc, including its knurled rim, within the four brass
+// strips. The six millimetre gap allows two rims to be lifted apart.
+function nookBlock(v,index,p){
+ if(Math.abs(p.x)+p.size/2>269||Math.abs(p.y)+p.size/2>215)return 'At the binding · Move towards the centre or reduce the diameter.'
+ const other=v.pieces.findIndex((q,i)=>q&&i!==index&&Math.hypot(p.x-q.x,p.y-q.y)<(p.size+q.size)/2+6)
+ if(other>=0)return 'Medal '+(other+1)+' needs space · Move it or reduce the diameter.'
+ return ''
+}
+function nookSpace(v,slot,source){
+ for(const size of [148,116,90])for(const y of [0,-108,108,-165,165])for(const x of [105,-105,0,197,-197]){
+  const p={x,y,size,turn:0,title:'',source}
+  if(!nookBlock(v,slot,p))return p
+ }
+}
+function nookRemember(j,old=j.v){
+ j.past.push({v:structuredClone(old),slot:j.slot})
+ if(j.past.length>48)j.past.shift()
+ $('#nookUndo').disabled=false
+}
+function nookHint(j,text){
+ const el=$('#nookHint')
+ if(el)el.textContent=text||(life.jobs.includes('nookCase')?'Drag a medal to move it. Originals stay in your collection.':nookCaseReady(j.v)?'Save to earn one seed and one dye.':'Pair a surveyed world with a pressed flower to earn a seed and dye.')
+}
+function nookMove(j,x,y,size){
+ const p=j.v.pieces[j.slot],a=p.x,b=p.y,d=p.size
+ const steps=Math.max(1,Math.ceil(Math.max(Math.abs(x-a),Math.abs(y-b),Math.abs(size-d))))
+ let error=''
+ for(let k=1;k<=steps;k++){
+  const trial={x:Math.round(a+(x-a)*k/steps),y:Math.round(b+(y-b)*k/steps),size:Math.round(d+(size-d)*k/steps)}
+  error=nookBlock(j.v,j.slot,trial)
+  if(error)break
+  Object.assign(p,trial)
+ }
+ for(const key of ['x','y','size']){
+  const el=$('#nookTools [data-prop="'+key+'"]')
+  if(el){el.value=p[key];el.previousElementSibling.textContent=p[key]+' mm'}
+ }
+ layNook(j);nookHint(j,error)
+}
+
+function nookSelect(j,i){
+ if(!j.edit||j.drag)return
+ j.slot=i;j.hardware=false
+ if(!j.v.pieces[i])j.detail=false
+ nookPanel(j)
+}
+function nookPointer(j,e,phase){
+ if(!j.edit||j.hardware||j.detail||j.zoom>.01||j.front>.01)return
+ const d=j.drag
+ if(d&&e.pointerId!==d.id)return
+ if(phase==='cancel'||phase==='up'){
+  if(!d)return
+  j.drag=null
+  const p=j.v.pieces[j.slot],old=d.before.pieces[j.slot]
+  if(phase==='cancel'){j.v=d.before;layNook(j);nookPanel(j)}
+  else if(old.x!==p.x||old.y!==p.y)nookRemember(j,d.before)
+  return
+ }
+ aimRefit(e)
+ const bed=j.r.bed
+ const at=picker.ray.intersectPlane(new T.Plane(V(0,1,0),-bed.getWorldPosition(V()).y-.014),V())
+ if(!at)return
+ bed.worldToLocal(at)
+ const x=-1000*at.x,y=-1000*at.z
+ if(phase==='down'&&!d){
+  const i=j.v.pieces.findIndex(p=>p&&Math.hypot(x-p.x,y-p.y)<=p.size/2)
+  if(i<0)return
+  nookSelect(j,i)
+  j.drag={id:e.pointerId,before:structuredClone(j.v),x,y}
+  $('#view').setPointerCapture(e.pointerId)
+ }else if(d){
+  const p=d.before.pieces[j.slot]
+  nookMove(j,clamp(Math.round(p.x+x-d.x),-269,269),clamp(Math.round(p.y+y-d.y),-215,215),p.size)
+ }
+}
+function nookPanel(j){
+ const {v,r,slot}=j,p=v.pieces[slot]
+ const btn=(id,label,active=false,extra='')=>'<button type="button" data-nook="'+id+'" class="'+(active?'primary':'sub')+'" '+extra+'>'+label+'</button>'
+ const sources=[301,399].map(id=>({kind:'edition',id}))
+ for(const id of save.finds)if(byId.has(id))sources.push({kind:'survey',id})
+ for(const bloom of paperFlowers({}))sources.push({kind:'press',bloom})
+ if(p&&!sources.some(s=>JSON.stringify(p.source)===JSON.stringify(s)))sources.push(p.source)
+ const options=sources.map((s,i)=>{
+  const label=s.bloom?flowerLabel(s.bloom):(s.kind==='edition'?'Library · ':'Survey · ')+byId.get(s.id).name
+  return '<option value="'+i+'" '+(p&&JSON.stringify(p.source)===JSON.stringify(s)?'selected':'')+'>'+esc(label)+'</option>'
+ }).join('')
+ const colour=(key,label)=>'<label>'+label+'<input aria-label="'+label+'" data-nook-colour="'+key+'" type="color" value="'+v[key]+'"></label>'
+ const dial=(id,name,a,b)=>finishDial(id,name,a,b,1,p[id],1,id==='turn'?'°':' mm')
+ const scroll=$('#nookTools')?.scrollTop||0
+ const title=r.id==='lamp'?'Lamp drawer':'Journal drawer'
+ card(title,
+  '<div class="refitNav">'+btn('tray','Tray',!j.hardware&&!j.detail)+btn('detail','Inspect',j.detail,p?'':'disabled')+btn('pull','Pull',j.hardware)+'</div>'+
+  '<div class="refitBody" id="nookTools">'+(j.hardware?'':(
+  '<div class="refitNav">'+v.pieces.map((o,i)=>btn('piece'+i,(i+1)+(o?'':' +'),i===slot)).join('')+'</div>'+
+  '<label class="finishLine">Medal<select id="nookSource" aria-label="Medal"><option value="">'+(p?'Remove copy':'Choose a source')+'</option>'+options+'</select></label>'+
+  (p?'<label class="finishLine caseText">Title <input id="nookTitle" maxlength="18" aria-label="Title" value="'+esc(p.title).replaceAll('"','&quot;')+'"></label>'+
+  dial('size','Diameter',90,196)+dial('turn','Turn',-180,180)+
+  dial('x','Across',-269,269)+dial('y','Depth',-215,215):'')+
+  '<small>Drag medals on the tray. Select + to mount another copy.</small>'))+
+  '<div class="mercerTints">'+colour('lining','Lining')+colour('metal','Brass')+colour('leather','Grip')+'</div></div>'+
+  '<small id="nookHint" role="status"></small><div class="refitFoot">'+btn('undo','Undo',false,'id="nookUndo" '+(j.past.length?'':'disabled'))+
+  btn('cancel','Cancel')+btn('save','Save & close',true)+'</div>','bespoke paperDesk')
+ const close=home.querySelector('[data-a=cancel]')
+ close.removeAttribute('data-a');close.dataset.nook='cancel'
+ $('#nookTools').scrollTop=scroll
+ nookHint(j)
+ for(const b of home.querySelectorAll('[data-nook]'))b.onclick=()=>{
+  const key=b.dataset.nook
+  if(key==='cancel')return stopNook(j)
+  if(j.drag)return
+  if(key==='save')return storeNook(j)
+  if(key.startsWith('piece'))return nookSelect(j,Number(key.slice(5)))
+  if(key==='undo'){
+   const state=j.past.pop()
+   if(!state)return
+   Object.assign(j,state)
+   if(!j.v.pieces[j.slot])j.detail=false
+   layNook(j)
+  }else{j.hardware=key==='pull';j.detail=key==='detail'}
+  nookPanel(j)
+ }
+ if(!j.hardware)$('#nookSource').onchange=e=>{
+  if(j.drag)return
+  const source=sources[e.target.value]
+  const next=!source?null:p?{...p,source,title:''}:nookSpace(v,slot,source)
+  if(next===undefined){
+   e.target.value=''
+   return nookHint(j,'No space · Move a medal or reduce its diameter.')
+  }
+  nookRemember(j);v.pieces[slot]=next
+  if(!next)j.detail=false
+  layNook(j);nookPanel(j)
+ }
+ for(const input of home.querySelectorAll('#nookTools input')){
+  let started=false
+  input.oninput=()=>{
+   if(j.drag)return
+   if(!started){nookRemember(j);started=true}
+   const prop=input.dataset.prop
+   if(input.dataset.nookColour)v[input.dataset.nookColour]=input.value
+   else if(input.id==='nookTitle')p.title=input.value
+   else if(prop==='turn'){
+    p.turn=input.valueAsNumber;input.previousElementSibling.textContent=p.turn+'°'
+   }else{
+    const q={...p,[prop]:input.valueAsNumber}
+    return nookMove(j,q.x,q.y,q.size)
+   }
+   layNook(j);nookHint(j)
+  }
+  input.onchange=()=>{started=false}
+ }
 }
 
 // The library window faces local +Z. Rack x increases towards the
@@ -254769,7 +255156,7 @@ function poseExplorer(milling=null,dryer=null){
  const picking=drawing||rubbing||plucking||whisking||service||(job?.kind==='rugRun'||job?.kind==='coatCare'||job?.kind==='softFetch')&&job.hips||job?.kind==='carryApple'||quartering||handling
  const filtering=dryer||job?.kind==='filterCare'&&job.hips
  const brewing=pressingTap||(job?.kind==='supperLift'||job?.kind==='cards'||job?.kind==='espresso'||job?.kind==='oven'||job?.kind==='herb'||job?.kind==='canister'||job?.kind==='irrigation')&&job.hips
- const unpacking=(job?.kind==='pressSlide'||job?.kind==='sewingTray'||job?.kind==='flatfile'||job?.kind==='keepsake'||job?.kind==='blanketDrawer'||job?.kind==='coverBank'||job?.kind==='scarfDrawer'||job?.kind==='inkDrawer'||job?.kind==='swatchDrawer'||job?.kind==='cardDrawer'||job?.kind==='fobDrawer')&&job.hips
+ const unpacking=(job?.kind==='pressSlide'||job?.kind==='sewingTray'||job?.kind==='flatfile'||job?.kind==='keepsake'||job?.kind==='nookCase'||job?.kind==='blanketDrawer'||job?.kind==='coverBank'||job?.kind==='scarfDrawer'||job?.kind==='inkDrawer'||job?.kind==='swatchDrawer'||job?.kind==='cardDrawer'||job?.kind==='fobDrawer')&&job.hips
  const pouring=springKey||job?.kind==='portion',pulling=unpacking||job?.kind==='pantry'||job?.kind==='surveyTray',stirring=whisking||job?.kind==='simmer'
  if(unpacking||filtering||brewing||picking||pouring||stirring&&job.hips)e.pace=0
  const readingLamp=job?.kind==='lucent'&&!job.walking
@@ -255577,6 +255964,7 @@ function approachProp(item){
  if(a==='cabinetSpray')return openCabinetGarden()
  if(a==='pressSlide')return usePress()
  if(a==='flatfile')return startFile(item)
+ if(a==='nookCase')return openNook(item.root.userData.nook)
  if(a==='keepsake')return startKeepsake(item)
  if(a==='trimCase')return startTrimCase(item)
  if(a==='coverBank')return openCoverBank(g.userData.slot)
@@ -255890,6 +256278,7 @@ function stopUse(immediate=false){
  if(j.kind==='lucent')return lampClose(j,immediate)
  if(j.kind==='pressSlide')return stopPressSlide(j,immediate)
  if(j.kind==='flatfile')return stopFile(j,immediate)
+ if(j.kind==='nookCase')return stopNook(j,immediate)
  if(j.kind==='keepsake')return finishKeepsake(j,immediate)
  if(j.kind==='coverBank')return closeCoverBank(j,immediate)
  if(j.kind==='blanketDrawer')return stopBlankets(j,immediate)
@@ -256034,6 +256423,7 @@ function updateUse(dt){
  if(j.kind==='lucent')return lampMotion(j,dt)
  if(j.kind==='pressSlide')return stepPressSlide(j,dt)
  if(j.kind==='flatfile')return fileTick(j,dt)
+ if(j.kind==='nookCase')return tickNook(j,dt)
  if(j.kind==='keepsake')return keepTick(j,dt)
  if(j.kind==='coverBank')return coverBankTick(j,dt)
  if(j.kind==='blanketDrawer')return blanketTick(j,dt)
@@ -258714,6 +259104,11 @@ window.addEventListener('keydown',e=>{
    else if(!e.repeat&&e.target===document.body&&/^[1-4]$/.test(k))filePick(gesture,+k-1)
    return
   }
+  if(gesture.kind==='nookCase'&&gesture.edit){
+   if(k==='escape'){e.preventDefault();stopNook(gesture)}
+   else if(!e.repeat&&e.target===document.body&&/^[1-4]$/.test(k))nookSelect(gesture,+k-1)
+   return
+  }
   if(gesture.kind==='keepsake'&&gesture.edit){
    if(k==='escape'){e.preventDefault();finishKeepsake(gesture)}
    else if(!e.repeat&&e.target===document.body&&/^[123]$/.test(k))chooseKeep(gesture,+k-1)
@@ -258991,6 +259386,7 @@ $('#view').onpointerdown=e=>{
  if(!panel&&gesture?.kind==='lucent')return lampTouch(gesture,e,'down')
  if(!panel&&gesture?.kind==='pressSlide')return pickPressSlot(gesture,e)
  if(!panel&&gesture?.kind==='flatfile')return fileTouch(gesture,e,'down')
+ if(!panel&&gesture?.kind==='nookCase')return nookPointer(gesture,e,'down')
  if(!panel&&gesture?.kind==='keepsake')return pickKeep(gesture,e)
  if(!panel&&gesture?.kind==='coverBank')return pickCoverBank(gesture,e)
  if(!panel&&gesture?.kind==='blanketDrawer')return pickThrow(gesture,e)
@@ -259138,6 +259534,7 @@ $('#view').onpointerup=e=>{
  if(gesture?.kind==='lucent'&&gesture.drag)return lampTouch(gesture,e,'end')
  if(gesture?.kind==='flatfile'&&gesture.drag)return fileTouch(gesture,e,'end')
  if(gesture?.kind==='keepsake'&&gesture.slide)return dragKeep(gesture,e,true)
+ if(gesture?.kind==='nookCase'&&gesture.drag)return nookPointer(gesture,e,'up')
  if(bootEdit&&!panel)return bootPointer(e,'up')
  if(refit?.wheel)return trailBrush(e,'up')
  if(rollDraft?.detail)return sampleTouch(rollDraft,e,'end')
@@ -259274,6 +259671,7 @@ $('#view').onlostpointercapture=e=>{
  if(gesture?.kind==='lucent'&&gesture.drag)return lampTouch(gesture,e,'end')
  if(gesture?.kind==='flatfile'&&gesture.drag)return fileTouch(gesture,e,'end')
  if(gesture?.kind==='keepsake'&&gesture.slide)return dragKeep(gesture,e,true)
+ if(gesture?.kind==='nookCase'&&gesture.drag)return nookPointer(gesture,e,'cancel')
  if(bootEdit?.drag?.id===e.pointerId)bootEdit.drag=null
  if(bootEdit?.wiping?.id===e.pointerId)cancelRub()
  if(refit?.wheel)return trailBrush(e,'lost')
@@ -259384,6 +259782,7 @@ $('#view').onpointermove=e=>{
  if(folio?.pull)return pullLeaf(folio,e)
  if(gesture?.kind==='lucent'&&gesture.drag)return lampTouch(gesture,e,'move')
  if(gesture?.kind==='flatfile'&&gesture.drag)return fileTouch(gesture,e,'move')
+ if(gesture?.kind==='nookCase'&&gesture.drag)return nookPointer(gesture,e,'move')
  if(gesture?.kind==='keepsake'&&gesture.slide)return dragKeep(gesture,e)
  if(bootEdit&&!panel)return bootPointer(e,'move')
  if(refit?.wheel)return trailBrush(e,'move')
