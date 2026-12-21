@@ -1937,6 +1937,16 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.guideLight:has(#lightRail) .sub{padding:0 5px}
 #shop.guideLight:has(#lightRail) .refitFoot .primary{flex:1.7}
 #shop.guideLight:has(#lightRail) #fitNote{display:block;margin:6px 0;line-height:1.36}
+#shop.icePanel .iceFlowers{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:10px 2px}
+#shop.icePanel .iceFlowers small{font-size:12px}
+#shop.guideLight.icePanel .dial{grid-template-columns:54px 54px minmax(0,1fr);margin:6px 0}
+#shop.guideLight.icePanel .dial input{height:25px}
+#shop.guideLight.icePanel .dial output{white-space:nowrap}
+#shop.icePanel .iceFlowers [aria-pressed=true]::after{content:"";display:block;width:10px;height:5px;border:solid #102732;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg);filter:drop-shadow(0 1px 1px #fffd)}
+#shop.icePanel .iceFlowers button{width:30px;min-width:30px;flex:0 0 30px;height:30px;min-height:30px;padding:0;border-radius:50%;box-shadow:inset 0 0 0 1px #fff4,inset 0 -3px 6px #0002}
+#shop.icePanel .iceFlowers [aria-pressed=true]{outline:2px solid var(--mint);outline-offset:1px}
+#shop.icePanel .refitNav button{padding:0 4px}
+#shop.icePanel .refitFoot .primary{flex:1.6}
 #shop.guideLight .periods{margin:0 0 7px}
 #shop.guideLight #fitNote{min-height:33px}
 @media(max-height:680px),(max-width:700px){#shop.guideLight #guidePlan{max-height:88px}}
@@ -112125,7 +112135,7 @@ function homeProjects(){
    tip:!inks?'A mint harvest gives you your first colours.':!sofaCushion()?'Restore a loose cushion in Decorate.':'Drag across the cushion to make a new fold. Tap a crease to select it.',
    actions:[...(inks?[sofaCushion()?['Hand folds',edit(sofaCushion(),'handFoldJob')]:['Restore cushion',edit('centrePillow')]]:[]),['Window garden',()=>backHome('garden')]]},
   starBlinkProject(),
-  napProject(),
+  iceFernJob(edit),napProject(),
   {id:'quietCompany',name:'A familiar thread',place:'Sofa · Together',prize:'Tassel cuffs',
    path:'M3 4h18v10c-5 0-12-4-18 0zM6 14v6m4-7v5m4-5v6m4-5v7M6 6l3 2-3 2M14 8h4',
    text:'Brush your companion. Use a brushed colour for the binding thread or a tassel. Gather a fold, smooth both sides in Seat view, turn a corner or lift the hem. Save the throw, sit on the sofa and stroke your companion.',
@@ -193494,6 +193504,7 @@ function recordFinish(){
  // and return to the drawer on which this stroke or cover change was made.
  const pull=r.burnish&&r.id==='drawerMetal'?[r.pullIndex,structuredClone(r.parts.grip)]:null
  r.past.push([r.id,structuredClone(r.parts[r.id]),r.evening,r.floorTool&&[r.floorTool,selectedPlank().key],r.caseKey,pull,r.id==='shelfTrim'?r.plateIndex??0:null,r.id==='slats'&&inBoardView()?r.panel:null,r.id===cupID&&r.awayCup,r.id===bowlID?[r.stemSlot??2,r.bowlTab]:null])
+ if(r.guide==='ice')r.past.at(-1).iceSide=r.iceSide
  if(r.id==='kitchen:pull'&&r.burnish)r.past.at(-1).galleyRow=r.burnish.row
  if(herbarium.has(r.id))r.past.at(-1).floret=r.floret??0
  if(r.id===lunarWalkID)r.past.at(-1).walk={moonDay:r.moonDay,pickMoon:r.pickMoon,moonHint:r.moonHint,moonSource:null}
@@ -193965,6 +193976,7 @@ function refitPanel(){
  if(id==='blind'&&refit.rose)return rosePanel(btn)
  if(id==='blind'&&refit.guide==='enamel')return rimEnamelPanel(v,btn)
  if(id==='blind'&&refit.guide==='stripes')return stripePanel(v,btn)
+ if(id==='blind'&&refit.guide==='ice')return icePanel(btn)
  if(id==='blind'&&refit.guide==='shade')return shadePanel(btn)
  if(id==='blind'&&refit.guide==='planet')return planetMeterPanel(v,btn)
  if(id==='blind'&&refit.guide)return guidePanel(v,btn)
@@ -194202,6 +194214,7 @@ function refitCommand(el){
  if(refit?.damask)return el.dataset.cmd==='cancel'?leaveActivity():undefined
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
+ if(r.guide==='ice'&&r.iceDrag&&cmd!=='cancel')return
  if(r.trim?.tips&&r.trim.drag){
   r.trim.drag=null
   tieFringe(fittingsByName.get('throw').root,threadPlan(parts.throw))
@@ -194543,6 +194556,7 @@ function refitCommand(el){
  }
  if(isBunkRail(id)&&['railWide','railDrop','railHold','railHead'].includes(cmd)){refitView(cmd);refitPanel();return}
  if(cmd==='day'||cmd==='evening'){r.evening=cmd==='evening';lighting();if(isBunkRail(id)){drawCurtains(0);aftRailEye(r.view)}refitPanel();return}
+ if(id==='blind'&&cmd.startsWith('ice'))return iceCommand(cmd,el)
  if(id==='blind'&&cmd==='shadeSelf'){
   r.lightView=cmd;refitView(cmd);return refitPanel()
  }
@@ -194592,7 +194606,7 @@ function refitCommand(el){
   return refitPanel()
  }
  if(id==='blind'&&cmd==='guideBack'){
-  if(r.guide==='enamel'||r.view==='shadeSelf'){r.lightView=null;refitView('port')}
+  if(r.guide==='enamel'||r.guide==='ice'||r.view==='shadeSelf'){r.lightView=null;refitView('port')}
   r.guide=false;return refitPanel()
  }
  if(id==='blind'&&cmd==='guideReset'){
@@ -194707,7 +194721,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),curlPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),leafPrize(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),curlPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),icePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),leafPrize(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -194753,6 +194767,7 @@ function refitCommand(el){
   const step=past.pop()
   if(step.stay)[r.stayView,r.loomSide]=step.stay
   if(step.walk){Object.assign(r,step.walk);lunarWalkEye()}
+  if(step.iceSide!=null&&r.guide==='ice'){r.iceSide=step.iceSide;iceEye()}
   if(step.floret!=null)r.floret=step.floret
   if(step.basketIndex!=null)r.basketIndex=step.basketIndex
   if(step.rib!=null)r.rib=step.rib
@@ -195333,6 +195348,7 @@ function chooseFitting(e){
  refit.pick=null
 }
 function refitLens(camera){
+ if(refit?.guide==='ice'&&$('#shop.icePanel'))return iceLens(camera)
  const portrait=portraitSession()
  if(portrait){
   const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
@@ -216084,12 +216100,13 @@ function setBlind(style){
  pane.absorption.value=1-transmission
  pane.coating.value=coating/100
  fitHorizon(style)
+ dressFerns(style)
  lastGlint=-Infinity
 }
 function blindControls(v,btn,select){
  const tapes={'-1':'Bare cables'}
  for(const i of save.textiles.keys())tapes[i]='Handwoven · '+(i+1)
- return '<div class="refitNav">'+btn('roseOpen','Sun catcher')+btn('shadeOpen','Draw shade')+btn('basketOpen','Baskets')+'</div>'+finishDial('steps','Lower blind',0,blindSteps,1,v.steps,100/blindSteps,'%')+
+ return '<div class="refitNav">'+btn('roseOpen','Sun catcher')+btn('shadeOpen','Draw shade')+btn('basketOpen','Baskets')+'</div>'+btn('iceOpen','Ice ferns')+finishDial('steps','Lower blind',0,blindSteps,1,v.steps,100/blindSteps,'%')+
   finishDial('angle','Slat angle',-78,78,1,v.angle,1,'°')+
   finishDial('filter','Glass tint',0,85,1,v.filter,1,'%')+
   finishDial('coating','Glare reduction',0,100,1,v.coating,1,'%')+
@@ -216582,6 +216599,246 @@ function skylinePrize(){
  return 'Two horizons · +2 seeds'
 }
 
+// A removable etched film on the room face of the command window.
+// The two masters share one map. Move and shape their impressions in
+// metres, without rebuilding glass, flower meshes or the sky.
+function fernMaster(c,side,key){
+ const rand=seed(32919+key*721+side*1037),R=1024
+ c.save()
+ c.translate(side*R,0)
+ c.beginPath();c.rect(0,0,R,R);c.clip()
+ c.fillStyle='#000';c.fillRect(0,0,R,R)
+ c.translate(0,R/2)
+ // Red holds coverage, green and blue hold two facet directions.
+ // Preserve premultiplied weights when averaging subpixel needles.
+ function shard(x,y,a,len,half,light){
+  const dx=Math.cos(a),dy=Math.sin(a),b=.18+rand()*.36
+  const face=rand(),gain=light*(.61+.39*rand())
+  c.fillStyle='rgba(255,'+Math.round(255*face)+','+Math.round(255*(.5+.5*Math.sin(a*3)))+','+gain+')'
+  c.beginPath()
+  c.moveTo(x,y)
+  c.lineTo(x+b*len*dx-half*dy,y+b*len*dy+half*dx)
+  c.lineTo(x+len*dx,y+len*dy)
+  c.lineTo(x+.69*len*dx+half*dy,y+.69*len*dy-half*dx)
+  c.fill()
+ }
+ function frond(x,y,a,len,bend,level){
+  const steps=level===2?48:level===1?16:4
+  for(let i=0;i<steps;i++){
+   const f=i/steps,t=1-f
+   const h=len/steps*(.85+.30*rand()),w=(level===2?6:level===1?2.9:1.18)*(.25+.75*t)
+   a+=(bend+(rand()-.5)*.42)/steps
+   shard(x,y,a,h*1.65,w,.95)
+   for(let s=-1;s<=1;s+=2){
+    const a1=a+s*(.53+.36*rand()+.24*t)
+    const l=len*(level===2?.19:.32)*Math.pow(t,.66)*(.42+.63*rand())*(.8+.24*Math.sin(f*11))
+    if(level&&l>12&&rand()<.44)frond(x,y,a1,l,bend*.43,level-1)
+    else shard(x,y,a1,l,(1+2*rand())*Math.min(1,l/9),.87)
+    if(rand()<.65)shard(x+s*w,y+s*w,a1,l*.67,.5+rand(),.66)
+   }
+   x+=Math.cos(a)*h;y+=Math.sin(a)*h
+  }
+ }
+ for(let i=-2;i<=2;i++){
+  const l=i===0?890:Math.abs(i)===1?570+rand()*130:295+rand()*160
+  frond(-10,i*11,i*.34+(rand()-.5)*.13,l,(rand()-.5)*.45,2)
+ }
+ // Finer crystals interlock along the cold edge of the pane.
+ for(let i=0;i<126;i++){
+  const y=rand()*800-400
+  frond(-5,y,(rand()-.5)*1.56,24+Math.pow(rand(),2)*148*(1-Math.abs(y)/500),.1,1)
+ }
+ for(let j=0;j<1750;j++){
+  const x=rand()**2*763
+  shard(x,(rand()-.5)*(925-x)*rand(),rand()*pi,1+rand()*6,.4+rand(),.68)
+ }
+ c.restore()
+}
+function fernUniforms(){
+ return {fernMap:{value:null},fernShape:{value:[new T.Vector4(0,1,0,0),new T.Vector4(0,1,0,0)]},
+  fernLight:{value:[new T.Color(),new T.Color()]}}
+}
+function dressFerns(blind){
+ const u=panes.get('')?.material.uniforms
+ if(!u)return
+ const map=u.fernMap
+ for(const side of [0,1]){
+  const f=blind?.ferns?.[side],shape=u.fernShape.value[side]
+  if(!f){shape.w=0;continue}
+  if(!map.value){
+   map.ctx=canvas(2048,1024)
+   map.value=new T.CanvasTexture(map.ctx.canvas)
+   map.keys=[]
+  }
+  if(map.keys[side]!==f.grain){
+   fernMaster(map.ctx,side,f.grain)
+   map.keys[side]=f.grain
+   map.value.needsUpdate=true
+  }
+  shape.set(f.height*.01,f.reach*.01,f.sweep*.01,f.frost*.01)
+  u.fernLight.value[side].set(f.ink).lerp(new T.Color(0xe4f1ff),.26)
+   .multiplyScalar(cabinEvening()?.31:.64)
+ }
+}
+const fernShader=`
+ uniform sampler2D fernMap;
+ uniform vec4 fernShape[2];
+ uniform vec3 fernLight[2];
+ void etchFern(inout vec3 rgb,inout float alpha,vec2 pos,vec3 eye,vec3 room,float seal){
+  int side=pos.x>0.?1:0;
+  vec4 cut=fernShape[side];
+  vec2 st=vec2(2.375-abs(pos.x),pos.y-cut.x)/cut.y;
+  st.y+=.5-st.x*cut.z;
+  vec2 uv=vec2(.5*(st.x+float(side)),st.y);
+  vec2 dx=dFdx(uv),dy=dFdy(uv);
+  if(cut.w<=0.||min(st.x,st.y)<0.||max(st.x,st.y)>1.)return;
+  vec3 parts=textureGrad(fernMap,uv,dx,dy).rgb;
+  float edge=smoothstep(0.,.022,st.x)*(1.-smoothstep(.915,.997,st.x))*
+    (1.-smoothstep(.438,.497,abs(st.y-.5)));
+  float a=parts.x*cut.w*edge*(1.-seal);
+  vec2 face=parts.yz/max(.002,parts.x)-.5;
+  float gleam=pow(max(0.,1.-abs(dot(eye.xy+face,vec2(.89,.67))-.23)),38.);
+  vec3 crystal=fernLight[side]*(.77+face.x*.42)+.12*room+(.14+fernLight[side])*.82*gleam;
+  float opacity=mix(alpha,1.,a);
+  rgb=mix(rgb*alpha,crystal,a)/opacity;
+  alpha=opacity;
+ }`
+
+// Film is physical, so the same piece stays in place in both light settings.
+function iceFernJob(edit){
+ return {id:'iceFerns',name:'Ice ferns',place:'Forward window · Glass',prize:'1 seed + 1 dye',
+  path:'M3 21L21 3M5 9v10h10M10 5v9h9M15 3v6h6M3 15h2m4 4v2',
+  text:'Harvest the window garden. Tint a frosted fern with a pressed flower and fit it to the glass. Save the design to earn a seed and a dye.',
+  tip:'The film catches light without changing the sky. Drag on the glass to shape it. Fit either edge or make a pair. Your pressing stays in the collection.',
+  actions:[['Etch a fern',edit('blind','iceOpen')],['Window garden',()=>backHome('garden')]]}
+}
+function iceFernReady(blind){
+ return Object.values(blind?.ferns||{}).some(f=>f.bloom&&f.ink===f.bloom.tint&&f.frost>0)
+}
+function icePrize(){
+ if(life.jobs.includes('iceFerns')||!iceFernReady(save.interiors?.blind))return ''
+ life.jobs.push('iceFerns');save.seeds++;save.loom.dye++
+ return 'Ice ferns · +1 seed and 1 dye'
+}
+function icePlan(){
+ return refit.parts.blind?.ferns?.[refit.iceSide]
+}
+function iceUpdate(patch){
+ const r=refit,b=r.parts.blind??={},pair=b.ferns??={}
+ if(patch)pair[r.iceSide]={...(icePlan()||{height:166,reach:82,sweep:23,frost:78,ink:'#bddfed',grain:19}),...patch}
+ else{
+  delete pair[r.iceSide]
+  if(!Object.keys(pair).length)delete b.ferns
+ }
+ dressFerns(b)
+}
+function iceEye(){
+ const sign=refit.iceSide?1:-1
+ standAt(refit.iceWide?0:1.06*sign,1.61,refit.iceWide?.51:-2.69,0,0)
+}
+function iceLens(camera){
+ const wide=refit.iceWide,sign=refit.iceSide?1:-1
+ const b=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const w=Math.max(120,phone?innerWidth:b.left),h=Math.max(112,(phone?b.top:innerHeight)-95)
+ const unit=Math.max((wide?5.65:1.53)/w,(wide?3.1:2.05)/h)
+ const x=wide?0:sign*1.93,y=wide?1.73:1.85
+ const d=cabinEye.position.z+4.468
+ camera.fov=360/pi*Math.atan(innerHeight*unit/(2*d))
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2+(x-cabinEye.position.x)/unit,
+  (innerHeight-h)/2-95+(cabinEye.position.y-y)/unit,innerWidth,innerHeight)
+}
+function iceCommand(cmd,el){
+ const r=refit
+ if(cmd==='iceOpen'){
+  r.guide='ice';r.iceSide=0;r.iceWide=false;r.lightView=null
+  refitView('port')
+ }else if(cmd==='iceSide')r.iceSide=+el.dataset.side
+ else if(cmd==='iceLens')r.iceWide=!r.iceWide
+ else{
+  recordFinish()
+  if(cmd==='iceFlower'){
+   const bloom=save.pressings[+el.dataset.bloom]
+   iceUpdate({bloom:structuredClone(bloom),ink:bloom.tint})
+  }else if(cmd==='iceDrop')iceUpdate(null)
+  else if(cmd==='iceSeed')iceUpdate({grain:(icePlan().grain+37)%65536})
+  else if(cmd==='iceAdd')iceUpdate({})
+ }
+ iceEye();refitPanel()
+}
+function iceHint(){
+ const done=life.jobs.includes('iceFerns')
+ $('#fitNote').textContent=done?'Ice ferns complete · The film stays in both lights.':iceFernReady(refit.parts.blind)?'Save for a seed and a dye.':save.pressings?.length?'Choose a petal colour to earn a seed and a dye.':'Harvest the window garden for petal colours.'
+}
+function icePanel(btn){
+ const r=refit,f=icePlan(),chosen=v=>'aria-pressed="'+v+'"'
+ const side=(i,s)=>btn('iceSide',s,'sub','data-side="'+i+'" '+chosen(r.iceSide===i))
+ const flowers=(save.pressings||[]).map((b,i)=>btn('iceFlower','','sub','data-bloom="'+i+'" '+chosen(sameFlower(f?.bloom,b))+
+  ' aria-label="'+esc(flowerLabel(b))+'" style="background:'+b.tint+'"')).join('')
+ card('Ice ferns',
+  '<div class="refitNav">'+btn('guideBack','‹ Blind')+btn('day','Day','sub',chosen(!cabinEvening()))+btn('evening','Evening','sub',chosen(cabinEvening()))+'</div>'+
+  '<div class="refitBody"><div class="refitNav">'+side(0,'Left')+side(1,'Right')+btn('iceLens',r.iceWide?'Detail':'Whole pane')+'</div>'+
+  (f?'<small>Drag on the glass to change height and reach.</small>'+
+   finishDial('height','Height',141,231,1,f.height,1,' cm')+
+   finishDial('reach','Reach',24,98,1,f.reach,1,' cm')+
+   finishDial('sweep','Sweep',-42,42,1,f.sweep,1,'%')+
+   finishDial('frost','Frost',12,100,1,f.frost,1,'%')+
+   '<div class="finishLine"><label>Film <input type="color" id="iceInk" value="'+f.ink+'"></label>'+btn('iceSeed','New grain')+btn('iceDrop','Remove')+'</div>':
+   '<p>Add a removable frost film along this edge. The middle of the window stays clear.</p>'+btn('iceAdd','Add fern','primary'))+
+  (flowers?'<div class="iceFlowers" role="group" aria-label="Pressed flowers"><small>Petal colours</small>'+flowers+'</div>':'')+
+  '<small id="fitNote" role="status"></small></div><div class="refitFoot">'+btn('cancel','Cancel')+
+  btn('undo','Undo','sub','id="undoFinish" '+(r.past.length?'':'disabled'))+btn('save','Save design'+oilCost(r.parts),'primary')+'</div>','bespoke guideLight icePanel')
+ iceHint()
+ for(const el of $('#shop').querySelectorAll('input')){
+  let active=false
+  el.oninput=()=>{
+   if(!active){recordFinish();active=true}
+   if(el.dataset.prop){
+    iceUpdate({[el.dataset.prop]:+el.value})
+    el.previousElementSibling.value=el.value+el.dataset.unit
+   }else{
+    iceUpdate({ink:el.value,bloom:null})
+    for(const b of $('#shop').querySelectorAll('[data-bloom]'))b.setAttribute('aria-pressed','false')
+   }
+   iceHint()
+  }
+  el.onchange=el.onblur=()=>{active=false}
+ }
+}
+function iceDrag(e,phase){
+ const r=refit,f=icePlan()
+ if(phase==='lost'||phase==='up'){
+  if(r.iceDrag?.id!==e.pointerId)return
+  const d=r.iceDrag
+  delete r.iceDrag
+  if(phase==='lost'&&d.started){
+   refitCommand({dataset:{cmd:'undo'}})
+   if($('#fitNote'))$('#fitNote').textContent='Drag cancelled. Previous shape restored.'
+  }
+  return
+ }
+ if(!f||phase==='down'&&(e.button!==0||r.iceDrag)||phase==='move'&&r.iceDrag?.id!==e.pointerId)return
+ const ray=new T.Raycaster()
+ ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
+ const p=ray.ray.intersectPlane(new T.Plane(V(0,0,1),4.468),V())
+ if(!p)return
+ if(phase==='down'){
+  if(Math.abs(p.x)>2.48||p.y<.68||p.y>3.04||(p.x>0)!==!!r.iceSide)return
+  r.iceDrag={id:e.pointerId,x:p.x,y:p.y,reach:f.reach,height:f.height}
+  e.currentTarget.setPointerCapture(e.pointerId)
+  return
+ }
+ const d=r.iceDrag
+ const reach=clamp(Math.round(d.reach+(p.x-d.x)*(r.iceSide?-100:100)),24,98)
+ const height=clamp(Math.round(d.height+(p.y-d.y)*100),141,231)
+ if(reach===f.reach&&height===f.height)return
+ if(!d.started){recordFinish();d.started=true}
+ iceUpdate({reach,height})
+ for(const k of ['height','reach']){
+  const el=$('#shop [data-prop="'+k+'"]')
+  el.value=icePlan()[k];el.previousElementSibling.value=el.value+' cm'
+ }
+}
+
 // One continuous rail along the inside header. The centre and diameter
 // limits keep the whole rose ahead of the blind, above the flower heads
 // and within the straight run, even with the slats fully extended.
@@ -216814,7 +217071,7 @@ function paneGlass(root,x,y,z,w,h,id){
  // entire mip block on the pane. The main cabin keeps its HDR target.
  reflected??=wideGlass=paneTarget(448,224)
  const m=cabinShader({
-  uniforms:{viewOutside:portSample.glass,horizonFilm:{value:horizonFilm},...(id==='kitchen'?{dewLens:{value:new T.Vector4(0,0,1,0)},dewTint:{value:new T.Color()},heated:{value:null},beads:{value:null}}:{}),frit:{value:new T.Vector4()},ink:{value:new T.Color()},printMap:{value:null},art:{value:new T.Vector3()},
+  uniforms:{...(!id?fernUniforms():{}),viewOutside:portSample.glass,horizonFilm:{value:horizonFilm},...(id==='kitchen'?{dewLens:{value:new T.Vector4(0,0,1,0)},dewTint:{value:new T.Color()},heated:{value:null},beads:{value:null}}:{}),frit:{value:new T.Vector4()},ink:{value:new T.Color()},printMap:{value:null},art:{value:new T.Vector3()},
    portraitCrop:{value:new T.Vector4(1,1,0,0)},portrait:{value:null},portraitDepth:{value:null},returnRange:{value:12},opposite:{value:new T.Vector4()},farMetal:{value:new T.Vector4()},hasSprig:{value:0},
    silver:{value:new T.Vector4(0,0,0,0)},foil:{value:new T.Color()},sprig:{value:null},
    roomDepth:{value:reflected.depthTexture},paneScale:{value:1},parallax:{value:new T.Vector3()},depthRange:{value:new T.Vector2()},
@@ -216825,6 +217082,7 @@ function paneGlass(root,x,y,z,w,h,id){
    ray=cameraPosition-p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
   fragmentShader:`varying vec2 st;varying vec3 ray;
    ${horizonShader}
+   ${!id?fernShader:''}
    uniform sampler2D printMap;
    uniform sampler2D portrait,portraitDepth;
    uniform vec4 portraitCrop;
@@ -217012,6 +217270,7 @@ function paneGlass(root,x,y,z,w,h,id){
      float opacity=mix(alpha,1.,seal);
      rgb=mix(rgb*alpha,vec3(.007,.013,.018)+.036*room,seal)/opacity;
      alpha=opacity;
+     ${!id?'etchFern(rgb,alpha,metresOnPane,incident,room,seal);':''}
     }
     if(frit.y>0.){
      vec2 edgeInk=edgePrint();
@@ -217658,9 +217917,17 @@ function reflectedActor(m){
  }
  return false
 }
+// The command doorway exists even when the player owns no wing rooms.
+// Test its silhouette from the virtual eye, independently of which
+// additional bays are visible. Preserve the whole reveal at the jamb.
+function commandExit(cam){
+ const q=cam.position
+ if(reflected!==commandGlass||Math.abs(q.x)>=3.38||q.y<.08||q.y>3.46)return
+ return doorCone(q,0,foreDoor,1,2.06,3)
+}
 function collectGlass(cam,across,patch,farGlass){
  const hidden=hatchSight(cam),jamb=!across&&Math.abs(cabinEye.position.x)<3.38&&beyondJamb(cam,true)
- const exit=jamb&&doorCone(cam.position,0,foreDoor,1,2.06,3)
+ const exit=jamb?doorCone(cam.position,0,foreDoor,1,2.06,3):commandExit(cam)
  const q=cam.position,axis=across?'x':'z'
  const focus=Math.max(reflected.width*cam.projectionMatrix.elements[0],
   reflected.height*cam.projectionMatrix.elements[5])*.5
@@ -257242,6 +257509,7 @@ $('#view').onpointerdown=e=>{
  if(refit?.view==='fieldPen'&&!panel)return penTouch(e,'down')
  if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'down')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'down')
+ if(refit?.guide==='ice'&&!panel)return iceDrag(e,'down')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'down')
  if(brushEdit?.view==='lace'&&!panel)return touchGrip(e)
  if(refit?.damask&&!panel)return damaskDrag(e,'down')
@@ -257426,6 +257694,7 @@ $('#view').onpointerup=e=>{
  if(refit?.view==='fieldPen'&&!panel)return penTouch(e,'up')
  if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'up')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'up')
+ if(refit?.guide==='ice'&&!panel)return iceDrag(e,'up')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'up')
  if(refit?.damask&&!panel)return damaskDrag(e,'up')
  if(keySong)return
@@ -257558,6 +257827,7 @@ $('#view').onlostpointercapture=e=>{
  if(refit?.view==='fieldPen'&&!panel)return penTouch(e,'lost')
  if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'lost')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'lost')
+ if(refit?.guide==='ice'&&!panel)return iceDrag(e,'lost')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'lost')
  if(refit?.damask&&!panel)return damaskDrag(e,'lost')
  if(refit?.pieces)return refit.pieces.release(e)
@@ -257664,6 +257934,7 @@ $('#view').onpointermove=e=>{
  if(refit?.view==='fieldPen'&&!panel)return penTouch(e,'move')
  if(refit?.view==='sprays'&&!panel)return sprayTouch(e,'move')
  if(refit?.view==='sorrel'&&!panel)return sorrelTouch(e,'move')
+ if(refit?.guide==='ice'&&!panel)return iceDrag(e,'move')
  if(refit?.view==='postRail'&&!panel)return postDrag(e,'move')
  if(refit?.damask&&!panel)return damaskDrag(e,'move')
  if(refit?.pieces&&!panel)return refit.pieces.point(e,false)

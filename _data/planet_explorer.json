@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "54ccb70f0cb0503aa2a5c29b1a9f96a1cd3cf22e9da74a5ee80b14a6cedf04b4",
+    "title": "Ice ferns",
+    "note": "Press a flower from the window garden and use its colour to etch a fern on the glass. Shape each edge separately, change the grain and watch the crystals catch the light. The centre stays clear for stargazing.",
+    "tip": "Open Missions → Cabin jobs → Ice ferns. Harvest in Window garden, then choose Etch a fern. Tap a petal colour and drag on the glass to shape the film. Save your first flower-tinted design for a seed and a dye.",
+    "alt": "A peach-coloured fern on the edge of the forward glass catches the light beside Saturn’s rings. The editor offers petal colours, height, reach, sweep and frost.",
+    "date": "2026-12-21",
+    "build": "54ccb70f0cb0",
+    "number": 401,
+    "mb": 51.3,
+    "image": "54ccb70f0cb0.jpg"
+  },
+  {
     "sha256": "543b6fe1bf28a5ad882172ccc2affd00f23d20347089f4ef363fbf55e096b8f0",
     "title": "A lighter step",
     "note": "Auto scale can soften the view while you walk or turn, then bring the cabin back into focus when you stop. The ship also skips unseen patches of the Milky Way and reuses shadows from fittings that stay put.",
