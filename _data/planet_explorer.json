@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "9eb55ebefc317d56b80e90415c84f03b9c38391ff4138371caa0947969924576",
+    "title": "First light café",
+    "note": "Catch the cabin lights in the glass over your favourite photograph. Drag to look from another angle, tint the reflection or soften it until the stars show through. Compare puts bare paper and glass side by side. Frame a photo beside a cup and serve fresh coffee for a seed and two dyes.",
+    "tip": "Open Missions → Cabin jobs → First light café. Keep a sky photo, open Glass and change the reflection, tint or diffusion. Confirm the table, then match a recipe and draw with milk in Coffee bar. A new table costs 50 CR.",
+    "alt": "Saturn in a timber frame. The table rim and a cabin light reflect in warm glass beside controls for tint, diffusion and viewing angle.",
+    "date": "2026-12-21",
+    "build": "9eb55ebefc31",
+    "number": 348,
+    "mb": 50.1,
+    "image": "9eb55ebefc31.jpg"
+  },
+  {
     "sha256": "18c8ef1195d7d3a2088a39481ba93a137957e83149ab55ef2d939f53381b69d6",
     "title": "A familiar sight",
     "note": "Choose a photograph to greet you when you board Aster. Wrap the mount in cloth from your loom, drag the pattern into place and add a caption. Your side table and boarding screen share the same print and crop. The loading screen also shows elapsed time and lighting progress.",
