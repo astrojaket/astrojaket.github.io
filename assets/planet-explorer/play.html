@@ -985,6 +985,9 @@ nav svg{width:21px;height:21px}
 #shop.milkEtch .refitNav [aria-pressed=true]{background:#245051;border-color:#7cd8c7;color:#e2fff7}
 #shop.milkEtch #foamNote{display:block;min-height:2.9em;line-height:1.4}
 #shop.milkEtch .refitBody{display:grid;gap:8px}
+#shop.piece .pieceWalk:has([data-piece=nearby]:not([hidden])):has([data-piece=walkPreview]:not([hidden])){grid-template-columns:1fr 1fr}
+.pieceWalk:has([data-piece=nearby]:not([hidden])):has([data-piece=walkPreview]:not([hidden])) #pieceHint{grid-column:1/-1;min-height:16px}
+#shop.piece .pieceWalk [data-piece=nearby]{background:#7fe5cf22}
 .pieceWalk{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
 #shop.piece .pieceWalk button{min-height:35px;padding:0 10px;font-size:12px;color:var(--mint);border:1px solid #8ddcca55}
 #pieceHint{color:#bbcec9;font-size:12px;min-height:32px;line-height:16px}
@@ -2581,7 +2584,8 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.pairStudio.turning .footTints{display:flex;gap:9px;margin-block:4px}
 #shop.pairStudio.turning .footTints label{flex:1 1 auto;font-size:12px;gap:3px;color:#e2e7e2}
 #shop.pairStudio.turning input[type=color]{width:32px;height:31px;padding:2px}
-#shop.pairStudio.turning .pipingDyes button[aria-pressed=true]{outline:2px solid #fff}
+#shop.pairStudio [data-corner][hidden]{display:none}
+#shop.pairStudio .pipingDyes button[aria-pressed=true]{outline:2px solid #fff}
 #shop.pairStudio .refitFoot{display:flex;gap:7px}
 #shop.studStudio .refitNav small{align-self:center;white-space:nowrap}
 #shop.studStudio .foldTones input{width:40px;height:30px}
@@ -4670,7 +4674,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">50.9 MB</small>
+ <small id="launchSize">51.0 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -4706,7 +4710,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 50.9 MB'
+   size.textContent=pc+'% of 51.0 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -110710,6 +110714,7 @@ function homeProjects(){
   ownPlaceJob(),
   softNestJob(),
   sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),pocketJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),frostJob(edit),glazingJob(edit),sequenceJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),receiverJob(edit),sheafJob(edit),osierJob(edit),ridgeJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
+  bedsideBloomsJob(),
   measureJob(),
   windingJob(),
   makersJob(edit),
@@ -112029,6 +112034,104 @@ function findPlace(o,areas=pads(o.room),accept=null,pieces=life.furniture){
  }
  return false
 }
+
+// A fit stays on the chosen mount, at the chosen size and heading.
+// Each separating edge cuts a half-plane of safe furniture centres.
+// Clip the unplaced part of the mount, carrying the clear polygons
+// forward to the next neighbour. This also finds slivers between two
+// rotated pieces that can fall entirely between Find space samples.
+function nearbyFits(o,pieces=life.furniture,mount=null){
+ const padsHere=pads(o.room)
+ const dist=([a,b,c,d])=>Math.hypot(o.x-clamp(o.x,a,b),o.z-clamp(o.z,c,d))
+ const area=mount||padsHere.reduce((a,b)=>dist(a)<=dist(b)?a:b)
+ const f=shapeOf(o),[x,X,z,Z]=padBounds(f,area,o)
+ if(x>X||z>Z||(!mount&&x*o.x<0))return []
+ let free=[[[x,z],[X,z],[X,Z],[x,Z]]]
+ function split(poly,n,m,k){
+  const yes=[],no=[]
+  let prev=poly.at(-1),a=prev[0]*n+prev[1]*m-k
+  for(const p of poly){
+   const b=p[0]*n+p[1]*m-k
+   if(a*b<0){
+    const t=a/(a-b),meet=[prev[0]+t*(p[0]-prev[0]),prev[1]+t*(p[1]-prev[1])]
+    yes.push(meet);no.push(meet)
+   }
+   if(b>=0)yes.push(p)
+   if(b<=0)no.push(p)
+   prev=p;a=b
+  }
+  return [yes,no]
+ }
+ for(const q of pieces){
+  if(q.room!==o.room||q.id===o.id)continue
+  const g=shapeOf(q)
+  if(q.x+g.right<area[0]||q.x+g.left>area[1]||q.z+g.back<area[2]||q.z+g.front>area[3])continue
+  const planes=[]
+  function edges(a,b,sign){
+   for(let i=0;i<a.length;i++){
+    const [u,v]=a[i],[r,s]=a[(i+1)%a.length]
+    const nx=s-v,nz=u-r,h=Math.hypot(nx,nz)
+    if(!h)continue
+    let support=Infinity
+    for(const [px,pz] of b)support=Math.min(support,(px-u)*nx+(pz-v)*nz)
+    const n=sign*nx/h,m=sign*nz/h
+    planes.push([n,m,n*q.x+m*q.z+pieceGap+.0001-support/h])
+   }
+  }
+  edges(g.points,f.points,1);edges(f.points,g.points,-1)
+  const next=[]
+  for(let poly of free){
+   const first=next.length,original=poly
+   for(const plane of planes){
+    const [yes,no]=split(poly,...plane)
+    if(yes.length)next.push(yes)
+    if(!no.length){
+     // No blocked interior. Keep the polygon intact.
+     next.length=first;next.push(original);break
+    }
+    poly=no
+   }
+  }
+  free=next
+  if(!free.length)return []
+ }
+ const options=[]
+ function offer(u,v){
+  const p={x:clamp(u,x,X),z:clamp(v,z,Z)}
+  const d=Math.hypot(p.x-o.x,p.z-o.z)
+  if(d>.0001)options.push({...p,d})
+ }
+ for(const poly of free){
+  let a=poly.at(-1)
+  for(const b of poly){
+   const u=b[0]-a[0],v=b[1]-a[1]
+   const t=clamp(((o.x-a[0])*u+(o.z-a[1])*v)/(u*u+v*v||1),0,1)
+   offer(a[0]+t*u,a[1]+t*v);offer(...b)
+   a=b
+  }
+ }
+ const result=[]
+ function check(){
+  options.sort((a,b)=>a.d-b.d)
+  for(const p of options){
+   if(result.some(r=>Math.hypot(p.x-r.x,p.z-r.z)<.139))continue
+   // Also enforce service access, reading lanes, pet jumps and drawers.
+   if(obstruction({...o,x:p.x,z:p.z},pieces))continue
+   result.push(p)
+   if(result.length===4)break
+  }
+ }
+ check()
+ if(!result.length){
+  // A service lane can cut through a free polygon without touching
+  // its outer edges. Look inside the mount before suggesting a move.
+  options.length=0
+  for(let i=0;i<=14;i++)for(let j=0;j<=14;j++)offer(x+i*(X-x)/14,z+j*(Z-z)/14)
+  check()
+ }
+ return result
+}
+
 function snapMount(o){
  const f=shapeOf(o)
  for(const area of pads(o.room)){
@@ -117608,7 +117711,7 @@ function trailEditor(o,g,remember,paint,refresh){
 
 // Aster floor planters. Keep the five trained stems inside the permanent
 // rim in plan. Only the static leaves and pot determine placement.
-let bowerStock
+let bowerStock,bowerContact
 const isBower=o=>o.kind==='plant'||o.kind==='mars'
 const stalkScale=1.26
 const bowerBase=.321
@@ -117639,6 +117742,15 @@ function makeBower(g,c,o){
  for(const [key,m] of [['lip',lip],['catch',metal],['bead',lip],['tray',tray],['foot',tray],['wire',metal],['pad',mat(0x342a24,.8)]])
   part(g,stock[key],m,0,0,0)
  shadow(g,0,.001,0,.733,.733,1)
+ // Contact at the 166 mm rubber foot, falling away beneath the drip tray.
+ const contact=shadow(g,0,.0016,0,.404,.404,1)
+ if(!bowerContact){
+  const disk=canvas(128),fall=disk.createRadialGradient(64,64,51,64,64,64)
+  fall.addColorStop(0,'white');fall.addColorStop(.45,'rgba(255,255,255,.29)');fall.addColorStop(1,'rgba(255,255,255,0)')
+  disk.fillStyle=fall;disk.fillRect(0,0,128,128)
+  bowerContact=texture(disk)
+ }
+ contact.material.map=bowerContact
  // The lip bore is 206 mm. Sink the edge under the return, with the
  // highest part of the bed 4 mm above the base plane of the rosette.
  const soil=rootBed(g)
@@ -119118,6 +119230,13 @@ function taskJob(){
    ['Home catalogue',arrange]]}
 }
 
+function bedsideBloomsJob(){
+ return {id:'bedsideBlooms',name:'Bedside blooms',place:'Private bedroom · Arrange together',prize:'1 seed + 1 dye',
+  path:stampPaths.arrange,
+  text:'Grow a colour in the window garden. Pair a flower pot with a lamp on the same bedroom mount and let the petals set the evening light.',
+  tip:'Install a bedroom and harvest a crop. Choose Arrange bedside. Add a lamp and pot (90 CR new), select the lamp, pick a petal under Evening glow and save.',
+  actions:[['Window garden',()=>backHome('garden')],save.rooms.includes('bedroom')?['Arrange bedside',()=>openRoomPair({bedside:true})]:['Rooms +',()=>backHome('rooms')]]}
+}
 // One transaction per mount. Keep the committed objects live (a plant can
 // keep growing during an edit), and only write back the placement and finish fields.
 function openRoomPair(selection,light=false){
@@ -119149,6 +119268,13 @@ function openRoomPair(selection,light=false){
   points.forEach(([x,z],j)=>p.setXYZ(j,x,.063,z));p.needsUpdate=true;l.frustumCulled=false
  }
  let room=bayAt(cabinEye.position.z),pad=0,items=[],index=0,linked=false,grip=null,wide=false,invalid='',shortfall='',distance,height,span
+ const petals=save.petalDyes||[]
+ if(selection?.bedside&&save.rooms.includes('bedroom')){
+  room=save.rooms.indexOf('bedroom')+1
+  pad=pads(room).findIndex(([x,,z])=>x>0&&z<1)
+ }
+ const blooms=()=>!pair&&!life.jobs.includes('bedsideBlooms')&&save.rooms[room-1]==='bedroom'&&
+  items.some(q=>q.kind==='plant')&&items.some(q=>q.kind==='lamp'&&q.eveningOn!==false&&q.eveningPower!==0&&petals.includes(q.eveningColor))
  const samples=trimSamples(),mount=()=>pads(room)[pad],current=()=>items[index]
  const onPad=o=>o.room===room&&padIndex(o)===pad
  const mobile=()=>innerWidth<=700
@@ -119326,7 +119452,9 @@ function openRoomPair(selection,light=false){
   const note=$('#cornerNote')
   if(!note)return
   const o=current()
-  const tip=!lathe?'':o.gouge===0?'Increase Cut depth to reveal the twist.':
+  const hint=blooms()?'Save for 1 seed and 1 dye.':selection?.bedside&&!life.jobs.includes('bedsideBlooms')?
+   !petals.length?'Harvest a colour in the window garden.':!items.some(q=>q.kind==='plant')?'Add a flower pot.':'Select a lamp and choose a petal.':''
+  const tip=!lathe?hint:o.gouge===0?'Increase Cut depth to reveal the twist.':
    life.jobs.includes('turning')?(linked?'Editing all footstools on this mount.':'Editing the selected footstool only.'):
    stools().some(carved)?'Save corner for 1 yarn and 1 dye.':
    mobile()&&closeFoot?'Twist the flutes, then choose Stool & trim for enamel.':'Twist the flutes and use a collected enamel colour.'
@@ -119336,7 +119464,12 @@ function openRoomPair(selection,light=false){
   note.textContent=msg||invalid||shortfall||services||tip||(o?(linked?'Linked · ':'')+Math.round(o.angle*90)+'° · '+Math.round(1000*o.x)+' / '+Math.round(1000*o.z)+' mm':'Start with two free footstools.')
   note.classList.toggle('bad',!!(msg||invalid||shortfall))
   const locked=!!invalid||!items.length||!!grip
-  $('[data-corner=walkPreview]').disabled=locked
+  const walk=$('[data-corner=walkPreview]'),near=$('[data-corner=nearby]')
+  walk.disabled=locked
+  if(near){
+   const offer=!!(invalid&&!linked&&!lathe&&!grip&&o&&(!onPad(o)||obstruction(o,scene())))
+   walk.hidden=offer;near.hidden=!offer
+  }
   $('[data-corner=save]').disabled=locked||!!shortfall
  }
  // Start along the wall and spread pieces across the view. Leave the
@@ -119459,6 +119592,7 @@ function openRoomPair(selection,light=false){
    else{
     const target=life.furniture.find(q=>q.id===o.id)
     const keys=['x','z','angle','color']
+    if(o.kind==='lamp')keys.push('eveningColor','eveningOn','eveningPower')
     if(o.kind==='stool')keys.push('reeds','spiral','bulge','gouge','railDye','hardware','bandDye','boxDye','trim','sewDye','sideHide')
     for(const k of keys)if(Object.hasOwn(o,k))target[k]=o[k]
    }
@@ -119468,8 +119602,11 @@ function openRoomPair(selection,light=false){
   if(gift){life.jobs.push('roomPair');save.loom.flax++;save.loom.dye++}
   const turn=!life.jobs.includes('turning')&&stools.some(carved)
   if(turn){life.jobs.push('turning');save.loom.yarn++;save.loom.dye++}
+  const flowers=blooms()
+  if(flowers){life.jobs.push('bedsideBlooms');save.seeds++;save.loom.dye++}
   clearDraft();persist();nav();cabinMenu()
-  tell(turn&&gift?'Both jobs · +1 yarn · +1 flax · +2 dye':turn?'Turned by hand · +1 yarn · +1 dye':gift?'A corner of our own · +1 flax · +1 dye':'Corner saved')
+  if(flowers&&!gift&&!turn)return tell('Bedside blooms · +1 seed · +1 dye')
+  tell((flowers?'Bedside blooms · +1 seed · +1 dye · ':'')+(turn&&gift?'Both jobs · +1 yarn · +1 flax · +2 dye':turn?'Turned by hand · +1 yarn · +1 dye':gift?'A corner of our own · +1 flax · +1 dye':'Corner saved'))
  }
  function destinations(){
   return save.rooms.flatMap((_,i)=>pads(i+1).flatMap((area,j)=>{
@@ -119674,6 +119811,9 @@ function openRoomPair(selection,light=false){
    row(btn('stool','Footstool · free'),btn('plant','Pot · 30'))+
    row(btn('table','Table · 50'),btn('lamp','Lamp · 60'))+
    (o?'<select aria-label="Selected furniture" id="cornerPiece">'+pieces+'</select>'+
+    (o.kind==='lamp'?'<small>Evening glow · '+(petals.length?'Window petals':'Harvest a flower to collect colours')+'</small>'+
+     '<div class="pipingDyes">'+petals.map((c,i)=>btn('petal'+i,'',false,'style="background:'+c+'" aria-label="Evening glow '+c+'" aria-pressed="'+(o.eveningColor===c)+'"')).join('')+'</div>'+
+     row(btn('twilight',cabinEvening()?'Preview daylight':'Preview evening')):'')+
     (o.kind==='stool'?row(btn('lathe','Shape feet & trim')):'')+
     row(btn('link',linked?'Unlink':'Link all',items.length<2,'aria-pressed="'+linked+'"'),btn('centre','Centre'),btn('view',wide?'Guides':'Hide guides'))+
     '<small>Drag or shift 20 mm · '+(linked?'All pieces':'One piece')+'</small>'+
@@ -119683,7 +119823,7 @@ function openRoomPair(selection,light=false){
     (samples.length?'<small>Pet yarn &amp; flower dyes</small><div class="pipingDyes">'+samples.map((c,i)=>btn('dye'+i,'',false,'style="background:'+c+'" aria-label="Use yarn or dye '+c+'"')).join('')+'</div>':'<small>Brush a companion to collect yarn colours.</small>'):
     '<small>Move footstools, flower pots, tables and lamps here. Other fittings stay fixed.</small>'))+
    '</div><small id="cornerNote" role="status"></small>'+
-   row(btn('undo','Undo',!history.length),btn('redo','Redo',!future.length),btn('walkPreview','Room view'))+
+   row(btn('undo','Undo',!history.length),btn('redo','Redo',!future.length),btn('walkPreview','Room view'),btn('nearby','Fit nearby',false,'hidden'))+
    '<div class="refitFoot">'+button('cancel','Cancel','sub')+btn('save',price()?'Save · '+price()+' CR':'Save corner',false,'class="primary"')+'</div>',
    'bespoke foldStudio pairStudio'+(lathe?(closeFoot?' turning feet':' turning finishStool'):''))
   const body=$('#shop .refitBody')
@@ -119707,6 +119847,17 @@ function openRoomPair(selection,light=false){
    if(grip)return
    const cmd=b.dataset.corner
    if(cmd==='walkPreview')return walkCorner()
+   if(cmd==='nearby'){
+    const pos=nearbyFits(current(),scene(),mount())[0]
+    if(!pos)return status('No clear fit at this angle. Rotate the piece or move its neighbour.')
+    return change(()=>Object.assign(current(),{x:pos.x,z:pos.z}))
+   }
+   if(cmd==='twilight'){draft.evening=!cabinEvening();lighting();menu();return}
+   if(cmd.startsWith('petal')){
+    const lamp=current()
+    draft.evening=true;lighting()
+    return change(()=>Object.assign(lamp,{eveningColor:petals[+cmd.slice(5)],eveningOn:true,eveningPower:lamp.eveningPower||75}),true)
+   }
    if(cmd in stock)return add(cmd)
    if(cmd==='undo'||cmd==='redo')return undoRedo(cmd)
    if(cmd==='lathe'||cmd==='place'){
@@ -119764,13 +119915,16 @@ function mountGuide(knit,measure){
  path.geometry=border.geometry.clone();path.material=border.material.clone()
  root.add(path)
  const wire=new T.LineLoop(new T.BufferGeometry(),new T.LineBasicMaterial({color:linen}))
+ const traceMove=new T.Line(new T.BufferGeometry(),new T.LineDashedMaterial({color:0xffb78e,dashSize:.026,gapSize:.012,transparent:true,opacity:.93,depthTest:false,depthWrite:false}))
+ traceMove.renderOrder=50
+ traceMove.visible=false;root.add(traceMove)
  const shape=new T.Shape()
  shape.moveTo(-.061,0);shape.lineTo(.061,0);shape.lineTo(0,.066);shape.closePath()
  const tab=part(root,new T.ShapeGeometry(shape),new T.MeshBasicMaterial({color:linen,side:T.DoubleSide}),0,0,0)
  root.add(wire)
  return {
   project(){turn.project();if(measure)openLinks()},
-  show(o,blocked){
+  show(o,blocked,from){
    const [a,b,c,d]=pads(o.room)[padIndex(o)]
    root.position.copy(deckPoint(o.room,0,0,0))
    root.rotation.y=o.room?berthFor(o.room).yaw:0
@@ -119799,6 +119953,13 @@ function mountGuide(knit,measure){
    })
    pos.needsUpdate=true;wire.geometry.computeBoundingSphere()
    wire.position.set(o.x,0,o.z)
+   traceMove.visible=!!from
+   if(from){
+    const outline=points.map(([x,z])=>V(from.x+x,.066,from.z+z))
+    traceMove.geometry.dispose()
+    traceMove.geometry=new T.BufferGeometry().setFromPoints([...outline,outline[0]])
+    traceMove.computeLineDistances()
+   }
    tab.position.set(o.x+s*front,.067,o.z+cs*front)
    tab.rotation.set(pi/2,angle,0,'YXZ')
    wire.material.color.set(blocked?0xff4b32:linen);tab.material.color.copy(wire.material.color)
@@ -119877,6 +120038,7 @@ function furnishInspector(o,price,commit,back){
  }
  const {g}=draft,light=g.userData.light,{material,trim}=g.userData.stock
  const past=[],future=[]
+ let fits=null
  const tufts=g.userData.footrest?tuftGestures(g,o,remember,refresh):null
  const cart=g.userData.trolley
  let cartDetail=false
@@ -119925,12 +120087,14 @@ function furnishInspector(o,price,commit,back){
  const cloth=tea?teaClothEditor(o,g,remember,paint,refresh):null
  const shelf=tea?teaShelfEditor(o,g,remember,paint,refresh,dial):null
  function remember(){
+  fits=null
   past.push({...o});if(past.length>80)past.shift()
   future.length=0
  }
  function revert(from,to){
   if(!from.length)return
   if(bench)stopPump(true)
+  fits=null
   to.push({...o})
   for(const k in o)delete o[k]
   Object.assign(o,from.pop())
@@ -120113,7 +120277,14 @@ function furnishInspector(o,price,commit,back){
   $('[data-piece=walkPreview]').disabled=!!unsafe
   $('[data-piece=plan]').disabled=!!issue
   draft.service?.mark()
-  draft.guide?.show(o,reason)
+  draft.guide?.show(o,reason,fits?.origin)
+  const nearby=$('[data-piece=nearby]')
+  if(nearby){
+   const offered=!!unsafe&&!issue||!!fits&&fits.options.length>1
+   nearby.hidden=!offered
+   nearby.textContent=fits?'Next fit':'Fit nearby'
+   $('[data-piece=walkPreview]').hidden=!!unsafe&&!issue
+  }
   if(measuring&&page==='move')readRule(o,reason)
   $('#pieceSave').disabled=!!reason||price>save.credits
   if($('[data-piece=readNow]'))$('[data-piece=readNow]').disabled=$('#pieceSave').disabled
@@ -120163,6 +120334,10 @@ function furnishInspector(o,price,commit,back){
     page==='pierce'?pinCount(o)+' holes · Draw on the shade or grid. '+(o.eveningOn===false?'Switch Evening on for the job.':pinCount(o)<5?'Punch five for Starlit linen.':'Clear removes the liner.'):
     page==='pleat'?'Room shows the light spill. Day and Evening keep separate colours and brightness.':
     page==='light'?'Set each mode separately. Your lamp follows the cabin lighting.':'Drag to look · Close to discard changes.')
+  if(fits&&page==='move'&&!reason){
+   const {options,index}=fits
+   note.textContent='Fit '+(index+1)+' of '+options.length+' · '+Math.round(options[index].d*100)+' cm from the dashed outline.'+(price>save.credits?' Need '+(price-save.credits)+' CR.':'')
+  }
   $('[data-piece=undo]').disabled=!past.length
   $('[data-piece=redo]').disabled=!future.length
   if(page==='finish'){
@@ -120271,6 +120446,7 @@ function furnishInspector(o,price,commit,back){
    '<div class="refitNav">'+cmd('arrowleft','←')+cmd('arrowup','↑')+cmd('arrowdown','↓')+cmd('arrowright','→')+cmd('space','Find space')+'</div>'
  }
  function paint(){
+  if(page!=='move')fits=null
   if(bench&&draft.pump&&page!==(draft.pump.drawer?'inlay':'irrigate'))stopPump()
   rememberTrial()
   stopKnitPreview()
@@ -120295,7 +120471,7 @@ function furnishInspector(o,price,commit,back){
   camera()
   const views=page==='outlook'||page==='stowBook'||page==='backrest'?'':cart&&page==='finish'?'<span class="poufActions">'+cmd('cartDetail',cartDetail?'Whole':'Flask')+'</span>':page==='pleat'||page==='pierce'?'<span class="poufActions">'+cmd('shadeView',wideShade?'Detail':'Room')+'</span>':page==='badge'?'<span class="poufActions">'+cmd('badgeLens',badge.close?'Whole':'Detail')+'</span>':page==='move'?'<span class="poufActions">'+cmd('viewHeight',standing?'Above':'Eye level')+'</span>':display&&page!=='keycaps'?'<span class="poufActions">'+cmd('closer',display.close?'Whole':'Detail')+'</span>':page==='stems'&&planter.canInspect()?'<span class="poufActions">'+cmd('detail',draft.potDetail?'Whole plant':'Close up')+'</span>':(pouf||rest)&&page!=='move'?'<span class="poufActions">'+cmd('inspectSide','Side')+cmd('inspectTop','Seat')+'</span>':''
   card(esc(pieceName(o))+views,'<div class="refitNav">'+(bench?cmd('cuttings','Pots')+cmd('irrigate','Water')+cmd('inlay','Inlay'):'')+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend')+cmd('pot','Pot'):'')+(pouf?cmd('stitches','Knit')+cmd('sew','Sew')+cmd('badge','Tag')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('mat','Linen')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting')+cmd('backrest','Back')+(hasBookArm(o)?cmd('stowBook','Tray'):''):'')+cmd('move','Move')+(o.reader?cmd('outlook','Outlook'):'')+(bench||draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+(moon?cmd('dial','Dial'):'')+(light?.pull?cmd('pleat','Shade') +cmd('pull','Pull')+cmd('lathe','Stand'):'')+'</div>'+
-   '<div class="refitBody">'+content()+'</div><div class="pieceWalk"><small id="pieceHint" role="status"></small>'+(page==='outlook'?cmd('readNow',price?'Confirm &amp; sit · '+price+' CR':'Confirm &amp; sit'):cmd('walkPreview','Room view'))+'</div>'+
+   '<div class="refitBody">'+content()+'</div><div class="pieceWalk"><small id="pieceHint" role="status"></small>'+(page==='outlook'?cmd('readNow',price?'Confirm &amp; sit · '+price+' CR':'Confirm &amp; sit'):cmd('walkPreview','Room view')+(page==='move'?cmd('nearby','Fit nearby'):''))+'</div>'+
    '<div class="refitFoot">'+cmd('plan','Plan')+cmd('undo','Undo')+cmd('redo','Redo')+
    '<button id="pieceSave" class="primary">Confirm'+(bench&&!life.furniture.some(p=>p.id===o.id)?' · 1 dye':'')+(price?' · '+price+' CR':'')+'</button></div>','bespoke piece')
   if(page==='pierce')pierce.wire()
@@ -120341,6 +120517,18 @@ function furnishInspector(o,price,commit,back){
     const trial=suggestLamp(o)
     if(!trial)return
     remember();Object.assign(o,trial);locate(g,o);return paint()
+   }
+   if(k==='nearby'){
+    if(!fits){
+     const options=nearbyFits(o)
+     if(!options.length)return tell('No clear fit here. Reduce the size or choose Find space.')
+     remember()
+     fits={options,origin:{x:o.x,z:o.z},index:0}
+    }else fits.index=(fits.index+1)%fits.options.length
+    const {x,z}=fits.options[fits.index]
+    o.x=x;o.z=z
+    locate(g,o);refresh()
+    return
    }
    if(k==='walkPreview')return walkPiece()
    if(k==='cartDetail'){cartDetail=!cartDetail;return paint()}
@@ -120768,7 +120956,7 @@ const shadePitch=2.18
 const shadePixels=640
 let shadePass
 function receivesShade(g){
- return g.userData.footrest||g.userData.tea||g.userData.pouf||g.userData.trolley
+ return g.userData.footrest||g.userData.tea||g.userData.pouf||g.userData.trolley||g.userData.bower
 }
 function makeShadePass(){
  const camera=new T.PerspectiveCamera(360/pi*Math.atan(shadePitch),1,.065,2.6)
@@ -120787,7 +120975,7 @@ function makeShadePass(){
  let tile,changed,count
  function collect(m){
   if(!m.isMesh||!m.material?.depthWrite||m.material.transparent||m.isSkinnedMesh||
-   m.userData.fibres||m.count>96||m.count===0)return
+   m.userData.fibres||m.userData.insideLip||m.count>96||m.count===0)return
   const geo=m.geometry,p=geo.attributes.position
   if(!p)return
   if(!geo.boundingSphere)geo.computeBoundingSphere()
@@ -122939,7 +123127,7 @@ function animateHome(dt){
 function pads(i){
  const id=save.rooms[i-1]
  if(!i)return [[1.69,2.82,1.9,2.7],[1.62,2.82,-3.75,-3.15]]
- if(id==='bedroom')return [[-2.85,-1.54,4.2,5.887],[1.54,2.85,4.2,5.887],[-2.85,-1.54,.23,.88],[1.54,2.85,.23,.88]]
+ if(id==='bedroom')return [[-2.85,-1.54,4.2,5.887],[1.54,2.85,4.2,5.887],[-2.85,-1.54,.23,.88],[1.54,2.85,.23,1.29]]
  if(id==='kitchen')return [[-2.83,-2.12,.41,2.17],[-2.83,-1.55,5.81,6.33]]
  if(id==='orchard')return [[-2.85,-1.54,.23,.86],[1.54,2.85,.23,.86]]
  if(id==='dome')return [[-2.88,-1.54,.29,.94],[1.54,2.85,4.98,6.24]]
@@ -123171,12 +123359,17 @@ function planner(o,direct=false){
  page(esc(pieceName(o)),'<p>Drag onto a teal area. The centre aisle and fitted furniture stay clear.</p><select id="floor">'+['',...save.rooms].map((k,i)=>'<option value="'+i+'" '+(o.room===i?'selected':'')+'>'+roomName(i)+'</option>').join('')+'</select><canvas id="layout" width="660" height="320"></canvas><small id="placeHint"></small>'+
  row('<input type="color" id="pieceColour" aria-label="Furniture colour" value="'+(o.color||filled(stains[o.tint]))+'">',...stains.map((c,i)=>tap('<i style="background:'+filled(c)+';width:21px;height:21px;border-radius:50%"></i>',()=>{o.tint=i;delete o.color;$('#pieceColour').value=filled(c);paint()},'sub','aria-label="Finish '+(i+1)+'"')),tap('Rotate',()=>{o.angle=(o.angle+1)%4;$('#heading').value=o.angle*90;paint()}))+
  row('<label>Angle <input type="range" id="heading" min="0" max="355" step="5" value="'+Math.round(o.angle*90)+'"><output id="degrees"></output></label>',o.kind==='saturn'||o.kind==='trolley'||o.kind==='potBench'?'':'<label>'+(o.kind==='knit'&&o.width!=null&&o.length!=null?'Height':'Size')+' <input type="range" id="pieceSize" min="70" max="115" value="'+Math.round((o.size??1)*100)+'"><output id="scalePiece"></output></label>')+
- row('<label>Material <select id="surface">'+pieceOptions(o)+'</select></label>',tap('Find space',()=>{findPlace(o);paint()}),o.kind==='arcade'?tap('Set up for play',()=>{if(fitForDuet(o))paint()}):'',tap('Preview in 3D',inspect,'sub','id="inspect"'),tap('Place'+(o.kind==='potBench'&&!old?' · 1 dye':'')+(price?' · '+price+' CR':''),()=>commit(),'primary','id="place"'),old?tap('Store',()=>commit(true)):'',tap('Cancel',arrange)),arrange)
+ row('<label>Material <select id="surface">'+pieceOptions(o)+'</select></label>',tap('Fit nearby',()=>{
+  const p=nearbyFits(o)[0]
+  if(!p)return tell('No clear fit here. Try a smaller size or Find space.')
+  o.x=p.x;o.z=p.z;paint()
+ },'sub','id="planNearby"'),tap('Find space',()=>{findPlace(o);paint()}),o.kind==='arcade'?tap('Set up for play',()=>{if(fitForDuet(o))paint()}):'',tap('Preview in 3D',inspect,'sub','id="inspect"'),tap('Place'+(o.kind==='potBench'&&!old?' · 1 dye':'')+(price?' · '+price+' CR':''),()=>commit(),'primary','id="place"'),old?tap('Store',()=>commit(true)):'',tap('Cancel',arrange)),arrange)
  const el=$('#layout'),c=el.getContext('2d'),start=o.room?0:-4.1,end=o.room?6.6:2.8
  const X=z=>25+610*(z-start)/(end-start),Y=x=>160-x*47
  function paint(){
   const blocked=obstruction(o)||(o.kind==='potBench'?benchCost(o):'')
   valid=!blocked
+  $('#planNearby').hidden=valid
   $('#heading').value=Math.round(o.angle*90)
   $('#degrees').textContent=Math.round(o.angle*90)+'°'
   if($('#pieceSize'))$('#scalePiece').textContent=Math.round((o.size??1)*100)+'%'
