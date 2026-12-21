@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "3a2e677e657536596dd5010d0fe38cd5254117b5dca843c8f8f80d9dc2c6eee8",
+    "title": "Marbled edges",
+    "note": "Carry a colour from your window garden onto the edges of your field journal. Float ink on the paper, comb it into fine ribbons and let it spill around the corners. The new page bundles catch warm light from the oak desk.",
+    "tip": "Open Missions → Cabin jobs → Marbled edges. Pick a colour from your flower press and drag on the book or the strip. Add a second colour, try Comb pull and save for one dye and one flax. Your pressed flower stays in your collection.",
+    "alt": "A leather field journal on the oak desk with hand-marbled teal, orange, indigo and gold page edges, beside an ink tray and two flower colour swatches.",
+    "date": "2026-12-21",
+    "build": "3a2e677e6575",
+    "number": 405,
+    "mb": 51.4,
+    "image": "3a2e677e6575.jpg"
+  },
+  {
     "sha256": "57a557b3f2a693b4de984a18ae78031362d848dd865693261e902138b3775b4d",
     "title": "Cabin stride",
     "note": "Aster now groups matching finishes and skips offscreen rails and panels. The test walk from the crossway averaged 101 ms per frame, down from 106 ms at the same resolution. Busy views can still feel slow. A passing pet can no longer block your close-up while you wax a drawer.",
