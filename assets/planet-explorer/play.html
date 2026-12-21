@@ -87666,15 +87666,16 @@ function pressCoat(job,limb){
 }
 function contactHand(){
  strokeOwner.value=-1
- if(strokeJob!==gesture)strokeJob=null
+ if(strokeJob!==gesture&&strokeJob!==gesture?.hello)strokeJob=null
  const tool=typeof brushKit!=='undefined'&&brushKit?.root
  if(tool?.visible&&(brushing?.goal||gesture?.kind==='coatCare'&&gesture.press)){
   tool.updateWorldMatrix(true,false)
   brushSpace.value.copy(tool.matrixWorld).invert()
  }else brushSpace.value.elements[15]=0
  glovePads[0].w=0
- if(!explorer.root.visible||!gesture?.goal?.gentle&&gesture?.kind!=='goodnight'&&gesture?.kind!=='carryApple'&&gesture?.kind!=='orchardPress'&&gesture?.kind!=='simmer'&&gesture?.kind!=='washstand')return
- const limb=explorer.limbs[gesture?.goal?.side===-1?0:1]
+ const stroke=gesture?.hello?.goal?.crown?gesture.hello:gesture
+ if(!explorer.root.visible||!stroke?.goal?.gentle&&gesture?.kind!=='goodnight'&&gesture?.kind!=='carryApple'&&gesture?.kind!=='orchardPress'&&gesture?.kind!=='simmer'&&gesture?.kind!=='washstand')return
+ const limb=explorer.limbs[stroke?.goal?.side===-1?0:1]
  const p=V()
  function write(i,mesh,y,z,r){
   p.set(0,y,z).applyMatrix4(mesh.matrixWorld)
@@ -87687,7 +87688,7 @@ function contactHand(){
  write(5,limb.hand,0,-.069,.037)
  write(6,limb.hand,0,-.014,.036)
  write(7,limb.arm,.81,0,.059)
- if(gesture.kind==='company'&&gesture.goal.crown)pressCoat(gesture,limb)
+ if(stroke!==gesture||gesture.kind==='company'&&gesture.goal.crown)pressCoat(stroke,limb)
 }
 // Develop both sides of the alert rib cage onto a shared chart. X runs
 // from rump to neck, Y from the parting to the belly on each side.
@@ -108628,9 +108629,16 @@ function startLeap(up,bunk=false,bed=null,pouf=null,quilt=null){
  w.state=up?'up':'down';w.u=0;w.turnFrom=w.angle
 }
 function shareRest(w){
- if(typeof snuggle==='undefined'||!resting||hiddenFriend||friendsWalk.includes(w)||w.route||w.eating>time||w.carry||w.goal?.bowl||w.goal?.bringing||w.goal?.fetch)return false
- const bunk=snuggle==='sleep'
- if(!bunk&&snuggle!=='sit')return false
+ const tea=typeof gesture!=='undefined'&&gesture?.sofaCup&&gesture.invited&&gesture.hold&&gesture.looking&&save.pet===0
+ if(typeof snuggle==='undefined'||!resting&&!tea||hiddenFriend||friendsWalk.includes(w)||w.route||w.eating>time||w.carry||w.goal?.bowl||w.goal?.bringing||w.goal?.fetch)return false
+ const bunk=!tea&&snuggle==='sleep'
+ if(!tea&&!bunk&&snuggle!=='sit')return false
+ if(tea&&w.state==='seat'&&(w.quilt||w.bunk||w.pouf||w.bed!=null))return false
+ if(tea&&teaCatHere()){
+  // Let an existing nap count down before holding the awake pose.
+  w.wait=Math.max(.65,w.wait)
+  return true
+ }
  if(w.state==='seat'){
   if(!w.pouf&&w.bed==null&&!!w.bunk===bunk){w.wait=Math.max(w.wait,2);return true}
   w.wait=0
@@ -110361,13 +110369,14 @@ function walkFriend(dt,k){
   head.rotation.x=blend(head.rotation.x,-.29+.064*Math.sin(gesture.t*6.34),scratch)
   head.rotation.z=blend(head.rotation.z,.147,scratch)
  }
- const meeting=!byFire&&typeof gesture!=='undefined'&&gesture?.kind==='company'&&gesture?.pet===k
+ const visit=typeof gesture!=='undefined'&&gesture?.pet===k&&(gesture.kind==='company'?gesture:gesture.sofaCup&&gesture.hello)
+ const meeting=!byFire&&!!visit
  const greeting=meeting&&!gesture.left&&k===0
- const lookUp=greeting?smooth(gesture.t,.045,.57)*(1-smooth(gesture.t,3.18,3.74)):0
+ const lookUp=greeting?smooth(visit.t,.045,.57)*(1-smooth(visit.t,3.18,3.74)):0
  const guide=greeting&&gesture.guided
  const guiding=guide?.turn||0,leanIntoPalm=guiding*(guide?.x||0)
- const press=greeting?T.MathUtils.lerp(Math.sin(6.24*(gesture.t-1.03)),(guide?.y||0)*.85,guiding):0
- const comfort=meeting?T.MathUtils.smootherstep(gesture.t,greeting?.59:.22,greeting?1.14:1.12)*(1-T.MathUtils.smootherstep(gesture.t,2.58,3.4)):0
+ const press=greeting?T.MathUtils.lerp(Math.sin(6.24*(visit.t-1.03)),(guide?.y||0)*.85,guiding):0
+ const comfort=meeting?T.MathUtils.smootherstep(visit.t,greeting?.59:.22,greeting?1.14:1.12)*(1-T.MathUtils.smootherstep(visit.t,2.58,3.4)):0
  if(greeting){
   // Uncurl before the hand arrives. Look up at the visitor, then
   // tip a few degrees into each pass instead of freezing the head.
@@ -110507,7 +110516,7 @@ function walkFriend(dt,k){
   blink=blend(blink,.124+contact*(.876-.634*release*release),canine)
  }
  if(greeting){
-  const close=smooth(gesture.t,.78,1.14)*(1-smooth(gesture.t,2.69,3.31))
+  const close=smooth(visit.t,.78,1.14)*(1-smooth(visit.t,2.69,3.31))
   const calm=guide?guide.press:1
   const drift=.5+.5*Math.cos(time*1.32)
   // Lift the eyelids between passes. A light touch closes them again,
@@ -110648,7 +110657,7 @@ function walkFriend(dt,k){
   if(meeting&&!k){
    // The pinnae relax a little further as the pads travel towards
    // their roots. Keep free twitches clear of the returning hand.
-   const back=blend(.5-.5*Math.cos(6.24*(gesture.t-1.03)),.5-.4*press,guiding)
+   const back=blend(.5-.5*Math.cos(6.24*(visit.t-1.03)),.5-.4*press,guiding)
    ear.rotation.x=blend(ear.rotation.x,-.57-.13*back,comfort)
    const near=gesture.left?i:!i
    const nudge=guiding*(guide?.press||0)*Math.max(0,(i?1:-1)*leanIntoPalm)
@@ -110681,7 +110690,7 @@ function walkFriend(dt,k){
    // Fold the pinnae back before the hand reaches the forehead. The
    // player can change their length and resting spread independently.
    const touch=stroking?smooth(gesture.t,.04,.53)*(1-smooth(gesture.t,2.18,2.69)):
-    meeting?smooth(gesture.t,.12,.71)*(1-smooth(gesture.t,2.93,3.59)):rising?0:greet
+    meeting?smooth(visit.t,.12,.71)*(1-smooth(visit.t,2.93,3.59)):rising?0:greet
    ear.rotation.x=blend(ear.rotation.x,-1.17+.04*i,touch)
    ear.rotation.z=blend(ear.rotation.z,-s*(.204+.19*spread),touch)
   }
@@ -112107,7 +112116,7 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
-  catchlightJob(),boundJob(edit),palmJob(edit),starGardenJob(edit),penJob(edit),deskDuskJob(edit),sofaTableJob(),chapterMission(),sofaBrewJob(),
+  catchlightJob(),boundJob(edit),palmJob(edit),starGardenJob(edit),penJob(edit),deskDuskJob(edit),sofaTableJob(),chapterMission(),sofaBrewJob(),companyCork(),
   muzzleJob(),
   windowPauseJob(),
   basketJob(edit),
@@ -113829,7 +113838,7 @@ function brewSkip(j){
 }
 function brewBar(j){
  home.innerHTML='<div id="cabinBar">'+(j.n?button('cornerTaste','Sip · E','primary'):'')+
-  (j.n===2&&!j.v.mint?button('foamPen','Draw on foam'):'')+
+  (teaCompanion(j)?button('brewInvite','Sit with me','chosen'):j.n===2&&!j.v.mint?button('foamPen','Draw on foam'):'')+
   button('brewLook',j.looking?'Look at cup':'Look over')+button('stopUse','Set down','chosen')+'</div>'
 }
 function sofaSwallow(j){
@@ -113845,6 +113854,7 @@ function sofaSwallow(j){
  tell(note||(j.n?'One sip left':'Cup empty · Refill at the table'))
 }
 function brewReturn(j,immediate){
+ if(j.hello&&!immediate){j.hello.back=true;return}
  endFoam(j,false,true)
  if(immediate||j.walking)return dockBrew(j,false)
  if(j.returning)return
@@ -113889,7 +113899,10 @@ function sofaBrewTick(j,dt){
   j.yaw=j.bodyYaw=pose.yaw;j.sit=1;j.bend=0;j.hips=null
   j.forward=V(-Math.sin(j.yaw),0,-Math.cos(j.yaw))
   j.right=V(Math.cos(j.yaw),0,-Math.sin(j.yaw))
-  return cornerPose(j,dt)
+  cornerPose(j,dt)
+  if(j.hello)teaStroke(j,dt)
+  else if(j.hold&&j.looking)inviteControl(j)
+  return
  }
  const f=(a,b)=>easeStep((t-a)/(b-a))
  const u=clamp((t-4.08)/j.duration,0,1),sit=j.sit=f(end-1.4,end),bow=4*sit*(1-sit)
@@ -113922,14 +113935,147 @@ function sofaBrewTick(j,dt){
  rot.multiply(new T.Quaternion().setFromAxisAngle(V(0,0,1),pi/2))
  j.goal={amount:reach,point:cup.mug.localToWorld(V(.126,.096,-.0065)),anchor:V(0,-.036,-.081),q:rot,side:-1,curl:.18+.78*j.close}
 }
-function brewGaze(j,u){
+function brewGaze(j,u,dt){
  const m=petModels[save.pet],p=m?.root.visible?m.head.getWorldPosition(V()):V(0,0,0)
  const eye=cabinEye.position
  const beside=p.distanceTo(eye)<1.87&&p.z<eye.z-.24
  const target=beside?p:V(.43,1.37,-3.38)
  const d=target.clone().sub(eye),yaw=Math.atan2(-d.x,-d.z)
- cabinPose.yaw=blendAngle(cabinPose.yaw,clamp(yaw+.385,.238,.55),u)
- cabinPose.pitch=T.MathUtils.lerp(cabinPose.pitch,beside?clamp(Math.atan2(d.y,Math.hypot(d.x,d.z))+.041,-.63,-.39):-.364,u)
+ const narrow=T.MathUtils.smoothstep(innerHeight/innerWidth,.95,1.73)
+ const focus=beside&&j.invited&&teaCatHere()
+ const aim=focus?yaw+.46-.393*narrow:beside?clamp(yaw+.385,.238,.55)-.508*narrow:.36
+ const pitch=beside?clamp(Math.atan2(d.y,Math.hypot(d.x,d.z))+(focus?-.026:.041),-.63,-.39):-.364
+ const amount=1-Math.exp(-dt*6.5)
+ j.watch=blendAngle(j.watch??aim,aim,amount)
+ j.tilt=T.MathUtils.lerp(j.tilt??pitch,pitch,amount)
+ cabinPose.yaw=blendAngle(cabinPose.yaw,j.watch,u)
+ cabinPose.pitch=T.MathUtils.lerp(cabinPose.pitch,j.tilt,u)
+}
+
+// Meet on the cushion beside the player. The cup and the visiting hand
+// have separate clocks, contact targets and contact maps.
+function companyCork(){
+ const cup=loungeTable()?.still?.cup,unlocked=life.jobs.includes('firstPrint')
+ return {id:'firstPrint',name:'A paw in orbit',place:'Command cabin · Sofa',prize:'Paw stamp · 1 dye',
+  path:'M8 12Q12 6 16 12L19 17Q20 22 14 21Q12 20 10 21Q4 22 5 17ZM4 7a2 3 0 1 0 .01 0M9 2a2 3 0 1 0 .01 0M15 2a2 3 0 1 0 .01 0M20 7a2 3 0 1 0 .01 0',
+  text:'Enjoy a drink beside your cat. Offer your free hand for a forehead rub to unlock a personalised cork stamp.',
+  tip:unlocked?'Choose Stamp cork. Try a new pigment, turn the print or change its size. Confirm to keep the engraving.':
+   save.pet!==0?'Bring your cat along first.':cup?'Take to sofa → Look over → Sit with me. Let your cat wake up, then choose Offer hand.':'Choose Cup studio and confirm a sofa table with a cup for 50 CR.',
+  actions:[...(unlocked?[['Stamp cork',pawWorkshop]]:[]),...sofaBrewJob().actions.filter(([name])=>!['Make coffee','Stitch foam'].includes(name))]}
+}
+function pawWorkshop(){
+ brewWorkshop()
+ $('[data-tea=carve]')?.click()
+ $('[data-clay=cork]')?.click()
+ const select=$('#corkWorld')
+ if(select){select.value='paw';select.dispatchEvent(new Event('change'))}
+}
+function teaCompanion(j){
+ return j.sofaCup&&j.hold&&j.looking&&save.pet===0&&!hiddenFriend&&petModels[0]?.root.visible
+}
+function teaCatHere(){
+ const w=walker
+ return w.state==='seat'&&!w.bunk&&!w.pouf&&!w.quilt&&w.bed==null&&!w.route&&!w.carry&&
+  !w.hello&&!(w.eating>time)&&Math.abs(w.z-sofaPetZ)<.12&&Math.abs(w.x-1.99)<.12
+}
+function inviteControl(j){
+ const el=$('[data-a=brewInvite]')
+ if(!el)return
+ const here=teaCatHere()
+ const label=!j.invited?'Sit with me':!here?'Waiting…':petModels[0].settle>.02?(walker.wait>.85?'Napping…':'Waking up…'):'Offer hand'
+ if(label!==el.textContent)el.textContent=label
+ el.disabled=j.glance<1||!!j.invited&&(!here||petModels[0].settle>.02)
+}
+function offerHand(j){
+ if(!teaCompanion(j)||j.glance<1||j.hello)return
+ if(!j.invited){
+  j.invited=true
+  if(!teaCatHere()){
+   const notes=callScore(companion())
+   if(notes.length)playCall(companion(),0,false)
+   tell(companion().name+' can join you when free')
+  }
+  return inviteControl(j)
+ }
+ if(!teaCatHere()||petModels[0].settle>.02)return
+ j.pet=0
+ j.hello={t:0,pet:0}
+ home.innerHTML='<div id="doing"><span>With '+esc(companion().name)+'</span>'+button('brewRest','Rest hand','sub')+'</div>'
+}
+function teaStroke(j,dt){
+ const v=j.hello
+ if(!v)return
+ if(!teaCatHere()||!teaCompanion(j))v.back=true
+ v.t=clamp(v.t+(v.back?-dt:dt),0,3.76)
+ const pulse=(a,b,c,d)=>easeStep((v.t-a)/(b-a))*(1-easeStep((v.t-c)/(d-c)))
+ const u=v.turn=pulse(0,.82,2.88,3.74)
+ j.bend=.279*u
+ cabinEye.position.addScaledVector(V(.027,-.021,-.049),u)
+ const d=cabinEye.position.clone().sub(petModels[0].head.getWorldPosition(V()))
+ cabinPose.yaw=blendAngle(cabinPose.yaw,Math.atan2(d.x,d.z)+T.MathUtils.lerp(.388,.052,T.MathUtils.smoothstep(innerHeight/innerWidth,.95,1.73)),u)
+ cabinPose.pitch=T.MathUtils.lerp(cabinPose.pitch,Math.atan2(-d.y,Math.hypot(d.x,d.z))-.121,u)
+ v.goal=strokeTarget(v,v.t,pulse)
+ j.other=v.goal
+ if(!v.back&&v.t>=1.12&&!v.heard){v.heard=true;companionSound(0)}
+ if(v.back?v.t>0:v.t<3.76)return
+ delete j.hello;delete j.pet;delete j.other
+ if(!v.back){
+  const p=companion(),day=puzzleDay(),first=!life.jobs.includes('firstPrint')
+  if(first){life.jobs.push('firstPrint');save.loom.dye++}
+  const text=p.name+' purrs'+(first?' · Paw stamp unlocked · +1 dye':'')
+  if(day!==p.companyDay){p.companyDay=day;bondPoint(text)}
+  else{if(first)persist();tell(text)}
+  walker.kneadAt=time
+ }
+ brewBar(j)
+}
+function pawProof(c,v){
+ const ink=v.brandInk||'#3a1d13'
+ c.save()
+ c.rotate((v.brandTurn??0)*pi/180)
+ const scale=(v.printSize??100)*.01
+ c.scale(scale,scale)
+ c.fillStyle=c.strokeStyle=ink
+ // A curved pad cut with a round graver. Keep the narrow spaces
+ // between toes clear even at the largest line weight.
+ c.beginPath()
+ c.moveTo(-64,42)
+ c.bezierCurveTo(-57,19,-46,20,-35,-6)
+ c.bezierCurveTo(-20,-42,17,-42,34,-9)
+ c.bezierCurveTo(50,18,65,20,68,42)
+ c.bezierCurveTo(75,84,35,70,16,77)
+ c.bezierCurveTo(4,85,-9,86,-22,77)
+ c.bezierCurveTo(-40,71,-78,88,-64,42)
+ c.fill()
+ for(const [x,y,angle,r] of [[-80,-31,-.47,30],[-33,-84,-.18,36],[24,-90,.15,37],[77,-45,.43,32]]){
+  c.beginPath();c.ellipse(x,y,22,r,angle,0,tau);c.fill()
+ }
+ c.lineWidth=(v.burn??121)*.026
+ c.rotate(-.29)
+ for(let i=0;i<2;i++){
+  c.beginPath();c.ellipse(0,0,156,50,0,-.86,.84);c.stroke()
+  c.beginPath();c.arc(156,0,7,0,tau);c.fill()
+  c.rotate(pi)
+ }
+ c.restore()
+ // Space the engraved name on the lower arc by glyph width.
+ const name=Array.from(save.pets[0].name.trim()).slice(0,22)
+ c.font='bold 36px Georgia,serif'
+ const widths=name.map(x=>c.measureText(x).width+4)
+ const arc=widths.reduce((a,b)=>a+b,0),s=Math.min(1,297/Math.max(1,arc))
+ let cursor=-arc/2
+ for(const [i,glyph] of name.entries()){
+  c.save();c.rotate(-(cursor+widths[i]/2)*s/242)
+  c.translate(0,256);c.scale(s,1);c.fillText(glyph,0,0);c.restore()
+  cursor+=widths[i]
+ }
+ // Let the grain break up the ink, keeping the cork visible on broad pads.
+ c.save()
+ c.resetTransform()
+ c.globalCompositeOperation='overlay'
+ c.globalAlpha=.32
+ c.drawImage(corkMap.image,0,0,1024,1024)
+ c.restore()
 }
 
 // Project the upper slab and porous lower shelf onto the deck. Cache a
@@ -116561,7 +116707,7 @@ function cupStudio(o,g,current,patch,remember,paint,refresh,leave){
  }
  function wire(){
   if(coaster)$('#corkWorld').onchange=e=>{
-   remember();patch({brand:e.target.value===''?null:+e.target.value});paint()
+   remember();patch({brand:e.target.value==='paw'?'paw':e.target.value===''?null:+e.target.value});paint()
   }
   for(const el of home.querySelectorAll('[data-clay]'))el.onclick=()=>{
    const k=el.dataset.clay
@@ -135427,6 +135573,12 @@ function seatedStroke(j,t,curve,pulse){
  const upright=t>2.88&&j.after?j.after:j.from
  cabinPose.yaw=blendAngle(upright.yaw,yaw,facing)
  cabinPose.pitch=T.MathUtils.lerp(upright.pitch,Math.atan2(-delta.y,Math.hypot(delta.x,delta.z))-.04,facing)
+ j.goal=strokeTarget(j,t,pulse)
+ if(t>1&&!j.pressed){j.pressed=true;petTime=time;companionSound(j.pet)}
+ if(t>=3.76)endCompany(j,true)
+}
+function strokeTarget(j,t,pulse){
+ const head=petModels[j.pet].head
  // Lead with the pads. Stay in front of the ear roots on the
  // rabbit, with a longer sweep down the retriever's broad forehead.
  const phase=(t-1.03)*6.24,g=j.guided
@@ -135444,11 +135596,9 @@ function seatedStroke(j,t,curve,pulse){
  const ray=new T.Raycaster(origin.clone().add(V(0,.14,0)),V(0,-1,0))
  const target=ray.intersectObject(crown,false)[0]?.point||origin
  target.y+=.0073+.00965*lift
- j.goal={point:target,side,amount:pulse(j.left?.055:.23,1.02,2.63,j.left?3.67:3.56),gentle:true,
+ return {point:target,side,amount:pulse(j.left?.055:.23,1.02,2.63,j.left?3.67:3.56),gentle:true,
   q:new T.Quaternion().setFromEuler(new T.Euler(pitch,(j.left?1.22:.37-.077*across)+side*.117*arc,-.14*across+side*(roll+(rabbit?(j.left?.157:.37):j.pet===1?(j.left?.018:.126):.005)),'YXZ')),
   arc,spread:open,lift,crown,curls:[0,0,0,0],anchor:V(0,-.023,-.149),curl:.115+.019*(1-sweep)-.03*lift}
- if(t>1&&!j.pressed){j.pressed=true;petTime=time;companionSound(j.pet)}
- if(t>=3.76)endCompany(j,true)
 }
 // A hanging jacket, a stored cushion or a cancelled fitting cannot
 // count. Compare the committed roll, even when two rolls share colours.
@@ -173042,11 +173192,12 @@ function cornerButton(){
 // recognisable in the pressed cork. The selection belongs to this cup.
 function proofCork(item,v){
  const material=item.cork.material,body=byId.get(v.brand)
- const key=body&&[body.id,v.brandTurn,v.burn,v.brandInk,v.border].join('/')
+ const paw=v.brand==='paw'
+ const key=(paw||body)&&[v.brand,v.brandTurn,v.burn,v.brandInk,v.border,paw&&save.pets[0].name,paw&&v.printSize].join('/')
  if(item.proofKey===key)return
- item.cork.rotation.y=body?-pi/2:0
+ item.cork.rotation.y=body||paw?-pi/2:0
  item.proofKey=key
- if(!body){
+ if(!body&&!paw){
   material.map=material.bumpMap=corkMap
   item.proof?.dispose();item.proof=null
   return
@@ -173055,7 +173206,7 @@ function proofCork(item,v){
  c.drawImage(corkMap.image,0,0,1024,1024)
  c.translate(512,512);c.scale(1.52,1.52)
  c.textAlign='center';c.fillStyle=c.strokeStyle=v.brandInk||'#3a1d13'
- c.globalAlpha=.94
+ c.globalAlpha=paw?.79:.94
  const width=v.border??3
  if(width){
   for(const r of [206,279]){
@@ -173067,7 +173218,8 @@ function proofCork(item,v){
    c.fillRect(-width*.5,-264,width,i%6?8:25)
   }
  }
- engravePlate(c,body,{turn:v.brandTurn,contrast:v.burn??121})
+ if(paw)pawProof(c,v)
+ else engravePlate(c,body,{turn:v.brandTurn,contrast:v.burn??121})
  const proof=item.proof??=texture(c)
  proof.image=c.canvas;proof.anisotropy=8;proof.needsUpdate=true
  material.map=material.bumpMap=proof
@@ -173075,9 +173227,11 @@ function proofCork(item,v){
 function proofTools(v,ink){
  const ids=[...new Set([...life.read,...save.finds])].filter(id=>byId.has(id))
  return '<label class="finishLine">Imprint <select id="corkWorld"><option value="">Plain cork</option>'+
+  (life.jobs.includes('firstPrint')?'<option value="paw" '+(v.brand==='paw'?'selected':'')+'>Paw · '+esc(save.pets[0].name)+'</option>':'')+
   ids.map(id=>'<option value="'+id+'" '+(v.brand===id?'selected':'')+'>'+esc(byId.get(id).name)+'</option>').join('')+
-  '</select></label><small>Survey a world or finish its field guide to add an illustration.</small>'+
+  '</select></label><small>'+(v.brand==='paw'?'The engraving follows your cat’s name.':'Survey a world or finish its field guide to add an illustration.')+'</small>'+
   (v.brand==null?'':ink('brandInk','Pigment','#3a1d13')+
+   (v.brand==='paw'?finishDial('printSize','Paw size',55,121,1,v.printSize??100,1,'%'):'')+
    finishDial('brandTurn','Plate angle',-180,180,1,v.brandTurn??0,1,'°')+
    finishDial('burn','Line weight',58,183,1,v.burn??121,1,'%')+
    finishDial('border','Border',0,7,1,v.border??3,1,''))
@@ -173167,6 +173321,7 @@ function cornerTaste(){
  const j=gesture
  if(j?.kind!=='corner'||!j.hold)return
  if(j.sofaCup){
+  if(j.hello)return
   if(!j.n)return tell('Cup empty · Set down to refill')
   j.looking=false
  }
@@ -173259,7 +173414,10 @@ function cornerPose(j,dt){
  const held=cabinEye.position.clone().addScaledVector(forward,.364).addScaledVector(right,side*.089)
  held.addScaledVector(forward,-.085*look).addScaledVector(right,-side*.136*look)
  held.y-=.30+.164*size-.058*look
- if(glance)held.lerp(cabinEye.position.clone().add(V(-.257,-.337-.145*size,-.278)),glance)
+ if(glance){
+  held.lerp(cabinEye.position.clone().add(V(-.257,-.337-.145*size,-.278)),glance)
+  if(j.hello)held.addScaledVector(V(.074,.015,-.082),j.hello.turn||0)
+ }
  if(j.etch){
   const s=j.etch
   s.zoom=clamp(s.zoom+(s.closing?-dt:dt)/.48,0,1)
@@ -173292,7 +173450,7 @@ function cornerPose(j,dt){
   steam.material.uniforms.clock.value=time
   steam.material.uniforms.amount.value=.094*(1-atLip)*(j.pour?easeStep(j.fill*3):1)
  }
- if(j.sofaCup&&j.glance)brewGaze(j,easeStep(j.glance))
+ if(j.sofaCup&&j.glance)brewGaze(j,easeStep(j.glance),dt)
  if(j.bookTray)bookCupView(j,dt,look,p)
  else if(look){
   cabinEye.position.addScaledVector(right,-.19*look).addScaledVector(forward,.22*look)
@@ -237200,7 +237358,7 @@ function editBookCup(j){
  home.querySelector('[data-a=cancel]').dataset.a='stopUse'
  for(const el of home.querySelectorAll('[data-pot]'))el.onclick=()=>{j.looking=el.dataset.pot==='cork';editBookCup(j)}
  const worlds=$('#corkWorld')
- if(worlds)worlds.onchange=()=>{v.brand=worlds.value?+worlds.value:null;editBookCup(j)}
+ if(worlds)worlds.onchange=()=>{v.brand=worlds.value==='paw'?'paw':worlds.value?+worlds.value:null;editBookCup(j)}
  for(const el of home.querySelectorAll('input'))el.oninput=()=>{
   const k=el.dataset.prop||el.id
   v[k]=el.dataset.prop?el.valueAsNumber:el.value
@@ -251910,7 +252068,7 @@ function poseExplorer(milling=null,dryer=null){
  // When looking along the sofa, follow the neck with the upper body.
  // Rest both hands on the lap and blend into the full reach for a stroke.
  const glance=sitting==='sit'&&!operating&&!reading?clamp(cabinPose.yaw-yaw,-1.56,1.56):0
- const twist=job?.sofaCup?-.674*easeStep(job.glance||0):job?.kind==='corner'?(job.bookTray?-.385:.385)*job.bend/.23:readingLamp?.36*job.look:job?.library?job.glance||0:reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
+ const twist=job?.sofaCup?-.674*easeStep(job.glance||0)-.246*(job.hello?.turn||0):job?.kind==='corner'?(job.bookTray?-.385:.385)*job.bend/.23:readingLamp?.36*job.look:job?.library?job.glance||0:reading?.visit?-.837*reading.visit.f:.68*Math.sign(glance)*T.MathUtils.smoothstep(Math.abs(glance),.41,1.56)*seatLoadFactor
  const turn=visiting?-job.invite.sign*1.01*job.beside:job?.kind==='rugRun'&&job.hips?.29*(cabinPose.yaw-yaw):sharing?T.MathUtils.lerp(twist,passing?job.twist:job.embers?.57:job.left?.92:-.92,job.turn||0):twist
  e.chest.position.copy(hips);e.chest.rotation.set(pressingTap||unpacking||picking||pouring||job?.kind==='supperLift'&&job.hips?-job.fold:reading?.visit?-.135*reading.visit.f:sharing?-.294*(job.turn||0):eating?-bend*.976:atSill?job.lean:rest?lounge.recline*rest:-bend*.34,yaw+turn*(1-rest),.12*rest,'YXZ')
  const reclining=supportAngle(seat)
@@ -252120,7 +252278,10 @@ function poseExplorer(milling=null,dryer=null){
      wrist.x-=.077*arc
      wrist.y+=arc*(.024+(dog?.084*easeStep((goal.amount-.29)/.24):0))
     }
-    else wrist.x+=.209*arc
+    else{
+     wrist.x+=(job.sofaCup?.246:.209)*arc
+     if(job.sofaCup)wrist.y+=.099*arc
+    }
    }
    if(bell){
     const arc=Math.sin(pi*goal.amount)
@@ -252149,10 +252310,10 @@ function poseExplorer(milling=null,dryer=null){
     wrist.y+=.266*Math.sin(pi*goal.amount)
     wrist.addScaledVector(right,.086*Math.sin(pi*goal.amount))
    }
-   if(drinking){
+   if(drinking&&!goal.gentle){
     const arc=Math.sin(pi*goal.amount)
     wrist.y+=.249*arc;wrist.addScaledVector(right,(job.bookTray?.132:-.132)*arc)
-   }else if(eating)wrist.y+=.104*Math.sin(pi*goal.amount)
+   }else if(eating&&!goal.gentle)wrist.y+=.104*Math.sin(pi*goal.amount)
    // Clear the pull and the folded drawer lip before descending onto a tool.
    if(job.kind==='drawer'||job.kind==='deskKit'){
     const u=goal.amount
@@ -252352,7 +252513,7 @@ function poseExplorer(milling=null,dryer=null){
   flexSleeve(l)
   flexWrist(l,e.gloves.stock.wristBoot)
   if(reaching&&goal.crown)drapeGlove(l,goal)
-  const onPull=changingBed?goal.close:drinking&&(job.other&&s===1||s===(job.bookTray?1:-1))?job.close:(pouring||pulling||quartering||stirring)&&s===(job.kind==='cardDrawer'?job.hand:1)?job.close:job?.kind==='drawer'&&s===1?job.goal?.amount||0:0
+  const onPull=job?.sofaCup&&reaching&&goal.gentle?0:changingBed?goal.close:drinking&&(job.other&&s===1||s===(job.bookTray?1:-1))?job.close:(pouring||pulling||quartering||stirring)&&s===(job.kind==='cardDrawer'?job.hand:1)?job.close:job?.kind==='drawer'&&s===1?job.goal?.amount||0:0
   const bare=onPull&&job.bare
   for(let i=0;i<4;i++){
    const f=i===0&&job?.goal?.press&&s===(job.goal.side??1)?T.MathUtils.lerp(curl,pressCurl,bell||filtering||job.kind==='cells'||job.kind==='growSwitch'?job.goal.amount:1):curl
@@ -252365,6 +252526,7 @@ function poseExplorer(milling=null,dryer=null){
     flexFinger(l.fingers[i],s,i,T.MathUtils.lerp(curl,[.88,.958,1.005,.990][i],job.close))
     l.fingers[i].tip.rotation.x-=[.388,.468,.282,0][i]*job.close
    }
+   else if(reaching&&job?.sofaCup&&goal.crown)continue
    else if(job?.kind==='corner'&&reaching){
     const size=s===1&&job.other?0:job.size-.76
     const grasp=[.986,1.15,1.035,.96][i]-size*(size<0?[.51,-.37,.24,.47]:[.3,.38,.31,.27])[i]
@@ -255542,9 +255704,13 @@ function dispatch(a,el){
  if(a==='bookPrint'&&gesture?.bookTray&&gesture.hold)return editBookCup(gesture)
  if(a==='tipFlask')return tipFlask(gesture)
  if(a==='brewSkip'&&gesture?.sofaCup)return brewSkip(gesture)
- if(a==='brewLook'&&gesture?.sofaCup&&gesture.hold){
+ if(a==='brewInvite'&&gesture?.sofaCup)return offerHand(gesture)
+ if(a==='brewRest'&&gesture?.sofaCup&&gesture.hello){gesture.hello.back=true;return}
+ if(a==='brewLook'&&gesture?.sofaCup&&gesture.hold&&!gesture.hello){
   gesture.looking=!gesture.looking
-  el.textContent=gesture.looking?'Look at cup':'Look over'
+  if(!gesture.looking)gesture.invited=false
+  brewBar(gesture)
+  if(gesture.looking)inviteControl(gesture)
   return
  }
  if(a==='cornerTaste')return cornerTaste()
