@@ -194704,6 +194704,7 @@ function recordFinish(){
  if(r.guide==='bind')r.past.at(-1).corner=r.corner
  if(r.guide==='ice')r.past.at(-1).iceSide=r.iceSide
  if(r.id==='kitchen:pull'&&r.burnish)r.past.at(-1).galleyRow=r.burnish.row
+ if(r.view==='wingback')r.past.at(-1).wingPin=r.pin
  if(herbarium.has(r.id))r.past.at(-1).floret=r.floret??0
  if(r.id===lunarWalkID)r.past.at(-1).walk={moonDay:r.moonDay,pickMoon:r.pickMoon,moonHint:r.moonHint,moonSource:null}
  if(r.id==='seedCase')r.past.at(-1).seedIndex=r.seedIndex
@@ -195988,6 +195989,7 @@ function refitCommand(el){
   if(r.guide==='marble'&&step.cutSide!=null)r.cutSide=step.cutSide
   if(r.guide==='bind'&&step.corner!=null)r.corner=step.corner
   if(step.iceSide!=null&&r.guide==='ice'){r.iceSide=step.iceSide;iceEye()}
+  if(step.wingPin!=null&&r.view==='wingback')r.pin=step.wingPin
   if(step.floret!=null)r.floret=step.floret
   if(step.basketIndex!=null)r.basketIndex=step.basketIndex
   if(step.rib!=null)r.rib=step.rib
@@ -218720,6 +218722,13 @@ function beyondJamb(camera,mirror=false){
   return false
  }
 }
+// A single absolute morph blends between two poses. The wing chair
+// encloses both in the same sphere, including every intermediate load.
+function boundedSeat(m){
+ if(m!==readingPad&&m!==wingChair?.roll.face)return false
+ const [load]=m.morphTargetInfluences
+ return load>=0&&load<=1
+}
 function passageSight(p){
  if(p.y<.08||p.y>3.46)return
  // The main cabin has a wider opening than the fitted bays. Deep
@@ -218738,7 +218747,8 @@ function passageSight(p){
  }
  if(!exit&&!entry&&!doors.size)return
  return m=>{
-  if(!m.isMesh||!m.frustumCulled||m.isSkinnedMesh||m.morphTargetInfluences||m.isBatchedMesh)return false
+  if(!m.isMesh||!m.frustumCulled||m.isSkinnedMesh||m.isBatchedMesh||
+    m.morphTargetInfluences&&!boundedSeat(m))return false
   const bounds=m.isInstancedMesh?m:m.geometry
   if(!bounds.boundingSphere)bounds.computeBoundingSphere()
   hatchSphere.copy(bounds.boundingSphere).applyMatrix4(m.matrixWorld)
@@ -219418,6 +219428,17 @@ function queueBayFinishes(){
   if(!bay||readyBays.has(bay))continue
   readyBays.add(bay)
   bayQueue.push({bay,parts:null,i:0})
+  // The shelf lamps, medal glass and loaded chair can be seen through
+  // the library door before the rest of its equipment. Queue these
+  // few variants ahead of a full room, under the same frame budget.
+  if(id==='library'&&vitrines&&wingChair){
+   const parts=[],add=deckVariants(o=>parts.push(o))
+   add(wingChair.pan.face);add(wingChair.roll.face)
+   vitrines.rail.traverseVisible(o=>{
+    if(o.isMesh&&o.material.userData.hasShelfLight)add(o)
+   })
+   bayQueue.unshift({bay,parts,i:0})
+  }
  }
 }
 // Warm the destination and the room visible through the opposite hatch
@@ -219510,6 +219531,9 @@ async function prepareDeckPrograms(firstPaint){
   for(const child of m.children)visit(child)
  }
  visit(deck)
+ // The retracted blind has no visible blades to collect during the
+ // daytime. Its first evening descent uses this same instanced enamel.
+ if(portBlind&&!portBlind.blades.visible)add(portBlind.blades)
  // The window dresses the wearer only during its reflection pass.
  // Include both the shirtsleeves above and the actual reflected kit.
  if(explorer.root.visible&&!explorer.kit?.helmet.visible){
@@ -219541,6 +219565,12 @@ async function prepareDeckPrograms(firstPaint){
     }
    }
    const programs=renderer.info.programs,begin=programs.length
+   // The first moving reflection uses a separate, unlit full-screen
+   // pass. Queue it with the first batch using its own camera and scene.
+   if(!i){
+    const {copy,quadEye}=walkingMirror??=makeWalkingMirror()
+    renderer.compile(copy,quadEye)
+   }
    const materials=renderer.compile(group,cabinEye,deck)
    // A two-sided or instanced surface may link multiple programs.
    // currentProgram alone only tracks the last one.
@@ -240392,6 +240422,8 @@ function fitWingChair(g,oak,bronze){
  }
  loaded.computeVertexNormals()
  geo.morphAttributes.position=[a];geo.morphAttributes.normal=[loaded.attributes.normal];readingPad.updateMorphTargets()
+ // Include both the unloaded and occupied cushion in the hatch test.
+ geo.computeBoundingSphere()
  // The lumbar cushion retreats under the small of the back. Keep the rim fixed.
  const lower=roll.face.geometry,pressed=lower.clone(),b=pressed.attributes.position
  for(let i=0;i<b.count;i++){
@@ -240402,13 +240434,14 @@ function fitWingChair(g,oak,bronze){
  pressed.computeVertexNormals()
  lower.morphAttributes.position=[b];lower.morphAttributes.normal=[pressed.attributes.normal]
  roll.face.updateMorphTargets()
+ lower.computeBoundingSphere()
  const buttons=Array.from({length:7},(_,i)=>{
   const pivot=node(g)
-  const bezel=part(pivot,new T.TorusGeometry(.016,.0021,9,40),bronze,0,0,0)
-  const cap=oval(pivot,new T.MeshStandardMaterial({map:capTwill(),roughness:.67}),0,0,.002,.015,.015,.006)
+  const rims=part(pivot,new T.BufferGeometry(),new T.MeshStandardMaterial({metalness:.76,roughness:.32}),0,0,0)
+  const buttons=part(pivot,new T.BufferGeometry(),new T.MeshStandardMaterial({map:capTwill(),roughness:.67}),0,0,0)
   pivot.userData.pin=i
-  for(const m of [pivot,cap,bezel])m.userData.finish=wingID
-  return {pivot,cap}
+  for(const m of [pivot,buttons,rims])m.userData.finish=wingID
+  return {pivot,buttons,rims}
  })
  wingChair={root:g,pads,buttons,back,pan,roll}
  shapeWing({})
@@ -240421,6 +240454,39 @@ function wingLine(t,i,v){
  const [x,y]=wingPin(t,i)
  const u=clamp((v-.053)/(y-.053),0,1)
  return T.MathUtils.lerp(1-(i+1)/(t.count+1),x,easeStep(u))+t.bend/850*Math.sin(pi*u)*(i%2?-1:1)
+}
+// Each stud keeps its own die settings. A missing finish follows the
+// chair threadwork, including chairs made before buttons were editable.
+function wingStud(t,i){
+ return {diameter:36,bezel:2,dome:4,metal:'#bc8753',cloth:t.stud,...t.studs?.[i]}
+}
+function pressWingStud(pin,back,t,i){
+ const form=wingStud(t,i),{pivot,buttons}=pin
+ turnStud(pin,form)
+ buttons.material.color.set(form.cloth)
+ const [u,v]=wingPin(t,i)
+ const point=(x,y)=>onCover(back,u+x,v+y,0)
+ const centre=point(0,0)
+ // Set the ferrule perpendicular to the local seat of the button.
+ // The normal at one wrinkled thread can be almost horizontal.
+ const axis=point(.024,0).sub(point(-.024,0)).cross(point(0,.022).sub(point(0,-.022))).normalize()
+ if(axis.x<0)axis.negate()
+ axis.lerp(V(1,0,0),.53).normalize()
+ pivot.position.copy(centre).addScaledVector(axis,.0048)
+ pivot.quaternion.setFromUnitVectors(V(0,1,0),axis)
+ // Tuck the cloth below the rolled lip and shade its contact patch.
+ const {position:p,color:c}=back.face.geometry.attributes
+ const radius=form.diameter*.0005
+ for(let k=0;k<p.count;k++){
+  const y=p.getY(k)-centre.y,z=p.getZ(k)-centre.z
+  const r=Math.sqrt(y*y+z*z)-radius
+  if(r>.026)continue
+  const stop=centre.x+(.0013-y*axis.y-z*axis.z)/axis.x
+  const x=p.getX(k)
+  p.setX(k,x+(1-T.MathUtils.smoothstep(r,.004,.025))*Math.min(0,stop-x))
+  const value=c.getX(k)*(.61+.39*T.MathUtils.smoothstep(r,-.003,.014))
+  c.setXYZ(k,value,value,value)
+ }
 }
 function shapeWing(v){
  if(!wingChair)return
@@ -240455,16 +240521,12 @@ function shapeWing(v){
   const k=src.color.getX(n)*T.MathUtils.lerp(1,shade,fade)
   c.setXYZ(n,k,k,k)
  }
+ buttons.forEach((pin,i)=>{
+  pin.pivot.visible=i<t.count
+  if(pin.pivot.visible)pressWingStud(pin,back,t,i)
+ })
  p.needsUpdate=c.needsUpdate=true
  geo.computeVertexNormals();geo.computeBoundingSphere()
- buttons.forEach(({pivot,cap},i)=>{
-  pivot.visible=i<t.count
-  if(!pivot.visible)return
-  const [u,v]=wingPin(t,i)
-  pivot.position.copy(onCover(back,u,v,.010))
-  pivot.quaternion.setFromUnitVectors(V(0,0,1),onCover(back,u,v,.014).sub(onCover(back,u,v,0)).normalize())
-  cap.material.color.set(t.stud)
- })
  for(const pad of pads){
   if(pad===back||pad.pitch!==t.cord)mercerTrim(pad,t,pad===back?paths:[])
   pad.cord.material.color.set(t.piping)
@@ -240504,7 +240566,7 @@ function wingAim(){
  }else if(r.wingView==='Button'){
   const p=wingChair.buttons[r.pin].pivot.position
   faceRoom(room,-2.099+p.x+.363,p.y+.041,2.55+p.z+.094,pi/2-.253,-.109)
-  width=.391;height=.341
+  width=.311;height=.281
  }else{
   faceRoom(room,.056,1.47,3.685,pi/2-.467,-.236)
   width=.45;height=.418
@@ -240522,7 +240584,7 @@ function changeWing(t){
 }
 function wingHint(t){
  const hint=$('#paperHint')
- if(hint)hint.textContent=life.jobs.includes('wingTailor')?'Back view · Drag a button to shape its seam.':wingReady(t)?'Save to collect 1 seed and 2 flax.':'Move a button and change the thread to earn a seed and two flax.'
+ if(hint)hint.textContent=refit.wingView==='Button'?'Use Back to move buttons and adjust seams.':life.jobs.includes('wingTailor')?'Back view · Drag a button to shape its seam.':wingReady(t)?'Save to collect 1 seed and 2 flax.':'Move a button and change the thread to earn a seed and two flax.'
 }
 function wingPanel(){
  const r=refit,style=r.parts[wingID]||{},t=wingStyle(style)
@@ -240530,27 +240592,49 @@ function wingPanel(){
  const k=r.pin,[dx,dy]=t.pins[k]||[0,0]
  const key=(id,title,on)=>'<button class="sub" data-wing="'+id+'" aria-pressed="'+on+'">'+title+'</button>'
  const nav=html=>'<div class="refitNav">'+html+'</div>'
- const tint=(id,title)=>'<label>'+title+'<input data-tack="'+id+'" type="color" value="'+t[id]+'"></label>'
+ const tint=(id,title,data=t)=>'<label>'+title+'<input data-tack="'+id+'" type="color" value="'+data[id]+'"></label>'
+ const single=r.wingView==='Button',form=wingStud(t,k)
+ const dyes=single?paperFlowers({}):[]
+ const row=nav(Array.from({length:t.count},(_,i)=>key(i,i+1,k===i)).join(''))
+ const dyeButtons=dyes.length?'<div class="refitSwatches" style="margin:7px 0 12px">'+dyes.map((f,i)=>
+  '<button data-wing="bloom'+i+'" aria-label="'+esc(flowerLabel(f))+'" title="'+esc(flowerLabel(f))+
+  '" aria-pressed="'+(form.cloth===f.tint)+'" style="background:'+f.tint+'"></button>').join('')+'</div>':''
+ const die=single?'<div style="margin:8px 0">'+row+'</div>'+
+  '<small>Editing button '+(k+1)+' of '+t.count+'</small>'+
+  finishDial('diameter','Diameter',26,48,1,form.diameter,1,' mm')+
+  finishDial('bezel','Metal rim',1,4,.5,form.bezel,1,' mm')+
+  finishDial('dome','Crown',2,8,1,form.dome,1,' mm')+
+  '<div class="mercerTints">'+tint('cloth','Cloth',form)+tint('metal','Rim',form)+'</div>'+
+  '<small>'+(dyes.length?'Dye from your flower press':'Harvest a window flower to dye a button.')+'</small>'+dyeButtons+
+  nav(key('copy','Copy to row',false)+key('unpin','Reset button',false)):''
  const scroll=$('#wingBody')?.scrollTop||0
  card('Reading chair',nav(['Chair','Back','Button'].map(v=>key(v,v,r.wingView===v)).join(''))+
   '<div class="refitBody" id="wingBody">'+nav([key('fabric','Back fabric',false),key('reset','Reset seams',false)].join(''))+
-  finishDial('count','Seams',2,7,1,t.count)+
+  (single?die:finishDial('count','Seams',2,7,1,t.count)+
   finishDial('bend','Curve',-20,20,1,t.bend,1,' mm')+finishDial('draw','Depth',9,39,1,t.draw,1,' mm')+
   finishDial('cord','Piping',2,7,1,t.cord,1,' mm')+
   '<small>Choose a button or drag it on the backrest.</small>'+
-  nav(Array.from({length:t.count},(_,i)=>key(i,i+1,k===i)).join(''))+
+  row+
   finishDial('across','Across',-28,28,1,dx,1,' mm')+
   finishDial('high','Height',-165,165,1,-dy,1,' mm')+
-  '<div class="mercerTints">'+tint('thread','Thread')+tint('piping','Welt')+tint('stud','Button')+'</div></div>'+
+  '<div class="mercerTints">'+tint('thread','Thread')+tint('piping','Welt')+tint('stud','Default')+'</div>')+'</div>'+
   '<small id="paperHint" role="status"></small><div class="refitFoot">'+
   button('refit','Cancel','sub','data-cmd="cancel"')+button('refit','Undo','sub','data-cmd="undo" id="undoFinish" '+(r.past.length?'':'disabled'))+
   button('refit','Save'+oilCost(r.parts),'primary','data-cmd="save"')+'</div>','bespoke paperDesk')
  $('#wingBody').scrollTop=scroll
  wingHint(t)
  for(const el of home.querySelectorAll('[data-wing]'))el.onclick=()=>{
-  const name=el.dataset.wing
+  const name=el.dataset.wing,t=wingStyle(r.parts[wingID])
   if(name==='fabric')return fitSelection(wingID,true)
-  if(name==='reset'){recordFinish();changeWing(wingStyle())}
+  if(['Button','Chair','Back'].includes(name))$('#wingBody').scrollTop=0
+  if(single&&(name==='copy'||name==='unpin'||name.startsWith('bloom'))){
+   recordFinish()
+   const studs={...t.studs}
+   if(name==='unpin')delete studs[k]
+   else if(name==='copy')for(let i=0;i<t.count;i++)studs[i]=wingStud(t,k)
+   else studs[k]={...studs[k],cloth:dyes[+name.slice(5)].tint}
+   changeWing({...t,studs})
+  }else if(name==='reset'){recordFinish();changeWing({...wingStyle(),studs:t.studs})}
   else if(/^\d$/.test(name))r.pin=+name
   else r.wingView=name
   wingPanel()
@@ -240561,7 +240645,13 @@ function wingPanel(){
    if(!started){recordFinish();started=true}
    const prop=el.dataset.prop,num=el.valueAsNumber
    const v=wingStyle(r.parts[wingID])
-   if(prop){
+   if(single){
+    const id=prop||el.dataset.tack
+    v.studs={...v.studs,[k]:{...v.studs?.[k],[id]:prop?num:el.value}}
+    if(prop)el.previousElementSibling.textContent=num+el.dataset.unit
+    if(id==='cloth')for(const swatch of home.querySelectorAll('[data-wing^="bloom"]'))
+     swatch.setAttribute('aria-pressed',String(el.value===dyes[+swatch.dataset.wing.slice(5)].tint))
+   }else if(prop){
     if(prop==='across'||prop==='high'){
      const pins=structuredClone(v.pins)
      const offset=pins[r.pin]??=[0,0]
