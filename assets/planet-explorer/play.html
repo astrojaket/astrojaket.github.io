@@ -652,6 +652,9 @@ nav svg{width:21px;height:21px}
 #shop.bespoke .wallTools .dial input{grid-column:2;grid-row:1;height:25px;margin:0}
 .wallTools .dial output{grid-column:3;grid-row:1;text-align:right}
 .wallTools .finishLine{flex:1;justify-content:space-around}
+#shop.bespoke .wallTools.wallArt .dial{grid-template-columns:80px minmax(0,1fr) 60px}
+#shop.bespoke .wallTools :is(#wallSurvey,#wallMove){width:auto;max-width:72%;min-width:0}
+#shop.bespoke .wallPlan button{color:white;text-shadow:0 1px 3px #000;line-height:1}
 #shop.bespoke .wallTools input[type=color]{flex:1;width:40px;max-width:80px}
 .refitBody>.tiny{font:10px monospace;letter-spacing:1px;color:#afbcbf;margin:4px 0}
 #shop.bespoke .sub{min-height:33px;font-size:12px;padding:0 9px;background:#ffffff0a;flex:1;border:1px solid #b5cdcb22;border-radius:7px}
@@ -110765,6 +110768,7 @@ function homeProjects(){
   ownPlaceJob(),
   softNestJob(),
   sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),pocketJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),frostJob(edit),glazingJob(edit),sequenceJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),receiverJob(edit),sheafJob(edit),osierJob(edit),ridgeJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
+  marquetryJob(edit),
   sillBellJob(),
   chimeJob(),
   bedsideBloomsJob(),
@@ -188445,6 +188449,7 @@ function applyLayer(m,original,style,id,trial){
   if(id==='bedroom:rug')m.defines.GUIDE_PILE=1
   m.onBeforeCompile=pathReceiver
  }
+ if(id==='slats')finishLining(m,scan)
  if(isBunkRail(id))aftBandFinish(m,id,style)
  if(previousShader&&previousShader!==m.onBeforeCompile){m.dispose();m.needsUpdate=true}
  if(id==='kitchen:tile'||id==='kitchen:counter')tuneGalleyFinish(m,id,style)
@@ -190214,7 +190219,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -190831,6 +190836,7 @@ function chooseFitting(e){
 }
 function refitLens(camera){
  if(gesture?.kind==='bell')return pitchScaleLens(camera,gesture)
+ if(refit?.id==='slats'&&refit.wallArt&&refit.view==='panelCut'&&!behindPrint(refit.panel))return sealLens(camera)
  if(refit?.id==='loomFrame'&&refit.stayView!=null&&!refit.walkPreview)return stayLens(camera)
  if(refit?.id===lunarWalkID&&!refit.walkPreview)return lunarWalkLens(camera)
  if(refit?.id===peaID)return peaLens(camera)
@@ -210903,25 +210909,31 @@ function readingWall(){
   const z=panelCentre(i)
   const board=part(deck,stock.lining,wood,panelFront,1.815,z)
   const metal=new T.MeshStandardMaterial({roughness:.29,metalness:.78,vertexColors:true})
+  metal.onBeforeCompile=rolledString;metal.userData.panel=i
   const band=part(deck,stock.stringing,metal,panelFront,1.815,z)
   band.userData.finish='slats'
   band.userData.panel=board.userData.panel=i
   band.userData.noShadow=true
-  lining.push({board,band})
+  lining.push({board,band,cut:new T.Vector4(),field:{value:new T.Vector4()},wire:{value:new T.Color()},ink:{value:new T.Color()},imprint:{value:null}})
  }
 }
 function panelSpec(style,i){
  const mark=style.panels?.[i]
  return {color:mark?.color??style.color??'#ab7958',grain:mark?.grain??style.grain??0,
-  width:mark?.width??(i%8===0?4:0),offset:mark?.offset??-65,metal:mark?.metal??'#edbb79'}
+  width:mark?.width??(i%8===0?4:0),offset:mark?.offset??-65,metal:mark?.metal??'#edbb79',
+  wire:mark?.wire??mark?.metal??'#edbb79',survey:mark?.survey??null,diameter:mark?.diameter??136,height:mark?.height??2200,
+  enamel:mark?.enamel??'#29746f',spin:mark?.spin??0}
 }
 function linePanel(source,style){
  const i=source.userData.panel,{band}=lining[i]
- const {color,grain,width,offset,metal}=panelSpec(style,i)
+ const spec=panelSpec(style,i)
+ setWallSeal(lining[i],spec)
+ const {color,grain,width,offset,metal}=spec
  band.visible=width>0
  band.position.z=panelCentre(i)+.001*offset
  band.scale.z=Math.max(1,width)*.1
  band.material.color.set(metal)
+ lining[i].cut.set(.001*offset,0,.0005*width,0)
  return {...style,color,grain}
 }
 // Fade the sub-pixel parts of the moulding into a single shaded roll
@@ -210929,8 +210941,90 @@ function linePanel(source,style){
 // Locate the print in the board's coordinates so the return darkens
 // behind a moved mount and clears completely when the print is stored.
 const printShadow=new T.Vector2()
+// Retain the rolled Blender section in close views. Once the roll
+// occupies only part of a pixel, the board below resolves the whole
+// footprint in its own material, with the same width and alloy.
+function rolledString(shader){
+ const p=lining[this.userData.panel]
+ shader.uniforms.sealArea=p.field
+ shader.uniforms.cutString={value:p.cut}
+ shader.vertexShader='varying vec2 crestPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  vec3 offsetString=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+  float projected=length(modelMatrix[2].xyz)*abs(offsetString.x)*projectionMatrix[1][1]/max(dot(offsetString,offsetString),.00001);
+  crestPoint=vec2(position.z*length(modelMatrix[2].xyz),position.y);
+  transformed.x+=.00066*(1.-smoothstep(.58,1.14,projected));
+ `)
+ shader.fragmentShader='uniform vec4 sealArea,cutString; varying vec2 crestPoint;\n'+shader.fragmentShader
+ .replace('#include <clipping_planes_fragment>',`
+  #include <clipping_planes_fragment>
+  // The metal ends at the routed recess, even at full magnification.
+  if(sealArea.x>0.&&length(crestPoint+vec2(cutString.x,-sealArea.y))<.48*sealArea.x)discard;
+ `)
+}
+function plainLining(shader){stringSurface.call(this,shader)}
+function mappedLining(shader){
+ mappedShader.call(this,shader)
+ stringSurface.call(this,shader)
+}
+function finishLining(m,scan){
+ m.onBeforeCompile=scan?.name==='timber'?panelTimber:scan?mappedLining:plainLining
+}
+function stringSurface(shader){
+ const p=lining[this.userData.panel]
+ shader.uniforms.cutString={value:p.cut}
+ shader.uniforms.sealArea=p.field;shader.uniforms.sealMask=p.imprint
+ shader.uniforms.sealInk=p.ink;shader.uniforms.sealWire=p.wire
+ shader.uniforms.stringTint={value:p.band.material.color}
+ shader.vertexShader='varying vec2 stringPosition;\n'+shader.vertexShader
+ .replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  stringPosition=position.zy;
+ `)
+ shader.fragmentShader='uniform vec4 cutString,sealArea; uniform vec3 stringTint,sealInk,sealWire; uniform sampler2D sealMask; varying vec2 stringPosition;\n'+shader.fragmentShader
+ .replace('#include <lights_physical_fragment>',`
+  // Box-integrate the cut, even if its two edges fall in one pixel.
+  vec2 sp=stringPosition-cutString.xy;
+  float dp=max(.00001,length(vec2(dFdx(sp.x),dFdy(sp.x))));
+  float side=abs(sp.x);
+  float width=cutString.z;
+  float covered=clamp((width-side)/dp+.5,0.,1.)-clamp((-width-side)/dp+.5,0.,1.);
+  float groove=width+.00052;
+  float routing=clamp((groove-side)/dp+.5,0.,1.)-clamp((-groove-side)/dp+.5,0.,1.);
+  if(width>0.&&routing>0.){
+   float mark=1.-.53*(routing-covered);
+   float angle=smoothstep(.55*width,width,side)*(1.-smoothstep(.16,.63,dp/width));
+   vec3 sheet=normalize(mat3(viewMatrix)*vec3(-1.,0.,angle*sign(sp.x)*.48));
+   normal=normalize(mix(normal,sheet,covered));
+   diffuseColor.rgb=mix(diffuseColor.rgb,stringTint*(.97-.19*angle),covered)*mark;
+   metalnessFactor=mix(metalnessFactor,.72,covered);
+   roughnessFactor=mix(roughnessFactor,.31+.095*smoothstep(.15,1.,dp/width),covered);
+  }
+  // Sample the entire material mask with the footprint of the original
+  // surface. Mip filtering keeps the enamel and engraved wire together.
+  if(sealArea.x>0.){
+   vec2 pt=stringPosition-vec2(0.,sealArea.y);
+   vec2 uvSeal=mat2(sealArea.z,-sealArea.w,sealArea.w,sealArea.z)*pt/sealArea.x+.5;
+   vec3 coat=texture2D(sealMask,clamp(uvSeal,0.,1.)).rgb;
+   float within=1.-smoothstep(.49,.50,length(uvSeal-.5));
+   float brushed=dot(coat,vec3(1.,.48,.12));
+   vec2 slope=vec2(dFdx(brushed),dFdy(brushed));
+   float metal=coat.r,vitreous=coat.g;
+   float fine=.93+.07*cos(342.*length(uvSeal-.5))*(1.-smoothstep(.0012,.002,dp));
+   vec3 base=metal*sealWire*fine+vitreous*sealInk+coat.b*vec3(.022,.016,.013);
+   float mask=clamp((metal+vitreous+coat.b)*1.1,0.,1.)*within;
+   vec3 stamp=normalize(mat3(viewMatrix)*vec3(-1.,0.,0.)-vec3(slope*.00046/max(dp,.00046),0.));
+   normal=normalize(mix(normal,stamp,mask));
+   diffuseColor.rgb=mix(diffuseColor.rgb,base,mask);
+   metalnessFactor=mix(metalnessFactor,.08+.74*metal,mask);
+   roughnessFactor=mix(roughnessFactor,.43-.21*vitreous-.13*metal+.09*smoothstep(.0015,.004,dp),mask);
+  }
+  #include <lights_physical_fragment>
+ `)
+}
 function panelTimber(shader){
  timberShader.call(this,shader)
+ stringSurface.call(this,shader)
  shader.uniforms.pictureZ={value:printShadow}
  shader.vertexShader='varying vec2 panelYZ;\n'+shader.vertexShader
  .replace('#include <beginnormal_vertex>',`
@@ -210958,7 +211052,8 @@ function sightBoard(i=refit.panel??18){
  // Inspect the exposed wood above each guide. The framed print leaves
  // a narrow return visible above the mount, just below the lights.
  const z=panelCentre(i)
- if(printShadow.y&&Math.abs(z-printShadow.x)<1.078)standAt(2.783,2.427,z,-pi/2,.185)
+ if(refit.wallArt&&!behindPrint(i))return sightSeal(i)
+ if(behindPrint(i))standAt(2.783,2.427,z,-pi/2,.185)
  else if(z>.09&&z<1.87)standAt(2.503,2.17,z,-pi/2,.102)
  else standAt(2.476,1.915,z,-pi/2,.088)
 }
@@ -210976,19 +211071,28 @@ function liningControls(v,btn){
  const picker=(name,key)=>'<label class="finishLine">'+name+'<input aria-label="'+name+'" data-wood="'+key+'" type="color" value="'+a[key]+'"></label>'
  const arrows='<div class="refitNav">'+btn('wallPrev','‹','sub','aria-label="Previous board"')+
   btn('wallStep',refit.view==='panelCut'?'View wall':'Close up')+btn('wallNext','›','sub','aria-label="Next board"')+'</div>'
- card('Board '+n+' of 32',
+ card((refit.wallArt?'Atlas marquetry · ':'Board ')+n+' of 32',
   '<div class="refitNav periods">'+btn('wallDone','All finishes')+['Day','Evening'].map((m,k)=>btn(m.toLowerCase(),m,'sub','aria-pressed="'+(!!k===cabinEvening())+'"')).join('')+'</div>'+
-  '<div class="refitBody wallTools">'+arrows+'<div class="wallPlan" role="group" aria-label="Window to hatch">'+lining.map((_,j)=>btn('wallPick','','sub','data-index="'+j+'" aria-label="Board '+(j+1)+'" aria-pressed="'+(i===j)+'"')).join('')+'</div>'+
+  '<div class="refitBody wallTools'+(refit.wallArt?' wallArt':'')+'">'+arrows+(refit.wallArt?sealTools(a,btn,picker):'')+'<div class="wallPlan" role="group" aria-label="Window to hatch">'+lining.map((_,j)=>btn('wallPick','','sub','data-index="'+j+'" aria-label="Board '+(j+1)+'" aria-pressed="'+(i===j)+'"')).join('')+'</div>'+
   '<div class="tiny">1 · Window &nbsp; &nbsp;→&nbsp; &nbsp; Hatch · 32</div>'+
+  (refit.wallArt?'<div class="refitNav">'+btn('wallPlain','Board finish')+btn('wallFree','Next exposed board')+'</div>':
+  '<div class="refitNav">'+btn('wallArt','Atlas marquetry')+'</div>'+
   '<div class="refitNav">'+picker('Stain','color')+picker('Inlay','metal')+'</div>'+
   (tones.length?'<div class="tiny">Stain with flower dye</div><div class="refitSwatches">'+tones.map((c,k)=>btn('wallDye','','','data-index="'+k+'" style="background:'+c+'" aria-label="Stain with flower dye '+(k+1)+'"')).join('')+'</div>':'')+
   finishDial('width','Inlay width',0,12,1,a.width,1,' mm')+finishDial('offset','Inlay position',-69,69,1,a.offset,1,' mm')+
   finishDial('grain','Grain angle',-180,180,1,a.grain,1,'°')+
   '<div class="refitNav">'+btn('wallCopy','Copy board')+btn('wallPaste','Paste','sub',refit.copiedPanel?'':'disabled')+'</div>'+
   '<div class="refitNav">'+btn('undo','Undo','sub','id="undoFinish" '+(refit.past.length?'':'disabled'))+btn('wallClear','Reset board')+'</div>'+
-  '<small id="fitNote">Tap the wood or choose a board above. A width of zero removes the inlay. Reset to follow the wall stain and grain. Harvest flowers at the window for more stains.</small></div>'+
+  '<small id="fitNote">Tap the wood or choose a board above. A width of zero removes the inlay. Reset to follow the wall stain and grain. Harvest flowers at the window for more stains.</small>')+'</div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design'+oilCost(refit.parts),'primary')+'</div>','bespoke')
  paintBoardPlan()
+ const move=$('#wallMove')
+ if(move)move.onchange=()=>{if(move.value!=='')moveSeal(+move.value)}
+ const select=$('#wallSurvey')
+ if(select)select.onchange=()=>{
+  recordFinish();editLining({survey:save.finds[+select.value]??null})
+  refitPanel()
+ }
  for(const input of document.querySelectorAll('.wallTools input')){
   let editing=false
   input.oninput=()=>{
@@ -210997,6 +211101,7 @@ function liningControls(v,btn){
    const field=input.dataset.prop
    if(field)input.previousElementSibling.value=input.value+input.dataset.unit
    editLining(field?{[field]:+input.value}:{[input.dataset.wood]:input.value})
+   if(field==='height'&&refit.view==='panelCut')sightSeal(i)
   }
   input.onchange=()=>{editing=false}
  }
@@ -211004,7 +211109,10 @@ function liningControls(v,btn){
 function paintBoardPlan(){
  const style=refit.parts.slats||{}
  for(const el of document.querySelectorAll('.wallPlan button')){
-  const {color,metal,width,offset}=panelSpec(style,+el.dataset.index)
+  const j=+el.dataset.index
+  const {color,metal,width,offset,survey}=panelSpec(style,j)
+  el.textContent=survey!=null?'◉':refit.wallArt&&behindPrint(j)?'×':''
+  el.title='Board '+(j+1)+(survey!=null?' · '+byId.get(survey).name:'')+(behindPrint(j)?' · Behind frame':'')
   el.style.backgroundColor=color
   const edge=50+offset*.5
   el.style.backgroundImage=width?'linear-gradient(90deg, transparent '+edge+'%, '+metal+' '+edge+'% '+(edge+6+width)+'%, transparent '+(edge+6+width)+'%)':'none'
@@ -211019,7 +211127,24 @@ function editLining(patch){
 }
 function liningAction(cmd,el){
  const r=refit,i=r.panel??18
- if(cmd==='wallDone')return fitSelection('slats',true)
+ if(cmd==='wallDone'){r.wallArt=false;return fitSelection('slats',true)}
+ if(cmd==='wallArt'||cmd==='wallPlain'||cmd==='wallAtlasOpen'){
+  r.wallArt=cmd!=='wallPlain'
+  if(cmd==='wallAtlasOpen'){
+   const panels=r.parts.slats?.panels||{}
+   const installed=lining.findIndex((_,j)=>panels[j]?.survey!=null&&!behindPrint(j))
+   return selectLining(installed>=0?installed:2)
+  }
+  return selectLining(i)
+ }
+ if(cmd==='wallFree'){
+  for(let n=1;n<=32;n++)if(!behindPrint((i+n)%32))return selectLining((i+n)%32)
+ }
+ if(cmd==='wallErase'||cmd==='wallGlaze'){
+  recordFinish()
+  editLining(cmd==='wallErase'?{survey:null}:{enamel:save.petalDyes[+el.dataset.index]})
+  return refitPanel()
+ }
  if(cmd==='wallStep'&&r.view==='panelCut'){
   refitView('wallRun')
   return refitPanel()
@@ -211032,6 +211157,177 @@ function liningAction(cmd,el){
   editLining(cmd==='wallDye'?{color:save.petalDyes[+el.dataset.index]}:cmd==='wallPaste'?r.copiedPanel:null)
  }else return selectLining(i)
  refitPanel()
+}
+
+// Flush cloisonné on the reading wall. R is brass wire, G vitreous
+// enamel, B the oxidised recess. Canvas values here are material masks.
+function surveyMask(c,o,n){
+ const wire='#f00000',leaf='#00ef00',cut='#0000ff'
+ const stroke=(ink,w)=>{c.strokeStyle=ink;c.lineWidth=w;c.stroke()}
+ function line(ink,w,...p){
+  c.beginPath();c.moveTo(p[0],p[1])
+  for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1])
+  stroke(ink,w)
+ }
+ function arc(x,y,r,ink,w=0){
+  c.beginPath();c.arc(x,y,r,0,tau)
+  if(w)stroke(ink,w)
+  else{c.fillStyle=ink;c.fill()}
+ }
+ function star(x,y,r){
+  c.save();c.translate(x,y)
+  for(let i=0;i<4;i++){
+   c.beginPath();c.moveTo(0,0);c.lineTo(0,-r);c.quadraticCurveTo(1,-1,r*.71,0);c.fillStyle=wire;c.fill()
+   c.rotate(pi/2)
+  }
+  c.restore()
+ }
+ c.save();c.translate(256,256)
+ c.fillStyle='#000';c.fillRect(-256,-256,512,512)
+ arc(0,0,248,cut);arc(0,0,245,wire);arc(0,0,238,cut)
+ arc(0,0,233,wire,2);arc(0,0,187,wire,4)
+ arc(0,0,181,'#005478')
+ for(let i=0;i<72;i++){
+  const a=i*tau/72
+  c.save();c.rotate(a)
+  if(Math.abs(Math.sin(a))>.71)line(wire,i%3?2:4,0,-229,0,i%3?-218:-202)
+  line(wire,2,0,-180,0,-174)
+  c.restore()
+ }
+ c.textAlign='center';c.textBaseline='middle'
+ function engraving(s,sign){
+  c.font='bold 26px monospace';c.fillStyle=wire
+  const letters=Array.from(s),advance=Math.min(.092,1.50/letters.length)
+  for(const [i,ch] of letters.entries()){
+   c.save();c.rotate(sign*(i-(letters.length-1)/2)*advance);c.fillText(ch,0,-sign*210,advance*193);c.restore()
+  }
+ }
+ engraving(o.name.toUpperCase(),1);engraving('ATLAS '+String(n).padStart(3,'0'),-1)
+ // These are workshop motifs, not observations or planetary maps.
+ const sun=o.star,ring=o.id===699||o.id===799||o.id===899
+ const banded=ring||o.id===599||o.exo,rad=ring?89:106
+ c.save()
+ c.rotate(o.id===799?-1.32:-.33)
+ for(const [x,y,r] of [[-78,-99,10],[76,-119,17],[106,80,8],[-65,121,13]])star(x,y,r)
+ const orbit=(start,end)=>{
+  c.beginPath();c.ellipse(0,0,159,31,0,start,end)
+  stroke(cut,26);stroke(wire,19);stroke(cut,7);stroke(wire,3)
+ }
+ if(ring)orbit(pi,tau)
+ arc(0,0,rad+6,cut);arc(0,0,rad+4,wire);arc(0,0,rad-1,leaf)
+ c.save();c.clip()
+ for(let i=-rad;i<rad;i+=4){
+  const x=Math.sqrt(rad*rad-i*i)
+  const stop=x*(-.16+.34*Math.sin(n*1.57))
+  line('#002aa0',2,stop,i,x,i)
+ }
+ if(banded){
+  for(let i=-4;i<=4;i++){
+   c.beginPath();c.ellipse(0,i*19-27,151,34,0,0,pi)
+   stroke(cut,i%2?6:10);stroke(wire,i%2?2:6)
+  }
+ }else if(!sun){
+  for(let i=0;i<9;i++){
+   const a=i*2.4+n,r=20+8*i,x=r*Math.cos(a),y=r*Math.sin(a),size=7+6*Math.sin(n+i)
+   arc(x,y,size+2,cut);arc(x-1,y-2,size,wire);arc(x-2,y-3,size*.73,leaf)
+  }
+ }else{
+  for(let i=0;i<8;i++)arc(0,0,8+i*13,wire,3)
+ }
+ c.restore()
+ if(ring)orbit(0,pi)
+ if(sun)for(let i=0;i<32;i++){c.rotate(pi/16);line(wire,4,0,118,0,i%4?136:158)}
+ c.restore()
+ c.restore()
+}
+function setWallSeal(p,a){
+ const o=byId.get(a.survey),n=o?save.finds.indexOf(o.id)+1:0
+ if(!n){
+  if(p.seal){p.seal.dispose();p.seal=null;p.imprint.value=null}
+  p.field.value.set(0,0,0,0)
+  return
+ }
+ if(!p.seal){
+  p.face??=canvas(512)
+  p.seal=new T.CanvasTexture(p.face.canvas);p.seal.anisotropy=4
+  p.imprint.value=p.seal;p.source=null
+ }
+ if(p.source!==o.id){
+  surveyMask(p.face,o,n)
+  p.source=o.id;p.seal.needsUpdate=true
+ }
+ p.field.value.set(.001*a.diameter,.001*a.height-1.815,Math.cos(a.spin*pi/180),Math.sin(a.spin*pi/180))
+ p.ink.value.set(a.enamel);p.wire.value.set(a.wire)
+}
+function marquetryJob(edit){
+ return {id:'atlasInlay',name:'Atlas marquetry',place:'Sofa · Reading wall',prize:'1 dye + 1 seed',
+  path:'M3 3h18v18H3ZM6 3v18M18 3v18M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8M7 14l10-4',
+  text:'Set a discovery into the wood above your sofa. Each inlay carries its name and your survey number.',
+  tip:save.finds.length?'Choose a free board. Select a discovery, adjust its enamel and metal, then save. Flower dyes work as enamel colours.':'Scan Saturn in Flight, then come back to the reading wall.',
+  actions:[['Inlay a discovery',edit('slats','wallAtlasOpen')],['Flight',()=>backHome('flight')]]}
+}
+function marquetryPrize(){
+ if(life.jobs.includes('atlasInlay'))return ''
+ const panels=save.interiors?.slats?.panels||{}
+ if(!Object.values(panels).some(p=>p.survey!=null&&save.finds.includes(p.survey)))return ''
+ life.jobs.push('atlasInlay');save.loom.dye++;save.seeds++
+ return 'Atlas marquetry · +1 dye and 1 seed'
+}
+function behindPrint(i){
+ return !!printShadow.y&&Math.abs(panelCentre(i)-printShadow.x)<1.078
+}
+function sightSeal(i){
+ // Keep the lens in front of the wood and above the book ledge.
+ const v=panelSpec(refit.parts.slats||{},i)
+ standAt(panelFront-.36,.001*v.height,panelCentre(i),-pi/2,0)
+}
+function sealLens(camera){
+ const box=$('#shop')?.getBoundingClientRect()
+ if(!box)return
+ const mobile=innerWidth<=700,w=mobile?innerWidth:box.left,h=mobile?box.top:innerHeight
+ const y=Math.max(106,h-110)
+ camera.fov=360/pi*Math.atan(innerHeight*Math.max(.285/Math.max(150,w-26),.236/y)/.72)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h-90)/2,innerWidth,innerHeight)
+}
+function moveSeal(target){
+ const r=refit,src=r.panel,panels={...r.parts.slats?.panels}
+ const mark=panels[src]
+ if(mark?.survey==null||!lining[target]||behindPrint(target)||panels[target]?.survey!=null){
+  $('#fitNote').textContent='Choose an empty board clear of the landscape.'
+  return
+ }
+ recordFinish()
+ const {survey,height,diameter,spin,enamel,wire}=panelSpec(r.parts.slats,src)
+ panels[src]={...mark,survey:null}
+ panels[target]={...panels[target],survey,height,diameter,spin,enamel,wire}
+ changeFinish({panels})
+ selectLining(target)
+}
+function sealDestination(a){
+ if(a.survey==null)return ''
+ const slots=lining.map((_,j)=>{
+  const covered=behindPrint(j),taken=refit.parts.slats?.panels?.[j]?.survey!=null
+  return '<option value="'+j+'" '+(covered||taken?'disabled':'')+'>Board '+(j+1)+(covered?' · frame':taken?' · occupied':'')+'</option>'
+ }).join('')
+ return '<label class="finishLine">Move to<select id="wallMove"><option value="">Choose a board</option>'+slots+'</select></label>'
+}
+function sealTools(a,btn,picker){
+ const masked=behindPrint(refit.panel)
+ const option=(id,n)=>'<option value="'+n+'" '+(a.survey===id?'selected':'')+'>'+esc(byId.get(id).name)+' · '+String(n+1).padStart(3,'0')+'</option>'
+ const list=save.finds.map(option).join('')
+ const dyes=(save.petalDyes||[]).map((c,k)=>btn('wallGlaze','','','data-index="'+k+'" style="background:'+c+'" aria-label="Enamel with flower dye '+(k+1)+'"')).join('')
+ const warning=masked?'The landscape covers this board. Choose an exposed board, or move the frame under All finishes.':
+  !list?'Scan Saturn in Flight to add your first Atlas inlay.':
+  a.survey==null?'Choose a survey. Each numbered design commemorates a discovery.':
+  life.jobs.includes('atlasInlay')?'The number is your discovery order. Select No inlay to remove it.':'Save this discovery for 1 dye and 1 seed.'
+ return '<small id="fitNote">'+warning+'</small>'+
+  '<label class="finishLine">Survey<select id="wallSurvey" '+(masked||!list?'disabled':'')+'><option value="-1">No inlay</option>'+list+'</select></label>'+
+  (!masked&&a.survey!=null?'<div class="refitNav">'+picker('Enamel','enamel')+picker('Metal','wire')+'</div>'+
+   (dyes?'<div class="tiny">Flower dyes</div><div class="refitSwatches">'+dyes+'</div>':'')+
+   finishDial('diameter','Diameter',84,144,1,a.diameter,1,' mm')+finishDial('height','Centre',2120,2340,1,a.height,1,' mm')+
+   finishDial('spin','Turn',-180,180,1,a.spin,1,'°'):'')+
+   sealDestination(a)+'<div class="refitNav">'+btn('undo','Undo','sub','id="undoFinish" '+(refit.past.length?'':'disabled'))+
+   btn('wallErase','Remove inlay','sub',a.survey!=null?'':'disabled')+'</div>'
 }
 
 // A retractable exterior cassette sits in the void between the forward
