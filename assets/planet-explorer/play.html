@@ -1749,6 +1749,13 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop #mendDye{flex:1;min-width:32px;height:32px;padding:2px;cursor:pointer}
 #shop .mendDyes button{height:32px;min-width:0;border:1px solid #ffffff47;border-radius:50%;padding:0;background:var(--spool);box-shadow:inset 0 -4px 6px #0003}
 #shop .mendDyes button[aria-pressed=true]{outline:2px solid #80ece2;outline-offset:1px}
+.browLight>div{display:grid;grid-template-columns:70px 1fr 41px;align-items:center;gap:8px;font-size:13px;color:#acbecb;padding:5px 0}
+.browLight>div.lit{color:#fff4d7}
+.browLight output{text-align:right;font-variant-numeric:tabular-nums}
+.browLight>div>div{background:#203749;border-radius:6px;overflow:hidden}
+.browLight i{display:block;height:6px;background:#86b8c6;width:0}
+.browLight .lit i{background:#ffcd8c}
+#browHint{display:block;color:#8ce4da;min-height:2.45em;line-height:1.25;padding-top:3px}
 .seatDyes,.seatDyes label{display:flex;align-items:center;gap:8px;font-size:13px;flex:1}
 #shop.bespoke .seatDyes input{min-width:0;width:100%;flex:1;height:32px;padding:2px;cursor:pointer}
 
@@ -86058,6 +86065,10 @@ function drawCabin(dt){
   const width=Math.max(220,mobile?innerWidth:innerWidth-361)
   cabinEye.fov=360/pi*Math.atan(Math.max(mobile?.95:.651,.668*innerHeight/width))
  }
+ if(petTrial&&eyeDetail==='brows'){
+  showPupilStudy(dt)
+  cabinEye.fov=innerWidth<=700?54:46
+ }
  if(petTrial&&irisClose())cabinEye.fov=fleckStudio()?360/pi*Math.atan((innerWidth<=700?.136:.147)/Math.min(1,eye.aspect)):innerWidth<=700?56:32
  if(gesture?.kind==='duet'&&!gesture.walking){
   const available=clamp(1-206/innerHeight,.46,.77)
@@ -86488,6 +86499,81 @@ function tabbyStudio(p,actions){
  face(w.flank)
 }
 
+// Keep the two previews local to this visit. These readings show the
+// simulated iris opening, not a measure of actual room illuminance.
+const browKeys=['browSpan','browAngle','browLift']
+function browLook(p){
+ const look={}
+ for(const side of ['Left','Right'])for(const key of browKeys){
+  const value=p[key+side]
+  look[key+side]=Number.isFinite(value)?clamp(value,0,100):50
+ }
+ return look
+}
+function nightEyeJob(){
+ const cat=esc(save.pets[0].name)
+ return {id:'nightEyes',name:'Night eyes',place:'Companions · Eyes & ears',prize:'1 yarn + 1 dye',
+  path:'M2 12Q12 1 22 12Q12 23 2 12ZM12 7Q8 12 12 17Q16 12 12 7M6 6L4 3M10 4L9 1M16 5L18 2',
+  text:'Shape the whiskers above '+cat+'’s eyes. Watch the pupils adjust to both daylight and evening light, then save the look.',
+  tip:'Switch the light beside the title. Let each reading settle. The bars show pupil width relative to the iris in the game.'+(save.pet?' Saving brings '+cat+' aboard.':''),
+  actions:[['Brow whiskers',()=>{backHome('pets');if(petTrial.index)pets(0);openBrows()}],['Hand loom',()=>loom()]]}
+}
+function openBrows(){
+ if(petTrial.index)return
+ eyeDetail='brows';coatDetail=false;petAngle=0
+ const w=wardrobe[0]
+ w.lightStudy??={samples:[0,0],period:-1,side:'Left'}
+ w.blink=0
+ pose('pet');petCard();$('#petOptions').scrollTop=0
+}
+function browReady(p,w){
+ const f=w?.lightStudy
+ return f?.samples.every(Boolean)&&Object.values(browLook(p)).some(n=>n!==50)
+}
+function browPrize(p){
+ if(p.index||life.jobs.includes('nightEyes')||!browReady(p,wardrobe[0]))return ''
+ life.jobs.push('nightEyes')
+ save.loom.yarn++;save.loom.dye++
+ return 'Night eyes · +1 yarn and 1 dye'
+}
+function browCard(actions,range,picker,blinkSlider){
+ const f=wardrobe[0].lightStudy,s=f.side
+ const side=t=>button('browSide',t,t===s?'chosen':'sub','data-n="'+(t==='Left'?0:1)+'" aria-pressed="'+(s===t)+'"')
+ const meter=(t,i)=>'<div id="browRow'+i+'"><span>'+t+'</span><div><i id="browFill'+i+'"></i></div><output id="browRead'+i+'">…</output></div>'
+ card('Brow whiskers','<div id="petOptions" class="furStudio">'+
+  '<div class="tiny">Pupil width · % of iris</div><div class="browLight">'+meter('Daylight',0)+meter('Evening',1)+'</div>'+
+  '<small id="browHint" role="status"></small>'+
+  '<div class="row filters">'+side('Left')+side('Right')+button('browCopy','Copy to '+(s==='Left'?'right':'left'),'sub')+'</div>'+
+  range('browSpan'+s,'Length')+range('browAngle'+s,'Sweep')+range('browLift'+s,'Lift')+
+  '<div class="dyeRow">'+picker('whiskerRoot','All roots')+picker('whiskerTip','All tips')+'</div>'+
+  blinkSlider()+
+  '<div class="row">'+button('faceView','Left view','sub','data-n="-1"')+button('faceView','Front','sub','data-n="0"')+button('faceView','Right view','sub','data-n="1"')+'</div>'+
+  '<div class="row">'+button('browReset','Reset shape','sub')+button('irisBack','Back to face','sub')+'</div></div>'+actions,'pets')
+ showPupilStudy(0)
+}
+function showPupilStudy(dt){
+ const w=wardrobe[0],f=w.lightStudy,n=Number(cabinEvening())
+ const note=$('#browHint')
+ if(!note)return
+ if(f.period!==n){f.period=n;f.elapsed=0}
+ const width=petModels[0].eyes[0].userData.pupil.value
+ const current=Math.round(width*100/.76)
+ f.elapsed+=dt
+ if(f.elapsed>=.96&&w.blink<60)f.samples[n]=current
+ for(let i=0;i<2;i++){
+  const value=i===n?current:f.samples[i]
+  const el=$('#browRead'+i),fill=$('#browFill'+i)
+  const text=value?value+'%':'—'
+  if(el.textContent!==text){el.textContent=text;fill.style.width=value+'%'}
+  $('#browRow'+i).classList.toggle('lit',i===n)
+ }
+ const msg=life.jobs.includes('nightEyes')?'Night eyes complete · Yarn and dye collected.':
+  w.blink>=60?'Open the eyes to take a reading.':!f.samples[n]?'Watch the pupil adjust…':
+  !f.samples[1-n]?'Switch to '+(n?'daylight':'evening')+' beside the title.':
+  browReady(petTrial,w)?'Save for one yarn and one dye.':'Change the whisker shape on either side.'
+ if(note.textContent!==msg)note.textContent=msg
+}
+
 // Cat ear furnishings. Comb in the resting frame of the folded shell.
 // Pick triangles by projected area so a denser patch of topology can't
 // introduce a dark band. Each little fan starts within one triangle.
@@ -86562,12 +86648,18 @@ function combFurnishings(geo,locks,steps,material){
   const bendVector=V()
   for(const {line:{v0,v1,v2},tone,bias} of locks){
    const sign=Math.sign(v2.x-v0.x)
+   // The ears share a cut. Break its bilateral repetition with locks
+   // that lean together on one rim, then splay apart near the tips.
+   const handed=side==='Left'?1:-1
+   const swirl=Math.sin(v0.y*162+handed*(1.38+v0.x*83)+v0.z*47)
+   const wisps=Math.sin(854*v0.y+handed*631*v0.x+1.7*swirl)
+   const curlBias=.19*swirl+.083*wisps
    arc.v0.copy(v0)
    const bend=(p,q,t)=>{
     p.subVectors(q,v0)
-    const span=Math.hypot(p.x,p.y),theta=Math.atan2(p.y,sign*p.x)+angle*t
-    p.set(sign*span*Math.cos(theta),span*Math.sin(theta),Math.max(.04*span,p.z+span*curl*t))
-    p.multiplyScalar(scale).add(v0)
+    const span=Math.hypot(p.x,p.y),theta=Math.atan2(p.y,sign*p.x)+(angle+curlBias)*t
+    p.set(sign*span*Math.cos(theta),span*Math.sin(theta),Math.max(.04*span,p.z+span*(curl*t+.105*swirl)))
+    p.multiplyScalar(scale*(.97+.105*swirl+.078*wisps)).add(v0)
    }
    bend(arc.v1,v1,.57);bend(arc.v2,v2,1)
    bendVector.copy(arc.v0).add(arc.v2).addScaledVector(arc.v1,-2)
@@ -89702,7 +89794,19 @@ function growCoat(geo,zone,count,len,k){
    u.addScaledVector(side.crossVectors(normal,u),.116*ripple)
   }
   else u.set(x*.66,-1,-.13)
-  u.add(b.set(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(.31))
+  // Curved groups of guard hairs over the cheeks and temples. Tie
+  // the wave to the follicle, without changing the seeded root layout.
+  const facial=!k&&(face||ear)
+  if(facial){
+   const fan=Math.sin(x*244+z*84+1.42*Math.sin(y*138))
+   const ripple=Math.cos(y*225+z*212+.9*Math.cos(x*276))
+   const group=ear?.92:Math.max(cheek,browRoot,.57*ease(orbit,.031,.053))
+   u.x+=group*(.234*fan+.095*ripple)
+   u.y+=group*(.142*ripple-.092*fan)
+   u.z+=group*(.118*fan+.106*ripple)
+   l*=1+group*(.122*fan+.093*ripple)
+  }
+  u.add(b.set(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(facial?.44:.31))
   u.addScaledVector(normal,-normal.dot(u)).normalize()
   side.crossVectors(normal,u)
   // The scalp tangent turns behind the ear. Lift groups of short hairs
@@ -89710,12 +89814,12 @@ function growCoat(geo,zone,count,len,k){
   // Keep the broad side facing forwards as the surface rolls away.
   if(browRoot>.01){
    const tuft=Math.sin(193*x+107*y+1.2*Math.cos(185*z))
-   const fan=.44+.31*tuft+.18*Math.sin(572*z+881*x)
-   const slope=.88+.19*Math.sin(613*y+438*x)
+   const fan=.38+.38*tuft+.24*Math.sin(572*z+881*x+Math.sin(174*y))
+   const slope=.84+.25*Math.sin(613*y+438*x)
    u.lerp(b.set(Math.sign(x)*fan,slope,-.12-.16*tuft),browRoot)
    const rim=b.set(-slope,Math.sign(x)*fan,0).normalize()
    side.lerp(rim,browRoot).normalize()
-   l*=1-.24*browRoot
+   l*=1-.34*browRoot
   }
   if(!k&&ear){
    // Carry the down around the rolled underside, where projecting
@@ -89825,6 +89929,22 @@ function lampAdaptation(point,shade){
   flux+=spot.intensity*(.21*c.r+.72*c.g+.07*c.b)*atten*atten/(.25+d)
  }
  return shade*(1-.69*flux/(.14+flux))
+}
+// Integrate the four luminous rails in the command room. A night
+// setting can still have a lit sofa or desk nearby. Use the closest
+// point on each finite strip and the same dimmers as the reflection.
+function catRailShade(point,shade){
+ if(!shade||point.z>=foreDoor||wingAt(point.x,point.z)||inGallery(point))return shade
+ let flux=0
+ for(const id of ['portCeiling','starCeiling','deskLight','sofaLight']){
+  const l=rails.get(id)?.lamps[0]
+  if(!l||l.intensity<=0)continue
+  const c=l.color,p=l.position
+  const dz=Math.max(0,Math.abs(p.z-point.z)+l.distance)
+  const d2=(point.x-p.x)**2+(point.y-p.y)**2+dz*dz
+  flux+=l.intensity*(l.userData.meanGain??1)*(.213*c.r+.715*c.g+.072*c.b)/(.62+d2)
+ }
+ return shade*(1-.32*flux/(.32+flux))
 }
 function roomAdaptation(p,night,fallback){
  if(typeof circuits==='undefined'||inGallery(p))return fallback
@@ -90361,8 +90481,39 @@ function animalEye(head,s,k,fur){
    `:''}
    float gleam=1.-smoothstep(0.,.048,abs(radius-.688));
    ${k===0?`
-   // Retain the cabin lamp glints against the dark pupil. The
-   // same sources and wet edge move with the eye and lower lid.
+   // The pupil expands into the outer iris in low light. Scatter a
+   // share of the incident cabin light through that thin ring, before
+   // the heavy shadow of the rim. Leave the aperture itself clear.
+   vec3 roomFlux=portTint*paneFlux*(.22+.41*eyeSlats.x);
+   for(int j=0;j<4;j++){
+    vec3 offset=(opalDisc[j].w>0.?opalDisc[j].xyz:lightRun[j].xyz)-eyePoint;
+    if(opalDisc[j].w==0.)offset.z-=clamp(offset.z,-lightRun[j].w,lightRun[j].w);
+    roomFlux+=lightRGB[j]/(1.+.29*dot(offset,offset));
+   }
+   for(int j=0;j<bulbCount;j++){
+    vec3 toBulb=bulbShape[j].xyz-eyePoint;
+    roomFlux+=bulbRadiance[j].rgb*.23/(1.+dot(toBulb,toBulb));
+   }
+   vec3 spill=roomFlux/(1.+roomFlux);
+   float shadeArc=smoothstep(.34,.65,radius)*(1.-smoothstep(.688,.819,radius));
+   float fringeShade=1.-.64*rim*smoothstep(.59,.777,radius);
+   float openingLight=opening*shadeArc*sqrt(visibilityLid)*fringeShade;
+   vec3 radialDye=mix(pigment,collarTint,band*.91);
+   vec3 through=(.11+.32*lower)*sqrt(spill)*vec3(1.,.96,.89);
+   totalEmissiveRadiance+=radialDye*through*openingLight*clamp(irisGrain,.24,1.82);
+   // The curved film sees a broad image of the lit cabin between
+   // narrow strip highlights. Use the same cubemap as the furniture.
+   #ifdef USE_ENVMAP
+    vec3 reflected=bounce;
+    if(roomSign!=0.)reflected.xz*=roomSign;
+    vec3 surround=textureCubeUV(envMap,envMapRotation*reflected,.098+.73*blur).rgb;
+    sheen+=.074*surround/(1.+surround);
+   #endif
+   // A narrow wet ridge follows the closing lid and the active
+   // light sources. Integrate over the footprint in the wider view.
+   float moat=max(.00029,.55*fwidth(lowerGap));
+   float wet=exp2(-pow(abs(lowerGap-.00086)/moat,2.))*.00029/moat;
+   sheen+=wet*spill*(.043+.32*bead*bead);
    sheen*=1.46+.35*opening;
    // The fibrous iris rolls into shade near the limbus.
    float crypts=.097*cos(31.*angle+11.*radius)+.063*sin(17.*angle+32.*radius);
@@ -90394,13 +90545,13 @@ function animalEye(head,s,k,fur){
  const film=part(eye,geo,cornea,0,0,0)
  film.onBeforeRender=function(renderer,scene,camera){
   optics.refresh.call(this)
-  if(k!==1)return
+  if(k===2)return
   // Approximate refraction through a shallow chamber at the pupil.
   // Resolve view at the lens centre and limit parallax at grazing angles.
   inverse.copy(this.matrixWorld).invert()
   viewLocal.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse).normalize()
-  const depth=.137/Math.sqrt(1.86-viewLocal.x**2-viewLocal.y**2)
-  lens.set(depth*viewLocal.x,depth*viewLocal.y,1.107+.28*look.x*look.x)
+  const depth=(k?.137:.091)/Math.sqrt(1.86-viewLocal.x**2-viewLocal.y**2)
+  lens.set(depth*viewLocal.x,depth*viewLocal.y,(k?1.107:1.046)+.28*look.x*look.x)
  }
  // The upper and lower lids slide over the same convex surface. The
  // undisturbed skull remains underneath, including any painted markings.
@@ -90645,7 +90796,7 @@ function steerWhiskers(geo,curves,count){
  const sides=[0,0]
  let lastA=Infinity,lastB=Infinity
  geo.computeBoundingSphere();geo.boundingSphere.radius+=.078
- return (target,turn,dt)=>{
+ function steer(target,turn,dt){
   const gain=1-Math.exp(-dt*11)
   sides[0]+=(target-turn-sides[0])*gain
   sides[1]+=(target+turn-sides[1])*gain
@@ -90664,14 +90815,53 @@ function steerWhiskers(geo,curves,count){
   }
   p.needsUpdate=n.needsUpdate=true
  }
+ // Edit the resting arcs before applying the alert / relaxed sweep.
+ // Always start from the original control points and retain the root.
+ const arc=new T.CubicBezierCurve3(V(),V(),V(),V()),point=V(),dir=V()
+ let previous
+ steer.fit=d=>{
+  const spec=browKeys.map(k=>[d[k+'Left'],d[k+'Right']]).flat().join('/')
+  if(previous===spec)return
+  previous=spec
+  for(const [i,{brow,line}] of curves.entries()){
+   if(!brow)continue
+   const side=brow>0?'Left':'Right'
+   const length=.52+d['browSpan'+side]*.0096
+   const sweep=(d['browAngle'+side]-50)*.008*brow
+   const lift=(d['browLift'+side]-50)*.006
+   arc.v0.copy(line.v0)
+   for(let j=1;j<=3;j++){
+    const v=arc['v'+j].subVectors(line['v'+j],line.v0)
+    const theta=sweep*(.34+.22*j),x=v.x,y=v.y
+    v.x=x*Math.cos(theta)+y*Math.sin(theta)
+    v.y=y*Math.cos(theta)-x*Math.sin(theta)
+    v.z+=Math.hypot(x,y)*lift*j/3
+    v.multiplyScalar(length).add(line.v0)
+   }
+   arc.updateArcLengths()
+   for(let j=0;j<=count;j++){
+    arc.getPointAt(j/count,point);arc.getTangentAt(j/count,dir)
+    for(let k=0;k<2;k++){
+     const offset=i*stride+6*j+3*k
+     point.toArray(source,offset);dir.toArray(axis,offset)
+     // Steering rotates about Y and only writes X and Z each frame.
+     // Replace the vertical samples too when the resting shape changes.
+     p.array[offset+1]=point.y;n.array[offset+1]=dir.y
+    }
+   }
+  }
+  lastA=Infinity;steer(0,0,0)
+ }
+ return steer
 }
 // The tip of a whisker is narrower than one pixel even at arm's length.
 // Carry both edges of each 3D curve in the same batch. The vertex stage
 // adds one pixel of support, then the fragment stage integrates coverage.
 function muzzleStrands(head,curves,down=false,furnishings=false){
  const p=[],directions=[],sizes=[],shades=[],indices=[]
+ const brows=curves.some(c=>c.brow)?[]:null
  const count=furnishings?7:24
- for(const {line,radius,pale} of curves){
+ for(const {line,radius,pale,brow} of curves){
   const base=p.length/3
   for(let n=0;n<=count;n++){
    const u=n/count,v=furnishings?line.getPoint(u):line.getPointAt(u),dir=furnishings?line.getTangent(u):line.getTangentAt(u)
@@ -90680,7 +90870,8 @@ function muzzleStrands(head,curves,down=false,furnishings=false){
    for(const s of [-1,1]){
     p.push(v.x,v.y,v.z);directions.push(dir.x,dir.y,dir.z)
     shades.push(tone.r,tone.g,tone.b)
-    sizes.push(s*radius*(1-.91*u))
+    sizes.push(s*radius*(1-(brow?.79:.91)*u))
+    if(brows)brows.push(brow?T.MathUtils.smoothstep(u,.012,.19):0)
    }
    if(n){
     const a=base+2*n
@@ -90692,6 +90883,7 @@ function muzzleStrands(head,curves,down=false,furnishings=false){
  for(const [key,data,stride] of [['position',p,3],['normal',directions,3],['radius',sizes,1],['color',shades,3]]){
   geo.setAttribute(key,new T.Float32BufferAttribute(data,stride))
  }
+ if(brows)geo.setAttribute('browFibre',new T.Float32BufferAttribute(brows,1))
  // Let the window catch the fine hairs on the inside of the ear.
  // These ribbons show their softly backlit side on both ears.
  if(down)indices.reverse()
@@ -90731,7 +90923,22 @@ function muzzleStrands(head,curves,down=false,furnishings=false){
    float covered=clamp(min(dx+.53,r)-max(dx-.53,-r),0.,1.);
    diffuseColor.a*=covered*.93;
   `)
+  if(brows){
+   // The fine shafts transmit the light behind them. The wider base
+   // keeps the player's root dye and the tip catches more at a grazing
+   // angle. Fade the additional lobe into the follicle at the skin.
+   shader.vertexShader='attribute float browFibre; varying float browSheen;\n'+shader.vertexShader.replace(
+    'vNormal=transformedNormal;',`vNormal=transformedNormal;
+     float rake=abs(dot(axis,normalize(mvPosition.xyz)));
+     browSheen=browFibre*(.53+.47*rake);`)
+   shader.fragmentShader='varying float browSheen;\n'+shader.fragmentShader.replace(
+    '#include <opaque_fragment>',`
+     vec3 transmitted=sqrt(max(vec3(0.),diffuseColor.rgb)*max(vec3(.0),reflectedLight.indirectDiffuse));
+     outgoingLight+=browSheen*1.24*transmitted;
+     #include <opaque_fragment>`)
+  }
  }
+ if(brows)m.customProgramCacheKey=()=> 'cat-vibrissae'
  if(furnishings){
   m.coatSample=furnishings
   m.customProgramCacheKey=()=> 'cat-ear-furnishings'
@@ -91204,9 +91411,17 @@ function animal(root,fur,mark,k){
   }
   if(!k)for(let j=0;j<5;j++){
    const x=.038+.0047*j,y=.052+.005*Math.sin(4*j+s)+.0011*j
-   const start=onFace(s*x,y,-.00022)
-   const tip=V(s*(x+.025+.016*Math.sin(j*2.4)),y+.041+.018*Math.cos(j*2.92),start.z+.022)
-   whiskers.push({line:new T.CatmullRomCurve3([start,start.clone().lerp(tip,.49).add(V(-s*.004,0,.01)),tip]),radius:.000198,pale:j%4!==0})
+   // Clear the brow before fanning towards the temple. A hooked
+   // root seen end-on used to collapse into a floating bright dash.
+   const start=onFace(s*x,y,-.00016),f=j/4
+   const wave=Math.sin(3.37*j+s*1.71)
+   const sweep=.017+.032*f+.006*wave
+   const lift=.063-.035*f+.006*Math.sin(2.88*j+s)
+   const a=start.clone().add(V(s*sweep*.27,lift*.26,.012))
+   const b=start.clone().add(V(s*sweep*.57,lift*.72,.021+.004*wave))
+   const tip=start.clone().add(V(s*sweep,lift,.018+.006*wave))
+   whiskers.push({line:new T.CubicBezierCurve3(start,a,b,tip),
+    radius:.000188+.000028*wave,pale:j!==1&&j!==4,brow:s,fan:s,flex:.21+.06*wave})
   }
  }
  if(k)earBends(ears,dog)
@@ -92686,7 +92901,7 @@ function coatDyes(p,k){
   dieCount:clamp(Math.round(p.dieCount??12),6,20),leafTint:p.leafTint??'#f5c278',
   stitchBias:clamp(p.stitchBias??58,0,100),
   strapWidth:clamp(p.strapWidth??80,52,115),tagSize:clamp(p.tagSize??94,68,132),
-  ...faceDyes(p),...naturalCoat(p),...(k===2?rabbitDetails(p):k===0?{noseRound:Number.isFinite(p.noseRound)?clamp(p.noseRound,0,100):85,dotInk:p.dotInk??'#512922',dotSize:clamp(p.dotSize??42,0,100),...tabbyEars(p),...guardDyes(p),...tabbyLines(p,base)}:{}),...tailPattern(p,k),base:p.base??'#'+base[1].toString(16).padStart(6,'0'),mark:p.mark??'#'+base[2].toString(16).padStart(6,'0'),
+  ...faceDyes(p),...naturalCoat(p),...(k===2?rabbitDetails(p):k===0?{noseRound:Number.isFinite(p.noseRound)?clamp(p.noseRound,0,100):85,dotInk:p.dotInk??'#512922',dotSize:clamp(p.dotSize??42,0,100),...tabbyEars(p),...guardDyes(p),...browLook(p),...tabbyLines(p,base)}:{}),...tailPattern(p,k),base:p.base??'#'+base[1].toString(16).padStart(6,'0'),mark:p.mark??'#'+base[2].toString(16).padStart(6,'0'),
   ...irisPatch(p,false),...irisPatch(p,true),
   fleckSize:clamp(p.fleckSize??38,0,100),fleckInk:p.fleckInk??'#efbd69',
   whiskerRoot:p.whiskerRoot??'#b59a7c',whiskerTip:p.whiskerTip??'#eee2c9',
@@ -92738,6 +92953,7 @@ function dyePet(m,p,k){
  m.fur.cut.set(d.lengthBody/100,d.ruff/100)
  m.head.userData.nose.material.color.set(d.nose)
  m.fur.whiskers.shade(d.whiskerRoot,d.whiskerTip)
+ if(!k)m.fur.whiskers.steer.fit(d)
  if(k!==1)m.fur.earTufts(d.feathers/100,d)
  if(k===2){
   m.fur.cuff.set(d.cuffSoft*.01,d.pawFlecks*.01)
@@ -93585,6 +93801,7 @@ function frameEyes(){
   cabinPose.yaw=-.7;cabinPose.pitch=-.035
   return
  }
+ if(eyeDetail==='brows')centre.y+=innerWidth<=700?.052:.041
  if(k===2)centre.y+=eyeDetail==='mask'?.021:.083
  const back=[.49,.53,.595][k]*(innerWidth<=700?1.65:1)
  cabinEye.position.copy(centre).add(V(-.644,.073,.765).multiplyScalar(back))
@@ -93832,6 +94049,8 @@ function petCard(){
    range('noseRound','Roundness')+
    '<div class="row">'+button('faceView','Left','sub','data-n="-1"')+button('faceView','Front','sub','data-n="0"')+button('faceView','Right','sub','data-n="1"')+'</div>'+
    '<div class="row">'+button('irisBack','Back to face','sub')+'</div></div>'+actions,'pets')
+ }else if(eyeDetail==='brows'){
+  browCard(actions,range,picker,blinkSlider)
  }else if(eyeDetail==='bars'){
   card('Tabby stripes','<div id="petOptions" class="furStudio">'+
    '<div class="row filters">'+button('faceView','Left','sub','data-n="-1"')+button('faceView','Front','sub','data-n="0"')+button('faceView','Right','sub','data-n="1"')+'</div>'+
@@ -93894,7 +94113,7 @@ function petCard(){
    '<div class="row">'+button('pairEyes',p.splitEyes?'Match both eyes':'Colour separately','sub')+button('irisDetail','Iris detail','sub','data-n="0"')+'</div>'+
    '<div class="row">'+button('facePattern','Face markings','sub','style="flex-grow:1.5"')+(p.index?'':button('faceBars','Stripes','sub')+button('catEars','Cat ears','sub'))+'</div>'+
    '<div class="dyeRow">'+(p.splitEyes?picker('irisRight','Right eye')+picker('iris','Left eye'):picker('iris','Both eyes'))+picker('innerIris','Inner ring')+picker('nose','Nose')+'</div>'+
-   (p.index?'':'<div class="row">'+button('noseDetail','Nose freckles','sub')+'</div>')+
+   (p.index?'':'<div class="row">'+button('noseDetail','Nose freckles','sub')+button('brows','Brow whiskers','sub')+'</div>')+
    '<label class="marking">Ring width<input type="range" data-dye="ring" min="0" max="100" value="'+d.ring+'"><output>'+d.ring+'%</output></label>'+
    (p.index!==1?'<label class="marking">Ear tufts<input type="range" data-dye="feathers" min="40" max="225" value="'+d.feathers+'"><output>'+d.feathers+'%</output></label>':'')+
    '<div class="dyeRow">'+picker('whiskerRoot','Whisker roots')+picker('whiskerTip','Whisker tips')+'</div>'+
@@ -94464,6 +94683,19 @@ function homeAction(a,el){
  }
  case 'eyes':
   eyeDetail=!eyeDetail;petAngle=eyeDetail&&petTrial.index===2?.68:0;pose('pet');petCard();break
+ case 'brows':openBrows();break
+ case 'browSide':wardrobe[0].lightStudy.side=n?'Right':'Left';petCard();break
+ case 'browCopy':{
+  const side=wardrobe[0].lightStudy.side,other=side==='Left'?'Right':'Left'
+  const d=browLook(petTrial)
+  rememberLook()
+  for(const k of browKeys)petTrial[k+other]=d[k+side]
+  petCard();break
+ }
+ case 'browReset':
+  rememberLook()
+  for(const k in browLook(petTrial))delete petTrial[k]
+  petCard();break
  case 'faceBars':
   eyeDetail='bars';petAngle=0;petCard();$('#petOptions').scrollTop=0;break
  case 'resetBars':
@@ -94524,12 +94756,13 @@ function homeAction(a,el){
   }
   if(a==='saveBrush'&&coatDetail==='ears')petTrial.plumeComb=true
   const helloThanks=a==='adopt'&&!petTrial.index&&saveGreeting(petTrial)
+  const browThanks=browPrize(petTrial)
   const inkThanks=windowPrize(petTrial),leafThanks=leatherPrize(petTrial),silkThanks=scarfPrize(petTrial)
   save.pet=petTrial.index;save.pets[save.pet]={...petTrial,name:petTrial.name.trim()};persist();leaveActivity()
   if(a==='saveHops'||a==='saveBrush')ui(()=>groom())
   else if(a==='weaveRose')ui(()=>loom({rose:save.pet+roseSide}))
   else if(a==='weaveCoat')ui(()=>loom(el.clipping?{clipped:save.pet}:{combed:save.pet}))
-  else tell([helloThanks,inkThanks,leafThanks,silkThanks].filter(Boolean).join(' · ')||'Welcome aboard, '+companion().name)
+  else tell([browThanks,helloThanks,inkThanks,leafThanks,silkThanks].filter(Boolean).join(' · ')||'Welcome aboard, '+companion().name)
   break
  case 'garden':focusCells=!!save.crop;gardenSeat=el.userData?.slot??save.crop?.seat??gardenSeat;gardenCard(false);break
  case 'flowerCmd':flowerCommand(el);break
@@ -109050,12 +109283,13 @@ function walkFriend(dt,k){
  const ambient=night?1:clamp(1-open,0,1)*.72
  const adapted=typeof roomAdaptation==='function'?roomAdaptation(root.position,night,ambient):ambient
  const exposure=adapted&&typeof lampAdaptation==='function'?lampAdaptation(head.getWorldPosition(V()),adapted):adapted
- const lightSize=blend([.216,.455,.477][k],[.619,.573,.584][k],exposure)
+ const shadeForEye=!k&&exposure?catRailShade(head.getWorldPosition(V()),exposure):exposure
+ const lightSize=blend([.216,.455,.477][k],[.619,.573,.584][k],shadeForEye)
  const size=blend(lightSize,.42,gaze)
  for(const eye of m.eyes){
   const {blink:close,look,pupil}=eye.userData
   const soft=comb?(Math.sign(eye.position.x)===(comb.ear?-1:1)?comb.near:comb.far):0
-  close(petTrial&&typeof eyeDetail!=='undefined'&&(eyeDetail==='mask'||irisClose())?(wardrobe[k].blink??0)*.01:Math.max(soft,blink))
+  close(petTrial&&typeof eyeDetail!=='undefined'&&(eyeDetail==='mask'||eyeDetail==='brows'||irisClose())?(wardrobe[k].blink??0)*.01:Math.max(soft,blink))
   pupil.value+=(size-pupil.value)*(1-Math.exp(-dt*3.7))
   const flick=.038*Math.tanh(Math.sin(time*2.81+k)*7)
   look.set((.053*Math.sin(time*1.11)+flick)*(1-engaged)+engaged*clamp(turn-head.rotation.y,-.18,.18)-[.119,.102,.038][k]*Math.sign(eye.position.x),
@@ -110373,7 +110607,7 @@ function homeProjects(){
    text:'Draw a repeating inlay for a leather collar. Make three marks with the tip and save your companion’s look.',
    tip:'Try a crescent with a star on either side. Turn your companion to see how the pattern meets the buckle.',
    actions:[['Tool leather',()=>{backHome('pets');openLeather()}],['Hand loom',()=>loom()]]},
-  irisRoseJob(),fleckJob(),
+  nightEyeJob(),irisRoseJob(),fleckJob(),
   {id:'starlitEyes',name:'Starlit eyes',place:'Companions · Window colours',prize:'2 dyes',
    path:'M2 12Q12 0 22 12Q12 24 2 12ZM12 8a4 4 0 1 0 4 4M17 2v6m-3-3h6',
    text:'Pick two different colours from the forward view. Try a planet for the iris and a ring for the accent. Save your companion’s look.',
