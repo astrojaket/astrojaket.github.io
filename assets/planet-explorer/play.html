@@ -936,6 +936,12 @@ nav svg{width:21px;height:21px}
 #shop.bookbind label{font-size:13px}
 #shop.paperTray #inkTray{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;border-radius:6px;margin:6px 0;outline:1px solid #f7c08d70}
 #shop.paperTray #inkTray:focus-visible{outline:2px solid #86ebda}
+#shop.slipBath #copyGuide{width:100%;margin:5px 0}
+#shop.slipBath .pressDial{display:block;font-size:12px}
+#shop.slipBath .pressDial input{display:block;width:100%;accent-color:var(--mint);margin:5px 0}
+#shop.slipBath .pressDial output{float:right;color:var(--mint)}
+#shop.slipBath #inkGoal{display:block;margin:5px 0}
+#shop.slipBath .inkWells{justify-content:space-between}
 #shop.paperTray #inkCount{float:right;color:var(--mint)}
 #shop.paperTray .inkWells{display:flex;gap:6px;flex-wrap:wrap;padding:4px}
 #shop.paperTray .inkWells button,#shop.paperTray .inkWells input{width:27px;height:27px;min-height:27px;padding:0;margin:0;position:relative;border-radius:50%;border:1px solid #ffffff55}
@@ -110768,6 +110774,7 @@ function homeProjects(){
   ownPlaceJob(),
   softNestJob(),
   sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),pocketJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),frostJob(edit),glazingJob(edit),sequenceJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),receiverJob(edit),sheafJob(edit),osierJob(edit),ridgeJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
+  paperSlipsJob(edit),
   marquetryJob(edit),
   sillBellJob(),
   chimeJob(),
@@ -181052,9 +181059,14 @@ function silverPrint(variant){
  return t
 }
 const printsCache=[]
-function printPanel(root,x,y,z,width,height,angle,variant=0,link=true){
+function printPanel(root,x,y,z,width,height,angle,variant=0,link=true,rebate=false){
  const g=node(root,x,y,z);g.rotation.y=angle
- padded(g,graphite,0,0,0,width+.066,height+.066,.065,.016)
+ // The timber return starts 18 mm beyond the aperture. Leave 1 mm
+ // clearance all around, with the rear face still on its sliding shoes.
+ if(rebate){
+  const depth=rebate==='glass'?.057:.064
+  padded(g,graphite,0,0,(depth-.065)/2,width+.034,height+.034,depth,.004)
+ }else padded(g,graphite,0,0,0,width+.066,height+.066,.065,.016)
  box(g,0xc2b9aa,0,0,.036,width,height,.009)
  const paper=new T.MeshStandardMaterial({map:printsCache[variant]??=silverPrint(variant),roughness:.81})
  part(g,new T.PlaneGeometry(width-.136,height-.136),paper,0,0,.042)
@@ -183837,7 +183849,7 @@ function picturePlan(v={},site){
    liner:clamp(s.liner??0,0,36),tint:s.tint??'#e6d9c2',cloth:s.cloth??-1}
  })
  if(linked)spreadLayout({panes})
- return {count,panes,...(site===vistaID?{linked,alternate:m.alternate,...vistaTrim(m),recordSlot:m.recordSlot??-1,plateColour:m.plateColour??'#243436'}:{}),...(m.etch?{etch:m.etch}:{}),glazed:m.glazed??true,coating:m.coating??53,diffusion:m.diffusion??16,thickness:m.thickness??3,seal:m.seal??'#443b34',edge:m.edge??68,gap:m.gap??42,caption:m.caption||'',
+ return {count,panes,...(site==='gallery'&&m.slips?{slips:m.slips}:{}),...(site===vistaID?{linked,alternate:m.alternate,...vistaTrim(m),recordSlot:m.recordSlot??-1,plateColour:m.plateColour??'#243436'}:{}),...(m.etch?{etch:m.etch}:{}),glazed:m.glazed??true,coating:m.coating??53,diffusion:m.diffusion??16,thickness:m.thickness??3,seal:m.seal??'#443b34',edge:m.edge??68,gap:m.gap??42,caption:m.caption||'',
   card:m.card??'#c2b9aa',line:m.line??'#c4a475'}
 }
 // A continuous mitred section with a chamfer, raised fillet and recessed
@@ -184004,10 +184016,14 @@ function hangPrints(root,variant,style={},site){
  dressGlazing(b,plan)
  const {count,panes,caption}=plan
  b.card.color.set(plan.card);b.metal.color.set(plan.line)
+ if(site==='gallery')fitPaperSlips(b,plan)
  const entry=site===vistaID&&vistaRecord(plan)
  if(site===vistaID)surveyLegend(b,plan,entry)
  else printLegend(b,caption)
- const gap=plan.gap*.001,edge=plan.edge*.001-.007,foot=entry?.102:caption?.066:0
+ const gap=plan.gap*.001,edge=plan.edge*.001-.007,foot=entry ? .102 : caption ? (plan.slips?.inkBath?.length ? .088 : .066) : 0
+ // The caption occupies its own 88 mm strip inside the paper cut.
+ // Follow the aperture even when a wider border is selected after typing.
+ if(caption&&plan.slips?.inkBath?.length)b.label.position.y=-b.h*.5+edge+foot*.5
  const free=b.w-edge*2-gap*(count-1),h=b.h-2*edge-foot
  const scale=free/panes.slice(0,count).reduce((n,q)=>n+q.weight,0)
  const span=plan.linked?{w:b.w-2*edge,h}:null
@@ -184048,6 +184064,7 @@ function activeMount(){
 function inspectMount(){
  const b=activeMount(),panel=$('#shop')
  if(!b||!panel)return
+ if(refit.mount.closeSlip)return slipEye(b)
  if(refit.mount.join)return vistaMitreEye(refit.mount.flip)
  if(refit.mount.frost){
   const c=b.g.getWorldPosition(V())
@@ -184359,6 +184376,7 @@ function glazingEye(b,panel){
 function mountPanel(){
  const edit=refit.mount,{parts,id}=refit
  const plan=picturePlan(parts[id],id),{count,panes}=plan
+ if(edit.bath)return paperSlipPanel(plan)
  if(edit.join)return vistaCorner(plan)
  if(edit.frost)return frostPanel(plan)
  if(edit.optics)return glazingPanel(plan)
@@ -184387,7 +184405,7 @@ function mountPanel(){
   (id===vistaID?'<div class="refitNav">'+tab('mountSeparate','Individual',0,!linked)+tab('mountSpread','Panorama',1,linked)+'</div>':'')+
   '<div class="refitNav">'+(linked?[2,3]:[1,2,3]).map(n=>tab('mountCount',n+(linked?' panels':n===1?' print':' prints'),n,count===n)).join('')+'</div>'+
   '<div class="refitBody">'+(count>1?'<div class="refitNav">'+panes.slice(0,count).map((p,i)=>tab('mountSelect',positions[i],i,edit.slot===i)).join('')+'</div>':'')+
-  proof+'<label class="finishLine">Print<select id="mountPhoto"><option value="0">'+(id==='lounge:vista'?'Afterglow':'Ridgeline')+'</option><option value="tide" '+(coast?'selected':'')+'>Tidal light</option>'+picks+'</select></label>'+
+  proof+(id==='gallery'?'<div class="refitNav">'+btn('mountBath','Marble the mount')+'</div>':'')+'<label class="finishLine">Print<select id="mountPhoto"><option value="0">'+(id==='lounge:vista'?'Afterglow':'Ridgeline')+'</option><option value="tide" '+(coast?'selected':'')+'>Tidal light</option>'+picks+'</select></label>'+
   '<label class="finishLine">Title<input type="text" id="mountText" placeholder="Leave blank for none" maxlength="36" value="'+esc(plan.caption)+'"></label>'+
   (id===vistaID?vistaCommands(plan,edit.slot,print,btn):'')+
   (coast?tideTools(coast,btn,tab):'')+
@@ -184498,6 +184516,13 @@ function mountCommand(cmd,el){
   updateMount((p,q)=>{q.coast={...q.coast,seed:1+(q.coast.seed+312)%997}})
  }else if(cmd==='mountResetCoast'){
   updateMount((p,q)=>{q.coast=tideDesign(refit.id)})
+ }else if(cmd==='mountBathExit'){
+  refit.mount.bath=refit.mount.closeSlip=false;refit.mount.fresh=true
+ }else if(cmd==='mountBath'){
+  if(refit.parts.gallery?.away)return $('#fitNote').textContent='Restore this frame before marbling its mount.'
+  if(!refit.mount){displayPhoto();refit.mount={slot:0}}
+  if(refit.mount.bath)refit.mount.closeSlip=!refit.mount.closeSlip
+  else{refit.mount.bath=true;refit.mount.paper=false}
  }else if(cmd==='mountOpen'){
   const v=refit.parts[refit.id]
   if(v?.away)return $('#fitNote').textContent='Restore this frame before hanging a print.'
@@ -190219,7 +190244,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -211017,7 +211042,10 @@ function stringSurface(shader){
    normal=normalize(mix(normal,stamp,mask));
    diffuseColor.rgb=mix(diffuseColor.rgb,base,mask);
    metalnessFactor=mix(metalnessFactor,.08+.74*metal,mask);
-   roughnessFactor=mix(roughnessFactor,.43-.21*vitreous-.13*metal+.09*smoothstep(.0015,.004,dp),mask);
+   // Satin-fired glass diffuses the reflected strip light. Tiny wire
+   // and enamel flecks share a wider lobe once a pixel covers both.
+   float scatter=smoothstep(.0008,.0032,max(dp,length(dFdy(pt))));
+   roughnessFactor=mix(roughnessFactor,.51-.12*vitreous-.18*metal+.15*scatter,mask);
   }
   #include <lights_physical_fragment>
  `)
@@ -223015,7 +223043,7 @@ function stateroom(root){
  makeBedShelf(walnut,bronze)
  makeNightNest(walnut,bronze)
  // A personal, replaceable print. The matting is independent of the surround.
- const print=printPanel(walnut,-.192,2.063,-.661,1.476,.849,0,1)
+ const print=printPanel(walnut,-.192,2.063,-.661,1.476,.849,0,1,true,'open')
  print.userData.use.a='frameWall';print.userData.use.label='Arrange bedside prints'
  print.name='suiteFrame'
  const moulding=fitPictureRails(print)
@@ -237054,25 +237082,51 @@ function paperView(){
 }
 function marblingPanel(d,id,style,cmd){
  const v=d.detail
- const marks=()=>bookStyle(d.shelf,id).inkBath||[]
  const coat=()=>bookStyle(d.shelf,id)
- const tools={drop:'Drop',pen:'Stylus',comb:'Comb'}
+ const garden=save.petalDyes||[]
+ const bath=inkPalette(v,style),btn=bath.btn
+ card('Marbled pages','<div id="petOptions">'+
+  '<div class="row filters">'+btn('rim','Pages')+btn('face','Cover')+btn('back','Spine')+'</div>'+
+  '<div class="tiny">'+esc(byId.get(id).name)+' · Ink tray <span id="inkCount"></span></div>'+
+  bath.html+
+  '<div class="row filters">'+bath.btn('border','Cover border')+bath.btn('clear','Clear tray')+'</div>'+
+  '<small id="inkGoal" aria-live="polite"></small></div>'+
+  '<div class="row filters">'+cmd('backCover','Back to shelf')+'</div><div class="row lookActions">'+cmd('undo','Undo','sub',d.past.length?'':'disabled')+button('cancel','Cancel')+cmd('save','Save','primary')+'</div>','pets bookbind paperTray')
+ function change(patch){
+  saveBindingStep()
+  d.shelf.bindings[id]={...coat(),...patch}
+  syncShelves()
+ }
+ function goal(b){
+  return life.jobs.includes('combedPaper')?'You’ve earned your dye and seed.':
+   floated(b)?'Save to collect one dye and one seed.':!garden.length?'Harvest a window flower to unlock petal ink for the bonus.':
+   'Use a petal colour marked with a dot and comb across the tray for a dye and seed.'
+ }
+ wireInkBath(v,coat,change,goal)
+ syncShelves()
+}
+
+// Bindings and picture mounts share the same tools and saved stroke format.
+// The owner supplies its draft, history and reward rule.
+const bathTools={drop:'Drop',pen:'Stylus',comb:'Comb'}
+function inkPalette(v,style){
+ const tools=bathTools
  const btn=(k,label,data='')=>'<button class="sub" data-bath="'+k+'" '+data+'>'+label+'</button>'
  const garden=save.petalDyes||[]
  v.ink??=garden[0]||'#99492e'
  const colours=[...new Set([...garden,style.cover,style.foil,'#225754','#74393a','#ca8737','#233445','#faf0cf'])]
- card('Marbled pages','<div id="petOptions">'+
-  '<div class="row filters">'+btn('rim','Pages')+btn('face','Cover')+btn('back','Spine')+'</div>'+
-  '<div class="tiny">'+esc(byId.get(id).name)+' · Ink tray <span id="inkCount"></span></div>'+
+ const html=
   '<canvas id="inkTray" width="512" height="256" tabindex="0" aria-label="Marbling tray. Arrows move, space places ink. Hold Shift and use an arrow to pull the selected tool."></canvas>'+
   '<div class="row filters">'+Object.entries(tools).map(([tool,word])=>btn(tool,word)).join('')+'</div>'+
   '<small id="inkHint"></small>'+
   '<label class="pressDial"><span id="inkWidth">Radius</span><output></output><input id="inkSize" aria-label="Tool size" type="range" min="10" max="72" value="'+v.size+'"></label>'+
   '<div class="inkWells"><input type="color" id="inkTint" value="'+v.ink+'" aria-label="Ink colour">'+
-  colours.map((colour,i)=>btn('ink','', 'data-ink="'+colour+'" title="'+(i<garden.length?'Petal ':'Ink ')+colour+'" aria-label="'+(i<garden.length?'Petal ':'Ink ')+colour+'" style="background:'+colour+'"')).join('')+'</div>'+
-  '<div class="row filters">'+btn('border','Cover border')+btn('clear','Clear tray')+'</div>'+
-  '<small id="inkGoal" aria-live="polite"></small></div>'+
-  '<div class="row filters">'+cmd('backCover','Back to shelf')+'</div><div class="row lookActions">'+cmd('undo','Undo','sub',d.past.length?'':'disabled')+button('cancel','Cancel')+cmd('save','Save','primary')+'</div>','pets bookbind paperTray')
+  colours.map((colour,i)=>btn('ink','', 'data-ink="'+colour+'" title="'+(i<garden.length?'Petal ':'Ink ')+colour+'" aria-label="'+(i<garden.length?'Petal ':'Ink ')+colour+'" style="background:'+colour+'"')).join('')+'</div>'
+ return {html,btn}
+}
+function wireInkBath(v,coat,apply,goal){
+ const marks=()=>coat().inkBath||[],tools=bathTools
+ function change(patch){apply(patch);paint()}
  const surface=$('#inkTray'),p=surface.getContext('2d')
  const controls=[...home.querySelectorAll('[data-bath]')]
  const width=$('#inkSize'),ink=$('#inkTint')
@@ -237098,17 +237152,10 @@ function marblingPanel(d,id,style,cmd){
   $('#inkHint').textContent=ops.length>=trayLimit?'Tray full. Undo or clear it to add more ink.':
    v.tool==='drop'?'Tap to float a drop. Layer colours, then drag with a stylus or comb.':
    v.tool==='pen'?'Drag to pull a single vein through the ink.':'Drag across the tray to draw parallel trails.'
-  $('#inkGoal').textContent=life.jobs.includes('combedPaper')?'You’ve earned your dye and seed.':
-   floated(b)?'Save to collect one dye and one seed.':!garden.length?'Harvest a window flower to unlock petal ink for the bonus.':
-   'Use a petal colour marked with a dot and comb across the tray for a dye and seed.'
+  $('#inkGoal').textContent=goal(b)
   $('#inkWidth').textContent=v.tool==='drop'?'Drop radius':v.tool==='pen'?'Nib width':'Tooth spacing'
   width.previousElementSibling.value=v.size
   draw()
- }
- function change(patch){
-  saveBindingStep()
-  d.shelf.bindings[id]={...coat(),...patch}
-  syncShelves();paint()
  }
  function stroke(x,y,u,w){
   if(marks().length>=trayLimit||v.tool!=='drop'&&(!marks().length||Math.hypot(x-u,y-w)<3))return null
@@ -237165,7 +237212,125 @@ function marblingPanel(d,id,style,cmd){
  }
  width.oninput=()=>{v.size=+width.value;paint()}
  ink.oninput=()=>{v.ink=ink.value;v.tool='drop';paint()}
- paint();syncShelves()
+ paint()
+}
+
+// Marbled slips are cut from the same sheet as the binding paper.
+// Lay the strips from the four corners inward. Folding the coordinates
+// across each mitre keeps the ink continuous even as the opening moves.
+function slipPaperShader(shader){
+ paperShader.call(this,shader)
+ shader.uniforms.cutSlips=this.userData.cutSlips
+ shader.fragmentShader='uniform vec4 cutSlips;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   vec2 reach=min(vMapUv,1.-vMapUv)*paperGrade.zw*.105;
+   float depth=min(reach.x,reach.y),run=max(reach.x,reach.y);
+   float span=cutSlips.x,space=max(.001,span-.017);
+   vec2 paperUV=vec2(run/cutSlips.y+cutSlips.z,1.-(depth-.006)/space);
+   vec3 ink=texture2D(map,paperUV).rgb;
+   float px=max(.0001,fwidth(depth));
+   float inner=span-.011;
+   float coverage=smoothstep(.006-px*.5,.006+px*.5,depth)*(1.-smoothstep(inner-px*.5,inner+px*.5,depth));
+   float seam=abs(reach.x-reach.y)*.7071;
+   float crease=1.-smoothstep(0.,max(px,.001),seam);
+   float rule=1.-smoothstep(.00035,.00075+px*.5,abs(depth-inner-.004));
+   // A narrow burnished edge, dark bevel and blind rule on the rag.
+   float lip=clamp(1.-abs(inner-depth)/max(.0016,px),0.,1.);
+   vec3 pressed=ink*mix(vec3(1.),diffuseColor.rgb,.15)*(1.-.24*crease);
+   diffuseColor.rgb=mix(diffuseColor.rgb,pressed,coverage*cutSlips.w);
+   diffuseColor.rgb*=1.-.38*rule-.27*lip;
+  `)
+}
+function fitPaperSlips(b,plan){
+ const m=b.card,s=plan.slips
+ if(!s?.inkBath?.length){
+  if(m.map){
+   m.map.dispose();m.map=null;m.needsUpdate=true
+   m.onBeforeCompile=paperShader
+   delete b.bathKey
+  }
+  return
+ }
+ const key=JSON.stringify(s.inkBath)
+ if(key!==b.bathKey){
+  const sheet=inkTray(s.inkBath).image
+  if(!m.map){
+   m.map=new T.CanvasTexture(sheet)
+   m.map.colorSpace=T.SRGBColorSpace
+   m.map.wrapS=m.map.wrapT=T.MirroredRepeatWrapping
+   m.map.anisotropy=8
+   // Retain the uniform referenced by an already compiled material on Undo.
+   m.userData.cutSlips??={value:new T.Vector4()}
+   m.onBeforeCompile=slipPaperShader;m.needsUpdate=true
+  }else{m.map.image=sheet;m.map.needsUpdate=true}
+  b.bathKey=key
+ }
+ m.userData.cutSlips.value.set((plan.edge-7)*.001,(s.pitch??210)*.001,(s.slide??0)*.01,(s.strength??94)*.01)
+}
+function slipEye(b){
+ const d=innerWidth<=700?.32:.24
+ const at=b.g.localToWorld(V(-b.w/2+.14,b.h/2-.088,.038+d))
+ standAt(...at.toArray(),-pi/2,0)
+}
+function slipReady(s){
+ const inks=new Set()
+ for(const [k,c,,x,y,u,w] of s?.inkBath||[]){
+  if(k==='drop')inks.add(c)
+  else if(inks.size>1&&Math.hypot(u-x,w-y)>=40)return true
+ }
+ return false
+}
+function paperSlipsJob(edit){
+ return {id:'paperSlips',name:'Marbled mount',place:'Sofa · Landscape frame',prize:'1 dye + 1 flax',
+  path:'M2 4h20v16H2ZM6 8h12v8H6ZM2 4l4 4m12 0 4-4m0 16-4-4M2 20l4-4',
+  text:'Make a marbled paper border for the picture above the sofa. Float two colours, then drag a tool across the tray and save.',
+  tip:'Try a dark pool with a small gold drop in the middle. Drag the comb across both. You can also start with a copy of a marbled guide.',
+  actions:[['Marble the mount',edit('gallery','mountBath')],['Sofa guides',openMarbling]]}
+}
+function slipGift(){
+ const v=save.interiors?.gallery
+ if(life.jobs.includes('paperSlips')||v?.away||!slipReady(v?.mount?.slips))return ''
+ life.jobs.push('paperSlips');save.loom.dye++;save.loom.flax++
+ return 'Marbled mount · +1 dye and 1 flax'
+}
+function paperSlipPanel(plan){
+ const e=refit.mount,v=e.tray??=paperView()
+ const coat=()=>refit.parts.gallery?.mount?.slips||{}
+ const apply=(patch,record=true)=>updateMount(p=>p.slips={...p.slips,...patch},record)
+ const {btn,html}=inkPalette(v,{cover:'#153c45',foil:'#d9a25e'})
+ const guides=Object.entries(readingList().bindings).filter(([id,b])=>b.inkBath?.length&&byId.has(+id))
+ const cmd=(k,label,attr='')=>button('refit',label,'sub','data-cmd="'+k+'" '+attr)
+ const keep=$('#shop.slipBath .refitBody')?.scrollTop||0
+ const dial=(key,label,min,max,value,unit=' mm')=>finishDial(key,label,min,max,1,value,1,unit)
+ card('Marbled mount',
+  '<div class="refitNav">'+cmd('mountBath',e.closeSlip?'Full frame':'Inspect cut')+
+  ['Day','Evening'].map((name,i)=>cmd(name.toLowerCase(),name,'aria-pressed="'+(!!i===cabinEvening())+'"')).join('')+'</div>'+
+  '<div class="refitBody"><div class="tiny">Ink tray <span id="inkCount"></span></div>'+html+
+  '<small id="inkGoal" aria-live="polite"></small>'+
+  '<div class="refitNav">'+btn('clear','Clear tray')+cmd('undo','Undo','id="undoFinish" '+(refit.past.length?'':'disabled'))+'</div>'+
+  (guides.length?'<select aria-label="Copy a marbled guide" id="copyGuide"><option value="">Copy a marbled guide…</option>'+
+   guides.map(([id])=>'<option value="'+id+'">'+esc(byId.get(+id).name)+'</option>').join('')+'</select>':'')+
+  dial('edge','Border',36,148,plan.edge)+dial('pitch','Repeat',70,480,coat().pitch??210)+
+  dial('slide','Shift',0,200,coat().slide??0,'%')+dial('strength','Ink density',10,100,coat().strength??94,'%')+
+  '</div><div class="refitNav">'+cmd('mountBathExit','Prints & mount')+'</div>'+
+  '<div class="refitFoot">'+cmd('cancel','Cancel')+button('refit','Save design'+oilCost(refit.parts),'primary','data-cmd="save"')+'</div>','bespoke printBench paperTray slipBath')
+ $('.slipBath .refitBody').scrollTop=keep
+ wireInkBath(v,coat,apply,s=>life.jobs.includes('paperSlips')?'Try matching your frame to a book or flower.':
+  slipReady(s)?'Save to collect one dye and one flax.':'Float two colours, then pull a tool across both for dye and flax.')
+ if($('#copyGuide'))$('#copyGuide').onchange=event=>{
+  const b=readingList().bindings[event.target.value]
+  if(b?.inkBath?.length){apply({inkBath:structuredClone(b.inkBath)});mountPanel()}
+ }
+ for(const input of home.querySelectorAll('.slipBath [data-prop]')){
+  let first=true
+  input.oninput=()=>{
+   const k=input.dataset.prop,value=+input.value
+   if(k==='edge')updateMount(p=>p.edge=value,first)
+   else apply({[k]:value},first)
+   input.previousElementSibling.value=value+input.dataset.unit
+   first=false
+  }
+  input.onchange=input.onblur=()=>first=true
+ }
 }
 
 // Shelf heartleaf. Coordinates in the planter frame, with +Z out to the aisle.
@@ -243560,14 +243725,14 @@ function interiorJoinery(){
  // Timber louvres and soft light wash over a recessed reading alcove.
  const wood=woodPaint.clone();wood.color.set(0x674938);wood.name="ceilingOak"
  readingWall()
- const gallery=printPanel(deck,2.88,1.908,-1.27,1.91,.923,-pi/2,0,false)
+ const gallery=printPanel(deck,2.88,1.908,-1.27,1.91,.923,-pi/2,0,false,'glass')
  gallery.name='gallery'
  fitPictureRails(gallery)
  // Two sliding shoes across the 43 mm stand-off between panel and frame.
  for(const y of [-.35,.35]){
   const rail=gallery.children[0]
-  box(rail,graphite,0,y,-.054,1.78,.037,.043)
-  box(rail,seam,0,y,-.074,1.792,.05,.004)
+  box(rail,graphite,0,y,-.054-rail.position.z,1.78,.037,.043)
+  box(rail,seam,0,y,-.074-rail.position.z,1.792,.05,.004)
  }
  usable(gallery,'Arrange framed prints','frameWall')
  // Keep six serviceable battens per side. Their end grain seats inside
