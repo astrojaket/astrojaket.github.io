@@ -110168,7 +110168,7 @@ function homeProjects(){
   napProject(),
   {id:'quietCompany',name:'A familiar thread',place:'Sofa · Together',prize:'Tassel cuffs',
    path:'M3 4h18v10c-5 0-12-4-18 0zM6 14v6m4-7v5m4-5v6m4-5v7M6 6l3 2-3 2M14 8h4',
-   text:'Brush your companion. Use a brushed colour for the binding thread or a tassel. Smooth both sides in Seat view, turn a corner or lift the hem. Save the throw, sit on the sofa and stroke your companion.',
+   text:'Brush your companion. Use a brushed colour for the binding thread or a tassel. Gather a fold, smooth both sides in Seat view, turn a corner or lift the hem. Save the throw, sit on the sofa and stroke your companion.',
    tip:esc(quietTip()),
    actions:save.interiors?.throw?.away?[['Restore blanket',edit('throw')]]:[
     ...(life.jobs.includes('quietCompany')?[['Fit cuffs',()=>{edit('throw','tieStart')();fringeCommand('tieCuffs')}]]:
@@ -125131,6 +125131,9 @@ function clothFinish(v){
 }
 function finishCushion(m,v,pad){
  if(m.normalMap?.name==='hide'){
+  // Soft, unpolished hide on the loose covers. Keep the player's
+  // roughness and the local finish from rubbing or oiling the leather.
+  if(v.rough==null&&!v.finish)m.roughness=.765
   const kit=hideLayerFor(m)
   kit.cut.value.set(574*pad.width,604*pad.height)
   kit.guide.value.z=0
@@ -136220,7 +136223,49 @@ function bindDrop(root){
 function dropPlan(style){
  return style?.drape??{lift:[0,0,0,0,0],sweep:0,folds:100}
 }
+// Amount of cloth drawn into a ridge on the seat. The centre is in
+// cutting coordinates so it follows a moved, shortened or re-dyed throw.
+function seatGather(plan){
+ return {across:clamp(plan.across??68,12,88),front:clamp(plan.front??63,0,100),
+  pinch:clamp(plan.pinch??54,0,100),slant:clamp(plan.slant??-26,-55,55)}
+}
+function gatherWool(d,fold){
+ const {base:p,sheet}=d,{widthSegments:w,heightSegments:h}=sheet.geometry.parameters
+ const smooth=T.MathUtils.smoothstep,amount=fold.pinch*.01
+ const a=fold.slant*pi/180,s=Math.sin(a),c=Math.cos(a)
+ const v0=.286+fold.front*.00256
+ for(let j=0;j<h*.619;j++){
+  const v=j/h,seat=1-smooth(v,.525,.619)
+  const back=1-smooth(v,0,.29)
+  for(let i=0;i<=w;i++){
+   const k=j*(w+1)+i,u=i/w
+   const x=p.getX(k),z=p.getZ(k),y=p.getY(k)
+   // Release the two straight bindings into shallow scallops. A tight
+   // side stays nearer the original edge. Never widen the cut.
+   const left=u<.5,inward=left?1:-1,margin=Math.min(u,1-u)
+   const edge=1-smooth(margin,0,.24)
+   const ease=1-.006*d.wrap[left?0:1]
+   const ripple=Math.sin(v*21+2.1*inward)+.49*Math.sin(v*41+.62*inward)
+   const lip=.006+.019*ease*(1+.59*ripple)
+   const heel=.006+.012*Math.sin(u*8-.42)**2+.014*Math.cos(u*15)*Math.cos(u*9)
+   const cross=(u-.01*fold.across)*.758,along=(v0-v)*1.269
+   const t=c*along+s*cross,b=c*cross-s*along+.33*t*t
+   const run=amount*seat*smooth(v,.051,.209)*Math.exp(-((t/.19)**2))
+   const ridge=Math.exp(-((b/.044)**2)),returnFold=Math.exp(-(((b+.084-.12*t)/.03)**2))
+   // Feed both sides into the pinch as its crown rises. Ease the
+   // displacement out along the bias before it meets the piping.
+   const feed=.027*run*run*Math.tanh(b/.052)*Math.exp(-((b/.216)**2))
+   const rise=run*(.051*ridge+.019*returnFold)*smooth(margin,0,.108)
+   const dx=feed*s*smooth(v,.09,.27)
+   const dz=-feed*c
+   const seam=inward*edge*lip*seat
+   const zShift=seam+dz*(dz*inward<0?smooth(margin,0,.145):1)
+   p.setXYZ(k,x-back*heel+dx,y+rise+.008*edge*seat*ease*(1+ripple*.53),z+zShift)
+  }
+ }
+}
 function fitDrop(root,style){
+ const fold=seatGather(dropPlan(style))
  const {lift,sweep,folds,wrapLeft=72,wrapRight=72}=dropPlan(style)
  const drape=root.userData.drape,{sheet,cut,base}=drape
  drape.selvedge=throwCut(style)
@@ -136231,7 +136276,7 @@ function fitDrop(root,style){
  // even a swept hem leaves the companion's sleeping cushion clear.
  const gather=T.MathUtils.smoothstep(root.position.z,.21,.38)
  drape.wrap=[wrapLeft,wrapRight]
- const key=[gather,sweep,folds,wrapLeft,wrapRight,...lift,drape.selvedge.windowCurl,drape.selvedge.aisleCurl,drape.selvedge.weight].join(':')
+ const key=[...Object.values(fold),gather,sweep,folds,wrapLeft,wrapRight,...lift,drape.selvedge.windowCurl,drape.selvedge.aisleCurl,drape.selvedge.weight].join(':')
  if(drape.form!==key){
   drape.form=key
   const cols=sheet.geometry.parameters.widthSegments
@@ -136264,6 +136309,7 @@ function fitDrop(root,style){
     base.setXYZ(j,1.633-dx,.397+dy,drape.centre+(z-drape.centre)*(1-.145*gather)+weight*sweep*.001)
    }
   }
+  gatherWool(drape,fold)
   curlCorners(drape)
   bindDrop(root)
  }else if(root.visible&&drape.back)refreshBinding(root)
@@ -136420,7 +136466,12 @@ function fringeCommand(cmd,el){
   return refreshFringe()
  }
  if(cmd==='tiePin'){r.trim.pin=i;return syncDrop()}
- if(cmd==='tieAngle'){r.trim.above=!r.trim.above;r.trim.pull=null;return dropPanel()}
+ if(cmd==='tieGather'||cmd==='tieAngle'){
+  const gather=cmd==='tieGather',above=gather||r.trim.gather||!r.trim.above
+  Object.assign(r.trim,{above,gather,pull:null})
+  return dropPanel()
+ }
+ if(cmd==='tieFlatten')return updateDrop({...dropPlan(r.parts.throw),pinch:0},true)
  if(cmd==='tieRelax')return updateDrop(dropPlan(),true)
  if(cmd==='tieSew'){
   const sewing=throwSamples()[i]
@@ -136493,7 +136544,8 @@ function frameDrop(root){
  const w=mobile?innerWidth:innerWidth-345
  const distance=Math.max(.77,(mobile?.589:.767)*innerHeight/Math.max(w,240))
  const z=root.position.z-1.61
- if(refit.trim.above)standAt(1.66-.609*distance,.469+.848*distance,z,-pi/2,-.903)
+ if(refit.trim.gather)standAt(1.845-.482*distance,.564+.81*distance,z,-pi/2,-1.028)
+ else if(refit.trim.above)standAt(1.66-.609*distance,.469+.848*distance,z,-pi/2,-.903)
  else standAt(1.446-distance,.33+.509*distance,z,-pi/2,-.391)
 }
 function dropGuide(){
@@ -136513,7 +136565,59 @@ function dropGuide(){
   point.el.style.transform='translate('+point.x+'px,'+point.y+'px)'
  }
 }
+function gatherPanel(){
+ const f=seatGather(dropPlan(refit.parts.throw))
+ const btn=(key,title,attrs='')=>button('refit',title,'sub','data-cmd="'+key+'" '+attrs)
+ card('Gather the wool',
+  '<div class="refitNav">'+btn('tieShape','Hem')+btn('tieAngle','Tension')+btn('tieExit','Fabric')+'</div>'+
+  '<div class="refitBody">'+
+  finishDial('pinch','Fullness',0,100,1,f.pinch,1,'%')+
+  finishDial('slant','Angle',-55,55,1,f.slant,1,'°')+
+  finishDial('across','Across',12,88,1,f.across,1,'%')+
+  finishDial('front','Toward edge',0,100,1,f.front,1,'%')+
+  '<small role="status" id="fitNote"></small></div>'+
+  '<div class="refitNav">'+btn('tieFlatten','Smooth out')+btn('undo','Undo','id="undoFinish"')+'</div>'+
+  '<div class="refitFoot">'+btn('cancel','Cancel')+button('refit','Save'+oilCost(refit.parts),'primary','data-cmd="save"')+'</div>',
+  'bespoke tieBench dropBench gatherBench')
+ bindDropDials()
+}
+function gatherGrip(e,action){
+ const {trim,parts}=refit
+ if(action==='down'){
+  if(trim.pull||!e.isPrimary||e.button!==0)return
+ }else if(trim.pull?.pointer!==e.pointerId)return
+ if(action==='end'){trim.pull=null;return syncDrop()}
+ const {sheet}=fittingsByName.get('throw').root.userData.drape
+ aimRefit(e)
+ const hit=picker.intersectObject(sheet,false)[0]
+ const covered=hit&&[...scatters.values()].some(p=>p.frame.visible&&picker.intersectObjects(p.faces,false)[0]?.distance<hit.distance)
+ if(!hit||covered||hit.uv.y>.66||hit.uv.y<.16){
+  $('#fitNote').textContent=covered?'The cushion holds this part down. Try nearer the front.':'Pick a spot on the seat between the cushion and the hem.'
+  return
+ }
+ if(action==='down'){
+  trim.pull={pointer:e.pointerId}
+  e.target.setPointerCapture(e.pointerId)
+ }
+ const plan=dropPlan(parts.throw),f=seatGather(plan)
+ const across=clamp(Math.round(hit.uv.x*100),12,88)
+ const front=clamp(Math.round((hit.uv.y-.286)/.00256),0,100)
+ if(across===f.across&&front===f.front&&f.pinch)return
+ updateDrop({...plan,across,front,pinch:f.pinch||54},!trim.pull.moved,'Move along the seat to place the fold.')
+ trim.pull.moved=true
+}
 function syncDrop(note){
+ if(refit.trim.gather){
+  const f=seatGather(dropPlan(refit.parts.throw))
+  for(const [key,n] of Object.entries(f)){
+   const el=$('[data-prop='+key+']')
+   el.value=n;el.previousElementSibling.value=n+(key==='slant'?'°':'%')
+  }
+  $('#undoFinish').disabled=!refit.past.length
+  const ready=!life.jobs.includes('quietCompany')&&quietStage(refit.parts.throw)==='ready'
+  $('#fitNote').textContent=note||(ready?'Save and sit together for cuffs.':f.pinch?'Tap or drag on the wool. Cushions press the fold flat.':'Tap the throw to gather it again.')
+  return
+ }
  const {trim,parts,past}=refit,{lift,sweep,folds,wrapLeft=72,wrapRight=72}=dropPlan(parts.throw)
  const n=trim.pin
  for(const [prop,v,unit] of [['lift',lift[n],' mm'],['sweep',sweep,' mm'],['folds',folds,'%'],['wrapLeft',wrapLeft,'%'],['wrapRight',wrapRight,'%']]){
@@ -136547,11 +136651,12 @@ function updateDrop(plan,remember,note){
  syncDrop(note)
 }
 function dropPanel(){
+ if(refit.trim.gather)return gatherPanel()
  const {trim,parts}=refit
  const btn=(key,title,attrs='')=>button('refit',title,'sub','data-cmd="'+key+'" '+attrs)
  const ids=[1,2,3,4,5]
  card('Shape the throw',
-  '<div class="refitNav">'+btn('tieAngle',trim.above?'Hem view':'Seat view')+btn('tieStart','Fringe')+btn('tieExit','Fabric')+'</div>'+
+  '<div class="refitNav">'+btn('tieAngle',trim.above?'Hem view':'Seat view')+btn('tieGather','Gather')+btn('tieStart','Fringe')+btn('tieExit','Fabric')+'</div>'+
   '<div class="refitBody"><div class="hemOnly"><div class="refitNav">'+ids.map(i=>btn('tiePin',i,'data-i="'+(i-1)+'"')).join('')+'</div>'+
   finishDial('lift','Lift point',-10,113,1,0,1,' mm')+
   finishDial('sweep','Sweep hem',-64,64,1,0,1,' mm')+'</div>'+ 
@@ -136571,6 +136676,10 @@ function dropPanel(){
   return {el}
  })
  home.appendChild(marks)
+ bindDropDials()
+}
+function bindDropDials(){
+ const {trim,parts}=refit
  for(const input of $('#shop').querySelectorAll('input')){
   let fresh=true
   input.oninput=()=>{
@@ -136584,6 +136693,7 @@ function dropPanel(){
  syncDrop()
 }
 function tugDrop(e,action){
+ if(refit.trim.gather)return gatherGrip(e,action)
  const trim=refit.trim
  if(trim.above){
   if(action==='down'){
@@ -136674,6 +136784,7 @@ function quietStage(style=save.interiors?.throw){
  const f=style?.fringe,edge=style?.selvedge
  if(!pet.skein.includes(edge?.sewing)&&!f?.ties.some(v=>pet.skein.includes(f.yarn[v])))return 'thread'
  const d=style.drape
+ if(d&&(d.pinch??54)>0&&(d.pinch!=null||d.slant!=null||d.across!=null||d.front!=null))return 'ready'
  if(!edge?.aisleCurl&&!edge?.windowCurl&&!d?.lift.some(mm=>mm>0)&&Math.min(d?.wrapLeft??72,d?.wrapRight??72)<85)return 'lift'
  return 'ready'
 }
@@ -136684,7 +136795,7 @@ function quietTip(){
   stored:'Restore the blanket in Decorate first.',
   brush:'Brush '+name+' to collect yarn.',
   thread:'Use a colour from '+name+' for the thread in Bind edges or a knot in Fringe.',
-  lift:'In Shape choose Seat view and stroke both sides up to 85% tension or more. You can also lift a point or turn a corner.',
+  lift:'In Shape, choose Gather and drag a fold into the wool. Or set both tensions to 85%, lift a point or turn a corner.',
   ready:'Choose Sit together and wait for Stroke '+name+'.'
  }[quietStage()]
 }
@@ -139490,7 +139601,11 @@ function pressBlankets(windowThrow,loaded){
    // Turn the hem under. The outer row follows the seat with a 3 mm
    // thickness, while a rolled lip gathers the adjacent row of wool.
    const u=g.attributes.uv.getX(k),edge=Math.min(u,1-u)
-   const lay=T.MathUtils.smoothstep(x,1.554,1.685)
+   // Lifting the hem can bring it into the seat bend's height range.
+   // The bound edge and tassels are cut as one. Fade the pressure
+   // correction along the last 12 cm of warp, even on a turned corner.
+   const freeEnd=1-T.MathUtils.smoothstep(g.attributes.uv.getY(k),.90,1)
+   const lay=freeEnd*T.MathUtils.smoothstep(x,1.554,1.685)
    const hem=1-T.MathUtils.smoothstep(edge,.012,.152)
    const roll=Math.exp(-(((edge-.015)/.008)**2))
    const top=deckOfSeat(x,z)
@@ -139510,7 +139625,7 @@ function pressBlankets(windowThrow,loaded){
    // Keep the crown, lifted fringe and turned corners attached. A
    // looser side stands away from the apron and retains deeper folds.
    const pull=T.MathUtils.lerp(wrap[0],wrap[1],T.MathUtils.smoothstep(u,.08,.92))*.01
-   const bend=T.MathUtils.smoothstep(y,.28,.423)*(1-T.MathUtils.smoothstep(x,1.607,1.691))
+   const bend=freeEnd*T.MathUtils.smoothstep(y,.28,.423)*(1-T.MathUtils.smoothstep(x,1.607,1.691))
    let px=x,py=y+lay*(height-y)
    if(bend>0){
     const dx=Math.max(0,1.633-x),dy=Math.max(0,y-.397)
