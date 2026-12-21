@@ -2074,7 +2074,11 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #shop.journalReader .written{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;font:17px/1.5 Georgia,serif;color:#f3e5c9}
 #shop.journalReader .refitNav{align-items:center;margin:10px 0}
 #shop.journalReader select{max-width:74%}
-@media(max-width:700px){#shop.journalReader textarea{min-height:74px;height:86px}}
+@media(max-width:700px){
+ #shop.journalReader textarea{min-height:74px;height:86px}
+ #shop.journalReader .written{max-height:clamp(52px,calc(50dvh - 269px),184px);margin:6px 0}
+ #shop.journalReader .refitNav{margin:6px 0}
+}
 
 .handLoomAction{display:grid;gap:7px;margin-top:14px}
 .handLoomAction small,#picks small{font-size:13px;line-height:1.4;color:#dbcdb9}
@@ -186531,6 +186535,17 @@ function openJournal(rail,book=deskJournal,travelPen=false){
  for(const page of journalPages())page.mesh.visible=true
  journalCard()
 }
+// Frame the flat book and a standing leaf with the same lens. A longer
+// working distance keeps the near edge below the navigation while dragging.
+const journalDistance=.79
+function journalLens(camera){
+ const panel=$('#shop').getBoundingClientRect(),small=innerWidth<=700
+ const w=small?innerWidth:panel.left,top=small?96:78
+ const h=Math.max(110,(small?panel.top:innerHeight)-top)
+ const pitch=Math.max(.594/w,.503/h)
+ camera.fov=360/pi*Math.atan(innerHeight*pitch/(2*journalDistance))
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,innerHeight/2-top-h*.516,innerWidth,innerHeight)
+}
 function turnJournal(dt){
  const d=fieldRead,{root,hinge,shade}=d.book
  d.t=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,d.t+dt)
@@ -186542,14 +186557,11 @@ function turnJournal(dt){
  if(d.sketch?.rig)return tickPunch(d,dt)
  if(d.sketch?.run)return travelStroke(d,dt)
  if(d.sketch){easeNib(d,dt);return sketchCamera(d)}
- const narrow=innerWidth<=700
- const width=narrow?innerWidth:Math.max(220,innerWidth-350)
- const height=Math.max(140,innerHeight-(narrow?$('#shop').offsetHeight:0)-112)
- const room=Math.min(width*.91,height*1.43)
- const dist=.206*Math.sin(pi*open)+(pocket?.425:Math.max(.35,.269*innerHeight/(room*Math.tan((innerWidth<innerHeight?42:34)*pi/180))))
+ const dist=(pocket?.206:.236)*Math.sin(pi*open)+(pocket?.425:journalDistance)
+ const tilt=pocket?.1984:.115
  const focus=root.localToWorld(V(0,0,.115*open))
- const eye=root.localToWorld(V(dist*.197,dist*.980,.115*open))
- standAt(...eye.toArray(),Math.atan2(eye.x-focus.x,eye.z-focus.z),-1.3724)
+ const eye=root.localToWorld(V(dist*Math.sin(tilt),dist*Math.cos(tilt),.115*open))
+ standAt(...eye.toArray(),Math.atan2(eye.x-focus.x,eye.z-focus.z),tilt-pi/2)
 }
 function putJournalAway(){
  settleLeaf(fieldRead)
@@ -187035,7 +187047,15 @@ function bendDiary(d,dt){
  const {front,back,base,left,right,edge,rim}=book.loose
  const a=right.position,b=left.position,p=front.attributes.position
  const bow=Math.sin(pi*f),lerp=T.MathUtils.lerp
- const reach=easeStep(t/.21),away=easeStep((t-.317)/.263)
+ const reach=easeStep(t/.21),away=easeStep((t-.456)/.264)
+ const column=43+9*easeStep((t-.304)/.152)
+ let slope=0
+ if(!book.id&&deskLamp?.strength){
+  const beam=book.root.localToWorld(V(0,0,.118)).sub(deskLamp.origin)
+  const weight=T.MathUtils.smoothstep(beam.normalize().dot(deskLamp.axis),.47,.92)
+  const lamp=book.root.worldToLocal(deskLamp.origin.clone())
+  slope=clamp((.118-lamp.z)/Math.max(.15,lamp.y),-.85,.85)*weight*Math.min(1,deskLamp.strength*1.6)
+ }
  const touch=book.id?0:reach*(1-away)
  const colour=front.attributes.color
  for(let row=0;row<=22;row++){
@@ -187053,15 +187073,17 @@ function bendDiary(d,dt){
     y+=length*Math.sin(angle);z-=length*Math.cos(angle)
    }
    p.setXYZ(i,a.getX(i),y,z)
-   const finger=Math.exp(-(((u-.947)/.099)**2+((v-.873)/.065)**2))
-   const tone=base[1][i*3]*(1-.54*touch*finger)*(1-.16*bow*(1-u))
+   const finger=Math.exp(-(((u-column/52)/.092)**2+((v-16/22)/.071)**2))
+   const tone=base[1][i*3]*(1-.54*touch*(1-easeStep(away*8))*finger)*(1-.16*bow*(1-u))
    colour.setXYZ(i,tone,tone,tone)
   }
   // Penumbra broadens as the edge lifts and falls back into contact.
   for(let j=0;j<=52;j++){
    const i=start+j,k=end-j,w=j*.23/52,h=Math.max(.002,y*j/52)
-   const density=.58*Math.min(1,bow*6)*(.43+.57*Math.exp(-h/.1))
-   const shade=s=>1-density*(1-easeStep((w-(.118-z)*s)/(.014+h)+.35))
+   const density=.64*Math.min(1,bow*6)*(.48+.52*Math.exp(-h/.1))
+   // The light reaches across the gutter. Even an upright leaf blocks
+   // some of it, with a soft shadow extending away from the desk lamp.
+   const shade=s=>1-density*(1-easeStep((w-(.118-z+slope*y)*s)/(.014+h)+.35))
    const r=base[1][i*3]*shade(1),l=base[0][k*3]*shade(-1)
    right.color.setXYZ(i,r,r,r);left.color.setXYZ(k,l,l,l)
   }
@@ -187077,14 +187099,22 @@ function bendDiary(d,dt){
  cut.needsUpdate=qpos.needsUpdate=true
  left.color.needsUpdate=right.color.needsUpdate=true
  flip.writer=null
- if(book.id||t>.58)return
- const corner=V().fromBufferAttribute(side>0?p:qpos,19*53+48)
- corner.x+=.29*(1-reach+away)
- corner.y+=.071*(1-reach)+.048*away
- corner.z-=side*(.066*(1-reach)+.123*away)
+ if(book.id||t>.72)return
+ // Sweep out along the paper, then let the cut edge slip off the pad.
+ // Follow the actual triangles in either direction, even while scrubbing back.
+ const j=Math.min(51,Math.floor(column)),i=16*53+j,blend=column-j
+ const surface=side>0?p:qpos
+ const corner=V().fromBufferAttribute(surface,i).lerp(V().fromBufferAttribute(surface,i+1),blend)
+ const outside=1-reach
+ corner.x+=.306*(outside+away)
+ corner.y+=.071*outside+.052*Math.sin(pi*away)-.048*away
+ corner.z-=side*(.046*outside+.074*away)
  const centre=book.root.localToWorld(V(0,0,.118)),tip=book.root.localToWorld(corner)
- const q=flip.q??=new T.Quaternion().setFromEuler(new T.Euler(-.91,pi/2+side*.35,-side*.16,'YXZ'))
- const anchor=flip.anchor??=indexContact(q,upAxis,side)
+ const lift=easeStep((t-.245)/.247)
+ const q=new T.Quaternion().setFromEuler(new T.Euler(-1.134+.434*lift,pi/2+side*(-.099+.38*easeStep((t-.396)/.13)),-side*(.19+.21*lift),'YXZ'))
+ const normal=V().fromBufferAttribute(front.attributes.normal,i).lerp(V().fromBufferAttribute(front.attributes.normal,i+1),blend)
+ normal.multiplyScalar(side).transformDirection(book.root.matrixWorld).lerp(upAxis,easeStep((t-.385)/.093)).normalize()
+ const anchor=flip.anchor=indexContact(q,normal,side)
  const wrist=tip.clone().sub(anchor.clone().applyQuaternion(q))
  flip.writer={kind:'writing',side,wrist,q,centre,tip,leaf:true}
 }
@@ -196389,7 +196419,7 @@ function refitLens(camera){
   return
  }
  if(fieldRead?.sketch)return fieldSketchLens(camera)
- if(fieldRead?.book.id)return pocketLens(camera,true)
+ if(fieldRead)return fieldRead.book.id?pocketLens(camera,true):journalLens(camera)
  if(refit?.view==='pocketCover')return pocketLens(camera,false)
  if(refit?.view==='jerseys'){
   const panel=$('#shop').getBoundingClientRect(),small=innerWidth<=700
