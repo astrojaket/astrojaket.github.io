@@ -4831,7 +4831,7 @@ body:has(#doing.passage) header{display:none}
  <strong>Planet Explorer</strong>
  <div role="status" id="launchNote">Loading Aster</div>
  <progress aria-label="Game download" max="100" value="0"></progress>
- <small id="launchSize">51.2 MB</small>
+ <small id="launchSize">51.3 MB</small>
  <button hidden id="launchRetry" class="primary" onclick="location.reload()">Try again</button>
  <noscript>Enable JavaScript to fly Aster.<style>#launchNote,#launch progress,#launchSize{display:none}</style></noscript>
 </div>
@@ -4867,7 +4867,7 @@ body:has(#doing.passage) header{display:none}
   bar.hidden=size.hidden=pc==null
   if(pc!=null){
    bar.value=pc
-   size.textContent=pc+'% of 51.2 MB'
+   size.textContent=pc+'% of 51.3 MB'
   }
  }
  screen.board=(label,index,total)=>{
@@ -109066,7 +109066,7 @@ function walkFriend(dt,k){
    }
    if(w.goal||w.wait<=0){w.greetTurn=null;w.bowlStand=0}
    const side=typeof gesture!=='undefined'&&gesture?.kind==='teaRun'&&gesture.phase==='walk'
-    ?passTray(w,k,dt):gesture?.kind==='cardDrawer'?catalogueLane(w,k):gesture?.kind==='coverBank'?coverLane(w,k):(gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer')?scarfLane(w,k):gesture?.kind==='fobDrawer'?fobLane(w,k):typeof draft!=='undefined'&&draft?.pump?pumpLane(w,k):typeof refit!=='undefined'&&refit?.taking?seedLane(w,k):typeof refit!=='undefined'&&refit?.id==='sheaf'&&refit.reach?dryerLane(w,k):typeof passWalker==='function'&&passWalker(w,k,dt)
+    ?passTray(w,k,dt):gesture?.chapter?chapterLane(w,k):gesture?.kind==='cardDrawer'?catalogueLane(w,k):gesture?.kind==='coverBank'?coverLane(w,k):(gesture?.kind==='scarfDrawer'||gesture?.kind==='swatchDrawer')?scarfLane(w,k):gesture?.kind==='fobDrawer'?fobLane(w,k):typeof draft!=='undefined'&&draft?.pump?pumpLane(w,k):typeof refit!=='undefined'&&refit?.taking?seedLane(w,k):typeof refit!=='undefined'&&refit?.id==='sheaf'&&refit.reach?dryerLane(w,k):typeof passWalker==='function'&&passWalker(w,k,dt)
    if(side?.depart&&side.depart.u<1){
     pivot=side.depart
     pivot.u=Math.min(1,pivot.u+dt/(pivot.beats*.092))
@@ -112107,7 +112107,7 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
-  catchlightJob(),boundJob(edit),palmJob(edit),starGardenJob(edit),penJob(edit),deskDuskJob(edit),sofaTableJob(),
+  catchlightJob(),boundJob(edit),palmJob(edit),starGardenJob(edit),penJob(edit),deskDuskJob(edit),sofaTableJob(),chapterMission(),
   muzzleJob(),
   windowPauseJob(),
   basketJob(edit),
@@ -113514,6 +113514,207 @@ function sofaTablePrize(o){
  return ' · A table for two +1 seed and flax'
 }
 
+// The sofa faces the long side of the table. Reverse the drawer on its
+// runners so the unsupported board faces the aisle and both hands fit.
+// The flush reader plate and the book itself share one action.
+function chapterPlate(t,o){
+ const r=t.guideLift
+ if(o.bookLift!=='sofa'||!o.volumes?.length){
+  if(t.readerPlate)t.readerPlate.root.visible=false
+  if(r?.root.userData.use?.a==='sofaGuide')delete r.root.userData.use
+  return
+ }
+ if(!t.readerPlate){
+  const root=node(t.cap,0,.538,.344)
+  const c=canvas(768,160),map=texture(c)
+  map.anisotropy=8
+  mill(root,t.walnut,0,-.009,-.038,.228,.032,.081,.005)
+  const bevel=node(root)
+  bevel.rotation.x=-.29
+  mill(bevel,r.trim,0,0,0,.241,.055,.018,.006)
+  mill(bevel,graphite,0,0,.009,.22,.047,.003,.0014)
+  const ink=new T.MeshStandardMaterial({map,roughness:.42,metalness:.18,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.37})
+  const face=part(bevel,new T.PlaneGeometry(.203,.042),ink,0,0,.0107)
+  for(const s of [-1,1]){
+   const x=s*.115
+   tube(bevel,graphite,x,0,.009,.0034,.0013).rotation.x=pi/2
+   box(bevel,r.trim,x,0,.0098,.004,.00065,.0004).rotation.z=s*.54
+  }
+  t.readerPlate={root,c,map,face}
+ }
+ const v=o.volumes.at(-1),title=byId.get(v.id).name
+ const plate=t.readerPlate,{root,c,map}=plate
+ root.visible=true
+ const key=JSON.stringify([v.id,v.signed,v.binding.foil])
+ if(plate.key!==key){
+  plate.key=key
+  c.fillStyle='#101e23';c.fillRect(0,0,768,160)
+  c.strokeStyle=c.fillStyle=v.binding.foil||'#e3b978'
+  c.lineWidth=6;c.lineJoin='round'
+  c.stroke(new Path2D('M20 45Q48 35 75 50Q102 35 130 45V119Q102 110 75 124Q48 110 20 119ZM75 50V124'))
+  if(v.signed)c.fill(new Path2D('M96 42H114V90L105 81L96 90Z'))
+  c.font='bold 32px monospace'
+  c.fillText(v.signed?'F I E L D   /   R E A D':'F I E L D   /   G U I D E',166,47)
+  c.fillStyle='#ffefd5';c.font='bold 84px Georgia'
+  c.fillText(title,165,134,578);map.needsUpdate=true
+  root.userData.use={a:'sofaGuide',label:'Read '+title,root}
+ }
+ r.root.userData.use=root.userData.use
+}
+
+const chapterOut=.568,chapterRise=.659
+function chapterFit(o){
+ if(o.bookLift!=='sofa')return ''
+ if(!besideSofa(o)||o.angle!==3||o.bookRack)
+  return 'The sofa lift needs the Sofa rail at 270°. Restore the angle or detach it in Shelf → Books.'
+ return ''
+}
+function chapterTable(){
+ const o=loungeTable()
+ return o?.bookLift==='sofa'&&o.volumes?.length&&!chapterFit(o)?o:null
+}
+function fitChapter(o){
+ o.bookLift='sofa';delete o.bookRack
+ o.angle=3;o.size=1
+ if(!o.volumes?.length)o.volumes=[shelfCopy(guideIds()[0],0)]
+ snapMount(o)
+}
+function chapterEditor(){
+ sofaTableVisit()
+ $('[data-piece=shelf]')?.click()
+ $('[data-web=books]')?.click()
+ if(draft?.o.bookLift!=='sofa')$('[data-stack=mount]')?.click()
+}
+function chapterMission(){
+ const o=chapterTable(),v=o?.volumes.at(-1)
+ return {id:'quietChapter',name:'A quiet chapter',place:'Sofa · Book lift',prize:'1 yarn · 1 dye',
+  path:'M2 5Q7 3 12 6Q17 3 22 5V18Q17 16 12 19Q7 16 2 18ZM12 6v13M16 5v7l2-2 2 2V5',
+  text:'Bring the top guide to the sofa. Read its field note, tie your ribbon and watch the lift tuck the book away.',
+  tip:v?'Read '+byId.get(v.id).name+' or change the top title under Stack. Answer its question and choose Tie ribbon & return.':
+   'Fit the lift, preview its travel and choose your colours. Confirm, then come back here to read. A new table costs 50 CR. Fitting the lift sets it to 100% at 270°.',
+  actions:[...(v?[['Read '+byId.get(v.id).name,()=>bringVolume(o,v)]]:[]),[v?'Edit lift':'Fit sofa lift',chapterEditor]]}
+}
+function chapterPickup(o,loan){
+ if(gesture||folio)return
+ if(mode!=='cabin')enterCabin()
+ if(seatPose?.a==='sit'){
+  rise()
+  if(gesture)gesture.afterRise=()=>chapterPickup(o,loan)
+  return
+ }
+ if(resting)standUp()
+ const table=fitting(o).userData.tea,r=table.guideLift
+ const book=r.book,pose=seatDestination('sit')
+ const dest=V(o.x-chapterOut-.54,1.61,o.z)
+ const j=approach({a:'collect',root:r.root,label:'Collect '+byId.get(loan.id).name},dest,-pi/2,-.92,'collect')
+ const distance=pose.aisle.z-dest.z
+ const duration=2.28+distance*.65
+ Object.assign(j,{chapter:o,r,book,pose,edition:loan.id,loan,centre:V(),orientation:new T.Quaternion(),
+  open:0,grasp:0,passing:new Map(),duration,steps:2*Math.ceil(duration*1.92),end:4.08+duration+3.19})
+ $('#doing')?.insertAdjacentHTML('afterbegin',button('skipPickup','Read now','sub'))
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)skipPickup()
+}
+// Keep the pet's original goal while it waits out of the runner's path.
+// The call and fetch flags belong to that goal, not the temporary stop.
+function chapterLane(w,k){
+ const j=gesture
+ if(w.z<j.dest.z-.94||w.z>1.53||w.x>1.44||w.x< -1.14)return
+ if(!j.passing.has(w)){
+  if(w.x<-.54&&(!w.goal||w.goal.x<-.54))return
+  const z=clamp(w.z,-3.07,1.53)
+  j.passing.set(w,V(-.71-.07*k,0,z))
+ }
+ return j.passing.get(w)
+}
+function chapterObstructed(j){
+ if(j.returning||j.t>0)return false
+ for(const w of j.passing.keys()){
+  if(w.state==='walk'&&w.x>j.dest.x-.38&&w.x<1.36&&Math.abs(w.z-j.dest.z)<.48)return true
+ }
+ return false
+}
+// Walk along the rail until clear of its corner, then back up to the
+// cushion. On a full return face the window for the trip back.
+function chapterPath(j,u){
+ const {dest:a,pose:{aisle:b,yaw:end}}=j
+ const z=T.MathUtils.lerp(a.z,b.z,easeStep((u-.085)/.78))
+ const x=T.MathUtils.lerp(a.x,b.x,easeStep((u-.486)/.423))
+ const yaw=blendAngle(-pi/2,j.homeward?0:-pi,easeStep(u/.26))
+ return {p:V(x,1.61,z),yaw:blendAngle(yaw,end,easeStep((u-.60)/.35))}
+}
+function chapterStep(j,s,foot){
+ const u=clamp((j.t-4.08)/j.duration,0,1),phase=u*j.steps
+ const first=s<0?0:1
+ const step=clamp(first+2*Math.floor((phase-first)/2),first,j.steps-2+first)
+ function landing(i){
+  if(i>=j.steps-2)return {p:sofaBoot(j.pose,s),yaw:j.pose.yaw}
+  const {p,yaw}=chapterPath(j,i<0?0:(i+1.51)/j.steps)
+  return {p:p.add(V(.13*s,0,.054).applyAxisAngle(upAxis,yaw)),yaw}
+ }
+ const a=landing(step-2),b=landing(step),f=easeStep(phase-step)
+ foot.lerpVectors(a.p,b.p,f)
+ return {yaw:blendAngle(a.yaw,b.yaw,f),lift:Math.sin(pi*f)}
+}
+function chapterPark(j){
+ runGuideLift(j.r,0,0,0)
+ j.book.root.visible=true
+ if(j.mesh){foldVolume(j.mesh,1);j.mesh.root.visible=false}
+ shelfBooks(fitting(j.chapter).userData.tea,j.chapter)
+}
+function chapterReturn(j,after){
+ if(j.returning)return
+ j.homeward=!!folio
+ sendBookBack(j,after)
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)skipPickup()
+}
+function chapterTravel(j,curve,finish){
+ const {t,pose,r,end}=j,p=cabinEye.position
+ const out=curve(0,1.03),rise=curve(1.08,2.31),lift=curve(2.98,3.4),draw=curve(3.34,4.08)
+ const lower=curve(3.33,4.4),stow=curve(4.41,5.42)
+ const u=clamp((t-4.08)/j.duration,0,1),sit=curve(end-3.19,end-1.98)
+ const open=curve(end-1.94,end-.90),read=curve(end-.86,end)
+ j.grasp=curve(2.32,2.97);j.open=open;j.sit=sit
+ const bow=4*sit*(1-sit)
+ j.bend=.28*bow+.14*rise*(1-draw)
+ runGuideLift(r,chapterOut*(out-stow),chapterRise*(rise-lower),0)
+ const path=chapterPath(j,u),yaw=cabinPose.yaw=path.yaw
+ p.copy(path.p).lerp(pose.p,sit)
+ p.y+=.076*bow-.08*rise*(1-draw)+.008*Math.sin(u*j.steps*pi)**2
+ const centre=j.centre,q=j.orientation
+ const reach=.395-.032*sit
+ centre.set(j.dest.x+.54,.076+.32432+chapterRise*rise+.101*lift,j.dest.z)
+ centre.lerp(V(-reach*Math.sin(yaw),-.463+.003*sit,-reach*Math.cos(yaw)).add(p),draw)
+ q.setFromEuler(new T.Euler(-pi/2+.477*draw-.153*sit,yaw,0,'YXZ'))
+ if(read)lapGuide(pose,read,centre,q)
+ cabinPose.pitch=T.MathUtils.lerp(-.92-.29*out+.48*rise,-.662-.237*sit+.153*read,draw)
+ if(j.grasp||j.mesh){
+  if(!j.mesh)openVolume(j,j.chapter.volumes.at(-1).binding)
+  const mesh=j.mesh
+  foldVolume(mesh,open)
+  mesh.root.visible=t>=2.32;j.book.root.visible=!mesh.root.visible
+  mesh.root.quaternion.copy(q)
+  mesh.root.position.set(-.1455*(1-open),0,-.035*(1-open)).applyQuaternion(q).add(centre)
+  mesh.root.updateMatrixWorld(true)
+ }
+ if(j.returning&&t===0){
+  chapterPark(j)
+  finish(()=>{
+   if(j.tied&&!life.jobs.includes('quietChapter')){
+    life.jobs.push('quietChapter');save.loom.yarn++;save.loom.dye++;persist()
+    tell('A quiet chapter · +1 yarn and dye')
+   }
+   j.after?.()
+  })
+ }else if(!j.returning&&t>=end){
+  j.t=end
+  seatPose=pose;snuggle=pose.a;resting={p:pose.aisle.clone(),yaw:pose.yaw,pitch:-.19}
+  finish(()=>{
+   readGuide(j.edition,cabinPose.pitch,j.mesh,null,null,j.loan)
+   folio.chapter=j;folio.lift=1;holdGuide(folio.root)
+  })
+ }
+}
+
 // Project the upper slab and porous lower shelf onto the deck. Cache a
 // symmetric visibility field in table space, including each rubber sole.
 let teaShade
@@ -114897,6 +115098,8 @@ function shelfCopy(id,n){
   binding:structuredClone({...style,marker:style.marker||['#af472a','#40786d','#a38738'][n]})}
 }
 function stackIssues(o){
+ const service=chapterFit(o)
+ if(service)return service
  const a=o.volumes||[]
  if(o.bookLift&&Math.abs(placementScale(o)-.76)>.0001)return 'The lift fits a 100% table. Restore Size or remove the lift in Shelf → Books.'
  for(const [i,v] of a.entries()){
@@ -114932,6 +115135,7 @@ function shelfBooks(t,o,inspect=-1){
  const stack=o.volumes||[]
  const rack=o.bookLift&&o.bookRack&&stack.length
  for(const rail of [...t.rails,t.web])rail.position.y=rack?-.079:0
+ if(t.readerPlate&&(!stack.length||o.bookLift!=='sofa'))chapterPlate(t,o)
  if(!stack.length&&!t.volumes)return
  if(!t.volumes){
   t.volumes=node(t.web.parent)
@@ -114969,7 +115173,7 @@ function shelfBooks(t,o,inspect=-1){
   n++
  }
  t.hide.userData.stitch.bookLoad.value=n
- if(o.bookLift&&stack.length&&inspect<0)dockGuide(t,o)
+ if(o.bookLift&&stack.length&&inspect<0){dockGuide(t,o);chapterPlate(t,o)}
  else if(t.guideLift)t.guideLift.root.visible=false
 }
 // Separate one volume for tooling. The jacket and end marker occupy
@@ -114994,11 +115198,12 @@ function volumeEditor(o,t,remember,paint,refresh,dial,leave){
    const r=t.guideLift
    const out=easeStep(testLift/46),rise=easeStep((testLift-46)/54)
    const seat=guideLiftSeat(o),fit=seat&&!liftProblem(o,seat)?liftGeometry(o,seat):null
-   const travel=(.672-(fit?.front??.116))*out,height=fit?.height??1.176
+   const rail=o.bookLift==='sofa'
+   const travel=(rail?chapterOut:.672-(fit?.front??.116))*out,height=fit?.height??1.176
    if(o.bookRack)runFolioFile(r,pick,travel,(height-.317-(.039+.2808-fileDrop+fileHalf))*rise,0,easeStep((rise-.33)/.64))
-   else runGuideLift(r,travel,(height-.68032)*rise,0)
-   const target=root.localToWorld(V(0,.35+rise*.34,out*.72))
-   standLook(target,V(-.52,.38,1).normalize().applyQuaternion(root.getWorldQuaternion(new T.Quaternion())).multiplyScalar(1.09))
+   else runGuideLift(r,travel,(rail?chapterRise:height-.68032)*rise,0)
+   const target=root.localToWorld(V(0,.35+rise*(rail?.51:.34),out*.72))
+   standLook(target,V(rail?-.8:-.52,rail?.57:.38,1).normalize().applyQuaternion(root.getWorldQuaternion(new T.Quaternion())).multiplyScalar(1.09+(rail?.35*rise:0)))
    draft.needleZoom=1.22
    return
   }
@@ -115023,10 +115228,10 @@ function volumeEditor(o,t,remember,paint,refresh,dial,leave){
   const btn=(id,name,on=false)=>'<button class="sub" data-stack="'+id+'" aria-pressed="'+on+'">'+name+'</button>'
   const tabs='<div class="refitNav">'+btn('back','Straps')+btn('stack','Stack',view==='stack')+(o.bookRack?'':btn('plan','Above',view==='plan'))+(v?btn('cover','Cover',tooling()):'')+'</div>'
   const slots='<div class="refitNav">'+a.map((q,i)=>btn(i,(i+1)+(q.signed?' ◆':''),pick===i)).join('')+(a.length<3?btn('add','+ Book'):'')+'</div>'
-  const mount='<div class="refitNav">'+btn('mount',o.bookLift?'Pair lift':'Fit lift')+(o.bookLift?btn('lift','Lift',view==='lift')+btn('detach','Detach'):'')+'</div>'
+  const mount='<div class="refitNav">'+btn('mount',besideSofa(o)?o.bookLift==='sofa'?'Align':'Fit sofa lift':o.bookLift?'Pair lift':'Fit lift')+(o.bookLift?btn('lift','Lift',view==='lift')+btn('detach','Detach'):'')+'</div>'
   if(view==='lift'){
    const dye=(k,label,d)=>'<label class="finishLine">'+label+' <input type="color" data-liftink="'+k+'" value="'+(o[k]||d)+'"></label>'
-   const mode='<div class="refitNav">'+btn('rack',o.bookRack?'Three levels ✓':'Three levels',!!o.bookRack)+btn('single','Top only',!o.bookRack)+'</div>'
+   const mode=o.bookLift==='sofa'?'':'<div class="refitNav">'+btn('rack',o.bookRack?'Three levels ✓':'Three levels',!!o.bookRack)+btn('single','Top only',!o.bookRack)+'</div>'
    return tabs+mount+mode+(o.bookRack?slots:'')+'<small>'+(o.bookRack?'Test level '+(pick+1):'Top guide')+' · '+esc(byId.get(o.bookRack?v.id:a.at(-1).id).name)+'</small>'+
     dial('testLift','Test lift',0,100,testLift,'%')+'<div class="refitNav">'+dye('liftPaint','Frame','#285658')+dye('liftMetal','Trim','#c9965b')+dye('liftPad','Pad','#843723')+'</div>'
   }
@@ -115045,6 +115250,7 @@ function volumeEditor(o,t,remember,paint,refresh,dial,leave){
    (o.bookRack||o.bookLift&&a.length===1?'':dial('bookX','Stack across',-150,150,o.bookX||0,' mm')+dial('bookZ','Stack depth',-150,150,o.bookZ||0,' mm'))
  }
  function hint(){
+  if(o.bookLift==='sofa'&&!tooling())return 'Confirm, then open A quiet chapter to carry the top guide to the sofa. Fit sets 100% at 270°.'
   if(o.bookRack&&!tooling())return liftProblem(o)||(rows().length<2?'Add a second guide with + Book to start Open stacks.':'Reading rack · Choose any guide from seat '+o.bookLift+'.')
   if(view==='plan'&&o.bookLift&&rows().length>1)return 'Cradle hidden · Drag the lower guides. Stack restores the lift.'
   if(o.bookLift&&!tooling())return liftProblem(o)||'Seat '+o.bookLift+' · Confirm and choose Within reach · Book lift to read.'
@@ -115055,7 +115261,10 @@ function volumeEditor(o,t,remember,paint,refresh,dial,leave){
   for(const el of home.querySelectorAll('[data-stack]'))el.onclick=()=>{
    const k=el.dataset.stack
    if(k==='back')return leave()
-   if(k==='mount'){
+   if(k==='mount'&&besideSofa(o)){
+    remember();fitChapter(o);locate(t.web.parent,o)
+    pick=rows().length-1;view='lift';testLift=0
+   }else if(k==='mount'){
     const trial=tryLiftMount({...o,volumes:rows().length?rows():[shelfCopy(699,0)]})
     if(!trial)return tell('Make a reading seat in a side room and leave space to its left.')
     remember();Object.assign(o,trial);locate(t.web.parent,o)
@@ -115193,6 +115402,7 @@ function bringVolume(t,v){
  closePanel()
  if(travel)finishTravel(true)
  const loan={table:t.id,id:v.id}
+ if(t===chapterTable()&&v===t.volumes.at(-1))return chapterPickup(t,loan)
  if(['sit','ottoman'].includes(seatPose?.a))return takeVolume(loan)
  if(mode!=='cabin'||resting)enterCabin()
  const seat=guideLiftSeat(t)||coffeePartner(t)
@@ -115224,6 +115434,7 @@ function tieReading(){
  const r=life.rounds=readingRounds()
  let notice='Ribbon tied · '+byId.get(v.id).name
  if(folio.arm?.carrier){folio.arm.tied=true;folio.arm.litNotice=readByTask(t)}
+ if(folio.chapter)folio.chapter.tied=true
  v.signed=true
  if(!r.ids.includes(v.id)){
   r.ids.push(v.id)
@@ -115321,7 +115532,10 @@ function makeGuideLift(t){
  return {root,ways,drawer,stays,shafts,bridge,slides,tray,slot,paint,pad,trim,link,gold,alloy,black}
 }
 function runGuideLift(r,out,rise,cross){
- for(const {m,i} of r.ways)m.position.z=-out*i/3
+ // On the sofa the reversed platform lies on the inboard half of the
+ // last channel. Keep the runner tips just under its forward edge.
+ const rail=r.drawer.rotation.y===pi?out*.687:out
+ for(const {m,i} of r.ways)m.position.z=-rail*i/3
  r.drawer.position.z=-out
  const dy=.0097+rise/4,span=Math.sqrt(.181**2-dy**2),angle=Math.atan2(dy,span)
  for(const {g,level} of r.stays){
@@ -115337,6 +115551,18 @@ function runGuideLift(r,out,rise,cross){
 function dockGuide(t,o){
  const r=t.guideLift??=makeGuideLift(t),b=t.copies[o.volumes.length-1]
  r.root.visible=true;r.book=b
+ const sofa=o.bookLift==='sofa'
+ r.drawer.rotation.y=sofa?pi:0
+ if(sofa&&!r.apron){
+  const apron=r.apron=node(r.drawer)
+  mill(apron,r.trim,0,.192,.002,.304,.017,.005,.002)
+  for(const s of [-1,1]){
+   mill(apron,r.paint,s*.141,.193,-.095,.015,.015,.179,.002)
+   for(const z of [-.014,-.159])tube(apron,r.trim,s*.141,.207,z,.005,.003)
+  }
+  shadeParts(apron)
+ }
+ if(r.apron)r.apron.visible=sofa
  r.root.position.set(-t.volumes.position.x,0,-t.volumes.position.z)
  r.paint.color.set(o.liftPaint||'#285658')
  r.trim.color.set(o.liftMetal||'#c9965b')
@@ -115548,7 +115774,8 @@ function prepareGuideLift(rack=false){
  closePanel()
  if(!save.rooms.length)return roomMenu()
  if(!life.furniture.some(q=>q.reader&&q.room>0))return coffeeProject('seat')
- const old=life.furniture.filter(o=>o.kind==='table'&&o.room>=0)
+ // A sofa lift faces the aisle and has no reading-chair socket.
+ const old=life.furniture.filter(o=>o.kind==='table'&&o.room>=0&&!besideSofa(o))
  const seat=life.furniture.find(q=>q.reader&&q.room>0)
  const o=old.find(q=>q.bookRack&&rack===true)||old.find(q=>q.bookLift)||old.find(q=>coffeePartner(q))||old.find(q=>q.room===seat.room)||freshSideTable()
  const trial=tryLiftMount({...o,volumes:o.volumes?.length?o.volumes:[shelfCopy(699,0)]})
@@ -235594,8 +235821,7 @@ function readGuide(id,startPitch=seatPose?.pitch,prepared=null,night=null,shelf=
   const table=volumeTable(loan),i=table.volumes.findIndex(v=>v.id===id)
   borrowedStyle=table.volumes[i].binding
   const j={book:fitting(table).userData.tea.copies[i],edition:id}
-  openVolume(j,borrowedStyle)
-  mesh=j.mesh
+  if(!prepared){openVolume(j,borrowedStyle);mesh=j.mesh}
  }else mesh??=prepareGuide(o)
  const lift=folio?.lift??(matchMedia('(prefers-reduced-motion: reduce)').matches?1:0)
  const opening=!prepared&&lift<1?{grasp:1}:null
@@ -235621,6 +235847,10 @@ function closeGuide(immediate=false,after){
   releaseVolume(job)
  }
  const loan=folio.loan
+ if(folio.chapter){
+  if(!immediate)return chapterReturn(folio.chapter,after)
+  chapterPark(folio.chapter)
+ }
  if(loan&&!immediate&&!folio.lowering&&folio.lift>0&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
   folio.lowering=true;folio.opening={grasp:1};folio.clip=null
   home.innerHTML='<div id="cabinBar">'+button('guideCmd','Finish return','sub','data-guide="close"')+'</div>'
@@ -245011,7 +245241,7 @@ function collectVolume(slot){
 }
 function skipPickup(){
  if(gesture?.kind!=='collect')return
- gesture.walking=false;gesture.t=gesture.returning?0:gesture.library?windowBookEnd:gesture.night?nightEnd:7.41
+ gesture.walking=false;gesture.t=gesture.returning?0:gesture.chapter?gesture.end:gesture.library?windowBookEnd:gesture.night?nightEnd:7.41
  updateUse(0)
 }
 function resetRails(j){
@@ -245024,6 +245254,7 @@ function resetRails(j){
  root.position.copy(j.dock);root.quaternion.copy(j.angle)
 }
 function releaseVolume(j){
+ if(j.chapter)return chapterPark(j)
  resetRails(j)
  j.book.root.visible=true
  if(j.mesh){
@@ -245175,6 +245406,7 @@ function openVolume(j,copy){
  j.mesh=mesh
 }
 function transferFov(j,base,aspect){
+ if(j.chapter&&!j.walking)return T.MathUtils.lerp(Math.max(base,aspect<1?83:66),readingFov(aspect,false),easeStep((j.t-j.end+1.94)/1.94))
  if(j.library)return windowGuideFov(j,base,aspect)
  if(j.walking)return base
  const t=j.t,reach=easeStep(t/1.3),carry=easeStep((t-2.68)/.63)
@@ -245182,6 +245414,7 @@ function transferFov(j,base,aspect){
  return T.MathUtils.lerp(wide,readingFov(aspect,j.night),easeStep((t-5.4)/(j.night?nightEnd-5.4:2.01)))
 }
 function moveVolume(j,curve,finish){
+ if(j.chapter)return chapterTravel(j,curve,finish)
  if(j.library)return moveWindowGuide(j,curve,finish)
  if(j.night)return moveBedBook(j,curve,finish)
  const t=j.t,{book,pose,dest}=j,p=cabinEye.position
@@ -251451,7 +251684,7 @@ function poseExplorer(milling=null,dryer=null){
   const {s}=l
   const turning=(windowWalk(job)||job?.kind==='seat'&&['sit','readSeat','window'].includes(sitting))&&job.walking
   // A carrier pickup has a standing approach and its own six footfalls.
-  const planted=sitting==='sit'&&!turning&&(job?.kind!=='collect'||job.t>=5.12)
+  const planted=sitting==='sit'&&!turning&&(job?.kind!=='collect'||(job.chapter?job.t>=job.end-3.19:job.t>=5.12))
   const aligning=(turning&&job.plants)||(planted&&job?.kind==='rise')
   const shoe=job?.rootValve&&!job.walking?{p:standingFoot(job.dest,job.yaw,s),yaw:job.yaw,lift:0}:job?.drying?linenFoot(job,s):hearthRest?hearthStep(seat||job.pose,s,seated):fittingMark?{p:standingFoot(base,yaw,s),yaw,lift:0}:job?.kind==='packet'||job?.kind==='pump'?job.shoes?.[s>0?1:0]:(sitting==='ottoman'||sitting==='readSeat')&&job?.shoes?job.shoes[s>0?1:0]:trying?fittingShoe(s):job?.nookStep!=null?nookBoot(job,s):drawing&&job.shoes?job.shoes[s>0?1:0]:aligning?plantSofaBoot(job,s):
    ((!job&&!seat&&!operating&&!grooming&&!reading)||turning||bell||job?.kind==='curtainPull'&&job.phase==='back'||['teaSwitch','lampPull'].includes(job?.kind)&&!job.hips)&&e.gait?.steps[s>0?1:0]
@@ -251471,7 +251704,7 @@ function poseExplorer(milling=null,dryer=null){
   const sideLift=atSill?sillFoot(foot,s,atSill):0
   if(sitting==='dine')foot.addScaledVector(forward,.087*4*seated*(1-seated))
   if(privateBed||sitting==='sleep')foot.addScaledVector(forward,.068*seated)
-  const pivot=carrying?.library&&job.nookStep==null?bookFootfall(job,s,foot):carrying&&!job?.library&&job.t>=3.1&&job.t<5.12?carryingStep(job,s,foot):null
+  const pivot=job?.chapter&&!job.walking?chapterStep(job,s,foot):carrying?.library&&job.nookStep==null?bookFootfall(job,s,foot):carrying&&!job?.library&&job.t>=3.1&&job.t<5.12?carryingStep(job,s,foot):null
   if(job?.perch||job?.kind==='fieldSlip'&&!job.walking){
    // Keep both boots planted as the chest moves out over the knee.
    foot.addScaledVector(forward,-job.advance+.026*hipBend)
@@ -252050,6 +252283,11 @@ function approachProp(item){
  if(a==='vernier')return startVernier(target,g.userData.axis)
  if(a==='trackball')return startBall(item)
  if(a===stepID){viewBefore=snapshot();openRefit(stepID);return}
+ if(a==='sofaGuide'){
+  const o=chapterTable()
+  if(o)return bringVolume(o,o.volumes.at(-1))
+  return
+ }
  if(a==='teaSwitch')return reachCrown(item)
  if(a==='lampPull')return reachLamp(item)
  if(a==='loomStays'){viewBefore=snapshot();openRefit('loomFrame');return stayCommand('stayOpen')}
@@ -252509,6 +252747,7 @@ function stopUse(immediate=false){
  if(j.kind==='portion')return stopMeasure(j,immediate)
  if(j.kind==='sillRise')return finishSill()
  if(j.kind==='textileLift'||j.kind==='rackReturn')resetLift()
+ if(j.chapter&&!immediate&&!j.walking&&j.t>0)return chapterReturn(j)
  if(j.kind==='collect')releaseVolume(j)
  if(j.embers)return closeEmbers(j,false,immediate)
  if(j.kind==='company')return endCompany(j,false)
@@ -252599,6 +252838,7 @@ function updateUse(dt){
   }
   return
  }
+ if(j.chapter&&chapterObstructed(j))return
  if(j.wax){
   if(j.t>1.39){
    if(waxTravel(j,dt,true)){gesture=null;cabinMenu();keys.clear();finishWax(j)}
@@ -252652,7 +252892,7 @@ function updateUse(dt){
   const t=j.returning?handoffDuration-j.t:j.t
   const travel=t<1?j.from.yaw+.28:t>3.46?3.14-j.from.yaw:0
   j.t+=dt*(j.cancelled?1.23:1)/Math.max(1,Math.abs(travel)/1.74)
- }else if(j.kind==='collect'&&j.returning)j.t=Math.max(0,j.t-dt*1.35)
+ }else if(j.kind==='collect'&&j.returning)j.t=Math.max(0,j.t-dt*(j.chapter?1.04:1.35))
  else if(j.night)j.t=Math.min(j.t+dt,j.library?windowBookEnd:nightEnd)
  else if(j.slowCup)slowCupTime(j,dt)
  else if(j.embers)emberTime(j,dt)
