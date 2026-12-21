@@ -86852,7 +86852,10 @@ function drawCabin(dt){
  else if(refit?.view==='solstice')solCutaway(pass)
  else if(refit?.view==='windowBadges')lockerCutaway(pass)
  else if(refit?.joinPage)joinPreview(pass)
- else if(bootEdit?.tab==='fit'||refit?.stow?.slot||refit?.still)fittingPass(pass)
+ // The low drawer lens can sit inside a passing companion's head.
+ // Keep the wide desk view and normal walking live.
+ else if(bootEdit?.tab==='fit'||refit?.still||
+  refit?.view==='bin'&&!refit.stow?.panorama&&!refit.walkPreview)fittingPass(pass)
  else if(refit?.taking&&!refit.taking.wait||refit?.id==='sheaf'&&refit.reach?.side)pass()
  else if(refit?.id==='seedCase'||refit?.id==='sheaf'&&refit.dryPage!=='mount'||refit?.view==='velvet'&&!refit.velvet.visit||refit?.sew?.lift||refit?.clothPage==='shear'&&!refit.shears.tilt||refit?.clothPage==='underfoot'||refit?.clothPage==='crewel'&&refit.crewClose){
   // Keep close needlework clear without interrupting a companion’s
@@ -218326,12 +218329,22 @@ function doorScreen(hidden,screened){
 function walkDepth(shadow){
  return shadow.radius>0||!!behindStop
 }
-// Let nearby opaque surfaces fill depth before shading the walls and
-// floors behind them. Preserve authored order and material tie breaks.
-// Transparent glass, hair and blended highlights keep Three's own sort.
+// Three's render list uses clip z before perspective division. In our
+// perspective views this is close to distance along the lens axis in m.
+// Draw the hand, work surface and near furniture before the far walls.
+// Within each range, keep similar shaders and shared finishes together.
+// Use stable material features, never last frame's compiled program ID.
+function fittingRange(z){
+ return z<.6?0:z<1.6?1:z<3.5?2:z<7?3:4
+}
+function deckSurfaceOrder(m){
+ return m.isMeshStandardMaterial?1+(m.map?1:0)+(m.bumpMap?2:0)+
+  (m.normalMap?4:0)+(m.vertexColors?8:0)+(m.side<<4):0
+}
 function deckDepthOrder(a,b){
  return a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||
-  a.z-b.z||a.material.id-b.material.id||a.id-b.id
+  fittingRange(a.z)-fittingRange(b.z)||deckSurfaceOrder(a.material)-deckSurfaceOrder(b.material)||
+  a.material.id-b.material.id||a.z-b.z||a.id-b.id
 }
 function drawFittings(cam,hidden,screened,target=reflected){
  if(!deck.matrixWorldAutoUpdate&&cam!==cabinEye&&cam!==reflectionEye)explorer.root.updateMatrixWorld(true)
@@ -218456,6 +218469,30 @@ function outsideStitches(cam){
   return true
  }
 }
+// Bounding spheres are loose around shelf lips, long rails and thin
+// panels. Reject ordinary rigid joinery only if its entire local box is
+// outside one lens plane. Leave shader-deformed parts and children alone.
+const fittingExtents=new WeakMap()
+function outsideJoinery(cam){
+ cam.updateMatrixWorld()
+ const clip=new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+ const view=new T.Matrix4(),test=new T.Frustum()
+ return o=>{
+  const g=o.geometry,m=o.material
+  if(!o.frustumCulled||o.isInstancedMesh||o.isSkinnedMesh||o.isBatchedMesh||o.morphTargetInfluences||
+    !(g.type==='BoxGeometry'||g.type==='CylinderGeometry')||
+    !ordinaryFitting(o)||!(m.isMeshStandardMaterial||m.isMeshBasicMaterial)||
+    m.displacementMap||m.onBeforeCompile!==T.Material.prototype.onBeforeCompile)return false
+  const p=g.attributes.position
+  let record=fittingExtents.get(g)
+  if(!record||record.p!==p||record.version!==p.version){
+   record={p,version:p.version,box:new T.Box3().setFromBufferAttribute(p).expandByScalar(.001)}
+   fittingExtents.set(g,record)
+  }
+  test.setFromProjectionMatrix(view.multiplyMatrices(clip,o.matrixWorld))
+  return !test.intersectsBox(record.box)
+ }
+}
 function drawThroughHatch(){
  const jamb=beyondJamb(cabinEye),hatch=hatchSight(cabinEye),screened=passageSight(cabinEye.position)
  const hidden=jamb&&hatch?m=>jamb(m)||hatch(m):jamb||hatch
@@ -218473,8 +218510,8 @@ function drawThroughHatch(){
   easels=reflectEasels()
   for(const e of easels)e.pane.visible=true
   if(pane)pane.visible=true
-  const outside=outsideStitches(cabinEye)
-  drawFittings(cabinEye,hidden,o=>outside(o)||screened?.(o))
+  const outside=outsideStitches(cabinEye),offscreen=outsideJoinery(cabinEye)
+  drawFittings(cabinEye,hidden,o=>outside(o)||screened?.(o)||offscreen(o))
  }
  finally{
   if(easels)for(const e of easels)e.pane.visible=false

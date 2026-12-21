@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "57a557b3f2a693b4de984a18ae78031362d848dd865693261e902138b3775b4d",
+    "title": "Cabin stride",
+    "note": "Aster now groups matching finishes and skips offscreen rails and panels. The test walk from the crossway averaged 101 ms per frame, down from 106 ms at the same resolution. Busy views can still feel slow. A passing pet can no longer block your close-up while you wax a drawer.",
+    "tip": "Stand in the cabin and open ? → Cabin view → Walking. Try Auto scale and watch the percentage during the preview. Save to use it on walks and turns. The view returns to full resolution when you stop.",
+    "alt": "Looking through the hatch along the woven runner towards Saturn, with the survey desk on the left and a ginger cat sleeping on the sofa to the right.",
+    "date": "2026-12-21",
+    "build": "57a557b3f2a6",
+    "number": 404,
+    "mb": 51.4,
+    "image": "57a557b3f2a6.jpg"
+  },
+  {
     "sha256": "b23a4f041528f11feab7067698f9eadf585d5e9e140b7b3f73fb49b82a23ffba",
     "title": "Garden binding",
     "note": "Give your field journal a cover made from flowers you grew aboard Aster. Press each corner separately, shape the leafy stems and adjust the depth and gold of the lettering. A softer survey lamp makes the leather grain easier to see.",
