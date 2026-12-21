@@ -3069,6 +3069,11 @@ body:has(.groupLens #crewControls:not([hidden])) #view{inset:auto;left:16px;top:
 .voyageGrid{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;margin:7px 0}
 #shop .voyageGrid button{font:600 11px monospace;letter-spacing:.03em;padding:0;height:25px;min-width:0;color:#f2f4e9;text-shadow:0 1px 3px #000,0 0 3px #000;border:1px solid #ecdaae39;border-radius:4px}
 #shop .voyageGrid button[aria-pressed=true]{outline:2px solid #8ee6db;outline-offset:-2px}
+#shop .voyageGrid .ownFill{position:relative}
+#shop .voyageGrid .ownFill:after{content:"";position:absolute;width:5px;height:5px;border-radius:50%;background:#ffe0ab;box-shadow:0 0 2px #312411;top:3px;right:3px}
+#shop .blockFilling{display:flex;gap:10px;align-items:center;margin:9px 0}
+#shop .blockFilling .dial{min-width:0;flex:1;margin:0}
+#shop .blockFilling button{font-size:11px;max-width:90px;line-height:1.2;padding:6px}
 #shop .voyageTools{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:9px 0}
 #shop .voyageTools>.finishLine{width:100%;min-width:0;display:flex;align-items:center;margin:3px 0}
 #shop .voyageTools .finishLine label{display:flex;align-items:center;gap:6px}
@@ -88128,6 +88133,7 @@ function coatMaterial(fur,mark,k){
    uniform sampler2D strokeMap;
    uniform float strokeOwner,coatSpecies;
    uniform vec4 lapField,foamGrid;
+   uniform vec2 foamRange;
    uniform mat4 toCollar;
    uniform float weltWidth;
    #ifdef TABBY
@@ -88339,7 +88345,7 @@ function coatMaterial(fur,mark,k){
      vec3 worldCoat=(modelMatrix*vec4(transformed,1.)).xyz;
      vec2 xy=worldCoat.xz-lapField.xy;
      if(worldCoat.y<.75&&all(lessThan(abs(xy),foamGrid.zw))){
-      float level=.45+.1275*texture2D(foamHeights,.5+xy*foamGrid.xy).r;
+      float level=foamRange.x+foamRange.y*texture2D(foamHeights,.5+xy*foamGrid.xy).r;
       #if defined(TABBY) && defined(GUARD_HAIR)
        if(zone==1.||zone==2.)restingFur=lapField.w*(1.-smoothstep(.031,.085,worldCoat.y-level))
           *(1.-smoothstep(.008,.103,groom.z));
@@ -88356,7 +88362,7 @@ function coatMaterial(fur,mark,k){
         float contact=lapField.w*(1.-smoothstep(.0,.029,gap))*freeEnd;
         float reach=min(.024,.005+.58*max(0.,.012-gap));
         vec2 slide=heading*reach*contact*(.38+skirt.z)*(.86+.21*clump+.16*fly);
-        float after=.45+.1275*texture2D(foamHeights,.5+(xy+slide)*foamGrid.xy).r;
+        float after=foamRange.x+foamRange.y*texture2D(foamHeights,.5+(xy+slide)*foamGrid.xy).r;
         float slack=.0017+.0007*fly+.00055*clump;
         float lift=lapField.w*max(0.,after+slack-worldCoat.y);
         vec3 deflect=vec3(slide.x,lift,slide.y);
@@ -90835,7 +90841,7 @@ function tabbyTail(group,curves){
  }
  const roundYaw=spread(guides[1].yaw),roundPitch=spread(guides[1].pitch)
  const gaps=new Float32Array(rows+1),height=new Float32Array(rows+1)
- function couch(weight){
+ function couch(weight,bed){
   // Measure the bearing side over the loaded cushion. Keep the
   // domed tip clear and filter over the width of the contact patch.
   group.updateWorldMatrix(true,false)
@@ -90845,7 +90851,7 @@ function tabbyTail(group,curves){
    let gap=1
    for(let j=3;j<=7;j++){
     point.fromArray(skin,3*(i*21+j)).applyMatrix4(m).applyMatrix4(world)
-    const y=seatSurface(seat,point.x,point.z)
+    const y=bed?bed(point.x,point.z):seatSurface(seat,point.x,point.z)
     if(y!=null)gap=Math.min(gap,point.y-y)
    }
    gaps[i]=gap<1?clamp(.001-gap,-.019,.026):0
@@ -90869,7 +90875,7 @@ function tabbyTail(group,curves){
  const weights=[0,0,0,0,0],dir=V()
  // In a deep curl the chin pins the upper surface. Compress each
  // cross section from below where the upholstery meets the coat.
- function supportCurl(weight){
+ function supportCurl(weight,bed){
   group.updateWorldMatrix(true,false)
   const seat=sofaSeats[2],world=group.matrixWorld,skin=layers[0].local
   for(let i=19;i<=127;i++){
@@ -90879,7 +90885,7 @@ function tabbyTail(group,curves){
     point.fromArray(skin,3*(i*21+j)).applyMatrix4(m)
     if(j===5)height[i]=Math.max(.012,m.elements[13]-point.y)
     point.applyMatrix4(world)
-    const y=seatSurface(seat,point.x,point.z)
+    const y=bed?bed(point.x,point.z):seatSurface(seat,point.x,point.z)
     if(y!=null)low=Math.min(low,point.y-y)
    }
    gaps[i]=low<1?clamp(-low-.00045,-.015,.22*height[i]):0
@@ -90903,7 +90909,7 @@ function tabbyTail(group,curves){
   }
  }
  let lastSit,lastFold,lastFlick,lastSweep,lastSeat,lastCouch,lastUnfurl,lastLoad
- return (sit,fold,sweep,flick,seat,turning,sofa=0,tip=0,unfurl=0,loaded=false)=>{
+ return (sit,fold,sweep,flick,seat,turning,sofa=0,tip=0,unfurl=0,loaded=false,bed=null)=>{
   if(!loaded&&!lastLoad&&!sofa&&!lastCouch&&!unfurl&&!lastUnfurl&&sit===lastSit&&fold===lastFold&&sweep===lastSweep&&flick===lastFlick&&lastSeat===seat&&!turning)return
   lastSeat=seat;lastCouch=sofa;lastUnfurl=unfurl;lastLoad=loaded
   lastSit=sit;lastFold=fold;lastSweep=sweep;lastFlick=flick
@@ -90939,7 +90945,7 @@ function tabbyTail(group,curves){
    if(guide)guide(posed[i],dir)
    posed[i+1].copy(posed[i]).addScaledVector(dir,link)
   }
-  if(sofa)couch(sofa)
+  if(sofa)couch(sofa,bed)
   const ease=T.MathUtils.smoothstep
   for(let i=0;i<=rows;i++){
    const mat=frame(posed,i)
@@ -90950,7 +90956,7 @@ function tabbyTail(group,curves){
    mat.scale(side.set(taper*(1+fold*(.126*roll+.16*end)),taper,1))
    mat.elements[13]-=fold*(.0032*roll+.0025*end+.0007*ease(t,.952,1))
   }
-  if(loaded)supportCurl(T.MathUtils.smootherstep(fold,.55,.9))
+  if(loaded)supportCurl(T.MathUtils.smootherstep(fold,.55,.9),bed)
   if(seat)restOnKnit(seat,group,layers[0],frames,fold)
   for(const {position,normal,row,local,slope,hair} of layers){
    const p=position.array,n=normal.array
@@ -106713,10 +106719,13 @@ function fitFootprint(mesh,foot,lift,pitch,planted,surface,sample,withToes=false
   // when a toe lands up on the lip of the hollow.
   // The long rear toes can span the next quilt ridge. Let the heel
   // follow them farther up it while retaining pressure on the pad.
-  const tipLimit=Number.isFinite(dip)?dip+(foot.userData.rabbitHeel?.0022:.0014):Infinity
+  const tipLimit=surface?Infinity:Number.isFinite(dip)?dip+(foot.userData.rabbitHeel?.0022:.0014):Infinity
+  // The bunk field lives in quilt coordinates, including the rolled cuff.
+  const local=surface&&new T.Matrix4().copy(surface.matrixWorld).invert()
   toe.updateWorldMatrix(true,false)
   for(const i of geo.userData.tips){
    toe.getVertexPosition(i,pt).applyMatrix4(toe.matrixWorld)
+   if(local)pt.applyMatrix4(local)
    const y=sample(pt.x,pt.z)
    if(y!=null)dip=Math.max(dip,Math.min(tipLimit,y-pt.y))
   }
@@ -108095,7 +108104,12 @@ function walkFriend(dt,k){
   loadPetCushion(k,weight,tucked,air?t:0,overSeat&&air?w.state:null,!!dream)
   sofaSeats[2].userData.visitor=shade?{k,shade}:null
  }
- const sofaWrap=onSofa?(seated?1:air?1-smooth(t,0,.125):0)*(1-smooth(tucked,.02,.62)):0
+ const onBunk=w.bunk&&!petTrial&&typeof bunkQuilt!=='undefined'&&bunkQuilt
+ const bedding=onBunk&&(seated||air&&t<.38)
+ if(onBunk)loadBunk(m,seated?1:air?1-smooth(t,.21,.38):0,tucked)
+ // Keep the tail beside the pads on both seats. The moving tip is free
+ // to sway, but sweeping the whole tail from the hip crosses a foreleg.
+ const sofaWrap=onSofa||bedding?(seated?1:air?1-smooth(t,0,.125):0)*(1-smooth(tucked,.02,.62)):0
  const wag=Math.sin(time*(pet||k===1?6:2.11))
  tail.rotation.y=(seated?.165:k===1?.41:.19)*wag*(1-.965*tucked)
  tail.rotation.x=seated?0:k===2?.23:.08*(1-sit)*Math.sin(time*2)
@@ -108186,7 +108200,7 @@ function walkFriend(dt,k){
    if(support)loadPouf(support,k,1,tucked)
    const sway=clamp((petTrial?.index===0?petTrial:save.pets[0]).tipSway??65,0,100)*.01
    const tip=sway*((1-.62*pleased)*Math.sin(1.66*time-.77)+.35*pleased*Math.sin(6.38*sincePass))
-   tail.userData.bend(parked,tucked,sweep,tail.userData.hook,support,w.pouf?.room&&(turning||air)?w.pouf:null,sofaWrap,tip,uncurlTip,!!tailDrop&&tucked>.55)
+   tail.userData.bend(parked,tucked,sweep,tail.userData.hook,support,w.pouf?.room&&(turning||air)?w.pouf:null,sofaWrap,tip,uncurlTip,(!!tailDrop||bedding)&&tucked>.55,bedding?bunkQuilt.userData.surface:null)
    // Leave room for the fur between chin and tail as the ribs rise.
    if(support)head.position.y-=((support.jawDrop||0)-.00215*T.MathUtils.smootherstep(tucked,.85,1))*(1-greet)
   }
@@ -108196,10 +108210,8 @@ function walkFriend(dt,k){
    layer.morphTargetInfluences[2]=sweep*(1-tucked)
   }
  }
- const onBunk=w.bunk&&!petTrial&&typeof bunkQuilt!=='undefined'&&bunkQuilt
  if(fireRest)settleCoat(m,k,w.pouf,fireRest)
  if(listening)listeningChest(listening,m)
- if(onBunk)loadBunk(m,seated?1:air?1-smooth(t,.21,.38):0,tucked)
  if(w.quilt&&!petTrial)pressNightQuilt(seated?1:air?1-smooth(t,.19,.375):0,m,tucked,air?t:0)
  if(!petTrial&&w.bed!=null)pressDen(w.bed,seated?1:air?1-smooth(t,.134,.293):0,tucked)
  if(w.pouf&&!petTrial)loadPouf(w.pouf,k,seated?1:air?1-smooth(t,.183,.365):0,tucked)
@@ -108340,7 +108352,7 @@ function walkFriend(dt,k){
    foot.position.y=blend(prior,foot.position.y,tucked)
   }
   if(onBunk&&(seated||air&&t<.52))
-   fitFootprint(layers[0],foot,seated?stretch:turnLift,pitch,seated?1:1-release,bunkQuilt,bunkQuilt.userData.upper)
+   fitFootprint(layers[0],foot,seated?stretch:turnLift,pitch,seated?1:1-release,bunkQuilt,bunkQuilt.userData.upper,true)
   if(w.quilt&&!petTrial&&(seated||air&&t<.52))
    supportPaw(layers[0],foot,seated?stretch:turnLift,pitch,seated?1:1-release)
   if(stamp){
@@ -133778,20 +133790,22 @@ function seatLoad(mesh){
 // Filtering these *before* subtracting the receiver height preserves both
 // broad occlusion and the narrow shadow where the coat touches the cloth.
 const lapLight={pawFolds:{value:Array.from({length:4},()=>new T.Vector4())},undercoat:{value:null},lapField:{value:new T.Vector4()}}
-const foamLight={lapField:lapLight.lapField,foamHeights:{value:null},foamGrid:{value:new T.Vector4()}}
-let lapCamera,lapTarget,lapMaterial,lapAnimal
+const foamLight={lapField:lapLight.lapField,foamHeights:{value:null},foamGrid:{value:new T.Vector4()},foamRange:{value:new T.Vector2(.45,.1275)}}
+let lapCamera,lapTarget,lapMaterial,lapAnimal,foamMap,quiltMap
 // The top grid is ordered along X, then Z. Only upload the compressed
 // heights when the foam changes. One byte spans the 128 mm range.
 function sampleFoam(seat){
  const g=seat.geometry,p=g.attributes.position
  const {width,depth,widthSegments:w,depthSegments:d}=g.parameters
  const start=g.index.getX(g.groups[2].start),count=(w+1)*(d+1)
- let map=foamLight.foamHeights.value
+ let map=foamMap
  if(!map){
-  map=foamLight.foamHeights.value=new T.DataTexture(new Uint8Array(count),w+1,d+1,T.RedFormat)
+  map=foamMap=new T.DataTexture(new Uint8Array(count),w+1,d+1,T.RedFormat)
   map.magFilter=map.minFilter=T.LinearFilter
-  foamLight.foamGrid.value.set(w/width/(w+1),d/depth/(d+1),width/2,depth/2)
  }
+ foamLight.foamHeights.value=map
+ foamLight.foamRange.value.set(.45,.1275)
+ foamLight.foamGrid.value.set(w/width/(w+1),d/depth/(d+1),width/2,depth/2)
  const load=seat.morphTargetInfluences[0]
  if(map.userData.version===p.version&&map.userData.load===load)return
  map.userData.version=p.version;map.userData.load=load
@@ -133802,12 +133816,39 @@ function sampleFoam(seat){
  map.needsUpdate=true
 }
 
+// The baffles and turned-down sheet have different topology. Give the
+// coat one continuous surface, refreshed only when the fabric changes.
+function sampleQuilt(center){
+ const n=96,width=1.12,p=bunkQuilt.geometry.attributes.position
+ if(!quiltMap){
+  quiltMap=new T.DataTexture(new Uint8Array(n*n),n,n,T.RedFormat)
+  quiltMap.magFilter=quiltMap.minFilter=T.LinearFilter
+ }
+ foamLight.foamHeights.value=quiltMap
+ foamLight.foamRange.value.set(.48,.204)
+ foamLight.foamGrid.value.set(1/width,1/width,width*.5,width*.5)
+ const cache=quiltMap.userData
+ if(cache.attribute===p&&cache.version===p.version)return
+ cache.attribute=p;cache.version=p.version
+ const upper=bunkQuilt.userData.surface
+ for(let i=0;i<n;i++){
+  const z=center.z+width*((i+.5)/n-.5)
+  for(let j=0;j<n;j++){
+   const y=upper(center.x+width*((j+.5)/n-.5),z)
+   quiltMap.image.data[i*n+j]=clamp(Math.round((y-.48)*1250),0,255)
+  }
+ }
+ quiltMap.needsUpdate=true
+}
 function seatShadow(){
  seatedClothLight()
  const field=lapLight.lapField.value
  field.w=0;lapAnimal=null
- const seat=sofaSeats[2],visitor=seat?.userData.visitor
- if(!visitor||!seat.visible)return projectSofaLight(null,null,0)
+ const seat=sofaSeats[2],imprint=bunkQuilt?.userData.imprint
+ const bed=imprint?.occupied&&bunkQuilt.visible&&!petTrial
+ const visitor=bed?{k:imprint.guest,shade:imprint.occupied}:seat?.userData.visitor
+ if(!visitor||!bed&&!seat.visible)return projectSofaLight(null,null,0)
+ const centre=bed?perchFor(true):seat.position
  const animal=petModels[visitor.k]
  if(!animal?.root.visible||animal.root.position.distanceToSquared(cabinEye.position)>45)return projectSofaLight(null,null,0)
  if(!lapTarget){
@@ -133829,7 +133870,9 @@ function seatShadow(){
  }
  const root=animal.root,old=renderer.getRenderTarget(),auto=renderer.shadowMap.autoUpdate
  const materials=[],hidden=[],bg=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
- lapCamera.position.set(seat.position.x,.36,seat.position.z)
+ // Raise the same depth interval to the duvet. Its material samples
+ // in that frame too, including the individual knot threads.
+ lapCamera.position.set(centre.x,bed?.44:.36,centre.z)
  try{
   root.traverseVisible(o=>{
    if(!o.isMesh)return
@@ -133845,16 +133888,18 @@ function seatShadow(){
   renderer.setRenderTarget(lapTarget)
   renderer.setClearColor(0,0);renderer.clear()
   renderer.render(root,lapCamera)
-  projectSofaLight(animal,materials,visitor.shade)
+  if(bed)projectSofaLight(null,null,0)
+  else projectSofaLight(animal,materials,visitor.shade)
  }finally{
   for(const [o,m] of materials)o.material=m
   for(const o of hidden)o.visible=true
   renderer.shadowMap.autoUpdate=auto
   renderer.setRenderTarget(old);renderer.setClearColor(bg,alpha)
  }
- sampleFoam(seat)
+ if(bed)sampleQuilt(centre)
+ else sampleFoam(seat)
  lapAnimal=animal
- field.set(seat.position.x,seat.position.z,1/1.44,visitor.shade)
+ field.set(centre.x,centre.z,1/1.44,visitor.shade)
 }
 const lapShader=`
  varying vec3 panPoint;
@@ -169262,7 +169307,7 @@ function morningCotton(){
 
 // Work in the cutting pattern, in metres. The grid from make_berth.py
 // runs from the hanging edge up over the roll, opposite the UI rows.
-function gatherQuilt(geo,h,ties){
+function gatherQuilt(geo,h,ties,loft){
  const {position:p,uv,color}=geo.attributes
  const bell=x=>Math.exp(-x*x)
  for(let i=0;i<p.count;i++){
@@ -169280,7 +169325,9 @@ function gatherQuilt(geo,h,ties){
   const pleat=Math.sin(col*11+row*4+1.8*Math.sin(row*5+col*3))
   let lift=edge*(drag+.0045*pleat*bell(y/.055)-.008*crown+.0026*Math.sin(row*22+col*12+pleat)*bell(x/.081))
   let shade=1+lift*6
-  const tie=col<6&&ties?.[Math.floor(row)*6+Math.floor(col)]
+  const cell=Math.floor(row)*6+Math.floor(col)
+  const tie=col<6&&ties?.[cell]
+  const filling=col<6?(loft?.[cell]??h):h
   if(tie){
    const dx=(col%1-tie.x*.01)*2.391/7,dy=(row%1-tie.y*.01)*1.85/6
    const r=Math.hypot(dx,dy),pull=tie.pull*.01
@@ -169291,7 +169338,7 @@ function gatherQuilt(geo,h,ties){
    shade*=1-stop*(.16*fall+.38*bell(r/.016)+.057*(1-fan)*bell((r-.038)/.027))
   }
   const a=easeStep((t-.155)/.09)*pi*.5
-  p.setY(i,p.getY(i)+(h-100)*.00057*zone*crown+Math.sin(a)*lift)
+  p.setY(i,p.getY(i)+(filling-100)*.00057*zone*crown+Math.sin(a)*lift)
   p.setZ(i,p.getZ(i)-Math.cos(a)*lift)
   const b=clamp(color.getX(i)*shade,0,1)
   color.setXYZ(i,b,b,b)
@@ -169371,6 +169418,7 @@ function makeKnots(work,ties){
  g.setAttribute('position',position());g.setAttribute('normal',position())
  g.morphTargetsRelative=true;g.morphAttributes.position=[position()]
  work.cotton??=new T.MeshStandardMaterial({roughness:.92,vertexColors:true,side:T.DoubleSide})
+ work.cotton.onBeforeCompile=quiltLight
  const mesh=work.knots=new T.Mesh(g,work.cotton)
  mesh.morphTargetInfluences=bunkQuilt.morphTargetInfluences
  mesh.raycast=()=>{}
@@ -169423,7 +169471,7 @@ function knotTools(v,grid,btn){
  const dial=(k,name,lo,hi,unit)=>finishDial(k,name,lo,hi,1,t[k],1,unit)
  return '<div class="refitNav">'+btn('voyageDone','Edges')+btn('voyageClose',r.view==='quiltCut'?'Whole quilt':'Detail')+btn('voyageUntie','Untie','sub',set?'':'disabled')+'</div>'+
   '<div class="tiny">Tie '+voyageLocation(r.cell)+' · tap inside a block to place a knot</div><div class="voyageGrid">'+grid+'</div>'+
-  '<div class="voyageTools"><div class="refitNav">'+btn('voyageKnot',set?'Centre knot':'Tie centre','primary')+
+  blockFilling(v,btn)+'<div class="voyageTools"><div class="refitNav">'+btn('voyageKnot',set?'Centre knot':'Tie centre','primary')+
   btn('voyageThread','Copy','sub',set?'':'disabled')+btn('voyageRepeat','Paste','sub',r.threadSample?'':'disabled')+'</div>'+
   '<div class="finishLine"><label>Yarn <input type="color" aria-label="Tie yarn" value="'+esc(t.yarn)+'"></label>'+
   btn('voyagePaw',t.paw?'Ring stitch':'Paw stitch','sub',earned?'':'disabled')+'</div>'+
@@ -169478,6 +169526,13 @@ function tiedGift(day){
 // the far wall down over the knee roll, numbered from the aisle view.
 const voyageCols=6,voyageTile=256
 const voyageUniforms=new WeakMap()
+function quiltLight(s){
+ Object.assign(s.uniforms,lapLight)
+ s.vertexShader='varying vec3 panPoint;\n'+s.vertexShader.replace('#include <project_vertex>',
+  '#include <project_vertex>\npanPoint=(modelMatrix*vec4(transformed,1.)).xyz-vec3(0.,.08,0.);')
+ s.fragmentShader=lapShader+s.fragmentShader.replace('#include <color_fragment>',
+  '#include <color_fragment>\nfloat strain,shift;diffuseColor.rgb*=sofaOcclusion(strain,shift);')
+}
 function voyageShader(s){
  if(this.normalMap)mappedShader(s)
  Object.assign(s.uniforms,voyageUniforms.get(this))
@@ -169539,6 +169594,7 @@ function voyageShader(s){
   diffuseColor.rgb=mix(diffuseColor.rgb*lightness,seamTint,stitch);
   #include <color_fragment>
  `)
+ quiltLight(s)
 }
 function stitchVoyage(m,id,v){
  const a=bunkQuilt.userData.work
@@ -169627,16 +169683,16 @@ function setVoyagePick(){
 // belongs to one cut only. Keep both sides of every edge on the roll.
 function fillBaffles(v){
  const work=bunkQuilt.userData.work,h=v.puff??100
- const signature=JSON.stringify(v.ties)
+ const signature=JSON.stringify([v.ties,v.loft])
  if(work.puff===h&&work.signature===signature)return
  work.signature=signature
  // A different stitch, yarn or tail shape doesn't move the filling.
- const pressure=JSON.stringify(Object.entries(v.ties||{}).map(([id,t])=>[id,t.x,t.y,t.pull]))
+ const pressure=JSON.stringify([v.loft,Object.entries(v.ties||{}).map(([id,t])=>[id,t.x,t.y,t.pull])])
  if(work.puff===h&&work.pressure===pressure)return makeKnots(work,v.ties)
  work.pressure=pressure
  const geo=work.face.clone()
  geo.userData={}
- gatherQuilt(geo,h,v.ties)
+ gatherQuilt(geo,h,v.ties,v.loft)
  geo.computeVertexNormals()
  pressureBunk(geo)
  bunkQuilt.geometry.dispose()
@@ -169682,6 +169738,28 @@ function voyageFov(){
  return 360/pi*Math.atan(.5*innerHeight*Math.max(width/w,height/h))
 }
 function voyageLocation(i){return String.fromCharCode(65+Math.floor(i/6))+(1+i%6)}
+// Local filling belongs to the baffle, independently of the top fabric
+// and knots. A block with no override follows the whole quilt again.
+function blockFilling(v,btn){
+ const value=v.loft?.[refit.cell]
+ return '<div class="blockFilling">'+finishDial('blockPuff','Block filling',61,142,1,value??v.puff??100,1,'%')+
+  btn('voyageEven','Use quilt filling','sub',value==null?'disabled':'')+'</div>'
+}
+function fillBlock(value,record=true){
+ const r=refit
+ if(record)recordFinish()
+ const v=r.parts.duvet??={}
+ if(value==null){
+  delete v.loft[r.cell]
+  if(!Object.keys(v.loft).length)delete v.loft
+ }else{
+  v.loft??={}
+  v.loft[r.cell]=value
+ }
+ fillBaffles(v)
+ voyageGrid()
+ if(cabinProbe)cabinProbe.dirty=true
+}
 function voyageTools(id,v,select,btn){
  const r=refit,fold=id==='bedFold'
  const dye=(k,name,value)=>'<label>'+name+' <input type="color" data-seam="'+k+'" aria-label="'+name+'" value="'+esc(v[k]||value)+'"></label>'
@@ -169707,7 +169785,7 @@ function voyageTools(id,v,select,btn){
  if(r.tying)return knotTools(v,grid,btn)
  return '<div class="refitNav">'+btn('voyageDone','Edges')+btn('voyageClose',r.view==='quiltCut'?'Whole quilt':'Detail')+btn('voyageClear','Unpick','sub',v.pieces?.[r.cell]?'':'disabled')+'</div>'+
   '<div class="tiny">Block '+voyageLocation(r.cell)+' · tap the cloth or choose below</div><div class="voyageGrid">'+grid+'</div>'+
-  '<div class="refitNav">'+btn('voyageSet','Stitch block','primary')+btn('voyageCopy','Copy')+btn('voyagePaste','Paste','sub',r.offcut?'':'disabled')+'</div>'+
+  blockFilling(v,btn)+'<div class="refitNav">'+btn('voyageSet','Stitch block','primary')+btn('voyageCopy','Copy')+btn('voyagePaste','Paste','sub',r.offcut?'':'disabled')+'</div>'+
   '<div class="voyageTools">'+fabric('cloth','Ground')+
   '<div class="refitNav">'+btn('voyageSplit',b.whole?'Add a cut':'Use one fabric')+'</div>'+
   (b.whole?'':fabric('piece','Inset')+dial('angle','Cut angle',-180,180,32)+dial('cut','Cut offset',-95,95,0,'%'))+
@@ -169721,6 +169799,9 @@ function voyageGrid(){
  for(const el of document.querySelectorAll('.voyageGrid button')){
   const i=+el.dataset.cell,b=v.pieces?.[i]
   const tie=v.ties?.[i]
+  const fill=v.loft?.[i]
+  el.classList.toggle('ownFill',fill!=null)
+  el.title=fill==null?'Quilt filling':fill+'% filling'
   el.style.boxShadow=tie?'inset 0 -4px '+tie.yarn:''
   if(refit.tying)el.setAttribute('aria-label','Block '+voyageLocation(i)+(tie?', tied':', free'))
   // Show the committed cut direction, offset, weaving and embroidery.
@@ -169734,6 +169815,8 @@ function voyageGrid(){
   }
   el.style.background='url('+thumbs[i].url+') center/100% 100%'
  }
+ const reset=$('[data-cmd=voyageEven]')
+ if(reset)reset.disabled=v.loft?.[refit.cell]==null
  const clear=$('[data-cmd=voyageClear]')
  if(clear)clear.disabled=!v.pieces?.[refit.cell]
  if(refit.tying){
@@ -169772,6 +169855,7 @@ function voyageCommand(cmd,el){
  if(cmd==='voyagePaw'&&life.jobs.includes('tiedTogether'))pinKnot({...tieSettings(),paw:!tieSettings().paw})
  if(cmd==='voyagePick')return chooseVoyage(+el.dataset.cell)
  if(cmd==='voyageClose')voyageView(r.view!=='quiltCut')
+ if(cmd==='voyageEven')fillBlock(null)
  if(cmd==='voyageClear')pieceVoyage(null)
  if(cmd==='voyageDone'){r.tying=r.piecing=false;voyageView()}
  if(cmd==='voyageSet')pieceVoyage(b)
@@ -169782,6 +169866,14 @@ function voyageCommand(cmd,el){
 }
 function wireVoyage(){
  voyageGrid()
+ const fill=$('[data-prop=blockPuff]')
+ let dragging=false
+ fill.oninput=()=>{
+  fill.previousElementSibling.value=fill.value+'%'
+  fillBlock(+fill.value,!dragging)
+  dragging=true
+ }
+ fill.onchange=fill.onblur=()=>dragging=false
  if(refit.tying)return wireTies()
  const current=()=>refit.parts.duvet?.pieces?.[refit.cell]||voyageCell()
  for(const input of document.querySelectorAll('.voyageTools input')){
@@ -169829,15 +169921,20 @@ function restByVoyage(){
 // Aft alcove. All dimensions inside the berth are local to the aft bulkhead.
 let bunkQuilt,alcove
 function pressureBunk(g){
+ // Match the seated two-bone solve and the supported taper in fieldTrousers.
+ // Work on the right leg and reflect about the seat centre. The vertical
+ // ray to the underside cuts the sloping thigh farther towards the knee.
  const loaded=g.clone(),p=loaded.attributes.position
+ const hip=V(.093,1.36-.672,3.039+.121),shin=new T.Group()
+ twoBone(hip,V(.13,.040+.0855,hip.z-.461-.068),.448,.436,V(.131,0,-1),new T.Group(),shin)
+ const dir=shin.position.sub(hip),vertical=dir.y/.448
+ const slope=Math.sqrt(1-vertical*vertical)-vertical*.023/.448
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)+3.66
-  // The trouser legs splay out from the hip. Let the filling rise
-  // between them, with a small hollow at each reinforced knee seam.
-  const d=Math.max(0,3.16-z),r=Math.abs(Math.abs(x-.54)-(.093+.112*d))
+  const along=Math.max(0,(z-hip.z)/dir.z)
+  const r=Math.abs(Math.abs(x-.54)-hip.x-dir.x*along)
   const weight=(1-T.MathUtils.smoothstep(r,.045,.184))*(1-T.MathUtils.smoothstep(z,3.22,3.45))
-  const height=.5657-.20*d-.125*d*d-.010*Math.exp(-(((d-.2327)/.011)**2))
-   +.006*easeStep((d-.244)/.027)+Math.min(.042,r*r*4.1)
+  const height=hip.y+dir.y*along-(.101-.023*along)/slope+Math.min(.042,r*r*4.1)
   p.setY(i,y+(height-y)*weight*T.MathUtils.smoothstep(y,.418,.482))
  }
  loaded.computeVertexNormals()
@@ -170028,6 +170125,7 @@ function loadBunk(m,occupied,rest){
    }
    return {geo,p,color,base:p.clone(),dye:color.clone(),region,field:beddingField(geo,-1.16,.18,-.79,.4,geo===cuff)}
   })
+  quilt.userData.surface=(x,z)=>quilt.userData.upper(x,z-berth.position.z-quilt.position.z)
   quilt.userData.upper=(x,z)=>Math.max(h.layers[0].field(x,z),h.layers[1].field(x,z))
  }
  const [inner,outer]=h.layers
@@ -170035,6 +170133,22 @@ function loadBunk(m,occupied,rest){
  const sample=(x,z)=>Math.max(inner.field(x,z-oz,down),outer.field(x,z-oz,edge))
  const loads=occupied?cushionLoads(m,quilt,sample,.755,.103):[]
  const a=Math.cos(yaw),b=Math.sin(yaw)
+ // Resolve a shallow trough under each planted foot. Flatten the high
+ // side first so a single quilt ridge cannot hold the whole paw aloft.
+ // Measure on the unoccupied cut to avoid feeding the depression back.
+ const pads=[]
+ if(occupied)for(const {leg,foot,reach,pad} of m.legs){
+  const pose=foot.userData.solve
+  if(!pose)continue
+  const load=(1-.92*rest)*(1-T.MathUtils.smoothstep(pose.stretch+pose.turnLift,.001,.017))
+  if(!load)continue
+  const c=Math.cos(foot.rotation.y),d=Math.sin(foot.rotation.y)
+  const x=leg.position.x+foot.position.x+d*reach*.36
+  const z=leg.position.z+foot.position.z+c*reach*.36
+  const y=sample(seat.x+a*x+b*z,seat.z-b*x+a*z)
+  if(!Number.isFinite(y))continue
+  pads.push({x,z,c,d,y,load,width:pad+.056,length:reach*.65+.062})
+ }
  for(const {geo,p,color,base,dye,region} of h.layers){
   for(const i of region){
    const x=p.getX(i)-seat.x,z=p.getZ(i)+oz-seat.z
@@ -170045,6 +170159,13 @@ function loadBunk(m,occupied,rest){
     for(const load of loads){
      const f=((u-load.x)**2+(v-load.z)**2)/.064
      if(f<1)dip=Math.max(dip,load.depth*(1-f)**3)
+    }
+    for(const pad of pads){
+     const x=u-pad.x,z=v-pad.z
+     const r=((pad.c*x-pad.d*z)/pad.width)**2+((pad.d*x+pad.c*z)/pad.length)**2
+     if(r>=1)continue
+     const force=pad.load*(1-T.MathUtils.smoothstep(r,.14,1))
+     dip=Math.max(dip,force*clamp(.009+.84*(y-pad.y)-.006*r,0,.031))
     }
     dip*=occupied*T.MathUtils.smoothstep(y,.439,.536)
    }
@@ -186026,7 +186147,7 @@ function refitPanel(){
 }
 function wireFinishInputs(shop){
  for(const input of shop.querySelectorAll('input')){
-  if(input.closest('.stepTrial,.plateTools,.journalType,#padName,#keyFinder,.makerLabel,.staves,#boardLetter,#boardBrand,.bandTools,.folioTools,.clockOptions,.lightHours,.watchChoices,.paperCraft,.entryTitle,.caseText,.voyageTools'))continue
+  if(input.closest('.stepTrial,.plateTools,.journalType,#padName,#keyFinder,.makerLabel,.staves,#boardLetter,#boardBrand,.bandTools,.folioTools,.clockOptions,.lightHours,.watchChoices,.paperCraft,.entryTitle,.caseText,.voyageTools,.blockFilling'))continue
   let began=false
   input.oninput=()=>{
    const field=input.dataset.prop
