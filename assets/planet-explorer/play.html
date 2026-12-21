@@ -1151,6 +1151,11 @@ body:has(#shop.lapidary) #view{cursor:crosshair}
 #shop .pileRow{display:grid;grid-template-columns:14px 1fr;gap:7px;align-items:center}
 #shop .pileRow i{width:14px;height:20px;border-radius:4px;box-shadow:inset 0 0 0 1px #ffffff40}
 #shop.pileTools .dial{display:grid;grid-template-columns:89px minmax(0,1fr) 43px;align-items:center;font-size:12px;gap:4px;margin:1px 0;padding:0}
+#shop.shears .refitNav button,#shop.shears .refitFoot button{flex:1 1 0;padding:5px 2px;min-width:0}
+#shop.shears .refitNav button.chosen{background:#174043;border:1px solid #78c1b8;border-radius:7px;min-height:32px;color:#b6f5e8;font-size:12px;font-weight:650}
+#shop.shears .refitNav{margin-block:4px}
+#shop.shears #fitNote{color:#9de6d8;line-height:1.4}
+#shop.shears .refitFoot .primary{flex:1.48}
 #shop.pileTools .pileRow .dial{grid-template-columns:68px minmax(0,1fr) 43px}
 #shop.pileTools .dial input{grid-column:2;grid-row:1;margin:0;height:29px}
 #shop.pileTools .dial output{grid-column:3;grid-row:1;text-align:right}
@@ -85876,6 +85881,7 @@ function cancelPreview(){
   if(refit.id==='receiver'){refit.listen=false;nav()}
   stopBellCut()
   if(refit.view==='moss')mossAbort()
+  stopShears()
   if(refit.view==='velvet')dropComb()
   if(refit.view==='saddlery')loadBooth(0)
   const reveal=refit.view==='recipe'||refit.view==='watchlight'||refit.view==='hillCloth'
@@ -86334,7 +86340,7 @@ function drawCabin(dt){
  else if(refit?.joinPage)joinPreview(pass)
  else if(bootEdit?.tab==='fit'||refit?.stow?.slot||refit?.still)fittingPass(pass)
  else if(refit?.taking&&!refit.taking.wait||refit?.id==='sheaf'&&refit.reach?.side)pass()
- else if(refit?.id==='seedCase'||refit?.id==='sheaf'&&refit.dryPage!=='mount'||refit?.view==='velvet'&&!refit.velvet.visit||refit?.sew?.lift||refit?.clothPage==='crewel'&&refit.crewClose){
+ else if(refit?.id==='seedCase'||refit?.id==='sheaf'&&refit.dryPage!=='mount'||refit?.view==='velvet'&&!refit.velvet.visit||refit?.sew?.lift||refit?.clothPage==='shear'&&!refit.shears.tilt||refit?.clothPage==='underfoot'||refit?.clothPage==='crewel'&&refit.crewClose){
   // Keep close needlework clear without interrupting a companion’s
   // route. Whole rug and the cabin still show the moving animals.
   const guests=petModels.filter(m=>m?.root.visible)
@@ -110607,7 +110613,7 @@ function homeProjects(){
    text:'Draw a repeating inlay for a leather collar. Make three marks with the tip and save your companion’s look.',
    tip:'Try a crescent with a star on either side. Turn your companion to see how the pattern meets the buckle.',
    actions:[['Tool leather',()=>{backHome('pets');openLeather()}],['Hand loom',()=>loom()]]},
-  nightEyeJob(),irisRoseJob(),fleckJob(),
+  shearJob(edit,rug,runnerLabel),nightEyeJob(),irisRoseJob(),fleckJob(),
   {id:'starlitEyes',name:'Starlit eyes',place:'Companions · Window colours',prize:'2 dyes',
    path:'M2 12Q12 0 22 12Q12 24 2 12ZM12 8a4 4 0 1 0 4 4M17 2v6m-3-3h6',
    text:'Pick two different colours from the forward view. Try a planet for the iris and a ring for the accent. Save your companion’s look.',
@@ -128599,7 +128605,7 @@ function relaxCloth(rug){
  c.setTransform(W/w,0,0,H/d,W/2,H/2)
  let marks
  if(trial){
-  const sample=(x,z,a,k,h=0)=>({time:time-refit.imprintAge,print:[10000*x/w,10000*(z+refit.pressOffset)/d,a,k,h]})
+  const sample=(x,z,a,k,h=0)=>({time:time-refit.imprintAge,print:[10000*(x+(refit.pressX||0))/w,10000*(z+refit.pressOffset)/d,a,k,h]})
   marks=[sample(-.079,.001,-183,-1),sample(.088,-.057,146,save.pet),sample(.113,.061,-85,save.pet,1)]
  }else{
   rug.steps=rug.steps.filter(record=>time-record.time<rug.recovery)
@@ -128734,10 +128740,12 @@ function runnerState(root,top,tie,ends,wing=false){
  const edge=bindDeck(root)
  const uniforms={edgeRoll:{value:edge.map},edgeCut:{value:new T.Vector2()},woolFleck:{value:woolNoise()},clothSign:{value:1},rugMetres:{value:new T.Vector2()},yarnHeight:{value:new T.Vector4()},napSetting:{value:new T.Vector4()},
   carpetMask:{value:map},yarns:{value:[new T.Color(),new T.Color(),new T.Color()]}}
- const nap=wing?canvas(288,736):canvas(384,928)
+ const nap=wing?canvas(384,976):canvas(512,1248)
  const pressure=new T.CanvasTexture(nap.canvas)
  pressure.minFilter=T.LinearFilter;pressure.generateMipmaps=false
  uniforms.footfalls={value:pressure}
+ uniforms.sheared={value:null}
+ uniforms.shearRing={value:new T.Vector3()}
  return {root,top,tie,ends,edge,fringeShadow:fringeShade(root,ends),mask,uniforms,nap,steps:[],paths:[[],[],[]],loaded:new WeakMap()}
 }
 // The shell of the command runner is shared, never its dyes, cuts or tracks.
@@ -128876,14 +128884,25 @@ const pileKeys=['groundPile','bindingPile','inlayPile','fringePile']
 const pileNumbers=v=>pileKeys.map((k,i)=>clamp(v[k]??[4,3,6,5][i],1,9))
 function weavePile(r,m){
  const woven=shader=>{
-  if(m.normalMap)mappedShader(shader)
+  if(m.normalMap){
+   mappedShader(shader)
+   // The backing should just show through the cut wool. Leave the
+   // player’s timber and leather finishes alone.
+   if(m.normalMap.name==='linen'){
+    shader.fragmentShader=shader.fragmentShader
+     .replace('vNormalMapUv);','vNormalMapUv+(1.04*(uvKnot-warpUV)*rugMetres+.83*wobble));')
+     .replace('clamp(.742+(stock.b-.682)*1.68,.21,1.25)','clamp(.755+(stock.b-.682)*.32,.48,1.)')
+     .replace(')*normalScale;',')*normalScale*(.23-.16*load);')
+   }
+  }
   Object.assign(shader.uniforms,r.uniforms)
   shader.vertexShader='attribute vec2 binding; varying vec2 warpUV,bindingUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    warpUV=uv;bindingUV=binding;
   `)
   shader.fragmentShader=`
-   uniform sampler2D carpetMask,footfalls,woolFleck;
+   uniform sampler2D carpetMask,footfalls,woolFleck,sheared;
+   uniform vec3 shearRing;
    uniform vec3 yarns[3];
    uniform vec4 yarnHeight,napSetting;
    uniform vec2 rugMetres;
@@ -128899,21 +128918,28 @@ function weavePile(r,m){
    float cutHeight(vec3 dye){
     return yarnHeight.x+dot(dye,yarnHeight.yzw-yarnHeight.xxx);
    }
+   // Height in mm above the backing. The shear leaves the bottom
+   // quarter of each knot. Pressure works on the remaining fibres.
+   float woolTop(vec2 p){
+    return cutHeight(texture2D(carpetMask,p).rgb)*(1.-.75*texture2D(sheared,p).r)*(1.-.68*texture2D(footfalls,p).r);
+   }
   `+shader.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>
    vec2 q=warpUV*rugMetres;
    vec2 pitch=napSetting.z*vec2(.001,.00084);
-   vec2 weave=q/pitch;
+   vec3 flock=texture2D(woolFleck,q*vec2(.179,.451)).rgb-.5;
+   vec3 tuft=texture2D(woolFleck,q*vec2(.662,1.15)).rgb-.5;
+   vec3 wisps=texture2D(woolFleck,q*vec2(2.37,4.15)).rgb-.5;
+   vec2 wobble=.0018*(flock.gb+.58*tuft.rb)+.00065*wisps.rg;
+   vec2 weave=(q+wobble*.86+.00086*wisps.gb)/pitch;
    vec2 footprint=fwidth(weave);
    float detail=1.-smoothstep(.23,.73,max(footprint.x,footprint.y));
    // Follow the irregular spacing and dye uptake of consecutive rows.
    float row=floor(weave.y);
    float weft=rowNoise(vec2(1.,row));
-   vec3 flock=texture2D(woolFleck,q*vec2(.179,.451)).rgb-.5;
-   vec3 tuft=texture2D(woolFleck,q*vec2(.662,1.15)).rgb-.5;
    float cloud=sin(q.y*23.+.47*sin(4.*q.x))+sin(q.y*53.+q.x*1.5);
    vec2 slip=vec2(.0014*(weft-.5)*detail+.00078*sin(q.y*34.),.00073*sin(39.*q.x));
-   vec2 uvKnot=warpUV+(slip+.0018*tuft.xy)/rugMetres;
+   vec2 uvKnot=warpUV+(slip+wobble+.0014*tuft.xy)/rugMetres;
    // The sheared tops sit at the walking plane. Look down into the
    // adjoining short pile along the view ray. Constrain the shift at
    // grazing angles and fade to the filtered chart in distant views.
@@ -128922,70 +128948,79 @@ function weavePile(r,m){
    float pileFocus=1.-smoothstep(.005,.027,max(fwidth(q.x),fwidth(q.y)));
    vec2 pitchRay=.001*pileFocus*acrossPile/rugMetres;
    float peak=max(max(yarnHeight.x,yarnHeight.y),max(yarnHeight.z,yarnHeight.w));
-   float drop=peak-cutHeight(texture2D(carpetMask,uvKnot).rgb);
+   float drop=peak-woolTop(uvKnot);
    // Test the half depth before accepting the recess. This keeps the
    // high yarn visible when it stands in front of the shorter one.
-   float midDrop=peak-cutHeight(texture2D(carpetMask,uvKnot-.5*drop*pitchRay).rgb);
+   float midDrop=peak-woolTop(uvKnot-.5*drop*pitchRay);
    uvKnot-=pitchRay*min(drop,.5*(drop+midDrop));
    vec3 mask=texture2D(carpetMask,uvKnot).rgb;
    vec3 picks=yarns[0]*mask.r+yarns[1]*mask.g+yarns[2]*mask.b;
    diffuseColor.rgb=diffuseColor.rgb*max(0.,1.-dot(mask,vec3(1.)))+picks;
-   float height=cutHeight(mask);
+   float shorn=texture2D(sheared,uvKnot).r;
+   float height=cutHeight(mask)*(1.-.75*shorn);
+   vec3 tread=texture2D(footfalls,uvKnot).rgb;
+   float compressed=height*(1.-.68*tread.r);
    // Sample neighbouring colours in metres, even on recut rugs.
    vec2 offset=.005/rugMetres;
-   float east=cutHeight(texture2D(carpetMask,uvKnot+vec2(offset.x,0.)).rgb);
-   float west=cutHeight(texture2D(carpetMask,uvKnot-vec2(offset.x,0.)).rgb);
-   float north=cutHeight(texture2D(carpetMask,uvKnot+vec2(0.,offset.y)).rgb);
-   float south=cutHeight(texture2D(carpetMask,uvKnot-vec2(0.,offset.y)).rgb);
+   float east=woolTop(uvKnot+vec2(offset.x,0.));
+   float west=woolTop(uvKnot-vec2(offset.x,0.));
+   float north=woolTop(uvKnot+vec2(0.,offset.y));
+   float south=woolTop(uvKnot-vec2(0.,offset.y));
    float closePile=1.-smoothstep(.006,.036,max(fwidth(q.x),fwidth(q.y)));
-   vec2 relief=.086*vec2(east-west,north-south)*closePile;
-   float valley=max(0.,(east+west+north+south)*.25-height);
+   vec2 grades=vec2(east-west,north-south);
+   vec2 relief=.153*grades*closePile;
+   float valley=max(0.,(east+west+north+south)*.25-compressed);
    // Opposite sides of a raised loop catch light at different angles.
    weave.x+=.37*(weft-.5)+.09*sin(q.x*61.+q.y*34.);
    float seedKnot=rowNoise(floor(weave));
    vec2 cycle=6.283185*weave;
-   vec2 fibres=sin(cycle)*detail;
+   vec2 fibres=sin(cycle+tuft.xy*3.)*detail;
    float streak=sin(14.*cycle.x+cycle.y)* (1.-smoothstep(.15,.68,14.*footprint.x+footprint.y));
    vec2 grain=napSetting.xy;
    // The red channel holds compression. GB carries the direction of
    // travel premultiplied by that pressure, including at fading edges.
-   vec3 tread=texture2D(footfalls,uvKnot).rgb;
    vec2 swept=2.*tread.gb-tread.rr;
    float load=tread.r*(.6+.4*closePile);
-   grain=grain*(1.-.82*load)+swept*.76;
+   grain=grain*(1.-.90*load)+swept*.9+.27*grades*load;
+   cycle+=vec2(1.3,.79)*swept;
    float velvet=smoothstep(1.,9.,height);
    vec3 combDir=clothSign*mat3(viewMatrix)*vec3(grain.x,0.,-grain.y);
    float grazing=dot(normalize(vViewPosition),combDir);
    float dapple=.019*cloud+.22*flock.r+.39*tuft.b+.084*(weft-.5)*detail+.55*(seedKnot-.5)*detail;
-   float lint=.89+napSetting.w*dapple+.07*streak-.13*detail*cos(cycle.y);
+   float lint=.89+napSetting.w*dapple+.07*streak-.026*detail*cos(cycle.y);
    lint*=1.-min(.44,.19*valley*closePile);
-   // Pressed fibres lie across the adjacent knots and expose darker
-   // yarn at the roots. The nap catches a brighter lip on the far side.
-   lint*=1.-load*(.39+.27*velvet+.092*detail*seedKnot);
-   if(load>0.){
-    vec2 laid=vec2(texture2D(footfalls,uvKnot+vec2(offset.x,0.)).r-texture2D(footfalls,uvKnot-vec2(offset.x,0.)).r,
-                   texture2D(footfalls,uvKnot+vec2(0.,offset.y)).r-texture2D(footfalls,uvKnot-vec2(0.,offset.y)).r);
-    relief-=(.23+.18*velvet)*closePile*laid;
-    lint*=1.+.24*closePile*dot(laid,napSetting.xy);
-   }
+   // Cast a soft shadow in the hollow. The lip facing the window
+   // stays bright and the laid strands flash as the observer moves.
+   float rim=dot(grades,normalize(vec2(.46,1.)));
+   lint*=1.+closePile*(.139*rim+.054*length(grades))-.19*shorn;
+   lint*=1.-load*(.105+.093*velvet+.085*detail*seedKnot-.21*grazing);
+   vec2 napAxis=normalize(napSetting.xy);
+   vec2 tip=q+.00064*tuft.gb+.0018*swept;
+   vec2 filament=vec2(dot(tip,napAxis),dot(tip,vec2(napAxis.y,-napAxis.x)));
+   vec3 fuzz=texture2D(woolFleck,filament*vec2(1.73,12.1)+.002*tuft.gb).rgb-.5;
+   // Short, overlapping fibres, a few pale guard strands and cut ends.
+   vec3 ends=texture2D(woolFleck,tip*vec2(7.2,6.47)).rgb-.5;
+   lint*=1.+closePile*((.77+.26*load)*fuzz.g+.48*wisps.r+.18*wisps.g
+             +.67*ends.b+.44*smoothstep(.24,.46,fuzz.r));
+   relief+=.19*wisps.gb+.13*fuzz.rb;
    // Twisted irregular tufts break up the grid. Short fibres lay
    // towards the brushing direction. Keep the contact colour below
    // the stitches when the individual loops fall below pixel size.
    // Neighbouring bundles bend together. Break the grid at tuft
    // boundaries without moving the player's inlay or pressure marks.
    vec2 napDrift=flock.gb+tuft.rr*.61;
-   vec2 crown=cycle+2.25*tuft.gb+grain*(seedKnot-.5)+napDrift*2.4;
+   vec2 crown=cycle+3.32*tuft.gb+grain*(seedKnot-.5)+napDrift*2.4;
    float halo=pow(1.-clamp(lineOfSight.y,0.,1.),3.);
    float flyAway=dot(napDrift,vec2(.32,.45))+.23*tuft.g;
-   lint*=1.+(.56+.44*velvet)*(1.-.78*load)*(.091*flyAway+halo*(.14+.24*flyAway));
+   lint*=1.+(.56+.44*velvet)*(1.-.78*load)*(.126*flyAway+halo*(.14+.24*flyAway));
    vec2 loops=cos(crown);
    float furrow=smoothstep(.41,1.,max(loops.x,loops.y));
    float fluff=(.5+.5*velvet)*(1.-.78*load);
-   float cutWall=max(max(east,west),max(north,south))-height;
+   float cutWall=max(max(east,west),max(north,south))-compressed;
    float shade=1.-min(.36,.083*max(0.,cutWall)*closePile);
-   lint*=shade*(1.+fluff*(.18*flock.b+.27*tuft.g+.14*detail-.39*detail*furrow));
-   relief+=fluff*(.33*detail*sin(crown)+.23*vec2(tuft.r,flock.g));
-   diffuseColor.rgb*=max(.08,lint)*(.96+.067*velvet+.24*grazing*velvet);
+   lint*=shade*(1.+fluff*(.18*flock.b+.27*tuft.g+.086*detail-.24*detail*furrow));
+   relief+=fluff*(.23*detail*sin(crown)+.23*vec2(tuft.r,flock.g));
+   diffuseColor.rgb*=max(.13,lint)*(.96+.067*velvet+.24*grazing*velvet);
    relief+=(1.-.74*load)*(.064*flock.gb+.16*tuft.xy+(.09+.16*velvet)*fibres)+.12*velvet*grain;
    // Across the roll, include the height above the deck in the length
    // of the wrap. The same repeat continues down the rounded side.
@@ -129007,6 +129042,10 @@ function weavePile(r,m){
    wool*=1.-load*.31;
    diffuseColor.rgb=mix(diffuseColor.rgb,wool,blend)*(1.-.58*seam);
    relief=mix(relief,vec2(.12*visible*cos(rib),.0)+.19*tuft.xy,blend);
+   if(shearRing.z>0.){
+    float edge=abs(length(q-shearRing.xy)-shearRing.z);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,1.,.78),1.-smoothstep(.001,.001+max(fwidth(edge),.002),edge));
+   }
 
   `).replace('#include <clearcoat_normal_fragment_begin>',`
    // Preserve the base cloth normal. Apply pile after the cloth scan.
@@ -129016,7 +129055,7 @@ function weavePile(r,m){
   `)
  }
  r.shader=woven
- m.customProgramCacheKey=()=>m.normalMap?'woven-pile-stock':'woven-pile'
+ m.customProgramCacheKey=()=>'woven-pile-'+(m.normalMap?.name||'bare')
 }
 function layRug(id,v){
  const r=clothFor(id),m=r.top.material,{width:w,length:d,x,z}=runnerSize(id,v)
@@ -129038,6 +129077,7 @@ function layRug(id,v){
  else r.root.visible=currentRug()===id&&!v.away
  r.top.scale.set(w/2.105,r.top.scale.y,d/5.114)
  layCrewel(r,v)
+ layCarving(r,v.pileCuts)
  r.tie.color.set(threads[2])
  for(let k=0;k<3;k++)r.uniforms.yarns.value[k].set(threads[k])
  if(!r.shader)weavePile(r,m)
@@ -129498,7 +129538,7 @@ function focusPressure(r){
  const rug=clothFor(r.id),b=rugBerth(r.id)
  const a=r.pressLow?.54:1.287
  const y=b?(softWing(save.rooms[b-1])?.0765:.072):.064
- faceRoom(b,rug.root.position.x,y+.46*Math.sin(a),rug.root.position.z+r.pressOffset+.46*Math.cos(a),0,-a)
+ faceRoom(b,rug.root.position.x+(r.pressX||0),y+.46*Math.sin(a),rug.root.position.z+r.pressOffset+.46*Math.cos(a),0,-a)
 }
 function footfallNote(v){
  if(life.jobs.includes('underfoot'))return 'Soft steps complete. Try a shorter recovery near the door.'
@@ -129515,7 +129555,7 @@ function underfootPanel(){
  const r=refit,v=r.parts[r.id]||{},btn=(key,label,attr='')=>button('refit',label,'sub','data-cmd="'+key+'" '+attr)
  const replay=r.replayAt!=null
  card('Underfoot',
-  '<div class="refitNav">'+btn('pile','Back to pile')+btn('pressAngle',r.pressLow?'From above':'Low angle')+'</div>'+
+  '<div class="refitNav">'+(r.pressFromCut?btn('shearBack','Carve wool'):btn('pile','Back to pile'))+btn('pressAngle',r.pressLow?'From above':'Low angle')+'</div>'+
   '<div class="refitBody">'+
   '<small>Your boot and '+esc(save.pets[save.pet].name)+'’s paws · Preview only</small>'+
   finishDial('pressure','Compression',0,100,1,v.pressure??80,1,'%')+
@@ -129544,7 +129584,12 @@ function underfootPanel(){
  }
 }
 function pressureAction(cmd,r){
+ if(cmd==='shearBack'){
+  r.pressFromCut=false;r.pressX=0;r.clothPage='shear';r.replayAt=null
+  shearPosition();shearPanel();return true
+ }
  if(cmd==='underfoot'){
+  r.pressFromCut=false;r.pressX=0
   if(r.parts[r.id]?.away){recordFinish();changeFinish({away:false})}
   r.clothPage=cmd;r.imprintAge=0;r.replayAt=null;r.pressLow=false
   const d=runnerSize(r.id,r.parts[r.id]||{}).length
@@ -129564,6 +129609,7 @@ function pressureAction(cmd,r){
  return true
 }
 function runnerCard(){
+ if(refit.clothPage==='shear')return shearPanel()
  if(refit.clothPage==='placeRunner')return roomCutPanel()
  if(refit.clothPage==='underfoot')return underfootPanel()
  if(refit.clothPage==='crewel')return crewelPanel()
@@ -129608,6 +129654,7 @@ function runnerCard(){
    (dyeBag.length?'<div class="tiny">Your dyes</div><div class="refitSwatches yarnBag">'+dyeBag.map(c=>'<button style="background:'+c+'" aria-label="Dye '+c+'" data-wool="'+c+'"></button>').join('')+'</div>':''):
    pile?
    '<div class="refitNav">'+btn('underfoot','Underfoot')+btn('pawTrail','Paw trail')+btn('crewel','Leaf stitch')+'</div>'+
+   '<div class="refitNav">'+btn('shearOpen','Carve wool')+'</div>'+
    '<div class="pileTask"><div class="tiny">Raised weave</div><small id="pileNote" aria-live="polite">'+pileNote(v)+'</small></div>'+
    '<div class="tiny">Shear by yarn</div>'+
    pileKeys.map((key,i)=>'<div class="pileRow"><i style="background:'+cols[i]+'"></i>'+dial(key,inks[i],1,9,pileNumbers(v)[i],' mm')+'</div>').join('')+
@@ -129704,6 +129751,7 @@ function wireEmblem(id,cols,slot){
  grid.onpointermove=e=>{if(grid.hasPointerCapture(e.pointerId))stroke(e)}
 }
 function runnerAction(cmd){
+ if((cmd==='shearOpen'||refit.clothPage==='shear')&&shearAction(cmd,refit))return true
  if(wingCloths.has(refit.id)&&roomCutAction(cmd,refit))return true
  if((cmd==='underfoot'||refit.clothPage==='underfoot')&&pressureAction(cmd,refit))return true
  if(cmd==='crewel'||refit.clothPage==='crewel'&&cmd.startsWith('leafRug')){crewelAction(cmd);return true}
@@ -129887,6 +129935,218 @@ function roomCutAction(cmd,r){
  }else if(cmd==='cutcentre'||cmd==='cutwhole')fitRoomCut(cmd==='cutcentre'?{side:0,depth:327}:roomCut(r.id),{})
  else return false
  return true
+}
+
+// Store cuts in runner coordinates, with a fixed millimetre blade.
+// The map is shared by the workshop and the normal walking shader.
+function layCarving(r,lines=[]){
+ const {x:w,y:d}=r.uniforms.rugMetres.value
+ const stamp=lines.length?JSON.stringify([w,d,lines]):''
+ if(stamp===r.carveStamp)return
+ r.carveStamp=stamp
+ const field=r.uniforms.sheared
+ if(!stamp){
+  field.value?.dispose()
+  field.value=r.shearPad=null
+  return
+ }
+ if(!r.shearPad){
+  r.shearPad=canvas(576,1408)
+  field.value=new T.CanvasTexture(r.shearPad.canvas)
+  field.value.anisotropy=4
+ }
+ const c=r.shearPad,{width:W,height:H}=c.canvas
+ c.setTransform(1,0,0,1,0,0)
+ c.globalCompositeOperation='source-over'
+ c.fillStyle='#000';c.fillRect(0,0,W,H)
+ c.setTransform(W/w,0,0,H/d,W/2,H/2)
+ c.save()
+ c.beginPath();c.rect(.05-w/2,.05-d/2,w-.1,d-.1);c.clip()
+ c.lineCap=c.lineJoin='round'
+ // Overlapping passes cut to the deeper stop, never through the backing.
+ c.globalCompositeOperation='lighten'
+ for(const {points,width,depth,mirror} of lines){
+  c.save()
+  // Bound the lighten composite to this stroke, even on long runners.
+  const zs=points.map(p=>p[1]*d/10000),pad=width*.0005+.006
+  const lo=Math.min(...zs)-pad,hi=Math.max(...zs)+pad
+  c.beginPath();c.rect(-w*.5,lo,w,hi-lo);c.clip()
+  c.beginPath()
+  for(const s of mirror?[1,-1]:[1]){
+   for(const [j,[x,z]] of points.entries()){
+    if(j)c.lineTo(s*x*w/10000,z*d/10000)
+    else c.moveTo(s*x*w/10000,z*d/10000)
+   }
+  }
+  for(let j=1;j<=7;j++){
+   c.lineWidth=width*.001*(1.10-j*.1)
+   const a=Math.round(255*depth/100*Math.sin(j*pi/14))
+   c.strokeStyle='rgb('+a+',0,0)';c.stroke()
+  }
+  c.restore()
+ }
+ c.restore()
+ field.value.needsUpdate=true
+}
+
+function shearJob(edit,id,name){
+ return {id:'pileCuts',name:'Sculpted wool',place:name+' · Carving',prize:'1 yarn + 1 flax',
+  path:'M3 18L7 13L12 18L7 22H3ZM8 12L17 3Q21 0 22 5L13 17ZM3 7Q8 7 8 2M14 22Q16 18 21 18',
+  text:'Cut a shallow channel and a deep one into your runner. Keep the backing intact and watch the edges catch light as you tilt the view.',
+  tip:'Drag twice on the wool, once at 40% depth or less and once at 70% or more. Each pass needs at least 20 cm. Save to collect the trimmings.',
+  actions:[['Carve wool',edit(id,'shearOpen')],['Hand loom',()=>loom()]]}
+}
+function passLength(points,w,d){
+ let run=0
+ for(let i=1;i<points.length;i++)run+=Math.hypot(w*(points[i][0]-points[i-1][0]),d*(points[i][1]-points[i-1][1]))
+ return run/100
+}
+function shearGoals(id,v){
+ const {width:w,length:d}=runnerSize(id,v)
+ let light=false,deep=false
+ for(const {points,depth} of v.pileCuts||[]){
+  if(passLength(points,w,d)>=20){
+   if(depth<=40)light=true
+   if(depth>=70)deep=true
+  }
+ }
+ return {light,deep}
+}
+function shearPrize(){
+ if(life.jobs.includes('pileCuts'))return ''
+ for(const id of [currentRug(),...save.rooms.map(room=>room+':rug')]){
+  const v=save.interiors[id]
+  if(!v?.pileCuts||v.away)continue
+  const {light,deep}=shearGoals(id,v)
+  if(light&&deep){
+   life.jobs.push('pileCuts')
+   save.loom.yarn++;save.loom.flax++
+   return 'Sculpted wool · +1 yarn and 1 flax'
+  }
+ }
+ return ''
+}
+function shearPosition(){
+ const r=refit,b=rugBerth(r.id),rug=clothFor(r.id),s=r.shears
+ const y=b?(softWing(save.rooms[b-1])?.0765:.072):.064
+ const a=s.tilt?.59:1.535
+ const z=rug.root.position.z+s.section*rug.uniforms.rugMetres.value.y*.305
+ faceRoom(b,rug.root.position.x,y+1.59*Math.sin(a),z+1.59*Math.cos(a),0,-a)
+}
+function shearLens(camera){
+ const box=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const w=phone?innerWidth:box.left,h=Math.max(140,(phone?box.top:innerHeight)-90)
+ const metres=clothFor(refit.id).uniforms.rugMetres.value
+ const scale=Math.max((metres.x+.13)/w,metres.y*.393/h)
+ camera.fov=360/pi*Math.atan(innerHeight*scale/3.18)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-90,innerWidth,innerHeight)
+}
+function shearAction(cmd,r){
+ if(cmd==='shearOpen'){
+  if(r.parts[r.id]?.away){recordFinish();changeFinish({away:false})}
+  r.shears={width:56,depth:38,mirror:true,line:false,tilt:false,section:0}
+  r.clothPage='shear'
+ }else{
+  const s=r.shears
+  if(cmd==='shearFlip')s.mirror=!s.mirror
+  else if(cmd==='shearLine')s.line=!s.line
+  else if(cmd==='shearTilt'){s.tilt=!s.tilt;s.test=false}
+  else if(cmd==='shearTest'){s.test=!s.test;s.tilt=false}
+  else if(cmd==='shearLast'){
+   const lines=r.parts[r.id]?.pileCuts
+   if(lines?.length){recordFinish();changeFinish({pileCuts:lines.slice(0,-1)})}
+  }else if(cmd.startsWith('shearArea'))s.section=Number(cmd.at(-1))-1
+  else return false
+ }
+ shearPosition();shearPanel()
+ return true
+}
+function shearPanel(){
+ const r=refit,s=r.shears,v=r.parts[r.id]||{},n=v.pileCuts?.length||0
+ const btn=(k,t,active,extra='')=>button('refit',t,active?'chosen':'sub','data-cmd="'+k+'" '+(active!=null?'aria-pressed="'+active+'" ':'')+extra)
+ const row=t=>'<div class="refitNav">'+t+'</div>'
+ const {light,deep}=shearGoals(r.id,v)
+ const msg=life.jobs.includes('pileCuts')?'Sculpted wool complete.':!light?'Carve 20 cm at 40% depth or less.':!deep?'Now carve 20 cm at 70% or more.':'Save to collect one yarn and one flax.'
+ card('Carve wool',row(['Far','Middle','Near'].map((t,i)=>btn('shearArea'+i,t,i===s.section+1)).join(''))+
+  '<div class="refitBody">'+row(btn('shearFlip','Mirror',s.mirror)+btn('shearLine','Straight',s.line))+
+  finishDial('blade','Blade width',22,120,1,s.width,1,' mm')+finishDial('shearDepth','Depth',10,100,1,s.depth,1,'%')+
+  '<small>'+(s.test?'Tap the rug to test a boot and two paws there.':s.tilt?'Preview only. Choose From above to keep carving.':'Drag on the wool. The bottom quarter of every knot stays intact.')+'</small>'+
+  row(btn('shearTest','Step test',s.test)+btn('shearTilt',s.tilt?'From above':'Tilt view',s.tilt)+btn(r.evening?'day':'evening',r.evening?'Daylight':'Evening'))+
+  row(btn('pile','Pile settings')+btn('shearLast','Lift last cut',null,n?'':'disabled'))+'</div>'+
+  '<small id="fitNote" role="status">'+n+'/24 · '+msg+'</small>'+
+  '<div class="refitFoot">'+btn('undo','Undo',null,'id="undoFinish" '+(r.past.length?'':'disabled'))+btn('cancel','Cancel')+button('refit','Save design','primary','data-cmd="save"')+'</div>','bespoke atelier pileTools shears')
+ for(const input of home.querySelectorAll('input[data-prop]'))input.oninput=()=>{
+  input.previousElementSibling.value=input.value+input.dataset.unit
+  s[input.dataset.prop==='blade'?'width':'depth']=+input.value
+ }
+}
+
+function stopShears(){
+ if(refit?.clothPage!=='shear')return
+ const r=refit,rug=clothFor(r.id)
+ rug.uniforms.shearRing.value.z=0
+ if(r.shears.drag){
+  const note=$('#fitNote')
+  if(note)note.textContent=r.shears.drag.prompt
+  r.shears.drag=null
+  layCarving(rug,r.parts[r.id]?.pileCuts)
+ }
+}
+function shearTouch(e,op){
+ const r=refit,s=r.shears,rug=clothFor(r.id)
+ if(s.tilt||s.drag&&s.drag.pointer!==e.pointerId)return
+ if(op==='lost')return stopShears()
+ const lines=r.parts[r.id]?.pileCuts||[],note=$('#fitNote')
+ const ray=new T.Raycaster()
+ ray.setFromCamera({x:e.clientX*2/innerWidth-1,y:1-e.clientY*2/innerHeight},cabinEye)
+ const hit=ray.intersectObject(rug.top,false)[0]
+ const {x:w,y:d}=rug.uniforms.rugMetres.value
+ const u=hit?.uv
+ const x=u&&Math.round((u.x-.5)*10000),z=u&&Math.round((.5-u.y)*10000)
+ if(s.test){
+  if(op!=='down')return
+  if(!u){note.textContent='Tap inside the rug to test the pile.';return}
+  s.test=false
+  r.pressX=clamp(x*w/10000,.19-w/2,w/2-.19)
+  r.pressOffset=clamp(z*d/10000,.18-d/2,d/2-.18)
+  r.pressFromCut=true;r.pressLow=false;r.replayAt=null;r.imprintAge=0
+  r.clothPage='underfoot';rug.changed=true
+  focusPressure(r);underfootPanel()
+  return
+ }
+ const margin=.052+s.width*.0005
+ if(!u||(.5-Math.abs(x)/10000)*w<margin||(.5-Math.abs(z)/10000)*d<margin){
+  const warn=s.drag||op==='down'
+  stopShears()
+  if(warn)note.textContent='Keep the whole blade inside the binding. Try a narrower cut.'
+  return
+ }
+ if(op==='down'){
+  if(e.button!==0||s.drag)return
+  if(lines.length>=24){note.textContent='All 24 cuts used. Lift the last cut to try again.';return}
+  $('#view').setPointerCapture(e.pointerId)
+  s.drag={prompt:note.textContent,pointer:e.pointerId,line:{width:s.width,depth:s.depth,mirror:s.mirror,points:[[x,z]]}}
+ }
+ rug.uniforms.shearRing.value.set(u.x*w,u.y*d,op==='up'?0:s.width*.0005)
+ if(!s.drag||op==='down')return
+ const {line}=s.drag,points=line.points
+ if(s.line)points.length=1
+ const [a,b]=points.at(-1)
+ if(Math.hypot((x-a)*w,(z-b)*d)>=80){
+  if(points.length>=96)line.points=points.filter((_,i)=>i%2===0)
+  line.points.push([x,z])
+ }
+ if(op==='up'){
+  s.drag=null
+  if(line.points.length<2){
+   layCarving(rug,lines);note.textContent='Drag along the wool to make a cut.';return
+  }
+  recordFinish();changeFinish({pileCuts:[...lines,line]});shearPanel()
+ }else{
+  const cm=Math.floor(passLength(line.points,w,d))
+  note.textContent=cm+' cm · '+line.depth+'% depth'+(line.mirror?' · Mirrored':'')
+  layCarving(rug,[...lines,line])
+ }
 }
 
 // Pressings use SVG coordinates with the petiole at (0,0). Trace the
@@ -187737,6 +187997,7 @@ function refitCommand(el){
  stopBellCut()
  if(r.view==='moss')mossAbort()
  if(cmd.startsWith('moss')&&/^pot[012]$/.test(id))return mossCommand(cmd)
+ stopShears()
  if(r.view==='velvet')dropComb()
  if(cmd.startsWith('velvet')&&seatPanels.has(id))return velvetCommand(cmd)
  if(cmd==='caseWear'){
@@ -188193,7 +188454,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -188924,6 +189185,7 @@ function refitLens(camera){
  if(refit?.view==='cast'&&refit.id===castID)return castLens(camera)
  if(refit?.view==='washEdit'&&refit.id===washID)return washLens(camera)
  if(refit?.clothPage==='placeRunner')return cutLens(camera)
+ if(refit?.clothPage==='shear')return shearLens(camera)
  if(refit?.clothPage==='underfoot')return underfootLens(camera)
  if(refit?.clothPage==='crewel')return crewelLens(camera)
  if(refit?.clothPage==='sunMat')return sunMatLens(camera)
@@ -248475,7 +248737,7 @@ window.addEventListener('keydown',e=>{
  if(k===' '&&travel)finishTravel(true)
 })
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
-window.addEventListener('blur',()=>{keys.clear();drag=earStroke=null;if(gesture?.guided)gesture.guided.drag=null;receiverAbort();abortDryDial();stopBellCut();if(refit?.view==='moss')mossAbort();if(refit?.view==='velvet')dropComb()})
+window.addEventListener('blur',()=>{keys.clear();drag=earStroke=null;if(gesture?.guided)gesture.guided.drag=null;receiverAbort();abortDryDial();stopBellCut();stopShears();if(refit?.view==='moss')mossAbort();if(refit?.view==='velvet')dropComb()})
 window.addEventListener('pagehide',persist)
 for(let b of document.querySelectorAll('[data-key]')){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)}
@@ -248483,6 +248745,7 @@ for(let b of document.querySelectorAll('[data-key]')){
 }
 $('#view').addEventListener('pointerleave',()=>{
  if(refit?.view==='moss'&&!refit.bank.drag)mossAbort()
+ if(refit?.clothPage==='shear'&&!refit.shears.drag)stopShears()
  if(refit?.view==='velvet'&&!refit.velvet.drag)dropComb()
 })
 $('#view').onpointerdown=e=>{
@@ -248497,6 +248760,7 @@ $('#view').onpointerdown=e=>{
  if(refit?.id==='receiver'&&!panel)return receiverTouch(e,'down')
  if(refit?.trayMode==='bell'&&!panel)return cutBell(e,'down')
  if(refit?.view==='moss'&&!panel)return mossTouch(e,'down')
+ if(refit?.clothPage==='shear'&&!panel)return shearTouch(e,'down')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'down')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'down')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'down')
@@ -248674,6 +248938,7 @@ $('#view').onpointerup=e=>{
  if(refit?.id==='receiver'&&!panel)return receiverTouch(e,'up')
  if(refit?.trayMode==='bell'&&!panel)return cutBell(e,'up')
  if(refit?.view==='moss'&&!panel)return mossTouch(e,'up')
+ if(refit?.clothPage==='shear'&&!panel)return shearTouch(e,'up')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'up')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'up')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'up')
@@ -248799,6 +249064,7 @@ $('#view').onlostpointercapture=e=>{
  if(refit?.id==='receiver'&&!panel)return receiverTouch(e,'lost')
  if(refit?.trayMode==='bell'&&!panel)return cutBell(e,'lost')
  if(refit?.view==='moss'&&!panel)return mossTouch(e,'lost')
+ if(refit?.clothPage==='shear'&&!panel)return shearTouch(e,'lost')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'lost')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'lost')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'lost')
@@ -248897,6 +249163,7 @@ $('#view').onpointermove=e=>{
  if(refit?.id==='receiver'&&!panel)return receiverTouch(e,'move')
  if(refit?.trayMode==='bell'&&!panel)return cutBell(e,'move')
  if(refit?.view==='moss'&&!panel)return mossTouch(e,'move')
+ if(refit?.clothPage==='shear'&&!panel)return shearTouch(e,'move')
  if(refit?.view==='velvet'&&!panel)return velvetTouch(e,'move')
  if(refit?.view==='sundial'&&!panel)return sundialTouch(e,'move')
  if(gesture?.kind==='posy'&&gesture.edit&&!panel)return posyTouch(gesture,e,'move')
