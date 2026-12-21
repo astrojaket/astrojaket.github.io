@@ -3887,6 +3887,34 @@ body:has(#doing.passage) header{display:none}
 #arrivalPrint img{width:100%;height:auto;aspect-ratio:2;display:block}
 #arrivalPrint figcaption{color:#3b3533;font:italic 18px Georgia,serif;overflow-wrap:anywhere;padding:10px 5px 4px}
 #launch:has(#arrivalPrint)>svg{display:none}
+/* The launch sketch and the loom share a square, four-repeat swatch. */
+.foldCard{--tile:min(34vw,184px);margin:14px auto 8px;text-align:center}
+.quarterPair,.foldTools,.quarterDyes{display:flex;justify-content:center;align-items:center;gap:12px}
+.foldGrid,.quarterPair canvas{width:var(--tile);height:var(--tile);border-radius:8px;box-shadow:0 0 0 1px #deb77b70,0 6px 16px #030b126b}
+.quarterPair canvas{display:block;max-width:none}
+.foldGrid{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);background:#091827;gap:2px;padding:3px}
+.foldCard .foldGrid button{padding:0;min-height:0;min-width:0;border-radius:4px;background:linear-gradient(90deg,#0002,#fff2 55%,#0003),var(--warp);border:1px solid #ffecc725;touch-action:manipulation}
+.foldCard .foldGrid button[aria-pressed=true]{background:linear-gradient(#0003,#fff2 55%,#0003),var(--weft)}
+.foldCard .foldGrid button:focus-visible{outline:2px solid white;outline-offset:-4px}
+.foldTools,.quarterDyes{margin:13px 0;gap:8px}
+.foldTools button,#foldLeave{font-size:13px;padding:8px 15px}
+.quarterDyes label{display:flex;gap:8px;align-items:center;margin:0 8px}
+.quarterDyes input{width:50px;height:36px;padding:2px;cursor:pointer;background:#122637;border:1px solid #fff4;border-radius:6px}
+.foldCard small{display:block;color:#e8c999;line-height:1.4}
+#foldBoard .foldCard{--tile:min(40vw,24dvh,168px)}
+#launch:has(#foldLeave)>svg,#launch:has(#foldLeave) #arrivalPrint,#launch:has(#foldLeave) #launchCraft{display:none}
+#launch:has(#foldLeave){overflow-y:auto;justify-content:safe center;gap:10px}
+#foldBoard{max-width:95vw;text-align:center}
+#foldLeave{margin:auto}
+.foldCard .foldGrid button{transition:none}
+@media(max-height:660px){
+ #launch:has(#foldBoard){gap:7px}
+ #launch:has(#foldBoard)>svg{width:min(35vh,178px)}
+ #launch:has(#foldBoard) #arrivalPrint{width:min(41vh,84vw)}
+ #launch:has(#foldLeave)>strong{display:none}
+}
+@media(max-height:478px){#foldBoard:not(:has(#foldLeave)){display:none}}
+
 @media(max-width:700px){
  #shop.homePort{left:50%;transform:translateX(-50%);padding:11px 13px}
  #shop.homePort button:not(.close){padding:6px 7px}
@@ -85941,7 +85969,10 @@ async function boardCabin(welcome=false){
  update()
  const clock=setInterval(update,500)
  const step=label=>{
-  launchScreen.board(label,++station,9)
+  if(label)launchScreen.board(label,++station,9)
+  // Short pauses during assembly let the browser handle sketch input.
+  else if(globalThis.scheduler?.yield)return globalThis.scheduler.yield()
+  else return new Promise(resolve=>setTimeout(resolve,0))
   return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
  }
  try{
@@ -85951,6 +85982,7 @@ async function boardCabin(welcome=false){
   hint.innerHTML=(welcome&&scoreOnBoard(companion()))||pawSketch(plan)+'<div><b>Missions  ›  Petal &amp; paw  ·  '+plan.steps+' / 3</b>'+tip+'</div>'
   launchScreen.append(hint)
   boardingPrint(welcome)
+  const finishSketch=welcome?boardingSketch():null
   // A direct link can board before the packed finishes have decoded.
   // Settle their completion callback before materials() creates cloth,
   // otherwise it can refinish a partially assembled desk or sofa.
@@ -85967,7 +85999,10 @@ async function boardCabin(welcome=false){
   boarding=false
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
    launchScreen.ready()
-   if(welcome&&mode==='cabin'&&launchScreen.hidden)cabinWelcome()
+   if(welcome&&mode==='cabin'&&launchScreen.hidden){
+    cabinWelcome()
+    finishSketch()
+   }
   }))
  }catch(error){
   window.onerror(String(error))
@@ -86006,7 +86041,9 @@ function* cabinAssembly(dressed){
  }
  yield 'Setting up the science desk'
  // Science desk and inset keyboard
- makeStow();buildFieldRack();buildStepLight()
+ makeStow()
+ if(boarding)yield
+ buildFieldRack();buildStepLight()
  stationDesk();buildCaseBank()
  mugMat=new T.MeshPhysicalMaterial({color:0xffdda4,metalness:0,roughness:.21,clearcoat:.6,clearcoatRoughness:.12});refreshMug();cup(deck,-2.02,.99,.26,mugMat)
  for(let side of [-1,1]){
@@ -86032,9 +86069,12 @@ function* cabinAssembly(dressed){
  usable(displayGlobe,'Arrange keepsakes','collection')
  for(const plant of plantLeaves)usable(plant.parent,'Tend the window garden','garden')
  yield 'Fitting the cabin panels'
- cabinDetails();wallAtlas();interiorJoinery();deskControls();restoreSalver();makeExplorer();lightCabin();bindCabin();cladCommand();makeDraught();makeOrchidShelf()
+ cabinDetails();wallAtlas();interiorJoinery()
+ if(boarding)yield
+ deskControls();restoreSalver();makeExplorer();lightCabin();bindCabin();cladCommand();makeDraught();makeOrchidShelf()
  yield 'Restoring your finishes'
- configureBays();shadeParts(deck)
+ yield* bayLayers(boarding)
+ shadeParts(deck)
 }
 function equipped(id){
  const opt=options.find(o=>o[0]===id),trial=options.find(o=>o[0]===preview)
@@ -93932,6 +93972,9 @@ function coziness(){
  fitBerth()
 }
 function applyRoom(){
+ for(const _ of roomLayers()){}
+}
+function* roomLayers(split=false){
  const scheme=Object.keys(palettes).find(equipped)||'natural'
  const [paint,wood,floor,light,sofa,pillow]=palettes[scheme]||baseFinish
  applyPaper(scheme);wallPaint.color.set(paint);woodPaint.color.set(wood);pillowPaint.color.set(pillow)
@@ -93943,7 +93986,9 @@ function applyRoom(){
  vines.visible=equipped('ivy');lamps.visible=equipped('stars');reading.visible=equipped('lantern');throwRug.visible=equipped('ginger')
  applyPet();shelf()
  for(let b of bulbs)b.userData.power??=b.intensity
- finishCabin();lighting()
+ if(split)yield
+ yield* cabinLayers(split)
+ lighting()
 }
 function pose(which){
  const narrow=innerWidth<=700
@@ -102591,6 +102636,9 @@ function cup(root,x,y,z,col,brew=false){
  return tea
 }
 function configureBays(){
+ for(const _ of bayLayers()){}
+}
+function* bayLayers(split=false){
  const order=staging?[...save.rooms,staging]:save.rooms
  for(const model of Object.values(bayModels))model.visible=false
  order.forEach((id,i)=>{
@@ -102604,8 +102652,9 @@ function configureBays(){
  orientCove()
  configureGallery(order.length)
  syncVitrine(order.indexOf('library')+1)
+ if(split)yield
  refreshDecor()
- applyRoom()
+ yield* roomLayers(split)
  if(!staging)queueBayFinishes()
 }
 function wingLabel(i){
@@ -111238,6 +111287,11 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
+  {id:'fourfold',name:'Fourfold',place:'Hand loom · Sofa cushion',prize:'1 flax + 1 dye',
+   path:'M12 1l3 8 8 3-8 3-3 8-3-8-8-3 8-3zM12 9l3 3-3 3-3-3z',
+   text:'Make a fabric for the middle sofa cushion. Draw a quarter tile, then mirror or turn it. Keep the sketch to open the loom.',
+   tip:'Choose Use pattern, then Weave & try. Keep the crossings, choose your own dyes and save the cushion. A cancelled fitting keeps the roll.',
+   actions:[['Sketch a weave',()=>fourfoldPage()],...(fourfoldSample()?[['Saved sketch',()=>loom({fourfold:true})]]:[])]},
   {id:'catchLight',name:'A piece of sky',place:'Window · Planet light',prize:'1 yarn',
    path:'M12 2v6m0 8v6M2 12h6m8 0h6M12 4a8 8 0 1 1 0 16 8 8 0 1 1 0-16',
    text:'Catch the light from a sunlit patch of sky. Tap the planet in the window meter and keep Focus at 40% or less. Save when the light catches.',
@@ -125150,11 +125204,9 @@ function sampleBands(look){
  }
  return new Set(bands).size>1?bands:null
 }
-function weaveMap(design){
- if(design.damask)return damaskMap(design)
- const threads=threadCount(design),px=threads===64?8:4,size=threads*px
- const c=canvas(size),h=canvas(size),rand=seed(6501)
- const rgb=c.createImageData(size,size),relief=h.createImageData(size,size)
+function weaveImage(design,c,threads,px,h){
+ const size=threads*px,rand=seed(6501)
+ const rgb=c.createImageData(size,size),relief=h?.createImageData(size,size)
  for(let y=0;y<threads;y++)for(let x=0;x<threads;x++){
   const thread=loomFace(design,x,y)
   const hex=parseInt(crossing(design,x,y,threads).slice(1),16)
@@ -125172,11 +125224,21 @@ function weaveMap(design){
    const height=1-.52*groove-.104*turn+fuzz
    const value=.58+.414*height+fuzz
    rgb.data[at]=red*value;rgb.data[at+1]=green*value;rgb.data[at+2]=blue*value
-   relief.data[at]=height*224;relief.data[at+1]=255*thread;relief.data[at+2]=85*(+start+2*end)
-   rgb.data[at+3]=relief.data[at+3]=255
+   rgb.data[at+3]=255
+   if(relief){
+    relief.data[at]=height*224;relief.data[at+1]=255*thread;relief.data[at+2]=85*(+start+2*end)
+    relief.data[at+3]=255
+   }
   }
  }
- c.putImageData(rgb,0,0);h.putImageData(relief,0,0)
+ c.putImageData(rgb,0,0)
+ if(h)h.putImageData(relief,0,0)
+}
+function weaveMap(design){
+ if(design.damask)return damaskMap(design)
+ const threads=threadCount(design),px=threads===64?8:4,size=threads*px
+ const c=canvas(size),h=canvas(size)
+ weaveImage(design,c,threads,px,h)
  const colour=texture(c),bump=texture(h)
  bump.colorSpace=T.NoColorSpace;bump.userData.threads=threads
  for(const t of [colour,bump]){
@@ -125629,6 +125691,8 @@ function loom(print){
    if(pour)palettes.push(pour)
   }
  }
+ const folded=fourfoldSample()
+ if(folded)palettes.push(folded)
  const daily=pawPlan().palette
  for(const [n,reel] of Object.entries(save.interiors?.drawers?.bobbins||{})){
   if(reel?.bands?.length===8)palettes.push({name:(reel.name||'Reel')+' · desk '+(+n+1),swatches:[...new Set(reel.bands)]})
@@ -125647,7 +125711,7 @@ function loom(print){
   const trace=Array.from({length:64},(_,i)=>i).sort((a,b)=>loomFace(o,b%8,b>>3)-loomFace(o,a%8,a>>3))
   palettes.push({name:plans[room][0]+' · Sample '+(n+1),sample:room+'-'+n,swatches:o.colors,trace,crossings:sampleCount(o)})
  })
- const chosen=print?.sample?Math.max(0,palettes.findIndex(p=>p.sample===print.sample)):print?.rose?Math.max(0,palettes.findIndex(p=>p.rose===print.rose)):print?.fleck!=null?Math.max(0,palettes.findIndex(p=>p.fleck===print.fleck)):print?.plume&&plume?palettes.findIndex(p=>p.plume):print?.winterTwill&&winter?palettes.findIndex(p=>p.winterTwill):print?.hopscotch&&hops?palettes.findIndex(p=>p.hopscotch):print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
+ const chosen=print?.fourfold&&folded?palettes.indexOf(folded):print?.sample?Math.max(0,palettes.findIndex(p=>p.sample===print.sample)):print?.rose?Math.max(0,palettes.findIndex(p=>p.rose===print.rose)):print?.fleck!=null?Math.max(0,palettes.findIndex(p=>p.fleck===print.fleck)):print?.plume&&plume?palettes.findIndex(p=>p.plume):print?.winterTwill&&winter?palettes.findIndex(p=>p.winterTwill):print?.hopscotch&&hops?palettes.findIndex(p=>p.hopscotch):print?.paw&&daily?palettes.indexOf(daily):print?.oak&&life.oakPrint?palettes.findIndex(p=>p.oak):print?.pour!=null?Math.max(0,palettes.findIndex(p=>p.pour===print.pour)):print?.garden?Math.max(0,palettes.findIndex(p=>p.swatches===save.petalDyes)):print?.cardBack?Math.max(0,palettes.findIndex(p=>p.cardBack)):print?.award!=null?Math.max(0,palettes.findIndex(p=>p.award===print.award)):print?.clipped!=null?Math.max(0,palettes.findIndex(p=>p.clipped===print.clipped)):print?.combed!=null?Math.max(0,palettes.findIndex(p=>p.combed===print.combed)):print?.inks?Math.max(0,palettes.findIndex(p=>p.photo===print.id)):print?.eyeThreads?palettes.push({name:print.title+' · portrait',swatches:print.eyeThreads})-1:0
  const samples=palettes.length>1?'<label class="skeins">Swatches<select id="skeins">'+palettes.map((group,i)=>'<option value="'+i+'">'+esc(group.name)+'</option>').join('')+'</select></label>':''
  const day=puzzleDay(),request=day%3,done=w.last===day
  const orders=['a mirror pattern from left to right','two identical four-row bands','a pattern with 32 weft crossings']
@@ -125983,7 +126047,7 @@ function loom(print){
   if(target===sundialID)return openSundial()
   if(mercerIndex(target)>=0)return openMercer(target)
   refitPanel()
-  $('#fitNote').textContent=target==='centrePillow'&&life.roseRolls?.[index]!=null&&!life.jobs.includes('irisRose')?'Iris rosette · Save this cushion for one heart and one dye.':target==='centrePillow'&&life.plumeRolls?.includes(index)&&!life.jobs.includes('plume')?'Soft as a feather · Save this cushion for one yarn and one dye.':target==='centrePillow'&&life.coatRolls?.includes(index)&&!life.jobs.includes(coatJobID)?'Winter coat · Save this cushion for two yarn and one dye.':target==='centrePillow'&&life.hopRolls?.includes(index)&&!life.jobs.includes('hopscotch')?'Hopscotch · Save this cushion for a seed and dye.':(target==='centrePillow'&&pawFit(refit.parts.centrePillow)?.note)||'Cloth saved. Try it on another textile under Surface, or save this placement.'
+  $('#fitNote').textContent=target==='centrePillow'&&fourfoldMatch(refit.parts.centrePillow)?'Fourfold · Save this cushion to earn one flax and one dye.':target==='centrePillow'&&life.roseRolls?.[index]!=null&&!life.jobs.includes('irisRose')?'Iris rosette · Save this cushion for one heart and one dye.':target==='centrePillow'&&life.plumeRolls?.includes(index)&&!life.jobs.includes('plume')?'Soft as a feather · Save this cushion for one yarn and one dye.':target==='centrePillow'&&life.coatRolls?.includes(index)&&!life.jobs.includes(coatJobID)?'Winter coat · Save this cushion for two yarn and one dye.':target==='centrePillow'&&life.hopRolls?.includes(index)&&!life.jobs.includes('hopscotch')?'Hopscotch · Save this cushion for a seed and dye.':(target==='centrePillow'&&pawFit(refit.parts.centrePillow)?.note)||'Cloth saved. Try it on another textile under Surface, or save this placement.'
  }
  function unpick(){
   const b=$('#unpick')
@@ -126165,11 +126229,11 @@ function loom(print){
   const palette=palettes[+group.value]
   trace.hidden=palette.trace?.length!==64
   if(trace.hidden)return
-  const title=palette.sample?'Thread library':palette.rose?'Iris rosette':palette.fleck!=null?'Iris flecks':palette.plume?'Plume cloth':palette.winterTwill?'Herringbone':palette.hopscotch?'Hopscotch · '+hops.socks.join(' / '):palette.paw?palette.paw:palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
+  const title=palette.fourfold?'Fourfold':palette.sample?'Thread library':palette.rose?'Iris rosette':palette.fleck!=null?'Iris flecks':palette.plume?'Plume cloth':palette.winterTwill?'Herringbone':palette.hopscotch?'Hopscotch · '+hops.socks.join(' / '):palette.paw?palette.paw:palette.oak?'Desk grain':palette.pour!=null?'Milk art':palette.sky||(palette.botanical?'Leaf print':'Coat pattern')
   trace.querySelector('.tiny').textContent=title
   $('#traceCloth').setAttribute('aria-label',title)
   const ctx=$('#traceCloth').getContext('2d')
-  threads=palette.sample?[...palette.swatches]:coatThreads(palette.swatches)
+  threads=palette.sample||palette.fourfold?[...palette.swatches]:coatThreads(palette.swatches)
   pattern=Array(8).fill(0)
   $('#crossCount').textContent=count.value
   palette.trace.forEach((cell,i)=>{
@@ -126330,6 +126394,123 @@ function pawDay(){
 }
 apps.pawDay=pawDay
 
+
+// One quadrant is a 16-bit sketch. Mirror across both seams or rotate
+// around the middle. The loom still owns its own editable 8 × 8 draft.
+function fourfoldRows({bits,turn}){
+ const rows=Array(8).fill(0)
+ for(let i=0;i<16;i++)if(bits&(1<<i)){
+  const x=i%4,y=i>>2
+  rows[y]|=1<<x;rows[7-y]|=1<<(7-x)
+  if(turn){rows[x]|=1<<(7-y);rows[7-x]|=1<<y}
+  else{rows[y]|=1<<(7-x);rows[7-y]|=1<<x}
+ }
+ return rows
+}
+function fourfoldSample(){
+ const design=life.fourfold
+ if(!design||!Number.isInteger(design.bits)||design.bits<1||design.bits>=65535||
+  !Array.isArray(design.colors)||design.colors.length!==2||!design.colors.every(c=>/^#[0-9a-f]{6}$/i.test(c)))return
+ const rows=fourfoldRows(design),trace=Array.from({length:64},(_,i)=>i)
+ const up=i=>rows[i>>3]>>(i%8)&1
+ trace.sort((a,b)=>up(b)-up(a))
+ return {fourfold:true,name:'Fourfold',trace,crossings:trace.filter(up).length,swatches:[...design.colors]}
+}
+function fourfoldMatch(cushion){
+ if(life.jobs.includes('fourfold')||cushion?.finish!=='hand'||cushion.away||!fourfoldSample())return false
+ const roll=save.textiles[cushion.pattern]
+ if(!roll||roll.stripes||roll.rowDyes||roll.colors[0]===roll.colors[1])return false
+ // All orientations of the folded repeat are equal after two turns.
+ const rows=fourfoldRows(life.fourfold)
+ const matches=turn=>rows.every((r,y)=>{
+  if(!turn)return r===roll.rows[y]
+  for(let x=0;x<8;x++)if(((r>>x)^(roll.rows[x]>>(7-y)))&1)return false
+  return true
+ })
+ return matches(false)||matches(true)
+}
+function fourfoldPrize(r){
+ if(r.id!=='centrePillow'||!fourfoldMatch(r.parts.centrePillow))return ''
+ life.jobs.push('fourfold')
+ save.loom.flax++;save.loom.dye++
+ return 'Fourfold · +1 flax and +1 dye'
+}
+function foldBook(){
+ const sample=fourfoldSample()
+ return {plan:sample?structuredClone(life.fourfold):{bits:0,turn:false,colors:['#deb77b','#254852']},past:[]}
+}
+function foldEditor(el,book,aboard){
+ const cells=Array.from({length:16},(_,i)=>'<button type="button" aria-label="Row '+(1+(i>>2))+', column '+(1+i%4)+'" data-fold="'+i+'"></button>').join('')
+ el.innerHTML='<div class="quarterPair"><div class="foldGrid" role="group" aria-label="Top left quarter">'+cells+'</div>'+
+  '<canvas aria-label="Repeating woven preview"></canvas></div>'+
+  '<div class="foldTools"><button type="button" class="sub" data-fold-mode>Rotate</button>'+
+  '<button type="button" class="sub" data-fold-undo>Undo</button><button type="button" class="sub" data-fold-clear>Clear</button></div>'+
+  (aboard?'':'<div class="quarterDyes"><label>Warp <input type="color" aria-label="Warp dye"></label><label>Weft <input type="color" aria-label="Weft dye"></label></div>')+
+  '<small role="status"></small>'
+ const grid=el.querySelector('.foldGrid'),toggle=el.querySelector('[data-fold-mode]'),undo=el.querySelector('[data-fold-undo]')
+ const dyes=el.querySelectorAll('input'),note=el.querySelector('small')
+ const tile=el.querySelector('canvas'),{past}=book
+ tile.width=tile.height=192
+ function paint(){
+  const v=book.plan
+  for(const [i,button] of [...grid.children].entries())button.setAttribute('aria-pressed',!!(v.bits&(1<<i)))
+  grid.style.setProperty('--warp',v.colors[0]);grid.style.setProperty('--weft',v.colors[1])
+  dyes.forEach((c,i)=>{if(c.value!==v.colors[i])c.value=v.colors[i]})
+  // Use the actual cloth generator at two repeats per side, without a GPU texture.
+  weaveImage({rows:fourfoldRows(v),colors:v.colors},tile.getContext('2d'),16,12)
+  toggle.textContent=v.turn?'Mirror':'Rotate'
+  undo.disabled=!past.length
+  const error=!v.bits?'Tap a square to lift the first thread.':v.bits===65535?'Leave at least one square of each thread.':v.colors[0]===v.colors[1]?'Choose two different thread colours.':''
+  note.textContent=error||(aboard?'Carry on inside when the cabin is ready.':v.turn?'Quarter turns · Each square turns around the centre.':'Mirrored · Each square repeats across both seams.')
+  if(!aboard)$('#keepFold').disabled=!!error
+ }
+ function remember(){
+  past.push(structuredClone(book.plan))
+  if(past.length>48)past.shift()
+ }
+ for(const b of grid.children)b.onclick=()=>{remember();book.plan.bits^=1<<+b.dataset.fold;paint()}
+ toggle.onclick=()=>{remember();book.plan.turn=!book.plan.turn;paint()}
+ undo.onclick=()=>{if(past.length)book.plan=past.pop();paint()}
+ el.querySelector('[data-fold-clear]').onclick=()=>{remember();book.plan.bits=0;paint()}
+ dyes.forEach((input,i)=>{
+  let active=false
+  input.oninput=()=>{
+   if(!active)remember()
+   active=true;book.plan.colors[i]=input.value;paint()
+  }
+  input.onchange=input.onblur=()=>{active=false}
+ })
+ paint()
+}
+function fourfoldPage(book=foldBook()){
+ page('Fourfold','<p>Tap the left grid to draw a quarter tile. See how the tiles join on the right.</p>'+
+  '<div class="foldCard"></div><div class="row tools">'+tap('Cancel',closePanel,'sub')+
+  tap('Keep &amp; open loom',()=>{
+   life.fourfold=structuredClone(book.plan);persist();loom({fourfold:true})
+  },'primary','id="keepFold"')+'</div>'+
+  '<small>This saves one sketch. Choose Use pattern at the loom to copy it. A new roll costs one yarn or flax and one dye.</small>',
+  ()=>cabinJobs('fourfold'),'Aster  /  Textile studio')
+ foldEditor($('#overlay .foldCard'),book,false)
+}
+function boardingSketch(){
+ const root=document.createElement('div')
+ root.id='foldBoard'
+ const start=document.createElement('button')
+ start.className='sub';start.textContent='Sketch a weave'
+ root.append(start);launchScreen.append(root)
+ let book
+ start.onclick=()=>{
+  if(launchScreen.hidden)return
+  book=foldBook()
+  root.innerHTML='<div class="tiny">Fourfold · Tap the left square</div><div class="foldCard"></div><button class="sub" id="foldLeave">Discard sketch</button>'
+  foldEditor(root.querySelector('.foldCard'),book,true)
+  root.querySelector('#foldLeave').onclick=()=>{book=null;root.replaceChildren(start);start.focus()}
+ }
+ return ()=>{
+  root.remove()
+  if(book)fourfoldPage(book)
+ }
+}
 
 // Each repeat has its own lift plan. The two faces exchange long and
 // short floats along the petal edge. Keep the plan out of player saves.
@@ -188783,6 +188964,9 @@ function dressFieldWear({field}){
  for(const mat of [field.band,field.knot])changeGrain(mat,finishMaps.get('linen'),{scale:35},'ribbon')
 }
 function finishCabin(){
+ for(const _ of cabinLayers()){}
+}
+function* cabinLayers(split=false){
  dressShelf()
  if(typeof cabinProbe!=='undefined'&&cabinProbe)cabinProbe.dirty=true
  const d=refitDefaults()
@@ -188817,7 +189001,14 @@ function finishCabin(){
   gloveGrain()
   shoeGrain(explorer.work)
  }
+ // Yield only on first boarding. A synchronous preview or undo must
+ // finish the entire room in the same turn, even during a long edit.
+ let until=0
  for(const [id,s] of fittingsByName){
+  if(split&&performance.now()>=until){
+   yield
+   until=performance.now()+65
+  }
   const v=coverStyle(d,id)
   if(typeof alcove!=='undefined'&&alcove?.cases?.[id])dressBunkCase(id,v)
   if(crossBeds.has(id)){dressCrossBed(crossBeds.get(id),v);continue}
@@ -188862,6 +189053,7 @@ function finishCabin(){
    }
   }
  }
+ if(split)yield
  finishWindowBanks(d)
  if(pigmentCase&&gesture?.kind!=='inkDrawer')slidePigments(refit?.view==='inkTray'?inkStroke:0)
  if(typeof dressStock==='function')dressStock()
@@ -188873,6 +189065,7 @@ function finishCabin(){
  blanketMark(fittingsByName.get('throw').root.userData.drape.sheet,d.throw,true)
  settleBlankets()
  if(typeof dressChecks==='function')dressChecks()
+ if(split)yield
  syncFieldPrints(d)
  dressBedBooks(d)
  dyeVoyage(d)
@@ -190533,7 +190726,7 @@ function refitCommand(el){
   keepOxfordPair(r)
   const bloomReward=commitOrchid(r.parts)
   if(pruning)takeShelfCut(r.parts.vinePot)
-  const pawReward=pawPrize(r.parts),skyReward=catchPrize(r)
+  const pawReward=pawPrize(r.parts),skyReward=catchPrize(r),foldReward=fourfoldPrize(r)
   for(let i=0;i<3;i++)if(r.parts['pot'+i]&&!r.parts.osier?.[i]){
    const plan=osierPlan(i,r.parts)
    ;(r.parts.osier??={})[i]=plan
@@ -190542,7 +190735,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
