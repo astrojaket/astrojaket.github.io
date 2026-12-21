@@ -2068,6 +2068,13 @@ body:has(#shop.tailorBench [data-cmd=sewFolds][aria-pressed=true]) #view{cursor:
 #view.usingNib{cursor:none}
 #drawField{width:100%;margin:7px 0;border-color:#ccaa72;color:#f3d5a3}
 #shop.sketchDesk [aria-pressed=true]{background:#153c41;border-color:#85dbcd;color:#abf3e5}
+#shop.skyTools select{min-width:0;max-width:70%}
+#shop.skyTools .skyRows button[aria-pressed=true]{background:#26544f;border-color:#80ded4;color:#cefdf6}
+#shop.skyTools .skyRows button{min-width:0;padding-inline:3px}
+#shop.skyTools .refitSwatches{flex-wrap:wrap;padding:4px;gap:9px}
+#shop.skyTools .refitSwatches button{flex:0 0 33px;height:33px;min-height:33px;padding:0;border-radius:50%;border:2px solid #141e24}
+#shop.skyTools .refitSwatches button[aria-pressed=true]{outline:2px solid #9fe4df}
+#shop.skyTools .refitNav .primary{flex:1.6}
 #shop.journalReader h3{overflow-wrap:anywhere}
 #shop.journalReader #bindVolume{display:block;margin:10px auto 0}
 #shop.journalReader textarea{width:100%;min-height:120px;padding:10px 12px;margin:9px 0 3px;line-height:1.48;background:#0a1420;color:#f6eddc;border:1px solid #47616b;border-radius:7px;font:16px/1.45 Georgia,serif;resize:vertical}
@@ -113153,6 +113160,11 @@ function homeProjects(){
    text:'Mark a leaf in Train leaves, harvest that pot and stitch the pressing into your runner. Save one finished leaf for yarn and a seed.',
    tip:save.leafPrints?'Add a pressing, choose Close up and draw from stalk to tip. You can also sew one row at a time.':'Choose Window garden → Arrange stems → Train leaves. Mark a leaf, save, then grow a crop in that pot.',
    actions:[['Window garden',()=>backHome('garden')],['Leaf stitch',edit(rug,'crewel')]]},
+  {id:'skyWeave',name:'Woven skies',place:runnerLabel+' · Atlas',prize:'1 yarn + 1 dye',
+   path:'M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z M4 4L7 7M17 17L20 20M20 4L17 7M4 20L7 17',
+   text:'Survey a world in flight. Harvest a window flower. Weave that world into your runner and dye the inlay with a colour from your press.',
+   tip:'Pick a numbered section, choose a survey from Design and drag it across the wool. Select a flower colour and save the design.',
+   actions:[['Weave sky',edit(rug,'skyWeave')],['Window garden',()=>backHome('garden')]]},
   {id:'raisedWeave',name:'Raised weave',place:runnerLabel+' · Pile',prize:'1 yarn + 1 dye',
    path:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
    text:'Fit a handwoven cloth to the runner and draw a motif. Shear the ground at least 3 mm shorter than a colour in the motif.',
@@ -132027,7 +132039,7 @@ function runnerState(root,top,tie,ends,wing=false){
  uniforms.footfalls={value:pressure}
  uniforms.sheared={value:null}
  uniforms.shearRing={value:new T.Vector3()}
- return {root,top,tie,ends,edge,fringeShadow:fringeShade(root,ends),mask,uniforms,nap,steps:[],paths:[[],[],[]],loaded:new WeakMap()}
+ return {root,top,tie,ends,edge,hem:hemShade(root),fringeShadow:fringeShade(root,ends),mask,uniforms,nap,steps:[],paths:[[],[],[]],loaded:new WeakMap()}
 }
 // The shell of the command runner is shared, never its dyes, cuts or tracks.
 // The folded edge rests on the 39 mm deck. Loft reaches the walking surface.
@@ -132057,14 +132069,14 @@ function tieEnds(r,w,d,len){
  for(let n=0;n<count*2;n++){
   const side=n<count?-1:1
   unit.position.set(w*((n%count+.5)/count-.5),0,side*d*.5)
-  unit.rotation.y=(side<0?pi:0)+(rng()-.5)*.067
+  unit.rotation.y=(side<0?pi:0)+(rng()-.5)*.153+.061*Math.sin(n*.68)
   unit.scale.set(.9+.14*rng(),.994+.006*rng(),1)
   unit.updateMatrix()
   r.ends[0].setMatrixAt(n,unit.matrix)
   let mean=0
   for(let j=1;j<=3;j++){
    // Scale the loose thread only. The knot and its join remain full size.
-   const span=len/6*(.84+rng()*.26)
+   const span=len/6*(.80+rng()*.30+.082*Math.sin(n*.79))
    mean+=span/3
    matrix.makeScale(1,1,span).setPosition(0,0,.012*(1-span))
    r.ends[j].setMatrixAt(n,matrix.premultiply(unit.matrix))
@@ -132076,7 +132088,7 @@ function tieEnds(r,w,d,len){
 }
 // Linear coverage masks in the three colour channels keep the woven ground
 // (including a loom cloth) independent of the three overlaid yarns.
-function draftRunner(c,w,d,v){
+function draftRunner(c,w,d,v,id){
  const W=640,L=W*d/w,B=v.band??17
  const rgb=['#000','#f00','#0f0','#00f']
  const pattern=v.emblem??eightPoint
@@ -132121,24 +132133,14 @@ function draftRunner(c,w,d,v){
    c.restore()
   }
  }
- const n=v.repeats??3
- // Reserve a full row for the sun. Re-space the remaining repeats
- // on either side without changing the saved chart or repeat count.
- const inset=band+41,rows=[]
- function fillRows(start,end,count){
-  if(!count)return
-  const spacing=(end-start)/count
-  for(let j=0;j<count;j++)rows.push({y:start+(j+.5)*spacing,spacing})
- }
- if(v.sunDisk){
-  const s=v.sunDisk,centre=L*.5+(s.z-327)*W/(w*100),gap=(s.r+6)*W/(w*100)
-  const room=L-2*(gap+inset),left=Math.max(0,n-1)
-  const before=clamp(Math.round(left*(centre-gap-inset)/room),0,left)
-  fillRows(inset,centre-gap,before)
-  fillRows(centre+gap,L-inset,left-before)
- }else fillRows(inset,L-inset,n)
- for(const {y,spacing} of rows){
-  const diameter=Math.min(W-2*(band+52),spacing*.89)*(v.medallion??82)*.01
+ for(const [i,row] of skyPanels(w,d,v).entries()){
+  const m=skyDesign(id,v,i)
+  if(m.kind==='empty')continue
+  if(m.kind!=='stitch'){
+   wovenRoundel(c,row,m,v.frame!==false)
+   continue
+  }
+  const {diameter,y,spacing}=row
   const x=W*.5,r=diameter*.5
   if(v.frame!==false){
    for(const [f,k] of [[1,1],[.977,0],[.932,2],[.883,1],[.78,3],[.743,0]])diamond(x,y,r*f,k)
@@ -132268,7 +132270,12 @@ function weavePile(r,m){
    vec3 combDir=clothSign*mat3(viewMatrix)*vec3(grain.x,0.,-grain.y);
    float grazing=dot(normalize(vViewPosition),combDir);
    float dapple=.019*cloud+.22*flock.r+.39*tuft.b+.084*(weft-.5)*detail+.55*(seedKnot-.5)*detail;
-   float lint=.89+napSetting.w*dapple+.07*streak-.026*detail*cos(cycle.y);
+   // Broad dye lots and crosswise changes in the lay of the nap survive
+   // the mip transition at standing height. Soften the trampled lane.
+   vec3 hank=texture2D(woolFleck,vec2(q.x*.0061,q.y*.071+.00032*cloud)).rgb-.5;
+   float track=1.-smoothstep(.03,.34,abs(warpUV.x-.5+.012*cloud));
+   float fade=napSetting.w*(.18*hank.b+.093*hank.r+.071*track*(.5+flock.g));
+   float lint=.89+fade+napSetting.w*dapple+.07*streak-.026*detail*cos(cycle.y);
    lint*=1.-min(.44,.19*valley*closePile);
    // Cast a soft shadow in the hollow. The lip facing the window
    // stays bright and the laid strands flash as the observer moves.
@@ -132283,7 +132290,7 @@ function weavePile(r,m){
    vec3 ends=texture2D(woolFleck,tip*vec2(7.2,6.47)).rgb-.5;
    lint*=1.+closePile*((.77+.26*load)*fuzz.g+.48*wisps.r+.18*wisps.g
              +.67*ends.b+.44*smoothstep(.24,.46,fuzz.r));
-   relief+=.19*wisps.gb+.13*fuzz.rb;
+   relief+=.19*wisps.gb+.13*fuzz.rb+(.07+.08*velvet)*hank.rg*(1.-load);
    // Twisted irregular tufts break up the grid. Short fibres lay
    // towards the brushing direction. Keep the contact colour below
    // the stitches when the individual loops fall below pixel size.
@@ -132369,11 +132376,11 @@ function layRug(id,v){
  const surface=id==='bedroom:rug'?pathReceiver:r.shader
  if(m.onBeforeCompile!==surface){m.onBeforeCompile=surface;m.needsUpdate=true}
  const knots=[w,d,v.fringe].join('/')
- if(knots!==r.knots){r.knots=knots;tieEnds(r,w,d,v.fringe??6)}
- const print=[w,d,v.sunDisk&&x,v.sunDisk&&z,v.band,v.emblem,v.repeats,v.medallion,v.frame,JSON.stringify(v.trail),JSON.stringify(v.sunDisk)].join('/')
+ if(knots!==r.knots){r.knots=knots;r.hem(w,d);tieEnds(r,w,d,v.fringe??6)}
+ const print=[w,d,v.finish,JSON.stringify(v.chartRows),v.sunDisk&&x,v.sunDisk&&z,v.band,v.emblem,v.repeats,v.medallion,v.frame,JSON.stringify(v.trail),JSON.stringify(v.sunDisk)].join('/')
  if(print!==r.print){
   r.print=print
-  draftRunner(r.mask,w,d,v)
+  draftRunner(r.mask,w,d,v,id)
   if(id===baskID&&v.sunDisk)sewSun(r.mask,v.sunDisk,w,d,x,z)
   if(v.trail)sewTrail(r.mask,w,d,v.trail)
   r.uniforms.carpetMask.value.needsUpdate=true
@@ -132566,7 +132573,8 @@ function rugView(close=false){
 function rugProject(v){
  if(life.jobs.includes('raisedWeave'))return 'Raised weave complete. Try reversing the nap in the evening light.'
  if(v.finish!=='hand'||!save.textiles?.[v.pattern])return 'Fit cloth from the loom to begin. Earn 1 yarn and 1 dye on your first raised weave.'
- if(!v.emblem||v.emblem===eightPoint||!/[123]/.test(v.emblem)||v.repeats===0)return 'Draw your own motif with at least one coloured stitch.'
+ const n=(v.repeats??3)-(v.sunDisk?1:0)
+ if(!v.emblem||v.emblem===eightPoint||!/[123]/.test(v.emblem)||n<1||v.chartRows&&Array.from({length:n},(_,i)=>v.chartRows[i]).every(m=>m&&m.kind!=='stitch'))return 'Draw your own motif with at least one coloured stitch.'
  const cut=pileNumbers(v)
  if(!cut.some((h,k)=>k&&v.emblem.includes(String(k))&&h>=cut[0]+3))return 'Raise a colour in your motif at least 3 mm above the ground.'
  return ''
@@ -132894,6 +132902,7 @@ function pressureAction(cmd,r){
  return true
 }
 function runnerCard(){
+ if(refit.clothPage==='skyWeave')return chartPanel()
  if(refit.clothPage==='shear')return shearPanel()
  if(refit.clothPage==='placeRunner')return roomCutPanel()
  if(refit.clothPage==='underfoot')return underfootPanel()
@@ -132939,7 +132948,7 @@ function runnerCard(){
    (dyeBag.length?'<div class="tiny">Your dyes</div><div class="refitSwatches yarnBag">'+dyeBag.map(c=>'<button style="background:'+c+'" aria-label="Dye '+c+'" data-wool="'+c+'"></button>').join('')+'</div>':''):
    pile?
    '<div class="refitNav">'+btn('underfoot','Underfoot')+btn('pawTrail','Paw trail')+btn('crewel','Leaf stitch')+'</div>'+
-   '<div class="refitNav">'+btn('shearOpen','Carve wool')+'</div>'+
+   '<div class="refitNav">'+btn('skyWeave','Woven skies')+btn('shearOpen','Carve wool')+'</div>'+
    '<div class="pileTask"><div class="tiny">Raised weave</div><small id="pileNote" aria-live="polite">'+pileNote(v)+'</small></div>'+
    '<div class="tiny">Shear by yarn</div>'+
    pileKeys.map((key,i)=>'<div class="pileRow"><i style="background:'+cols[i]+'"></i>'+dial(key,inks[i],1,9,pileNumbers(v)[i],' mm')+'</div>').join('')+
@@ -132947,7 +132956,7 @@ function runnerCard(){
    dial('nap','Nap direction',-180,180,28,'°')+
    dial('knotWidth','Knot spacing',2,8,4,' mm')+
    dial('heather','Dye variation',0,140,65,'%'):
-   '<div class="refitNav">'+btn('edging','Stitch edges')+btn('crewel','Leaf stitch')+'</div>'+(wingCloths.has(id)?'<div class="refitNav">'+btn('placeRunner','Move & resize · '+(cut.width*100).toFixed(1)+' × '+(cut.length*100).toFixed(1)+' cm')+'</div>':
+   '<div class="refitNav">'+btn('skyWeave','Woven skies')+btn('edging','Stitch edges')+btn('crewel','Leaf stitch')+'</div>'+(wingCloths.has(id)?'<div class="refitNav">'+btn('placeRunner','Move & resize · '+(cut.width*100).toFixed(1)+' × '+(cut.length*100).toFixed(1)+' cm')+'</div>':
    '<div class="tiny">Fitted to the aisle</div>'+
    dial('width','Width',125,210.5,cut.width*100,' cm',.5)+dial('length','Length',265,511.4,cut.length*100,' cm',.2))+
    dial('fringe','Tassels',0,9,6)+dial('band','Border',0,21,17)+
@@ -133036,6 +133045,7 @@ function wireEmblem(id,cols,slot){
  grid.onpointermove=e=>{if(grid.hasPointerCapture(e.pointerId))stroke(e)}
 }
 function runnerAction(cmd){
+ if(wovenCommand(cmd,refit))return true
  if((cmd==='shearOpen'||refit.clothPage==='shear')&&shearAction(cmd,refit))return true
  if(wingCloths.has(refit.id)&&roomCutAction(cmd,refit))return true
  if((cmd==='underfoot'||refit.clothPage==='underfoot')&&pressureAction(cmd,refit))return true
@@ -133220,6 +133230,317 @@ function roomCutAction(cmd,r){
  }else if(cmd==='cutcentre'||cmd==='cutwhole')fitRoomCut(cmd==='cutcentre'?{side:0,depth:327}:roomCut(r.id),{})
  else return false
  return true
+}
+
+// The field is measured in chart units (640 across). Each panel reserves
+// its own clearance from adjacent repeats, the binding and any sun mat.
+function skyPanels(w,d,v){
+ const W=640,L=W*d/w,band=(v.band??17)*W*.01/w
+ const n=v.repeats??3,inset=band+41,rows=[]
+ function fill(start,end,count){
+  if(!count||end<=start)return
+  const spacing=(end-start)/count
+  for(let j=0;j<count;j++)rows.push({y:start+(j+.5)*spacing,spacing})
+ }
+ if(v.sunDisk){
+  const s=v.sunDisk,centre=L*.5+(s.z-roomCut(baskID,v.roomCut).depth)*W/(w*100),gap=(s.r+6)*W/(w*100)
+  const room=L-2*(gap+inset),left=Math.max(0,n-1)
+  const before=clamp(Math.round(left*(centre-gap-inset)/room),0,left)
+  fill(inset,centre-gap,before)
+  fill(centre+gap,L-inset,left-before)
+ }else fill(inset,L-inset,n)
+ return rows.map(({y,spacing})=>{
+  const span=W-2*(band+52),diameter=Math.min(span,spacing*.89)*(v.medallion??82)*.01
+  return {y,spacing,diameter,span}
+ })
+}
+function skyDesign(id,v,i){
+ const stock=id==='runner'&&!v.emblem&&!v.trail&&v.frame==null&&v.repeats==null&&v.medallion==null&&v.finish!=='hand'
+ const middle=i===1
+ return v.chartRows?.[i]??(stock?{kind:middle?'rose':'phase',scale:middle?98:71,turn:i===2?180:0}:{kind:'stitch',scale:78,turn:0})
+}
+function skyBounds(row,m){
+ const r=row.diameter*m.scale*.005
+ const dx=(row.span*.5-r)*.98,dy=(row.spacing*.48-r)*.98
+ return {r,dx,dy,x:320+(m.x||0)*dx*.01,y:row.y+(m.y||0)*dy*.01}
+}
+// Three independent wool masks. These are decorative emblems, never
+// observation charts. Clip the ornament before the selvedge and sun gap.
+function wovenRoundel(c,row,m,frame){
+ const {r,x,y}=skyBounds(row,m)
+ const yarn=['#000','#f00','#0f0','#00f']
+ c.save();c.translate(x,y);c.scale(r/100,r/100);c.rotate(m.turn*pi/180)
+ c.lineCap='round';c.lineJoin='round'
+ const stroke=(k,t)=>{c.strokeStyle=yarn[k];c.lineWidth=t;c.stroke()}
+ const fill=k=>{c.fillStyle=yarn[k];c.fill()}
+ function ring(radius,k,t,x=0,y=0){
+  c.beginPath();c.arc(x,y,radius,0,tau);if(t)stroke(k,t);else fill(k)
+ }
+ function spoke(a,b,k,t){c.beginPath();c.moveTo(0,-a);c.lineTo(0,-b);stroke(k,t)}
+ function around(count,fn){
+  c.save()
+  for(let i=0;i<count;i++){fn(i);c.rotate(tau/count)}
+  c.restore()
+ }
+ function ray(x,y,size,k){
+  c.save();c.translate(x,y);c.beginPath()
+  for(let i=0;i<8;i++){
+   const t=i*pi/4,d=i%2?size*.24:size
+   c.lineTo(Math.cos(t)*d,Math.sin(t)*d)
+  }
+  c.closePath();fill(k);c.restore()
+ }
+ if(frame){
+  ring(89,1,1.6);ring(83,2,2.1)
+  around(48,i=>{
+   if(i%6===0){ray(0,-90,9,1);ray(0,-90,5,3)}
+   else if(i%3===0)ring(2.5,2,0,0,-86)
+   else spoke(84,87,1,1.6)
+  })
+ }
+ if(m.kind==='rose'){
+  ring(73,1);ring(69,3,1.5);ring(54,2,2);ring(49,3,1)
+  around(64,i=>spoke(i%4?63:59,66,i%4?3:2,i%4?1.1:2))
+  around(16,i=>{
+   const h=i%2?38:i%4?58:77,b=i%2?4:9
+   c.beginPath();c.moveTo(0,-h);c.lineTo(-b,-13);c.lineTo(0,-8);c.closePath();fill(3)
+   c.beginPath();c.moveTo(0,-h);c.lineTo(b,-13);c.lineTo(0,-8);c.closePath();fill(2)
+  })
+  ring(17,1);ring(14,3,2);ray(0,0,12,3);ring(4,2)
+ }else if(m.kind==='phase'){
+  ring(53,1);ring(49,3,1.5)
+  c.save();c.beginPath();c.arc(0,0,43,0,tau);c.clip()
+  ring(42,3);ring(43,1,0,18,-7);c.restore()
+  ray(14,-6,18,2);ray(14,-6,10,3);ray(1,17,5,3);ray(28,10,4,3)
+  around(12,i=>{if(i%3)ray(0,-66,5,2);else ray(0,-66,10,1)})
+ }else{
+  const o=byId.get(m.body),rng=seed(172+String(m.body).split('').reduce((a,ch)=>a*7%9871+ch.charCodeAt(0),0))
+  const sat=o?.id===699,star=o?.star
+  const radius=sat?37:48
+  around(16,i=>ray(0,-(62+10*rng()),i%4?2+2*rng():7,i%4?1:2))
+  if(star)around(28,i=>spoke(50,i%2?55:63,2,2.7))
+  const arc=(a,b,k,t)=>{c.beginPath();c.ellipse(0,0,75,17,-.36,a,b);stroke(k,t)}
+  if(sat){arc(pi,tau,1,13);arc(pi,tau,3,6)}
+  ring(radius+2,1)
+  c.save();c.beginPath();c.arc(0,0,radius,0,tau);c.clip()
+  ring(radius,star?2:3)
+  if(o?.id===399){
+   ring(49,1)
+   // A turned globe with a stepped graticule and two pale land masses.
+   for(const j of [-25,0,25]){
+    c.beginPath();c.moveTo(-50,j);c.lineTo(50,j);stroke(2,2)
+   }
+   c.beginPath();c.ellipse(0,0,24,48,0,0,tau);stroke(2,2)
+   for(const outline of [[-48,-30,-12,-44,3,-29,-14,-23,-16,-10,-23,-5,-17,4,-25,1,-39,-11],[-19,1,1,6,6,13,-9,31,-14,47,-21,27,-26,11],[15,-28,41,-38,52,-10,23,-8,30,-16],[18,-8,46,-6,49,9,29,34,26,13,11,6]]){
+    c.beginPath()
+    for(let i=0;i<outline.length;i+=2)c.lineTo(outline[i],outline[i+1])
+    c.closePath();fill(3)
+   }
+  }else if(o?.id===299||o?.id===606){
+   for(let j=-56;j<=56;j+=13){
+    c.beginPath();c.moveTo(-60,j+18);c.bezierCurveTo(-30,j-33,18,j+26,56,j-14);stroke(j%2?2:1,6)
+   }
+  }else if(/giant/i.test(o?.kind)||sat){
+   for(const j of [-30,-22,-9,5,12,27,32]){
+    c.beginPath();c.moveTo(-51,j);c.quadraticCurveTo(0,j+9,51,j)
+    stroke(j===5||j===-22?1:2,j===5||j===-9?7:3)
+   }
+   if(o?.id===599){ring(8,3,0,18,10);ring(5,2,0,18,10)}
+  }else if(star)ray(0,0,39,3)
+  else if(o?.id===499){
+   ring(46,2);ring(31,3,0,0,-61);ring(27,3,0,-7,66)
+   c.beginPath();c.moveTo(-41,-4);c.lineTo(-12,5);c.lineTo(12,3);c.lineTo(24,11);stroke(1,5)
+   ring(5,1,3,-18,-14);ring(7,1,3,19,25)
+  }else if(o?.id===502||o?.id===602){
+   for(let i=0;i<10;i++){
+    c.rotate(rng()*pi);c.beginPath();c.moveTo(-58,22);c.quadraticCurveTo(0,-50*rng(),50,13);stroke(i%2?1:2,2)
+   }
+  }else for(let i=0;i<12;i++){
+   const a=rng()*tau,d=rng()*44,b=rng()*7+3
+   ring(b,i%3?2:1,2,d*Math.cos(a),d*Math.sin(a))
+  }
+  c.restore()
+  if(sat){arc(0,pi,1,13);arc(0,pi,3,7);arc(0,pi,2,2)}
+ }
+ c.restore()
+}
+
+// A strip of ambient occlusion under the rolled binding. Use fixed
+// physical widths when the player cuts the runner shorter or narrower.
+function hemShade(root){
+ const geo=new T.BufferGeometry(),positions=new T.BufferAttribute(new Float32Array(4*5*3),3)
+ const fade=[],tri=[]
+ for(let row=0;row<5;row++)for(let i=0;i<4;i++){
+  const a=4*row+i,b=4*row+(i+1)%4
+  fade.push(.045,.028,.014,[.75,.55,.27,.09,0][row])
+  if(row)tri.push(a,b,a-4,b,b-4,a-4)
+ }
+ geo.setIndex(tri);geo.setAttribute('position',positions)
+ geo.setAttribute('color',new T.Float32BufferAttribute(fade,4))
+ const shadow=part(root,geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false}),0,-.0136,0)
+ shadow.material.forceSinglePass=true;shadow.raycast=()=>{}
+ return (w,d)=>{
+  for(const [row,t] of [-.008,.001,.009,.023,.054].entries()){
+   for(let i=0;i<4;i++)positions.setXYZ(row*4+i,(i===0||i===3?-1:1)*(w*.5+t),0,(i<2?-1:1)*(d*.5+t))
+  }
+  positions.needsUpdate=true;geo.computeBoundingSphere()
+ }
+}
+
+// A chart row stores a percentage of its available travel. Re-cutting the
+// cloth or reserving a sun mat cannot push a design under the binding.
+function wovenLayout(){
+ const r=refit,id=r.id,v=r.parts[id]||{},dim=runnerSize(id,v)
+ const rows=skyPanels(dim.width,dim.length,v),n=rows.length
+ const index=clamp(r.skyIndex??Math.floor(n/2),0,Math.max(0,n-1))
+ const row=rows[index],m=skyDesign(id,v,index)
+ return {r,id,v,...dim,n,index,row,m}
+}
+function wovenHint(v){
+ if(life.jobs.includes('skyWeave'))return 'Woven skies complete. Each section keeps its own design.'
+ if(!(v.chartRows||[]).slice(0,Math.max(0,(v.repeats??3)-(v.sunDisk?1:0))).some(m=>m?.kind==='world'&&surveyed.has(m.body)))return 'Choose a survey from Design, or scan a world in flight.'
+ if(!v.chartDye||v.threads?.[1]!==v.chartDye)return 'Use a flower from your press to dye the inlay thread.'
+ return ''
+}
+function wovenPrize(){
+ if(!fittedRugs().some(v=>!wovenHint(v)))return ''
+ life.jobs.push('skyWeave');save.loom.yarn++;save.loom.dye++
+ return 'Woven skies · +1 yarn and 1 dye'
+}
+function wovenEye(){
+ const {id,row,width,length}=wovenLayout(),root=clothFor(id).root
+ const z=(row?row.y*width/640-length/2:0)+root.position.z
+ faceRoom(rugBerth(id),root.position.x,1.53,z+.00014,0,-pi/2+.0001)
+}
+function wovenLens(camera){
+ const {id,row,width,length}=wovenLayout(),b=$('#shop').getBoundingClientRect(),phone=innerWidth<=700
+ const w=phone?innerWidth:b.left,h=Math.max(110,(phone?b.top:innerHeight)-96)
+ const scale=Math.max(width*1.035/w,(row?row.spacing*width/640*1.07:length)/h)
+ const distance=1.53-(wingCloths.has(id)?.0765:.064)
+ camera.fov=360/pi*Math.atan(innerHeight*scale/(2*distance))
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5,(innerHeight-h)*.5-96,innerWidth,innerHeight)
+}
+function layChart(patch,remember=true){
+ const {r,id,index}=wovenLayout()
+ if(remember){recordFinish();r.past.at(-1).skyIndex=index}
+ Object.assign(r.parts[id]??={},patch)
+ layRug(id,r.parts[id]);lastGlint=-Infinity
+ if(cabinProbe)cabinProbe.dirty=true
+ const undo=$('#undoFinish')
+ if(undo)undo.disabled=!r.past.length
+}
+function stitchSkyRow(change,remember){
+ const {v,id,n,index,m}=wovenLayout(),chartRows=[...(v.chartRows||[])]
+ // Freeze the other sections when leaving a repeating chart, including
+ // stock designs that previously had no explicit record in the save.
+ for(let i=0;i<n;i++)chartRows[i]??=skyDesign(id,v,i)
+ chartRows[index]={...m,...change}
+ layChart({chartRows},remember)
+}
+function dragChart(e,phase){
+ const {r,id,row,width,length,m}=wovenLayout(),start=r.skyDrag
+ if(phase==='lost'||phase==='up'){
+  if(!start||e.pointerId!==start.id)return
+  r.skyDrag=null
+  const chartRows=r.parts[id]?.chartRows
+  if(start.before)r.parts[id]=start.before
+  else delete r.parts[id]
+  if(phase==='up'&&start.changed)layChart({chartRows})
+  else layRug(id,r.parts[id]||{})
+  return chartPanel()
+ }
+ if(!row||r.skyRoom||!['world','rose','phase'].includes(m.kind))return
+ if(phase==='down'?(start||e.button!==0):start?.id!==e.pointerId)return
+ aimRefit(e)
+ const rug=clothFor(id),hit=picker.intersectObject(rug.top,false)[0]
+ if(!hit)return
+ const point=rug.root.worldToLocal(hit.point)
+ const x=320+point.x*640/width,y=(point.z+length/2)*640/width
+ const box=skyBounds(row,m)
+ if(phase==='down'){
+  if(Math.abs(x-320)>row.span/2||Math.abs(y-row.y)>row.spacing/2){
+   $('#chartHint').textContent='Choose a section above, then move its design inside the border.'
+   return
+  }
+  const grip=Math.hypot(x-box.x,y-box.y)<box.r
+  r.skyDrag={id:e.pointerId,before:structuredClone(r.parts[id]),dx:grip?box.x-x:0,dy:grip?box.y-y:0}
+  $('#view').setPointerCapture(e.pointerId)
+ }
+ const k=r.skyDrag
+ const u=Math.round((x+k.dx-320)*100/box.dx),v=Math.round((y+k.dy-row.y)*100/box.dy)
+ const a=clamp(u,-100,100),b=clamp(v,-100,100)
+ $('#chartHint').textContent=a!==u||b!==v?'At the edge of this section. Reduce the size for more room.':'Slide anywhere inside the section. Lift to keep the position.'
+ if(a===(m.x||0)&&b===(m.y||0))return
+ k.changed=true;stitchSkyRow({x:a,y:b},false)
+ for(const [key,value] of [['x',a],['y',b]]){
+  const el=$('[data-prop="sky'+key+'"]')
+  el.value=value;el.previousElementSibling.value=value+'%'
+ }
+}
+function chartPanel(){
+ const {r,id,v,n,index,row,m}=wovenLayout()
+ if(r.skyRoom)rugView()
+ else wovenEye()
+ const btn=(key,label,attr='')=>button('refit',label,'sub','data-cmd="'+key+'" '+attr)
+ const worlds=save.finds.map(key=>byId.get(key)).filter(Boolean)
+ const option=(val,label)=>'<option value="'+esc(val)+'" '+(val===(m.kind==='world'?'body'+m.body:m.kind)?'selected':'')+'>'+esc(label)+'</option>'
+ const dial=(key,label,min,max,unit='%')=>finishDial('sky'+key,label,min,max,1,m[key]??0,1,unit)
+ const dyes=paperFlowers({})
+ const custom=!['stitch','empty'].includes(m.kind)
+ card('Woven skies',
+  '<div class="refitNav">'+btn('tailor','Cut & bind')+btn('skyDraw','Draw here')+btn('skyRoom',r.skyRoom?'Return':'In room')+'</div>'+
+  '<div class="refitBody">'+
+  (row?'<div class="tiny">Section '+(index+1)+' of '+n+'</div><div class="refitNav skyRows">'+Array.from({length:n},(_,i)=>btn('skyRow'+i,String(i+1),'aria-pressed="'+(i===index)+'"')).join('')+'</div>'+
+   '<label class="finishLine">Design<select id="skyDesign">'+option('rose','Compass rose')+option('phase','Crescent')+option('stitch','Stitch chart')+option('empty','Plain wool')+
+   '<optgroup label="From your atlas">'+worlds.map(o=>option('body'+o.id,designation(o))).join('')+'</optgroup></select></label>'+
+   (custom?'<small id="chartHint" aria-live="polite">'+(r.skyRoom?'Return to the section to drag its design.':'Drag across the wool. Designs are decorative.')+'</small>'+
+    dial('scale','Size',30,100)+dial('turn','Angle',-180,180,'°')+dial('x','Across',-100,100)+dial('y','Along',-100,100)+
+    '<div class="refitNav">'+btn('skyCentre','Centre')+btn('skyMirror','Half turn')+'</div>':
+    '<small>'+(m.kind==='stitch'?'Draw motif edits all sections using the stitch chart.':'Choose a design to fill this section.')+'</small>'):
+   '<small>Your runner has no motifs. Add a section to start.</small>'+btn('skyAdd','Add section'))+
+  '<div class="tiny">Inlay thread · all sections</div>'+
+  (dyes.length?'<div class="refitSwatches">'+dyes.map((f,i)=>btn('skyDye'+i,'','aria-label="'+esc(flowerLabel(f))+'" aria-pressed="'+(v.chartDye===f.tint&&v.threads?.[1]===f.tint)+'" style="background:'+f.tint+'"')).join('')+'</div>':'<small>Harvest a window flower for dye.</small>')+
+  '<div class="pileTask"><small>'+wovenHint(v).replace(/^$/,'Save to earn one yarn and one dye.')+'</small></div></div>'+
+  '<div class="refitNav">'+btn('undo','Undo','id="undoFinish" '+(r.past.length?'':'disabled'))+btn('cancel','Cancel')+button('refit','Save design','primary','data-cmd="save"')+'</div>','bespoke atelier pileTools skyTools')
+ if(!row)return
+ $('#skyDesign').onchange=e=>{
+  const key=e.target.value,o=worlds.find(o=>'body'+o.id===key)
+  stitchSkyRow({kind:o?'world':key,body:o?.id});chartPanel()
+ }
+ for(const input of home.querySelectorAll('input[data-prop]')){
+  let began=false
+  input.oninput=()=>{
+   input.previousElementSibling.value=input.value+input.dataset.unit
+   stitchSkyRow({[input.dataset.prop.slice(3)]:+input.value},!began);began=true
+  }
+  input.onchange=()=>began=false
+ }
+}
+function wovenCommand(cmd,r){
+ if(cmd==='skyWeave'){
+  if(r.parts[r.id]?.away){recordFinish();changeFinish({away:false})}
+  r.clothPage='skyWeave';r.skyRoom=false
+ }else if(r.clothPage!=='skyWeave')return false
+ else if(cmd==='skyDraw'){
+  const {m,n,index}=wovenLayout()
+  if(!n)layChart({repeats:r.parts[r.id]?.sunDisk?2:1})
+  if(!n||m.kind!=='stitch')stitchSkyRow({kind:'stitch'})
+  r.skyIndex=index
+  return runnerAction('needle')
+ }
+ else if(cmd==='skyRoom')r.skyRoom=!r.skyRoom
+ else if(cmd.startsWith('skyRow')){r.skyIndex=+cmd.slice(6);r.skyRoom=false}
+ else if(cmd==='skyCentre')stitchSkyRow({x:0,y:0})
+ else if(cmd==='skyAdd')layChart({repeats:r.parts[r.id]?.sunDisk?2:1})
+ else if(cmd==='skyMirror'){
+  const {m}=wovenLayout()
+  stitchSkyRow({turn:m.turn>=0?m.turn-180:m.turn+180})
+ }else if(cmd.startsWith('skyDye')){
+  const tint=paperFlowers({})[+cmd.slice(6)].tint
+  const threads=[...rugThreads(r.id,r.parts[r.id]||{})]
+  threads[1]=tint;layChart({threads,chartDye:tint})
+ }else return false
+ chartPanel();return true
 }
 
 // Store cuts in runner coordinates, with a fixed millimetre blade.
@@ -194474,6 +194795,19 @@ function changeFinish(patch){
  if(refit.view==='keyDeck')return padChange(patch)
  const {parts,id}=refit
  const style=parts[id]??={}
+ if(id==='runner'&&!style.chartRows&&skyDesign(id,style,0).kind==='phase'&&
+    ('frame' in patch||'medallion' in patch||'repeats' in patch||'trail' in patch)){
+  patch.chartRows=Array.from({length:3},(_,i)=>skyDesign(id,style,i))
+ }
+ if(patch.emblem&&style.chartRows&&tailorable(id)){
+  const {index,n}=wovenLayout()
+  // Keep a hand-drawn chart visible even after the last stitch panel
+  // has been replaced with a planet in Woven skies.
+  if(!Array.from({length:n},(_,i)=>skyDesign(id,style,i)).some(m=>m.kind==='stitch')){
+   patch.chartRows=[...style.chartRows]
+   patch.chartRows[index]={kind:'stitch',turn:0,scale:78}
+  }
+ }
  if(fieldFrames.has(id)&&patch.pos!=null)patch.pos=clamp(patch.pos,...fieldLimits(id))
  if(id===croftVase&&patch.pos!=null)patch.pos=clamp(patch.pos,...vaseSpan(parts))
  // Freeze the visible recipe on the first edit. Each colour swatch
@@ -195093,7 +195427,7 @@ function refitCommand(el){
  if(refit?.damask)return el.dataset.cmd==='cancel'?leaveActivity():undefined
  const r=refit;if(!r)return
  const {id,parts,past}=r,cmd=el.dataset.cmd
- if(r.wetDrop&&cmd!=='cancel')return
+ if((r.wetDrop||r.skyDrag)&&cmd!=='cancel')return
  if(r.guide==='bind'&&r.bindDrag&&cmd!=='cancel')return
  if(r.guide==='ice'&&r.iceDrag&&cmd!=='cancel')return
  if(r.trim?.tips&&r.trim.drag){
@@ -195604,7 +195938,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),curlPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),icePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),leafPrize(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),bindingPrize(),featherInkPrize(),caseGlazeReward(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),curlPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),icePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),leafPrize(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),bindingPrize(),featherInkPrize(),caseGlazeReward(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),wovenPrize(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -195648,6 +195982,7 @@ function refitCommand(el){
  else if(cmd==='undo'){
   if(!past.length)return
   const step=past.pop()
+  if(step.skyIndex!=null){r.skyIndex=step.skyIndex;r.skyRoom=false}
   if(step.stay)[r.stayView,r.loomSide]=step.stay
   if(step.walk){Object.assign(r,step.walk);lunarWalkEye()}
   if(r.guide==='marble'&&step.cutSide!=null)r.cutSide=step.cutSide
@@ -196370,6 +196705,7 @@ function refitLens(camera){
  if(refit?.view==='washEdit'&&refit.id===washID)return washLens(camera)
  if(refit?.clothPage==='placeRunner')return cutLens(camera)
  if(refit?.clothPage==='shear')return shearLens(camera)
+ if(refit?.clothPage==='skyWeave'&&!refit.skyRoom)return wovenLens(camera)
  if(refit?.clothPage==='underfoot')return underfootLens(camera)
  if(refit?.clothPage==='crewel')return crewelLens(camera)
  if(refit?.clothPage==='sunMat')return sunMatLens(camera)
@@ -258487,6 +258823,7 @@ $('#view').onpointerdown=e=>{
  if(!panel&&shapingQuilt())return pullQuilt(e,'down')
  if(refit?.foldTool)return foldTouch(e,'down')
  if(refit?.clothPage==='placeRunner')return cutTouch(e,'down')
+ if(refit?.clothPage==='skyWeave')return dragChart(e,'down')
  if(refit?.clothPage==='sunMat')return sunTouch(e,'down')
  if(refit?.view==='hillCloth')return fellTouch(e,'down')
  if(refit?.view==='dew')return traceDew(e,'down')
@@ -258664,6 +259001,7 @@ $('#view').onpointerup=e=>{
  if(!panel&&shapingQuilt())return pullQuilt(e,'up')
  if(refit?.foldTool)return foldTouch(e,'up')
  if(refit?.clothPage==='placeRunner')return cutTouch(e,'up')
+ if(refit?.clothPage==='skyWeave')return dragChart(e,'up')
  if(refit?.clothPage==='sunMat')return sunTouch(e,'up')
  if(refit?.view==='hillCloth')return fellTouch(e,'up')
  if(refit?.view==='dew')return traceDew(e,'up')
@@ -258799,6 +259137,7 @@ $('#view').onlostpointercapture=e=>{
  if(!panel&&shapingQuilt())return pullQuilt(e,'lost')
  if(refit?.foldTool)return foldTouch(e,'lost')
  if(refit?.clothPage==='placeRunner')return cutTouch(e,'lost')
+ if(refit?.clothPage==='skyWeave')return dragChart(e,'lost')
  if(refit?.clothPage==='sunMat')return sunTouch(e,'lost')
  if(refit?.view==='hillCloth')return fellTouch(e,'lost')
  if(refit?.view==='dew')return traceDew(e,'lost')
@@ -258909,6 +259248,7 @@ $('#view').onpointermove=e=>{
  if(!panel&&shapingQuilt())return pullQuilt(e,'move')
  if(refit?.foldTool)return foldTouch(e,'move')
  if(refit?.clothPage==='placeRunner')return cutTouch(e,'move')
+ if(refit?.clothPage==='skyWeave')return dragChart(e,'move')
  if(refit?.clothPage==='sunMat')return sunTouch(e,'move')
  if(refit?.view==='hillCloth')return fellTouch(e,'move')
  if(refit?.view==='dew')return traceDew(e,'move')
