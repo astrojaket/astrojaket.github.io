@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "47ef4d5cef285ca61ed963f6940d4fc9d202b78564331f6df47c1416f3fcf6f8",
+    "title": "Welcome bell",
+    "note": "Give each companion a tune of their own. Stand up from the sofa, reach for the brass key by the window and slide it to play a note. Once you save a greeting, the grille plays it when your companion reaches you after a call.",
+    "tip": "Turn on sound and open Missions → Cabin jobs → Welcome bell → Play by hand. Add three to six notes using at least two pitches. Listen, then save for one yarn and one seed. Try Call pet back in the cabin.",
+    "alt": "A gloved hand on the brass key of the window grille with four notes ready to save for Miso.",
+    "date": "2026-12-21",
+    "build": "47ef4d5cef28",
+    "number": 373,
+    "mb": 51.0,
+    "image": "47ef4d5cef28.jpg"
+  },
+  {
     "sha256": "88698b90700f9292243bb9c3c73f269591779a38c5956875d0d8416e929a9ff9",
     "title": "Window chimes",
     "note": "Turn the air grille beside the sofa into a musical instrument. Drag each set of blades to tune it, colour the frame and trim, then record up to eight notes. Choose Use as evening chime to hear your tune when you switch the cabin to evening light.",
