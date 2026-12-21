@@ -4803,6 +4803,13 @@ body:has(#doing.passage) header{display:none}
 #portraitBands{height:17px;gap:0;overflow:hidden;border-radius:5px}
 #portraitBands i{flex:1}
 #portraitHint{display:block;font-size:12px;line-height:1.44;color:#d2e0e8;margin-top:7px}
+
+.leafPolish{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font:600 12px ui-monospace,monospace;color:#dfc295;padding:9px 10px;background:#ffffff08;border-radius:7px}
+#shop.leafBench .refitFoot button{min-width:0;padding-inline:4px}
+#shop.leafBench .refitFoot .primary{flex:1.65}
+#shop.leafBench .refitBody{gap:9px}
+#shop.leafBench .refitNav button{padding-inline:5px}
+#shop.leafBench [data-cmd=mountLeafZoom]{flex:1.32}
 </style></head>
 <body>
 <div id="launch">
@@ -111950,7 +111957,7 @@ function homeProjects(){
   iceJob(),
   ownPlaceJob(),
   softNestJob(),
-  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),pocketJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),frostJob(edit),glazingJob(edit),sequenceJob(),quietEyesJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),receiverJob(edit),sheafJob(edit),osierJob(edit),ridgeJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
+  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),pocketJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),leafFrameJob(edit),frostJob(edit),glazingJob(edit),sequenceJob(),quietEyesJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),receiverJob(edit),sheafJob(edit),osierJob(edit),ridgeJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
   tubeProject(edit),wrapJob(edit),
   paperSlipsJob(edit),
   marquetryJob(edit),
@@ -187012,6 +187019,7 @@ function frameOptics(g,stock,halfX=.955,halfY=.4615,vista=false){
  }
  const u={paneSize:{value:new T.Vector2(width,height)},room:{value:null},finish:{value:new T.Vector4()},hue:{value:new T.Color()}}
  Object.assign(u,{windowScale:{value:new T.Vector2(1,1)},depth:{value:null},travel:{value:new T.Vector3()},range:{value:new T.Vector2()},
+  giltRows:{value:new T.Vector4()},giltSize:{value:new T.Vector4()},giltTone:{value:new T.Color()},
   flowerMask:{value:null},sealPlace:{value:new T.Vector4()},foil:{value:new T.Color()},frost:{value:new T.Vector2()}})
  const layer=cabinShader({
   transparent:true,depthWrite:false,uniforms:u,
@@ -187028,6 +187036,8 @@ function frameOptics(g,stock,halfX=.955,halfY=.4615,vista=false){
   uniform sampler2D room,depth,flowerMask;
   uniform vec3 travel,foil;
   uniform vec2 range,frost,windowScale,paneSize;
+  uniform vec4 giltRows,giltSize;
+  uniform vec3 giltTone;
   uniform vec4 sealPlace;
   uniform vec4 finish;
   uniform vec3 hue;
@@ -187088,6 +187098,43 @@ function frameOptics(g,stock,halfX=.955,halfY=.4615,vista=false){
     light=mix(light,max(vec3(0.),tint),cut);
     amount=mix(amount,1.,cut);
    }
+   if(giltSize.x>0.){
+    // Four mitred strips, viewed through the two glass surfaces.
+    // Work in metres, with a pixel footprint on both cut edges.
+    vec2 face=vec2(1.-coord.x,coord.y);
+    vec2 local=(face-.5)*size;
+    bool acrossBand=gap.y<gap.x;
+    float along=acrossBand?local.x:-local.y;
+    float inset=giltSize.y+.5*giltSize.x;
+    float band=d-inset;
+    float span=acrossBand?size.x:size.y;
+    float pos=clamp(.5+along/(span-2.*inset),0.,1.);
+    float bits=acrossBand?(face.y>.5?giltRows.x:giltRows.z):(face.x>.5?giltRows.y:giltRows.w);
+    float pitch=pos*24.-.5;
+    float start=floor(pitch);
+    float left=mod(floor(bits/exp2(clamp(start,0.,23.))),2.);
+    float right=mod(floor(bits/exp2(clamp(start+1.,0.,23.))),2.);
+    float grain=fract(sin(dot(floor(local*842.),vec2(31.4,17.1)))*2741.92);
+    float polish=mix(left,right,smoothstep(.14,.86,fract(pitch)+.13*(grain-.5)));
+    float px=max(.00012,fwidth(band));
+    float cut=1.-smoothstep(-.52*px,.52*px,abs(band)-.5*giltSize.x);
+    float work=giltSize.z*(1.-smoothstep(.001,.006,px));
+    float hammer=sin(along*342.+cos(band*812.))*cos(band*538.+sin(along*176.));
+    float mark=work*(hammer*.59+(grain-.5)*.55);
+    float slope=band/giltSize.x;
+    float ridge=smoothstep(.27,.49,abs(slope));
+    float offset=mark*(1.-.48*polish)+sign(slope)*ridge;
+    vec2 normalDir=acrossBand?vec2(0.,sign(local.y)):vec2(-sign(local.x),0.);
+    vec3 returnCol=textureLod(room,hit+normalDir*offset*.082,mix(4.8,1.25,polish)).rgb;
+    float streak=dot(normalize(sight),vec3(.8,1.8,2.7))+.19*offset;
+    float flash=pow(max(0.,cos(streak*4.)),18.);
+    vec3 leaf=giltTone*(.18+.095*mark+.29*polish+.09*ridge+(.15+1.4*polish)*returnCol+
+     flash*(.09+.6*polish));
+    // A narrow cut catches the light on the polished edge.
+    leaf+=giltTone*.22*ridge*(.5+.5*sign(band))*(1.+polish);
+    light=mix(light,leaf*(1.-front)+front*a,cut);
+    amount=mix(amount,1.,cut);
+   }
    gl_FragColor=vec4(light/max(amount,.001),min(.99,amount));
   }`
  })
@@ -187102,6 +187149,7 @@ function dressGlazing(b,plan){
  const s=b.glass
  s.enabled=plan.glazed
  dressFrost(s,plan.etch)
+ leafFinish(s.u,plan.leaf)
  s.u.hue.value.set(plan.seal)
  s.gasket.color.copy(s.u.hue.value)
  s.u.finish.value.set(plan.coating*.01,plan.diffusion*.052,plan.thickness*.001,0)
@@ -187135,8 +187183,12 @@ function reflectPicture(){
   s.lens.equals(cabinEye.projectionMatrix)&&Math.abs(s.gaze.dot(cabinEye.quaternion))>Math.cos(.024)&&
   sideStep+Math.abs(prior/d-1)*(Math.abs(p.z-c.z)+.96)<(padding?.238:.185)&&
   Math.abs(s.p.y-p.y)+Math.abs(prior/d-1)*(Math.abs(p.y-c.y)+.47)<.054)
+ // When both stationary mirrors come due on the same frame, carry the
+ // smaller one briefly. Any lens, pose or edit change still wins.
+ const stagger=portPainted&&cropped&&move<.000001&&!s.carried
  if(s.target&&fits&&s.night===night&&s.centre.distanceToSquared(c)<.0000001&&
-    now-s.last<(move<.000001?460:padding?216:112)&&move<(padding?.055:.013)&&(!inspect?.optics||move<.0000001)){
+    now-s.last<(move<.000001?(stagger?610:460):padding?216:112)&&move<(padding?.055:.013)&&(!inspect?.optics||move<.0000001)){
+  if(stagger&&now-s.last>=460)s.carried=true
   const zoom=prior/d-1
   u.travel.value.set(side*(p.z-s.p.z+(p.z-c.z)*zoom)/width,
    (s.p.y-p.y+(c.y-p.y)*zoom)/height,zoom)
@@ -187214,7 +187266,7 @@ function reflectPicture(){
   renderer.setRenderTarget(original);renderer.shadowMap.autoUpdate=auto
   if(dress)showSurveyKit(false)
  }
- s.night=night;s.p.copy(p);s.centre.copy(c);s.last=now
+ s.carried=false;s.night=night;s.p.copy(p);s.centre.copy(c);s.last=now
  return pane
 }
 
@@ -187739,6 +187791,147 @@ function arrangeFlora(){
  render()
 }
 
+// Metal leaf on the inner face of the gallery glass. Keep each polished
+// interval in pane coordinates, so reframing a print never stretches it.
+const leafEdges=['Top','Right','Bottom','Left']
+function leafFrameJob(edit){
+ const away=save.interiors?.gallery?.away
+ return {id:'leafFrame',name:'A glint of gold',place:'Observation wall · Picture glass',prize:'1 dye · 1 flax',
+  path:'M2 5H16V19H2ZM5 8H13V16H5ZM18 2V9M14.5 5.5H21.5M19 13L21 15L15 21H13V19Z',
+  text:'Lay a band of metal leaf inside the picture glass above the sofa. Polish at least three quarters of each edge, then save the design.',
+  tip:away?'Restore the landscape frame first.':'Draw along the border with your finger or mouse. Polish next finishes one edge. Try a different metal colour under the evening lights.',
+  actions:[[away?'Frame finish':'Lay leaf',edit('gallery',away?null:'mountLeaf')]]}
+}
+function leafCounts(v){
+ return v.rows.map(r=>r.toString(2).split('1').length-1)
+}
+function leafPrize(){
+ const f=save.interiors?.gallery,m=f?.mount
+ if(!m?.leaf||f.away||!m.glazed||life.jobs.includes('leafFrame')||Math.min(...leafCounts(m.leaf))<18)return ''
+ life.jobs.push('leafFrame');save.loom.dye++;save.loom.flax++
+ return 'A glint of gold · +1 dye and flax'
+}
+function leafFinish(u,v){
+ u.giltSize.value.set(v?.width*.001||0,(v?.inset||0)*.001,(v?.texture||0)*.01,0)
+ if(!v)return
+ u.giltTone.value.set(v.colour)
+ u.giltRows.value.fromArray(v.rows)
+}
+function giltLens(camera){
+ const {left,top}=$('#shop').getBoundingClientRect(),mobile=innerWidth<=700
+ const w=Math.max(150,mobile?innerWidth:left),h=Math.max(130,(mobile?top:innerHeight)-99)
+ const centre=activeMount().g.getWorldPosition(V())
+ const corner=refit.mount.corner||0
+ const span=corner?Math.max(.58/w,.37/h):Math.max(2.19/w,1.176/h)
+ const x=corner?((corner===1||corner===4)?-.808:.808):0
+ const y=corner?(corner<=2?.392:-.392):0
+ camera.fov=360/pi*Math.atan(innerHeight*.5*span/1.49)
+ camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)*.5+x/span,
+  (innerHeight-h)*.5-99-(centre.y+y-1.61)/span,innerWidth,innerHeight)
+}
+function leafSet(){
+ updateMount(p=>{
+  p.glazed=true
+  p.leaf??={colour:'#e7b568',width:18,inset:27,texture:56,rows:[0,0,0,0]}
+ })
+}
+function leafProgress(v){
+ const count=leafCounts(v)
+ for(let i=0;i<4;i++){
+  const el=$('#leaf'+i)
+  el.textContent=leafEdges[i]+' '+Math.round(100*count[i]/24)+'%'
+  el.style.color=count[i]>=18?'#97e6cb':''
+ }
+ $('#leafNext').disabled=count.every(n=>n===24)
+ $('#leafClear').disabled=!count.some(Boolean)
+ $('#undoFinish').disabled=!refit.past.length
+ $('#fitNote').textContent=Math.min(...count)>=18?
+   life.jobs.includes('leafFrame')?'Your finish is ready.':'Save to collect 1 dye and flax.':
+   'Rub along the border. Polish at least 75% on each edge.'
+}
+function polishLeaf(i,start,end,stroke){
+ const plan=refit.parts.gallery?.mount,v=plan?.leaf
+ if(!v||!plan.glazed)return
+ let bits=v.rows[i]
+ for(let j=Math.max(0,start);j<=Math.min(end,23);j++)bits|=1<<j
+ if(bits===v.rows[i])return
+ if(!stroke.began){recordFinish();stroke.began=true}
+ v.rows[i]=bits
+ leafFinish(wallGlazing.u,v)
+ leafProgress(v)
+}
+function leafDrag(e,phase,m){
+ const plan=refit.parts.gallery?.mount,v=plan?.leaf
+ if(!v||!plan.glazed||!e.isPrimary)return
+ if(phase==='down'){
+  if(e.button!==0)return
+  e.target.setPointerCapture(e.pointerId)
+  m.drag={id:e.pointerId}
+ }
+ const q=m.drag
+ if(!q||q.id!==e.pointerId)return
+ const pane=wallGlazing.pane
+ aimRefit(e)
+ const centre=pane.localToWorld(V(0,0,.0475))
+ const hit=picker.ray.intersectPlane(new T.Plane(V(1,0,0),-centre.x),V())
+ if(!hit)return
+ const x=hit.z-centre.z,y=hit.y-centre.y
+ const a=wallGlazing.width*.5,b=wallGlazing.height*.5
+ const edge=[b-y,a-x,b+y,a+x],d=Math.min(...edge),i=edge.indexOf(d)
+ const r=(v.inset+v.width*.5)*.001
+ const pad=v.width*.0005+Math.max(.026,26*2*Math.tan(cabinEye.fov*pi/360)*1.49/innerHeight)
+ if(Math.abs(d-r)>pad){q.edge=null;return}
+ const t=i%2?.5-y/(2*(b-r)):.5+x/(2*(a-r))
+ const j=clamp(Math.floor(t*24),0,23),last=q.edge===i?q.cell:j
+ polishLeaf(i,Math.min(j,last)-1,Math.max(j,last)+1,q)
+ q.edge=i;q.cell=j
+}
+function giltPanel(plan){
+ const m=refit.mount,v=plan.glazed&&plan.leaf
+ const btn=(k,name,attr='')=>button('refit',name,'sub','data-cmd="'+k+'" '+attr)
+ const on=value=>'aria-pressed="'+!!value+'"'
+ const corner=m.corner||0
+ const y=$('.leafBench .refitBody')?.scrollTop||0
+ card('Metal leaf',
+  '<div class="refitNav">'+btn('day','Daylight',on(!cabinEvening()))+btn('evening','Lamplight',on(cabinEvening()))+
+   btn('mountLeafZoom',corner?'Whole frame':'Inspect corner')+'</div>'+
+  '<div class="refitBody">'+(v?
+   (corner?'<div class="refitNav">'+btn('mountLeafTurn','Next corner')+'</div>':'')+
+   '<div class="leafPolish"><span id="leaf0"></span><span id="leaf1"></span><span id="leaf2"></span><span id="leaf3"></span></div>'+
+   '<small id="fitNote" role="status"></small><div class="refitNav"><button id="leafNext" class="sub">Polish next</button><button id="leafClear" class="sub">Brush back</button></div>'+
+   '<label class="finishLine">Metal colour<input type="color" id="leafTone" value="'+esc(v.colour)+'"></label>'+
+   finishDial('width','Band width',5,38,1,v.width,1,' mm')+finishDial('inset','Inset',14,68,1,v.inset,1,' mm')+
+   finishDial('texture','Hammer marks',0,100,1,v.texture,1,'%')+
+   '<div class="refitNav">'+btn('mountLeafOff','Remove leaf')+'</div>':
+   '<small>Fit the leaf inside the glass to begin.</small><div class="refitNav">'+btn('mountLeaf','Lay leaf')+'</div>')+'</div>'+
+  '<div class="refitFoot">'+btn('mountBackGlass','Glass')+btn('undo','Undo','id="undoFinish" '+(refit.past.length?'':'disabled'))+
+   btn('cancel','Cancel')+button('refit','Save design'+oilCost(refit.parts),'primary','data-cmd="save"')+'</div>',
+  'bespoke printBench glassBench leafBench')
+ if(!v)return
+ leafProgress(v)
+ $('#leafNext').onclick=()=>{
+  const marks=leafCounts(v),i=marks.indexOf(Math.min(...marks))
+  polishLeaf(i,0,23,{})
+ }
+ $('#leafClear').onclick=()=>{
+  recordFinish()
+  v.rows=[0,0,0,0];leafFinish(wallGlazing.u,v);leafProgress(v)
+ }
+ for(const el of home.querySelectorAll('.leafBench input')){
+  let first=true
+  el.oninput=()=>{
+   if(first)recordFinish()
+   first=false
+   if(el.id==='leafTone')v.colour=el.value
+   else{v[el.dataset.prop]=+el.value;el.previousElementSibling.value=el.value+el.dataset.unit}
+   leafFinish(wallGlazing.u,v)
+   $('#undoFinish').disabled=false
+  }
+  el.onchange=el.onblur=()=>first=true
+ }
+ $('.leafBench .refitBody').scrollTop=y
+}
+
 // The capture stays in the album. A mount stores references and framing
 // instructions only. Slot one keeps the original single-print save key.
 const frameSites={gallery:'gallery','bedroom:portrait':'suiteFrame','lounge:vista':'fireVista'}
@@ -187755,7 +187948,7 @@ function picturePlan(v={},site){
    liner:clamp(s.liner??0,0,36),tint:s.tint??'#e6d9c2',cloth:s.cloth??-1}
  })
  if(linked)spreadLayout({panes})
- return {count,panes,...(site==='gallery'&&m.slips?{slips:m.slips}:{}),...(site===vistaID?{linked,alternate:m.alternate,...vistaTrim(m),recordSlot:m.recordSlot??-1,plateColour:m.plateColour??'#243436'}:{}),...(m.etch?{etch:m.etch}:{}),glazed:m.glazed??true,coating:m.coating??53,diffusion:m.diffusion??16,thickness:m.thickness??3,seal:m.seal??'#443b34',edge:m.edge??68,gap:m.gap??42,caption:m.caption||'',
+ return {count,panes,...(site==='gallery'&&m.slips?{slips:m.slips}:{}),...(site===vistaID?{linked,alternate:m.alternate,...vistaTrim(m),recordSlot:m.recordSlot??-1,plateColour:m.plateColour??'#243436'}:{}),...(m.etch?{etch:m.etch}:{}),...(m.leaf?{leaf:m.leaf}:{}),glazed:m.glazed??true,coating:m.coating??53,diffusion:m.diffusion??16,thickness:m.thickness??3,seal:m.seal??'#443b34',edge:m.edge??68,gap:m.gap??42,caption:m.caption||'',
   card:m.card??'#c2b9aa',line:m.line??'#c4a475'}
 }
 // A continuous mitred section with a chamfer, raised fillet and recessed
@@ -187972,7 +188165,7 @@ function inspectMount(){
  if(!b||!panel)return
  if(refit.mount.closeSlip)return slipEye(b)
  if(refit.mount.join)return vistaMitreEye(refit.mount.flip)
- if(refit.mount.frost){
+ if(refit.mount.frost||refit.mount.leaf){
   const c=b.g.getWorldPosition(V())
   const n=b.g.getWorldDirection(V())
   return standAt(c.x+n.x*(.0475+1.49),1.61,c.z,Math.sign(n.x)*pi/2,0)
@@ -188238,6 +188431,7 @@ function glazingPanel(plan){
   '<div class="refitBody"><div class="refitNav">'+cmd('day','Daylight',pressed(!cabinEvening()))+cmd('evening','Lamplight',pressed(cabinEvening()))+'</div>'+
   finishDial('viewAngle','View angle',-60,60,1,edit.angle??0,1,'°')+
   (visible?'<div class="tiny">'+(edit.split?'Left · untreated &nbsp; Right · yours':'Glass finish')+'</div>'+
+   (lounge?'':'<div class="refitNav">'+cmd('mountLeaf','Metal leaf')+'</div>')+
    range('coating','Glare reduction')+range('diffusion','Softness')+range('thickness','Thickness',2,5,' mm')+
    '<div class="mountTints"><label>Edge seal<input type="color" id="sealColour" value="'+esc(plan.seal)+'"></label></div>':
    '<small>Exposed paper. Your settings stay with the frame when you remove the glass.</small>')+
@@ -188284,6 +188478,7 @@ function mountPanel(){
  const plan=picturePlan(parts[id],id),{count,panes}=plan
  if(edit.bath)return paperSlipPanel(plan)
  if(edit.join)return vistaCorner(plan)
+ if(edit.leaf)return giltPanel(plan)
  if(edit.frost)return frostPanel(plan)
  if(edit.optics)return glazingPanel(plan)
  edit.slot=Math.min(edit.slot,count-1)
@@ -188377,7 +188572,14 @@ function mountPanel(){
 }
 function mountCommand(cmd,el){
  const i=+el.dataset.i
- if(cmd==='mountSpread'||cmd==='mountSeparate'){
+ if(cmd==='mountLeaf'){
+  if(!refit.mount)displayPhoto()
+  refit.mount={slot:0,optics:true,leaf:true}
+  if(!refit.parts.gallery?.mount?.glazed||!refit.parts.gallery.mount.leaf)leafSet()
+ }else if(cmd==='mountLeafZoom')refit.mount.corner=refit.mount.corner?0:1
+ else if(cmd==='mountLeafTurn')refit.mount.corner=refit.mount.corner%4+1
+ else if(cmd==='mountLeafOff')updateMount(p=>{delete p.leaf})
+ else if(cmd==='mountSpread'||cmd==='mountSeparate'){
   if(!refit.mount){displayPhoto();refit.mount={slot:0}}
   switchSpread(cmd==='mountSpread')
  }else if(cmd==='mountJoin'){
@@ -188459,6 +188661,7 @@ function mountCommand(cmd,el){
 function dragPrint(e,phase){
  const m=refit.mount
  if(phase==='end'){m.drag=null;return}
+ if(m.leaf)return leafDrag(e,phase,m)
  if(m.frost)return dragFrost(e,phase,m)
  if(m.optics||m.plate||m.join)return
  const b=activeMount()
@@ -194174,7 +194377,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),leafPrize(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -194827,6 +195030,7 @@ function refitLens(camera){
  if(emberVisit())return emberLens(camera,gesture)
  if(bathEdit)return bathLens(camera)
  if(memoryRailEdit)return memoryRailEdit.lens(camera)
+ if(refit?.mount?.leaf&&$('#shop'))return giltLens(camera)
  if(refit?.mount?.frost&&$('#shop'))return frostLens(camera)
  if(refit?.id===vistaID&&!refit.mount&&refit.view==='woodDetail'&&$('#shop'))return vistaLens(camera)
  if(refit?.id===vistaID&&(refit.mount?.plate||refit.mount?.optics||refit.mount?.join)&&$('#shop'))return vistaLens(camera)
@@ -216403,7 +216607,9 @@ function paneGlass(root,x,y,z,w,h,id){
     float distant=smoothstep(1.25,2.19,abs(ray.z));
     if(frit.y>0.){
      float scale=float(textureSize(image,0).x)/448.;
-     float lod=mix(.22,1.36+log2(scale),distant);
+     // The fine target is wider in proportion to its height.
+     // Limit the blur to the short axis of the reflection texel.
+     float lod=mix(.22,1.36+min(log2(scale),1.16),distant);
      room=textureLod(image,p,lod).rgb*.86+textureLod(image,p-offset,lod+.72).rgb*.14;
     }else{
      // Use the pane footprint even on a depth discontinuity.
@@ -216412,8 +216618,18 @@ function paneGlass(root,x,y,z,w,h,id){
      // The silver sits on the cabin face. The weaker second return
      // travels through the glass twice and falls away under the film.
      float footprint=mix(1.275,.89,silvering);
+     // A near eye can magnify an individual reflection texel over
+     // several pixels. Integrate the moving highlights on both faces
+     // of the clear pane. Leave the exterior and silver film sharp.
+     vec2 res=vec2(textureSize(image,0));
+     float span=max(length(dx*res),length(dy*res));
+     float support=mix(2.92,2.13,smoothstep(360.,504.,res.x));
+     float resolve=flip*(1.-silvering)*(1.-smoothstep(504.,864.,res.x));
+     float base=resolve*support/max(span,.001);
+     float rear=max(2.144,1.32*base);
+     footprint=max(footprint,base);
      room=mix(textureGrad(image,p,dx*footprint,dy*footprint).rgb,
-      textureGrad(image,p-offset,dx*2.144,dy*2.144).rgb,.14*(1.-silvering));
+      textureGrad(image,p-offset,dx*rear,dy*rear).rgb,.14*(1.-silvering));
     }
     float edge=smoothstep(.43,.51,max(abs(st.x-.5),abs(st.y-.5)));
     // At grazing incidence even coated panes still catch the rim lights.
@@ -216932,6 +217148,13 @@ function doorScreen(hidden,screened){
 function walkDepth(shadow){
  return shadow.radius>0||!!behindStop
 }
+// Let nearby opaque surfaces fill depth before shading the walls and
+// floors behind them. Preserve authored order and material tie breaks.
+// Transparent glass, hair and blended highlights keep Three's own sort.
+function deckDepthOrder(a,b){
+ return a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||
+  a.z-b.z||a.material.id-b.material.id||a.id-b.id
+}
 function drawFittings(cam,hidden,screened,target=reflected){
  if(!deck.matrixWorldAutoUpdate&&cam!==cabinEye&&cam!==reflectionEye)explorer.root.updateMatrixWorld(true)
  const direct=renderer.renderBufferDirect
@@ -217006,8 +217229,10 @@ function drawFittings(cam,hidden,screened,target=reflected){
   return direct.call(this,c,s,g,m,o,group)
  }
  if(early)cam.screenedByDoor=early
+ renderer.setOpaqueSort(deckDepthOrder)
  try{renderer.render(deck,cam)}
  finally{
+  renderer.setOpaqueSort(null)
   if(early)cam.screenedByDoor=previous
   renderer.renderBufferDirect=direct
   renderer.setRenderTarget=setTarget
@@ -217411,7 +217636,7 @@ async function prepareDeckPrograms(firstPaint){
 // further across the glass than a forward stride. Keep the room and
 // its depth together, then draw the moving subjects at this step's
 // virtual eye. The room is always sampled from its original capture.
-let splitPort=false,walkingMirror,restingGlass=false,lastSubject=-Infinity
+let splitPort=false,walkingMirror,restingGlass=false,lastSubject=-Infinity,portPainted=false
 // The virtual lens always faces the glass. If the whole aperture
 // (including the border used for parallax) was inside the sight cone,
 // turning the head cannot expose an uncaptured part of the room.
@@ -217628,6 +217853,7 @@ function portraitBounds(uv,sx,sy,w,h,d,side){
  return {left,right,bottom,top}
 }
 function reflectPort(){
+ portPainted=false
  const p=cabinEye.position
  tendWing()
  tendBayFinishes()
@@ -217681,7 +217907,12 @@ function reflectPort(){
   }
   reflected=commandGlass
   film.paneScale.value=8/9
- }else reflected=close?(nearGlass??=paneTarget(1280,448)):wideGlass
+ }else{
+  // Reuse the fine berth target while a weak coating exposes thin
+  // reflections at a distance. Keep the normal stride thresholds.
+  const clear=i&&!across&&film.frit.value.y>0&&!silver&&film.coating.value<.28
+  reflected=close||clear?(nearGlass??=paneTarget(1280,448)):wideGlass
+ }
  const walking=(!gesture||gesture.kind==='roomWalk')&&!finder&&(!refit||refit.walkPreview)&&!draft&&!brushing&&!sillRig
  // Keep the long walking approach on the single-image warp. Once the
  // eye settles, the wearer and cat can move against the same room.
@@ -217689,7 +217920,9 @@ function reflectPort(){
  const q=across?V(2*c.x-p.x,p.y,p.z):V(p.x,p.y,2*c.z-p.z)
  const lateralStep=Math.abs(q.x-cam.position.x),advance=Math.abs(q.z-cam.position.z)
  const crossing=lateralStep>.5*advance||splitPort&&!restingGlass&&advance<.01
- const separate=!!(!id&&!mirror&&film.coating.value>=.42&&quality!==2&&walking&&freeView()&&
+ // Even clear glass can hold the room at a stationary eye. Keep the
+ // full moving reflection on uncoated glass when parallax is visible.
+ const steadyPane=!!(!id&&!mirror&&quality!==2&&walking&&freeView()&&
   !cabinEye.view?.enabled&&roomCover.shadow.map)
  // The first step can coincide with resizing the walking target.
  // Keep the settled room through that step if the entire shift fits
@@ -217697,6 +217930,7 @@ function reflectPort(){
  // drawing moving subjects at the new pose without any lag.
  // The farthest depth travels only 1 - near/far of the shift at
  // infinity. Use the same bound as the depth correction in the shader.
+ const separate=steadyPane&&film.coating.value>=.42
  const edgeMotion=fullPort?1-(cam.near-.016)/cam.far:1
  const withinPane=advance<(fullPort?.084:.061)*d&&
     (lateralStep+advance*(Math.abs(q.x)+2.48)/d)*edgeMotion<.245&&
@@ -217709,7 +217943,7 @@ function reflectPort(){
   lastSubject=t
   return
  }
- const settled=separate&&d>2.4&&explorer.pace<=.095&&lastPane===pane&&
+ const settled=steadyPane&&d>2.4&&explorer.pace<=.095&&lastPane===pane&&
   Number.isFinite(lastGlint)&&cam.position.distanceToSquared(q)<.000025&&
   (restingGlass||t-lastGlint>=(quality===0?260:184))
  const live=settled||!!(separate&&explorer.gait&&explorer.pace>.095&&
@@ -217823,7 +218057,7 @@ function reflectPort(){
    if(finder?.self&&id==='kitchen')lensCapture(explorer.kit,finder.self)
   }
   if(roomCover.shadow.map)renderer.shadowMap.autoUpdate=false
-  collectGlass(cam,across,patch,live||!mirror&&quality!==2&&(!id||!across&&d>4.2)&&!silver&&d>2.4&&walking)
+  collectGlass(cam,across,patch,!mirror&&quality!==2&&(!id||!across&&d>4.2)&&!silver&&d>2.4&&walking)
   renderer.setRenderTarget(reflected);renderer.setClearColor(0,0);renderer.clear()
   drawFittings(cam)
   if(silver){
@@ -217861,6 +218095,7 @@ function reflectPort(){
   body.visible=visible;blind.visible=open
  }
  if(live){walkReflection(pane,q,c,d,reach);lastSubject=t}
+ portPainted=true
  lastPane=pane;lastGlint=t
  lastGlassLens.copy(cabinEye.projectionMatrix);lastGlassGaze.copy(cabinEye.quaternion)
  pane.material.uniforms.weight.value=pane===panes.get('')?(cabinEvening()?1.08:.81):(cabinEvening()?1.05:.57)*(1.-.92*pane.material.uniforms.coating.value)
