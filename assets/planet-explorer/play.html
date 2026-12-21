@@ -218757,7 +218757,7 @@ function passageSight(p){
 // Distances are measured in local units. Direct views also need a tight
 // bound on turning normals for the wood grain and highlights.
 const distantIndices=new WeakMap(),detailScales=new WeakMap()
-function fittingIndices(g,coarse){
+function fittingIndices(g,coarse,gallery){
  const {position:p,normal}=g.attributes,a=g.index.array,v=p.array
  const n=normal?.array,out=new a.constructor(a.length)
  let used=0
@@ -218783,6 +218783,30 @@ function fittingIndices(g,coarse){
    if(i<length-1)list.push(i)
   }
   list.push(length-1)
+  if(gallery&&list.length>2){
+   // Combine pairs of the existing spans. Reuse their exact endpoints
+   // so stepping across the distance threshold only removes samples.
+   let kept=1
+   for(let i=1;i<list.length-1;i++){
+    const start=list[i-1],span=list[i+1]-start
+    let merge=true
+    test:for(let j=0,k=3*(base+start*stride);j<count;j++,k+=3*cross){
+     const b=k+step*span
+     for(let t=1;t<span;t++){
+      const m=k+step*t,u=t/span,s=1-u
+      const x=s*v[k]+u*v[b]-v[m],y=s*v[k+1]+u*v[b+1]-v[m+1],z=s*v[k+2]+u*v[b+2]-v[m+2]
+      if(x*x+y*y+z*z>.0012**2||n&&
+       (n[m]*(s*n[k]+u*n[b])+n[m+1]*(s*n[k+1]+u*n[b+1])+n[m+2]*(s*n[k+2]+u*n[b+2])<.91)){
+       merge=false;break test
+      }
+     }
+    }
+    if(merge)i++
+    if(i<list.length-1)list[kept++]=list[i]
+   }
+   list[kept++]=length-1
+   list.length=kept
+  }
   return list
  }
  // Recognise complete, consistently wound rectangular patches. Other
@@ -219052,26 +219076,8 @@ function drawFittings(cam,hidden,screened,target=reflected){
    return setTarget.apply(this,arguments)
   }
  }
- renderer.renderBufferDirect=function(c,s,g,m,o,group){
-  const light=cacheLamp&&c===lamp.camera?lamp:cache&&c===shadow.camera?shadow:null
-  if(light&&renderer.getRenderTarget()===light.map){
-   pending=light
-   if(light===lamp&&outsideCone(light,o,g,m))return
-   if((light===lamp?taskPlate:daylightPlate).collect(o,g,m,group))return
-   return direct.call(this,c,s,g,m,o,group)
-  }
-  if(c===cam&&(!early||!ordinaryFitting(o))&&(hidden?.(o)||screened?.(o)))return
+ function levelFor(g,o,m,group){
   const idx=g.index,p=g.attributes.position
-  if(c===cam&&m.coatSample){
-   const locks=!!g.attributes.radius
-   const zone=locks?7:Math.floor(g.attributes.follicle.getW(0))
-   const count=zone===5||zone===7?m.coatSample.value.y:m.coatSample.value.x
-   if(count<=8){
-    g.index=coatIndices(g,count,locks)
-    try{return direct.call(this,c,s,g,m,o,group)}
-    finally{g.index=idx}
-   }
-  }
   const multi=o.isInstancedMesh
   if(idx&&idx.count>=(multi?72:960)&&idx.count%6===0&&!group&&o.isMesh&&!o.isSkinnedMesh&&
      !o.morphTargetInfluences&&g.drawRange.start===0&&g.drawRange.count===Infinity&&!m.wireframe&&
@@ -219085,22 +219091,47 @@ function drawFittings(cam,hidden,screened,target=reflected){
    // Protect the entire interaction envelope, magnifiers and actors.
    if(distance>Math.max(1.7,.00265*scale*focal)&&!reflectedActor(o)){
     const coarse=soft&&distance>.006*scale*focal
-    const key=coarse?'pane':'surface'
+    // Only simplify dense fittings in the main view. A 1.2 mm
+    // deviation on either axis projects to at most 1/4 px at centre.
+    const far=cam===cabinEye&&p.count>=1500&&distance>Math.max(2.5,.0048*scale*focal)
+    const key=far?'gallery':coarse?'pane':'surface'
     let reduced=distantIndices.get(g)
     if(!reduced){
      reduced={index:idx,p,ver:p.version,iv:idx.version}
      distantIndices.set(g,reduced)
     }
     if(reduced.p===p&&p.version===reduced.ver&&idx===reduced.index&&idx.version===reduced.iv){
-     if(reduced[key]===undefined)reduced[key]=fittingIndices(g,coarse)
-     const level=reduced[key]
-     if(level){
-      g.index=level
-      try{return direct.call(this,c,s,g,m,o,group)}
-      finally{g.index=idx}
-     }
+     if(reduced[key]===undefined)reduced[key]=fittingIndices(g,coarse,far)
+     return reduced[key]
     }
    }
+  }
+ }
+ renderer.renderBufferDirect=function(c,s,g,m,o,group){
+  const light=cacheLamp&&c===lamp.camera?lamp:cache&&c===shadow.camera?shadow:null
+  if(light&&renderer.getRenderTarget()===light.map){
+   pending=light
+   if(light===lamp&&outsideCone(light,o,g,m))return
+   if((light===lamp?taskPlate:daylightPlate).collect(o,g,m,group))return
+   return direct.call(this,c,s,g,m,o,group)
+  }
+  if(c===cam&&(!early||!ordinaryFitting(o))&&(hidden?.(o)||screened?.(o)))return
+  const idx=g.index
+  if(c===cam&&m.coatSample){
+   const locks=!!g.attributes.radius
+   const zone=locks?7:Math.floor(g.attributes.follicle.getW(0))
+   const count=zone===5||zone===7?m.coatSample.value.y:m.coatSample.value.x
+   if(count<=8){
+    g.index=coatIndices(g,count,locks)
+    try{return direct.call(this,c,s,g,m,o,group)}
+    finally{g.index=idx}
+   }
+  }
+  const level=levelFor(g,o,m,group)
+  if(level){
+   g.index=level
+   try{return direct.call(this,c,s,g,m,o,group)}
+   finally{g.index=idx}
   }
   return direct.call(this,c,s,g,m,o,group)
  }
