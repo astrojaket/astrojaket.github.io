@@ -87663,7 +87663,7 @@ function coatMaterial(fur,mark,k){
     // Transport normals through the inverse transpose of this shear.
     vec3 bend=vec3(0.);
     #ifdef TABBY
-     if(zone==5. && poseWeights.w>0.){
+     if(zone==5. && dot(neckShift,neckShift)>.000000001){
       vec3 grade=vec3(0.,-2.06,-3.22);
       float u=clamp(.082+dot(groom,grade),0.,1.);
       bend=neckShift*(u*u*(3.-2.*u));
@@ -88866,6 +88866,20 @@ function coatMaterial(fur,mark,k){
     shaft=mix(shaft,vec2(strand*.79+.18*x,strand-.14*y),peri*.74);
     // Shorter locks at the bridge break across the orbital folds.
     shaft.y=mix(shaft.y,.58*x-.43*z+.22*y,peri);
+    // Short buff hairs under the orbit and the taper of the outer
+    // corner. Displace across individual locks to lose a hard paint edge.
+    float tuft=.00096*sin(673.*x+285.*z+.78*cos(922.*y))+.00047*cos(1206.*z-356.*y);
+    float rim=length((eye+vec2(.001,tuft))*vec2(.75,1.));
+    float brow=exp2(-pow(abs(rim-.021)/.006,2.))*smoothstep(.001,.021,eye.y);
+    float buff=exp2(-pow(abs(rim-.0185)/.0055,2.))*(1.-smoothstep(-.012,.002,eye.y));
+    float taper=smoothstep(.061,.079,x)*(1.-smoothstep(.085,.11,x));
+    float outer=abs(eye.y-.011-.34*(x-.074)+tuft);
+    float kohl=taper*(1.-smoothstep(.001,.006,outer));
+    diffuseColor.rgb*=1.+peri*(vec3(.32,.37,.33)*buff+vec3(.14,.14,.1)*brow-.49*kohl);
+    float cheekbone=smoothstep(.053,.102,x)*(1.-smoothstep(.059,.115,z));
+    float sweep=y-.12*z+.005*cos(x*56.)+.018*sin(z*13.);
+    shaft=mix(shaft,vec2(sweep+.24*x,.8*sweep-.15*x),cheekbone*.73);
+    
     }
    #endif
    // Curl undercoat and guard hairs in the same locks. The larger
@@ -91414,13 +91428,17 @@ function animal(root,fur,mark,k){
    fur.weltWidth.value=-.032
    fur.toCollar.copy(fur.scarf.matrixWorld).invert()
   }
-  if(!k&&brace){
+  if(!k&&!brace&&!fur.followWeight)fur.neckShift.setScalar(0)
+  if(!k&&(brace||fur.followWeight)){
    // The last section of the skull loft forms the top of the neck.
    // Hold its base over the sternum while the jaw swivels freely.
    // Express the correction in local metres for the coat and skin.
    far.set(0,-.098,-.153).multiply(head.scale).applyQuaternion(head.quaternion)
    near.set(-head.position.x*.45,-.091,-.126).sub(far)
-   near.multiplyScalar(.84*brace).clampLength(0,.117)
+   // Retain some extension in the free stance. Keep the lower nape
+   // above the shoulder line as the cat follows a standing visitor.
+   if(brace)near.multiplyScalar(.84*brace).clampLength(0,.117)
+   else near.multiplyScalar(.51*fur.followWeight).clampLength(0,.052)
    fur.neckShift.copy(near).applyQuaternion(neckInverse.copy(head.quaternion).invert()).divide(head.scale)
   }
   if(!k&&rest+brace>0){
@@ -92343,8 +92361,121 @@ function canExchangeBlink(){
   w.state==='seat'&&!w.quilt&&w.bed==null&&!w.pouf&&!w.bunk&&!w.route&&!w.goal&&w.wait>.85&&w.kneadAt==null&&
   !$('#shop')&&Math.abs(cabinEye.position.x)<3&&cabinEye.position.distanceToSquared(petModels[0].root.position)<18
 }
+
+// A call ends at the cat's own stopping place. Wait for the last
+// support pair to land before beginning the exchange. No camera lock.
+function quietEyesJob(){
+ const p=save.pets[0]
+ return {id:'quietEyes',name:'Quiet eyes',place:'Companions · Cat',prize:'1 flax + daily heart',
+  path:'M2 12Q12 0 22 12Q12 24 2 12ZM6 12Q12 17 18 12',
+  text:'Call '+esc(p.name)+' over. When the ears settle and the eyes soften, blink back.',
+  tip:save.pet?'Choose '+esc(p.name)+' as your companion first.':'Watch for Blink back after the last step. Tap it or press B. Stay close until the eyes reopen.',
+  actions:save.pet?[['Companions',()=>backHome('pets')]]:[['Call for a blink',()=>backHome('call')]]}
+}
+function startQuietEyes(w){
+ const p=companion(),style=helloStyle(p)
+ w.eyeVisit={age:0,reply:null,tempo:.8+.004*callTempo(p),lean:style.angle*pi/180,interest:.48+.005*style.follow}
+ w.wait=Math.max(w.wait,7.1)
+}
+function canMeetEyes(w){
+ return !save.pet&&w===walker&&w.state==='walk'&&w.wait>0&&!w.goal&&!w.route&&!w.eating&&!w.atStation&&!w.carry&&
+  mode==='cabin'&&!gesture&&!finder&&!staging&&!petTrial&&!resting&&!panel&&!refit&&!scopeView&&
+  Math.hypot(cabinEye.position.x-w.x,cabinEye.position.z-w.z)<2.85
+}
+function eyeInvitation(){
+ const h=walker?.eyeVisit
+ return h&&canMeetEyes(walker)&&!walker.greetTurn&&h.age>.08&&(h.reply!=null?!h.complete:h.age<=6)&&$('#location')?h:null
+}
+function answerEyes(h){
+ if(h.reply!=null||h.age<.8||h.age>6)return
+ h.reply=h.age
+ walker.wait=Math.max(walker.wait,2.65)
+}
+function finishEyes(h){
+ const p=companion(),today=puzzleDay(),first=!life.jobs.includes('quietEyes')
+ let message=p.name+' blinks back'
+ if((p.eyeDay??-1)<today){p.bond++;p.eyeDay=today;message+=' · +1 heart'}
+ if(first){life.jobs.push('quietEyes');save.loom.flax++;message+=' · +1 flax'}
+ h.complete=true;companionSound(0);persist();tell(message)
+}
+// Treat a long gaze as a succession of small fixations. The eyes move
+// first, the muzzle follows, and the neck turns about the base of the skull.
+function quietLook(w,m,dt,enabled,pivot,turn,tilt,weight){
+ let h=w.eyeVisit
+ // The last stride and arrival share a tick. A visit may wait for
+ // support without overriding the stride that brought the cat here.
+ if(h&&!canMeetEyes(w)){
+  delete w.eyeVisit;h=null
+ }
+ if(!enabled){
+  if(dt>0)delete w.fixation
+  return null
+ }
+ const ease=T.MathUtils.smootherstep
+ const f=w.fixation??={age:0,yaw:m.head.rotation.y,nod:m.head.rotation.x}
+ if(weight<.14)f.age=0
+ else f.age+=dt
+ const glance=f.age%5.41
+ const arch=(t,a,b,c,d)=>ease(t,a,b)*(1-ease(t,c,d))
+ const away=arch(glance,2.52,2.68,3.21,3.39)
+ const side=Math.floor(f.age/5.41)%2?1:-1
+ let close=0,soft=.084*ease(f.age,.34,1.08),rest=0
+ let listen=arch(f.age,0,.18,.48,1.13),nod=0,lean=.043
+ if(h){
+  if(!pivot)h.age+=dt
+  const t=h.age*h.tempo
+  listen=Math.max(listen,arch(t,.03,.18,.43,.94))
+  lean=h.lean
+  const ask=arch(t,.39,.96,1.26,1.99)
+  soft=.18*ask+.043
+  nod=.067*ask
+  if(h.reply!==null){
+   const u=h.age-h.reply
+   close=arch(u,.08,.48,.73,1.31)
+   rest=arch(u,.08,.65,1.09,1.85)
+   nod+=.136*rest-.042*arch(u,1.09,1.54,1.67,2.03)
+   if(!h.complete&&u>=1.29&&!pivot&&Math.abs(turn)<.87)finishEyes(h)
+  }
+ }
+ const defer=h&&h.reply!==null?0:away
+ const yaw=clamp(turn*(h?.interest??.83)+side*.121*defer,-.69,.69)
+ const pitch=clamp(-tilt*.89,-.697,.265)+nod+.061*defer
+ // Two stages of exponential damping keep the head behind the eyes
+ // without allowing a sudden turn to pull the neck through the collar.
+ const rise=1-Math.exp(-dt*14)
+ f.aim=(f.aim??f.yaw)+rise*(yaw-(f.aim??f.yaw))
+ f.target=(f.target??f.nod)+rise*(pitch-(f.target??f.nod))
+ f.yaw+=rise*(f.aim-f.yaw);f.nod+=rise*(f.target-f.nod)
+ const a=weight
+ const roll=lean*(listen-.73*rest)+.018*Math.sin(f.age*2.13)-.104*f.yaw
+ const dx=.046*Math.sin(f.yaw)*a
+ const lift=(.012*Math.sin(-f.nod)-.007*rest)*a
+ m.head.position.x+=dx
+ m.head.position.y+=lift
+ m.head.position.z-=(.053*(1-Math.cos(f.yaw))+.024*(1-Math.cos(f.nod)))*a
+ return {yaw:f.yaw,pitch:f.nod,roll,blink:close,rest,soft,dx,lift,listen,away:side*defer,weight:a}
+}
+function quietPupil(eye,look,face){
+ // Aim through each socket. The outward cant and separation of the
+ // eyes supply the convergence. Do not subtract another fixed offset.
+ const dir=eye.worldToLocal(cabinEye.position.clone()).normalize()
+ const x=clamp(.403*dir.x+.098*face.away,-.32,.32)
+ const y=clamp(.54*dir.y-.061*Math.abs(face.away),-.19,.26)
+ look.x+=(x-look.x)*face.weight;look.y+=(y-look.y)*face.weight
+}
 function blinkOffer(){
  let el=$('#sofaBlink')
+ const visit=eyeInvitation()
+ if(visit){
+  if(!el){
+   el=document.createElement('button');el.id='sofaBlink';el.className='sub';el.onclick=offerSlowBlink
+   $('#location').append(el)
+  }
+  const text=visit.reply!=null?'Answering…':visit.age<.8?'Watching…':'Blink back'+(matchMedia('(pointer:coarse)').matches?'':' · B')
+  el.disabled=visit.age<.8||visit.reply!=null
+  if(el.textContent!==text)el.textContent=text
+  return
+ }
  if(!canExchangeBlink()||!resting&&homeSignal?.answered){el?.remove();return}
  if(!el){
   el=document.createElement('button')
@@ -92360,6 +92491,8 @@ function blinkOffer(){
  el.disabled=waiting
 }
 function offerSlowBlink(){
+ const visit=eyeInvitation()
+ if(visit)return answerEyes(visit)
  if(!canExchangeBlink()||homeSignal?.answered||homeSignal?.answerAt||homeSignal?.again||homeSignal?.release)return
  if(!homeSignal){
   homeSignal={walker,k:0,t:0,seat:seatPose,...greetingPose(companion(),null,0)}
@@ -107244,6 +107377,7 @@ function bendLeg(upper,lower,foot,fore,fold,air,perched,drop=0,breath=0,extensio
  lower.scale.y=(articulated?Math.hypot(.62*x,reach):reach)/.109
 }
 function summon(bowl=false,meeting=null){
+ delete walker.eyeVisit
  if(typeof hiddenFriend!=='undefined')hiddenFriend=false
  const pt=bowl?deckPoint(save.rooms.indexOf('kitchen')+1,-1.11,0,1.16):meeting||petStop(cabinEye.position)
  if(typeof petPortion!=='undefined'&&petPortion)petPortion.visible=bowl
@@ -107996,6 +108130,7 @@ function walkFriend(dt,k){
       if(g.recall){
        if(g.phrase)callHome(k,g.phrase)
        if(g.answer)arrivalBell(k)
+       if(!k&&k===save.pet&&g.answer&&!g.bowl&&!resting)startQuietEyes(w)
        if(k===save.pet)welcomeAisle(w)
        if(g.visit&&typeof welcomePet==='function'&&save.rooms[bayAt(w.z,w.x)-1]===g.visit)welcomePet(g.visit,k)
        const arc=Math.atan2(Math.sin(face-w.angle),Math.cos(face-w.angle))
@@ -109181,7 +109316,22 @@ function walkFriend(dt,k){
  m.nosePitch=blend(m.nosePitch??0,clamp(-tilt*.81,-.55,.22),neck)
  head.rotation.y=blend(head.rotation.y,m.noseYaw,engaged)
  head.rotation.x=blend(head.rotation.x,m.nosePitch,engaged)
- if(track)head.rotation.z+=.078*attention-.116*m.noseYaw*engaged
+ const gazePose=!k&&quietLook(w,m,dt,freeCat&&track&&!journey&&!welcome&&!w.route&&!w.sampleSeat&&!refit&&!finder&&!panel,pivot,turn,tilt,engaged)
+ if(!k)m.fur.followWeight=gazePose?.weight||0
+ if(gazePose){
+  const p=gazePose
+  head.rotation.y=blend(head.rotation.y,p.yaw,engaged)
+  head.rotation.x=blend(head.rotation.x,p.pitch,engaged)
+  head.rotation.z=blend(head.rotation.z,p.roll,engaged)
+  torso.rotation.y+=1.9*p.dx
+  torso.rotation.z-=.95*p.dx
+  torso.position.y-=.004*p.rest
+  torso.rotation.x+=.014*p.rest
+  for(const item of [collar,m.scarf]){
+   item.position.x+=.4*p.dx
+   item.position.y+=.44*p.lift-.002*p.rest
+  }
+ }else if(track)head.rotation.z+=.078*attention-.116*m.noseYaw*engaged
  if(k===1)head.rotation.z+=engaged*.167*Math.sin(time*1.44)
  // Lead a turn with the nose. Look up to choose the landing spot,
  // then sight down over the reaching paws as the shoulders pitch up.
@@ -109337,7 +109487,7 @@ function walkFriend(dt,k){
  if(m.fur.whiskers.steer){
   const alert=Math.max(engaged*(1-fold),poised*(1-fold),rising)
   const fan=.35*fold+(nap?.touch||0)*.24+.25*Math.max(scratch,comfort)-.254*alert-.23*dip
-  m.fur.whiskers.steer(fan+.015*breath,.125*alert*Math.sin(turn),dt)
+  m.fur.whiskers.steer(fan+.015*breath+(gazePose?.rest||0)*.21,.125*alert*Math.sin(turn)+.044*(gazePose?.away||0),dt)
  }
  const comb=!k&&typeof followComb==='function'&&followComb(dt)
  if(comb){
@@ -109347,6 +109497,11 @@ function walkFriend(dt,k){
  const cycleBlink=(time+k*.73+.23*Math.sin(time*.59))%5.37
  let blink=Math.max(fold,knead*(.63+.23*Math.cos(elapsed*3.15)),scratch*(k===1?.69:.941),k===2?.02:k===0?.144:.092,T.MathUtils.smootherstep(cycleBlink,2.156,2.247)*(1-T.MathUtils.smootherstep(cycleBlink,2.28,2.466)),
   comfort*(k===1?.62:.92),pet?.64*Math.max(0,Math.sin(time*3.1)):0)
+ if(gazePose){
+  const p=gazePose
+  const blinkBase=w.eyeVisit&&p.weight>.55?.087:Math.max(.088,blink-.056)
+  blink=blend(blink,blend(blinkBase+p.soft,1,p.blink),p.weight)
+ }
  if(welcome)blink=blend(blink,blend([.061+.109*smooth(welcome.t,1.37,2.61),.092,.02][k],1,welcome.blink),welcome.open*fold)
  if(watchSeat)blink=blend(blink,.082,watchSeat)
  if(bound)blink=blend(blink,(k===1?.072:.024)+.28*bound.brake,bound.weight)
@@ -109436,7 +109591,7 @@ function walkFriend(dt,k){
  const exposure=adapted&&typeof lampAdaptation==='function'?lampAdaptation(head.getWorldPosition(V()),adapted):adapted
  const shadeForEye=!k&&exposure?catRailShade(head.getWorldPosition(V()),exposure):exposure
  const lightSize=blend([.216,.455,.477][k],[.619,.573,.584][k],shadeForEye)
- const size=blend(lightSize,.42,gaze)
+ const size=blend(lightSize,.42,gaze)+(gazePose?.weight||0)*(.087+.046*(gazePose?.rest||0))*(1-shadeForEye)
  for(const eye of m.eyes){
   const {blink:close,look,pupil}=eye.userData
   const soft=comb?(Math.sign(eye.position.x)===(comb.ear?-1:1)?comb.near:comb.far):0
@@ -109491,6 +109646,7 @@ function walkFriend(dt,k){
    look.x=blend(look.x,clamp(tracking*aim.x,-.32,.32),lookUp||gaze||rising||nap.lift)
    look.y=blend(look.y,clamp(.64*aim.y,-.21,.26),lookUp||gaze||rising||nap.lift)
   }
+  if(gazePose)quietPupil(eye,look,gazePose)
   if(listening)listeningEye(listening,eye,look)
  }
  for(const [i,ear] of m.ears.entries()){
@@ -109543,6 +109699,12 @@ function walkFriend(dt,k){
   if(!k){
    const sign=i?-1:1
    const perk=engaged*smooth(sign*turn,.02,.75)
+   if(gazePose){
+    const p=gazePose
+    ear.rotation.y+=sign*(p.listen*(i?.159:.283)-.135*p.rest)*engaged+.19*p.away
+    ear.rotation.z-=sign*.117*p.rest
+    ear.rotation.x-=(i?.122:.076)*p.listen*engaged+.071*p.rest
+   }
    ear.rotation.y+=sign*(.133+.245*tucked+.12*comfort+.27*perk)
    ear.rotation.x+=.142*(1-tucked)-.12*perk
    ear.rotation.z+=sign*(.017-.037*tucked+.122*pleased)
@@ -110781,7 +110943,7 @@ function homeProjects(){
   iceJob(),
   ownPlaceJob(),
   softNestJob(),
-  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),pocketJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),frostJob(edit),glazingJob(edit),sequenceJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),receiverJob(edit),sheafJob(edit),osierJob(edit),ridgeJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
+  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),pocketJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),frostJob(edit),glazingJob(edit),sequenceJob(),quietEyesJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),receiverJob(edit),sheafJob(edit),osierJob(edit),ridgeJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
   tubeProject(edit),wrapJob(edit),
   paperSlipsJob(edit),
   marquetryJob(edit),
