@@ -91956,7 +91956,10 @@ function tabbyTail(group,curves){
    mat.scale(side.set(taper*(1+fold*(.126*roll+.16*end)),taper,1))
    mat.elements[13]-=fold*(.0032*roll+.0025*end+.0007*ease(t,.952,1))
   }
-  if(loaded)supportCurl(T.MathUtils.smootherstep(fold,.55,.9),bed)
+  if(loaded){
+   supportCurl(T.MathUtils.smootherstep(fold,.55,.9),bed)
+   if(!bed)restOnPile(group,frames,fold)
+  }
   if(seat)restOnKnit(seat,group,layers[0],frames,fold)
   for(const {position,normal,row,local,slope,hair} of layers){
    const p=position.array,n=normal.array
@@ -109916,6 +109919,7 @@ function walkFriend(dt,k){
   // resolves the actual pad height, so only fade it beyond lift-off.
   const weight=overSeat?(seated?1:air?1-smooth(t,.235,.357):0):0
   const shade=overSeat?(seated?1:air?1-smooth(t,.357,.568):0):0
+  lapLight.curlLine.value[0].w=0
   loadPetCushion(k,weight,tucked,air?t:0,overSeat&&air?w.state:null,!!dream)
   sofaSeats[2].userData.visitor=shade?{k,shade}:null
  }
@@ -111957,7 +111961,7 @@ function homeProjects(){
   iceJob(),
   ownPlaceJob(),
   softNestJob(),
-  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),pocketJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),leafFrameJob(edit),frostJob(edit),glazingJob(edit),sequenceJob(),quietEyesJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),receiverJob(edit),sheafJob(edit),osierJob(edit),ridgeJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
+  sundialJob(edit),mercerJob(edit,clothTip()),lucentJob(),fileJob(),guideJob(),trackJob(edit),cornerJob(edit),patinaJob(edit),pocketJob(edit),nookJob(edit),plumeJob(),coatJob(),sorrelJob(edit),trefoilMission(edit),postJob(edit),winterDiamonds(edit),quietGroomJob(),saddleJob(),jarJob(),balanceJob(edit),curlJob(edit),leafFrameJob(edit),frostJob(edit),glazingJob(edit),sequenceJob(),quietEyesJob(),helloJob(),gentleJob(),underleafJob(edit),bellJob(edit),receiverJob(edit),sheafJob(edit),osierJob(edit),ridgeJob(edit),velvetJob(edit),starScarfJob(),spiceJob(),roastJob(),
   tubeProject(edit),wrapJob(edit),
   paperSlipsJob(edit),
   marquetryJob(edit),
@@ -138169,7 +138173,7 @@ function seatLoad(mesh){
 // tail morphs and paw pads. Each channel stores exp2(-height / range).
 // Filtering these *before* subtracting the receiver height preserves both
 // broad occlusion and the narrow shadow where the coat touches the cloth.
-const lapLight={pawFolds:{value:Array.from({length:4},()=>new T.Vector4())},undercoat:{value:null},lapField:{value:new T.Vector4()}}
+const lapLight={curlLine:{value:Array.from({length:11},()=>new T.Vector4(0,0,0,0))},pawFolds:{value:Array.from({length:4},()=>new T.Vector4())},undercoat:{value:null},lapField:{value:new T.Vector4()}}
 const foamLight={lapField:lapLight.lapField,foamHeights:{value:null},foamGrid:{value:new T.Vector4()},foamRange:{value:new T.Vector2(.45,.1275)}}
 let lapCamera,lapTarget,lapMaterial,lapAnimal,foamMap,quiltMap
 // The top grid is ordered along X, then Z. Only upload the compressed
@@ -138325,7 +138329,7 @@ function dressSeat(m,style){
  if(!tape){
   const patches=new T.DataTexture(new Uint8Array(8192),32,64)
   patches.magFilter=patches.minFilter=T.NearestFilter
-  tape={...mendSpools(),brushRing:{value:new T.Vector4()},badgeContact:{value:V()},pieceCloth:{value:null},pieceDyes:{value:patches},weltCut:{value:new T.Vector4()},weltYarn:{value:new T.Color()},quilting:{value:new T.Vector4()},bindingSize:{value:new T.Vector4()},bindingTint:{value:new T.Color()},
+  tape={...mendSpools(),curlLook:{value:new T.Vector2()},curlTint:{value:new T.Color()},brushRing:{value:new T.Vector4()},badgeContact:{value:V()},pieceCloth:{value:null},pieceDyes:{value:patches},weltCut:{value:new T.Vector4()},weltYarn:{value:new T.Color()},quilting:{value:new T.Vector4()},bindingSize:{value:new T.Vector4()},bindingTint:{value:new T.Color()},
    bindingYarn:{value:new T.Color()},bindingWeave:{value:null},bindingHeight:{value:null},
    bindingCut:{value:new T.Vector4()},bindingPile:{value:0}}
   seatTape.set(m,tape)
@@ -138361,7 +138365,10 @@ function dressSeat(m,style){
    varying vec2 edgeGap;
    uniform vec4 bindingSize,quilting,weltCut;
    uniform sampler2D pieceDyes;
-   uniform vec4 pawFolds[4],brushRing;
+   uniform vec4 pawFolds[4],brushRing,curlLine[11];
+   uniform vec2 curlLook;
+   uniform vec3 curlTint;
+   ${curledPile}
    vec4 pieceAt(ivec2 cell){
     int i=cell.y*32+cell.x,w=textureSize(pieceDyes,0).x;
     return texelFetch(pieceDyes,ivec2(i%w,i/w),0);
@@ -138517,9 +138524,10 @@ function dressSeat(m,style){
     float topFace=smoothstep(.046,.115,seatCut.y)*smoothstep(.001,.018,inset);
     vec2 clothPixel=fwidth(seatCut.xz);
     float aa=max(.0004,max(clothPixel.x,clothPixel.y));
-    if(textureSize(pieceDyes,0).x>32 && topFace>0.){
+    if(textureSize(pieceDyes,0).x>32 && seatCut.y>.046){
      vec2 uv=seatCut.xz/vec2(1.39,1.205)+.5;
-     vec4 stroke=texture2D(pieceDyes,vec2(uv.x,(8.+512.*uv.y)/520.));
+     float rows=float(textureSize(pieceDyes,0).y),columns=float(textureSize(pieceDyes,0).x);
+     vec4 stroke=texture2D(pieceDyes,vec2(512.*uv.x/columns,(8.+512.*uv.y)/rows));
      vec2 sweep=stroke.rg*2.-1.;
      vec3 sight=normalize(cameraPosition-panPoint);
      float lean=dot(sweep,vec2(.56,.79)+.57*sight.xz);
@@ -138529,6 +138537,22 @@ function dressSeat(m,style){
      diffuseColor.rgb*=1.+tufts*(.09+.52*silk+.21*(stroke.b-.5));
      diffuseColor.rgb+=vec3(.046,.041,.034)*tufts*(.5+.5*silk)*pow(1.-abs(sight.y),2.);
      relief+=tufts*(.00036*silk+.00039*(stroke.b-.5));
+     if(rows>520.){
+      vec3 trace=texture2D(pieceDyes,vec2(uv.x,(520.+columns*uv.y)/rows)).rgb*smoothstep(.046,.115,seatCut.y);
+      float nap=trace.r*curlLook.y;
+      float rim=4.*nap*(1.-trace.r);
+      float glint=pow(1.-abs(sight.y),2.);
+      diffuseColor.rgb*=1.-nap*(.56-.78*glint)+.19*rim-.51*trace.b;
+      // Laid fibres read darker across the pile, then catch the light
+      // on a grazing view. Narrow striations follow the rolled edges.
+      float rib=sin(16.*trace.r+4.*sin(9.*seatCut.z)+2.*sin(11.*seatCut.x));
+      diffuseColor.rgb*=1.-.064*rim*rib;
+      diffuseColor.rgb+=nap*.051*glint;
+      vec3 strand=mix(curlTint,vec3(.92,.83,.69),.21+.35*glint);
+      float fibre=smoothstep(.012,.82,trace.g);
+      diffuseColor.rgb=mix(diffuseColor.rgb,strand,fibre);
+      relief+=.00088*fibre-.0029*nap+.00082*rim+.00018*rim*rib;
+     }
     }
     if(brushRing.z>0.){
      float rim=abs(distance(seatCut.xz,brushRing.xy)-brushRing.z);
@@ -138536,6 +138560,11 @@ function dressSeat(m,style){
     }
     diffuseColor.rgb*=clothLight;
     if(lapField.w>0.&&topFace>0.&&length(panPoint.xz-lapField.xy)<.68){
+     if(curlLine[0].w>0.&&aa<.009){
+      vec2 fold=tailTuck(panPoint.xz,aa)*topFace*curlLook.x*lapField.w;
+      relief+=fold.x;
+      diffuseColor.rgb*=1.+fold.y;
+     }
      // The cloth buckles into short curved pleats just outside each pad.
      // Pressed pile darkens in the trough and turns pale on the raised lip.
      for(int j=0;j<4;j++){
@@ -139642,36 +139671,41 @@ function mendTouch(e,op,p,tape){
 const pileCache=new WeakMap()
 function velvetMap(tape,style){
  const strokes=style.combing||[]
- const key=JSON.stringify(strokes)
+ const mark=style.curl
+ tape.curlLook.value.set((style.curlEase??70)*.015,(style.curlShine??58)*.01)
+ if(mark)tape.curlTint.value.set(mark.tone)
+ const key=JSON.stringify([strokes,mark])
  if(pileCache.get(tape)===key)return
  pileCache.set(tape,key)
  let map=tape.pieceDyes.value
- if(!strokes.length&&map.image.width===32)return
- if(!strokes.length||map.image.width===32){
-  const size=strokes.length?[512,520]:[32,64]
+ // Fine loose hair only needs the larger atlas until it is gathered.
+ const size=mark?(curlDone(mark)?[512,1032]:[1024,1544]):strokes.length?[512,520]:[32,64]
+ const stride=size[0]
+ if(map.image.height!==size[1]){
   const data=new Uint8Array(size[0]*size[1]*4)
   data.set(map.image.data.subarray(0,8192))
   map.dispose()
   map=tape.pieceDyes.value=new T.DataTexture(data,...size)
-  map.magFilter=map.minFilter=strokes.length?T.LinearFilter:T.NearestFilter
+  map.magFilter=map.minFilter=strokes.length||mark?T.LinearFilter:T.NearestFilter
  }
  // Only the last stroke moves during preview. Keep one backing field
  // for the active brush, then release it with the workshop draft.
  if(strokes.length){
-  const field=map.image.data.subarray(8*512*4)
+  const field=map.image.data.subarray(8*stride*4,520*stride*4)
   const tool=refit?.view==='velvet'&&refit.velvet
-  const under=strokes.slice(0,-1),prefix=JSON.stringify(under)
+  const under=strokes.slice(0,-1),prefix=stride+JSON.stringify(under)
   if(tool&&tool.prefix===prefix)field.set(tool.base)
   else{
    field.fill(0)
-   for(const line of under)combField(field,line)
+   for(const line of under)combField(field,line,stride)
    if(tool){tool.prefix=prefix;tool.base=field.slice()}
   }
-  combField(field,strokes.at(-1))
- }
+  combField(field,strokes.at(-1),stride)
+ }else if(mark)map.image.data.fill(0,8*stride*4,520*stride*4)
+ if(mark)curlPaint(map.image.data,mark,stride)
  map.needsUpdate=true
 }
-function combField(field,{points,width,power,erase}){
+function combField(field,{points,width,power,erase},stride){
  // Distance to the brush path in millimetres. Stray fibres reach past
  // the ends of the stroke. Avoid overprinting at slow pointer speeds.
  const r=width/2,dx=1390/512,dz=1205/512
@@ -139695,7 +139729,7 @@ function combField(field,{points,width,power,erase}){
     const h=k*512+j,edge=1-T.MathUtils.smoothstep(taper,.26,1)
     const alpha=Math.round(255*edge*(erase?Math.min(1,power/65):.87+.13*stray))
     if(alpha<=ink[h])continue
-    const offset=h*4
+    const offset=(k*stride+j)*4
     if(erase)field[offset+3]=Math.round(field[offset+3]*(255-alpha)/(255-ink[h]))
     else{
      field[offset]=Math.round(128+1.27*power*a)
@@ -139738,7 +139772,9 @@ function velvetPrize(){
 }
 function velvetEye(){
  const {velvet:v,id}=refit,z=seatPanels.get(id).position.z
+ if(v.nap&&v.visit)return standAt(1.136,.968,z+.243,-1.321,-.297)
  if(v.visit)return standAt(1.17,1.06,z+.61,-.94,-.32)
+ if(v.nap&&!v.tilt)return standAt(1.592,1.65,z-.034,-pi/2,-1.34)
  if(v.zoom){
   const last=refit.parts[id]?.mends?.at(-1)
   const x=last?clamp(2.236+(last.u+last.x)*.0005,1.83,2.39):2.12
@@ -139751,7 +139787,7 @@ function velvetEye(){
 function velvetLens(camera){
  const v=refit.velvet,box=$('#shop').getBoundingClientRect(),small=innerWidth<=700
  const w=small?innerWidth:box.left,h=Math.max(110,(small?box.top:innerHeight)-88)
- const scale=v.zoom?Math.max(.535/w,.391/h)/1.30:v.visit?Math.max(1.32/w,1.04/h)/2.05:v.tilt?Math.max(1.56/w,1.11/h)/2.46:Math.max(1.42/w,1.26/h)/2.60
+ const scale=v.nap&&!v.tilt&&!v.visit?Math.max(1.04/w,.925/h)/2.13:v.zoom?Math.max(.535/w,.391/h)/1.30:v.visit?Math.max(1.32/w,1.04/h)/2.05:v.tilt?Math.max(1.56/w,1.11/h)/2.46:Math.max(1.42/w,1.26/h)/2.60
  camera.fov=360/pi*Math.atan(innerHeight*scale)
  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-88,innerWidth,innerHeight)
 }
@@ -139765,12 +139801,14 @@ function clearForBrush(pass){
 }
 function velvetCommand(cmd){
  const r=refit,wasBrushing=r.view==='velvet'&&!r.velvet.visit
- if(cmd==='velvetOpen'||cmd==='velvetMend'){
+ if(cmd==='velvetOpen'||cmd==='velvetMend'||cmd==='velvetNap'){
   r.velvet={tool:'comb',width:94,power:78,visit:false,tilt:false}
+  if(cmd==='velvetNap')curlStart(r.velvet)
   if(cmd==='velvetMend')r.velvet.mend={rows:5,space:17,pitch:19,weight:3,tight:52,dye:'#ffe4ac'}
   r.view='velvet'
  }else{
   const v=r.velvet
+  if(v.nap&&cmd!=='velvetTilt')return curlCommand(cmd)
   if(cmd==='velvetZoom'){
    v.zoom=!v.zoom;v.tilt=v.visit=false
   }else if(cmd==='velvetSew'||cmd==='velvetRip'){
@@ -139800,6 +139838,7 @@ function velvetPanel(){
  const dial=(k,title,min,max,unit)=>finishDial(k,title,min,max,1,v[k],1,unit).replace('data-prop','data-brush')
  const nav=s=>'<div class="refitNav">'+s+'</div>'
  const seats=[0,1,2,3].map(i=>btn('velvetSeat'+i,'0'+(i+1),id==='seatCover'+i)).join('')
+ if(v.nap)return curlPanel(btn,nav)
  if(v.mend)return mendPanel(btn,nav,seats)
  const msg=['Brush a line at least 18 cm long.','Brush back the other way on the same seat.','Save for 1 dye and 1 flax.'][velvetAim(parts)]
  card('Brush velvet',nav(seats)+nav(btn('velvetcomb','Freehand',v.tool==='comb'&&!v.visit)+btn('velvetline','Straight',v.tool==='line'&&!v.visit)+btn('velveterase','Smooth',v.tool==='erase'&&!v.visit))+
@@ -139807,6 +139846,7 @@ function velvetPanel(){
   dial('width','Brush width',22,182,' mm')+dial('power','Pressure',15,100,'%')+
   nav(btn('velvetTilt',v.tilt?'Overhead':'Tilt view',v.tilt&&!v.visit)+(id==='seatCover2'&&save.pet===0?btn('velvetVisit','With '+esc(companion().name),v.visit):''))+
   nav(btn('day','Day',!cabinEvening())+btn('evening','Evening',cabinEvening()))+
+  (id==='seatCover2'&&save.pet===0?nav(btn('velvetNap','After the nap')):'')+
   nav(btn('seatPick','Upholstery',null,'data-panel="'+id+'"')+btn('velvetClear','Clear seat',null,lines.length?'':'disabled'))+'</div>'+
   '<small id="fitNote" role="status">'+lines.length+'/48 · '+(life.jobs.includes('velvet')?'Against the grain complete.':msg)+'</small>'+
   '<div class="refitFoot">'+btn('undo','Undo',null,past.length?'':'disabled')+btn('cancel','Cancel')+btn('save','Save'+oilCost(parts),null,'','primary')+'</div>','bespoke needle seedBench landingBench')
@@ -139831,6 +139871,7 @@ function dropComb(){
  tape.brushRing.value.z=0
  if(v.drag){
   v.drag=null
+  if(v.nap&&$('#fitNote'))$('#fitNote').textContent=curlNote(parts[id]?.curl)
   if(v.mend){
    windMends(tape,parts[id]?.mends)
    const note=$('#fitNote')
@@ -139849,6 +139890,7 @@ function velvetTouch(e,op){
  ray.setFromCamera({x:e.clientX*2/innerWidth-1,y:1-e.clientY*2/innerHeight},cabinEye)
  const hit=ray.intersectObject(seat,false)[0]
  const p=hit&&seat.worldToLocal(hit.point)
+ if(v.nap)return sweepCurl(e,op,p,tape)
  if(v.mend)return mendTouch(e,op,p,tape)
  const edge=(coverStyle(parts,id).inset??93)+6
  const x=p&&Math.round(p.x*1000),z=p&&Math.round(p.z*1000)
@@ -139878,7 +139920,249 @@ function velvetTouch(e,op){
   if(line.points.length>1&&(!line.erase||lines.length))return combSeat([...lines,line])
   velvetMap(tape,parts[id]||{})
   note.textContent='Drag along the cloth to make a stroke.'
- }else velvetMap(tape,{combing:[...lines,line]})
+ }else velvetMap(tape,{...parts[id],combing:[...lines,line]})
+}
+
+// Sample the actual bent tail in world space after the foam and chin
+// constraints. The shader can wrinkle the cloth without feeding a bump
+// back into the following frame's contact solve.
+function restOnPile(group,frames,fold){
+ const path=lapLight.curlLine.value
+ for(let i=0;i<path.length;i++){
+  const p=frames[34+Math.round(i*92/(path.length-1))].elements
+  const v=path[i].set(p[12],p[13],p[14],1).applyMatrix4(group.matrixWorld)
+  v.y=v.z
+  v.z=.049-.009*i/(path.length-1)
+  v.w=T.MathUtils.smootherstep(fold,.61,.98)
+ }
+}
+const curledPile=`
+ // Find the nearest point, not merely the nearest joint. Keep the
+ // roll continuous over the turn and tuck the last lip under the jaw.
+ vec2 tailTuck(vec2 point,float pixel){
+  float dist=1.,arc=0.;
+  vec4 a=curlLine[0];
+  for(int i=1;i<=10;i++){
+   vec4 b=curlLine[i];
+   vec2 d=b.xy-a.xy;
+   float t=clamp(dot(point-a.xy,d)/max(.000001,dot(d,d)),0.,1.);
+   float gap=length(point-a.xy-t*d)-mix(a.z,b.z,t);
+   if(gap<dist){dist=gap;arc=(float(i-1)+t)*.1;}
+   a=b;
+  }
+  float load=curlLine[0].w*smoothstep(0.,.15,arc)*(1.-smoothstep(.905,1.,arc));
+  float s=arc*95.+dist*14.+1.9*sin(arc*25.+dist*16.);
+  float u=dist+.004*sin(s)+.0016*sin(2.57*s);
+  float lip=exp(-pow(abs(u-.007)/.018,2.));
+  float furrow=exp(-pow(abs(u+.013)/.022,2.));
+  float fan=smoothstep(-.01,.018,u)*(1.-smoothstep(.032,.143,u));
+  float ridges=pow(.5+.5*sin(s),5.)-.50*pow(.5+.5*sin(s+1.44),3.);
+  float gather=fan*ridges*(.54+.46*sin(37.*arc+u*21.));
+  float fade=load*(1.-smoothstep(.003,.009,pixel));
+  return vec2(.0023*lip-.0041*furrow-.0028*gather,.075*lip-.26*furrow-.31*gather)*fade;
+ }
+`
+function curlJob(edit){
+ const cat=esc(save.pets[0].name),done=life.curlDay===puzzleDay()
+ return {id:'curlComb',name:'After the nap',place:'Sofa · Seat 03',prize:'1 yarn daily',
+  path:'M3 11Q5 3 13 4Q22 6 19 14Q17 19 12 17C7 15 12 9 15 13M3 15Q7 23 18 20',
+  text:'Lift the loose fur left in the curve of '+cat+'’s tail. Brush the velvet clean and spin the little wisps into yarn for your loom.',
+  tip:done?'Yarn gathered today. Try a different sheen or come back tomorrow.':save.pet?'Choose your cat and save, then come back to seat 03.':'Trace the tufts with a finger or mouse. Sweep next also works. Save a partial sweep to finish later.',
+  actions:[save.pet?['Choose cat',()=>backHome('pets')]:['Brush seat',edit('seatCover2','velvetNap')],['Hand loom',()=>loom()]]}
+}
+const curlDone=mark=>mark?.taken===4095
+function curlPrize(){
+ const mark=save.interiors?.seatCover2?.curl
+ if(!curlDone(mark)||mark.paid||life.curlDay===puzzleDay())return ''
+ mark.paid=true
+ life.curlDay=puzzleDay()
+ if(!life.jobs.includes('curlComb'))life.jobs.push('curlComb')
+ save.loom.yarn++
+ return 'After the nap · 1 yarn for your loom'
+}
+// Carry only the ten measured segments, colour and a bit per lock.
+// Deterministic offsets make each day distinct without save-file drift.
+function curlLocks(mark){
+ let seed=mark.day
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ const locks=Array.from({length:12},(_,i)=>{
+  const u=(i+.25+.5*rand())*10/12,j=Math.floor(u)
+  const [x,z]=mark.path[j],[a,b]=mark.path[j+1]
+  const angle=Math.atan2(b-z,a-x)
+  const d=(i%2?1:-1)*(37+rand()*36)
+  // The tail pushes fibres in towards the middle of the cushion.
+  return {x:.85*(x+(a-x)*(u-j))-d*Math.sin(angle),
+   z:.95*(z+(b-z)*(u-j))+d*Math.cos(angle),angle,i}
+ })
+ // Separate the comb targets even at the tight bend. Include the
+ // gathered wisps so their neighbours never jump after a stroke.
+ for(let pass=0;pass<10;pass++){
+  for(const a of locks){
+   for(let j=0;j<a.i;j++){
+    const b=locks[j],dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz)
+    if(d>=86)continue
+    const f=(86-d)*.5/(d||1)
+    a.x+=f*dx;a.z+=f*dz;b.x-=f*dx;b.z-=f*dz
+   }
+  }
+  for(const p of locks){
+   p.x=clamp(p.x,-486,486);p.z=clamp(p.z,-412,412)
+  }
+ }
+ return locks
+}
+function curlPaint(data,mark,size){
+ const c=canvas(size,size)
+ c.fillStyle='#000';c.fillRect(0,0,size,size)
+ c.translate(size/2,size/2);c.scale(size/1390,size/1205)
+ c.lineCap='round'
+ const path=new Path2D()
+ for(const [x,z] of mark.path)path.lineTo(x,z)
+ c.globalCompositeOperation='lighter'
+ // Depressed pile and its soft shoulder go in red. Loose strands
+ // and the soft shadows beneath them occupy green and blue.
+ c.strokeStyle='rgb(10,0,0)'
+ for(let w=42;w<=138;w+=4){c.lineWidth=w;c.stroke(path)}
+ let seed=mark.day*103
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ for(const {x,z,angle,i} of curlLocks(mark)){
+  const bend=(rand()-.5)*24,growth=angle+(rand()-.5)*1.36
+  for(let j=0;j<29;j++){
+   const a=growth+(.56+(j%5===0?1.96:0))*(rand()-.5),h=6+25*rand(),w=bend+rand()*18-9
+   const u=(rand()-.5)*29,v=(rand()-.5)*21
+   if(mark.taken&(1<<i))continue
+   c.save();c.translate(x+u,z+v);c.rotate(a)
+   c.beginPath();c.moveTo(-h,0);c.quadraticCurveTo(0,w,h,0)
+   c.lineWidth=3.7;c.strokeStyle='rgb(0,0,32)';c.stroke()
+   c.lineWidth=.72;c.strokeStyle='rgb(0,185,0)';c.stroke()
+   c.restore()
+  }
+ }
+ data.set(c.getImageData(0,0,size,size).data,520*size*4)
+}
+function curlStart(v){
+ const {parts,id}=refit,mark=parts[id]?.curl
+ v.nap=true
+ v.visit=life.curlDay!==puzzleDay()&&(!mark||curlDone(mark)&&mark.paid&&mark.day!==puzzleDay())
+ if(v.visit){
+  refit.sampleSeat={...sampleKneading(),angle:-.65,previewRest:1}
+  delete refit.sampleSeat.kneadAt
+ }
+}
+function setCurl(mark){
+ const {id,parts}=refit
+ recordFinish()
+ const cover=parts[id]??={}
+ if(mark)cover.curl=mark
+ else delete cover.curl
+ velvetMap(seatTape.get(seatPanels.get(id).material),cover)
+ refitPanel()
+}
+function curlCommand(cmd){
+ const {parts,id,velvet:v}=refit
+ const mark=parts[id]?.curl
+ if(cmd==='velvetSleepView'){
+  v.visit=!v.visit
+  v.peek=v.visit
+  if(v.peek){
+   refit.sampleSeat={...sampleKneading(),angle:-.65,previewRest:1}
+   delete refit.sampleSeat.kneadAt
+  }
+  settleBlankets();velvetEye();refitPanel()
+ }else if(cmd==='velvetCollect'){
+  const seat=sofaSeats[2],line=lapLight.curlLine.value
+  if(life.curlDay===puzzleDay())return tell('Fresh wisps tomorrow.')
+  if(!v.visit||line[0].w<.95)return tell('Let the tail settle onto the seat.')
+  const path=line.map(p=>[Math.round((p.x-seat.position.x)*1000),Math.round((p.y-seat.position.z)*1000)])
+  if(path.some(([x,z])=>Math.abs(x)>595||Math.abs(z)>486))return tell('Wait for the tail to settle inside the cushion.')
+  v.visit=false;v.tilt=false;settleBlankets();velvetEye()
+  setCurl({path,day:puzzleDay(),tone:coatDyes(companion(),0).base,taken:0})
+ }else if(cmd==='velvetSweep'&&mark&&!curlDone(mark)){
+  const next=curlLocks(mark).find(p=>!(mark.taken&(1<<p.i)))
+  setCurl({...mark,taken:mark.taken|(1<<next.i)})
+ }else if(cmd==='velvetResetNap'){
+  curlStart(v);settleBlankets();velvetEye();refitPanel()
+ }else if(cmd==='velvetRemoveNap'){
+  if(curlDone(mark)&&!mark.paid)return tell('Save to spin the yarn before clearing the print.')
+  setCurl(null)
+ }
+}
+function curlNote(mark){
+ if(!mark)return 'Invite your cat to rest on the cushion.'
+ if(curlDone(mark))return mark.paid||life.curlDay===puzzleDay()?'Yarn collected · fresh wisps tomorrow.':'Save to spin 1 yarn.'
+ const count=mark.taken.toString(2).split('1').length-1
+ return count+' / 12 wisps · '+(count?'Keep going or save for later.':'Sweep across the loose tufts.')
+}
+function curlPanel(btn,nav){
+ const {parts,id,velvet:v,past}=refit
+ const cover=parts[id]||{},mark=cover.curl,paid=life.curlDay===puzzleDay()
+ const who=esc(companion().name)
+ const active=!v.visit&&mark&&!curlDone(mark)
+ const dial=(k,title,min,max,value,unit)=>finishDial(k,title,min,max,1,value,1,unit).replace('data-prop','data-sweep')
+ card('After the nap',
+  nav(v.peek?btn('velvetSleepView','Back to seat'):v.visit?btn('velvetCollect','Brush the seat',null,'','primary'):active?
+   btn('velvetSweep','Sweep next')+btn('velvetTilt',v.tilt?'Overhead':'Tilt view',v.tilt):
+   (mark?btn('velvetRemoveNap','Clear print',null,mark.paid?'':'disabled'):paid?'':btn('velvetResetNap','Invite '+who))+
+   btn('velvetOpen','Brush velvet'))+
+  '<div class="refitBody"><small>'+(v.peek?'Adjust how the cloth gathers around the tail.':v.visit?'See the cloth gather under '+who+'’s tail. Brush the seat to gather loose fur.':
+  active?'Drag or tap along the curl. Sweep next gathers one tuft. Your velvet design stays underneath.':
+  mark?'Turn the sheen down to smooth the print away, or keep a soft outline in the pile.':'The seat is clear. Your other brushwork stays in place.')+'</small>'+
+  (active?dial('width','Brush width',40,210,v.width,' mm'):'')+
+  (v.visit?dial('curlEase','Fold depth',0,100,cover.curlEase??70,'%'):
+   (mark?dial('curlShine','Print sheen',0,100,cover.curlShine??58,'%')+nav(btn('velvetSleepView','With '+who)):''))+
+  nav(btn('day','Daylight',!cabinEvening())+btn('evening','Lamplight',cabinEvening()))+'</div>'+
+  '<small id="fitNote" role="status">'+(v.visit?'Seat 03 · '+who:paid&&!mark?'Fresh wisps tomorrow.':curlNote(mark))+'</small>'+
+  '<div class="refitFoot">'+btn('undo','Undo',null,past.length?'':'disabled')+btn('cancel','Cancel')+
+  btn('save',active?'Save':curlDone(mark)&&!mark.paid?'Spin yarn':'Save',null,'','primary')+'</div>',
+  'bespoke needle seedBench landingBench')
+ for(const el of document.querySelectorAll('#shop [data-sweep]')){
+  let changed=false
+  el.oninput=()=>{
+   const key=el.dataset.sweep
+   el.previousElementSibling.textContent=el.value+el.dataset.unit
+   if(key==='width'){v.width=+el.value;return}
+   if(!changed){recordFinish();changed=true;$('#shop [data-cmd=undo]').disabled=false}
+   const style=parts[id]??={}
+   style[key]=+el.value
+   velvetMap(seatTape.get(seatPanels.get(id).material),style)
+  }
+  el.onchange=()=>{changed=false}
+ }
+}
+function sweepCurl(e,op,p,tape){
+ const {velvet:v,parts,id}=refit,style=parts[id],mark=style?.curl,ring=tape.brushRing.value
+ if(!mark||curlDone(mark))return
+ if(op==='down'){
+  if(e.button!==0||v.drag||!p||p.y<.065)return
+  $('#view').setPointerCapture(e.pointerId)
+  v.drag={pointer:e.pointerId,taken:mark.taken}
+ }
+ const d=v.drag
+ if(p&&p.y>=.065){
+  const x=p.x*1000,z=p.z*1000
+  ring.set(p.x,p.z,op==='up'?0:v.width*.0005,0)
+  if(d){
+   const a=d.x??x,b=d.z??z,u=x-a,w=z-b,prev=d.taken
+   for(const lock of curlLocks(mark)){
+    const t=clamp(((lock.x-a)*u+(lock.z-b)*w)/Math.max(1,u*u+w*w),0,1)
+    if(Math.hypot(lock.x-a-t*u,lock.z-b-t*w)<v.width/2+12)d.taken|=1<<lock.i
+   }
+   d.x=x;d.z=z
+   if(prev!==d.taken){
+    const curl={...mark,taken:d.taken}
+    velvetMap(tape,{...style,curl})
+    $('#fitNote').textContent=curlNote(curl)
+   }
+  }
+ }else{
+  ring.z=0
+  if(d)d.x=d.z=null
+ }
+ if(op==='up'&&d){
+  v.drag=null;ring.z=0
+  if(d.taken!==mark.taken)setCurl({...mark,taken:d.taken})
+  else $('#fitNote').textContent='Try a tuft on the curve, or use Sweep next.'
+ }
 }
 
 // Replay the window-seat jump for a portrait. Reconstruct from the
@@ -194377,7 +194661,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),leafPrize(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),starGardenPrize(),curlPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,foldReward,basketPrize(r),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),duskPrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),leafPrize(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),boundPrize(),palmPleatPrize(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -194548,7 +194832,7 @@ function refitCommand(el){
    if(r.clothPage!=='placeRunner'||!wingCloths.has(key))r.clothPage=null
   }
   r.id=key
-  if(r.view==='velvet'&&seatPanels.has(key)&&id!==key){r.velvet.visit=false;settleBlankets();velvetEye()}
+  if(r.view==='velvet'&&seatPanels.has(key)&&id!==key){r.velvet.visit=false;r.velvet.nap=false;settleBlankets();velvetEye()}
   if(reshaping)r.needle=reshaping
   if(r.burnish&&!isTurnedFinish(key,parts[key]))r.burnish=null
   if(r.mount&&old?.away){r.mount=null;refitView(s.view)}
