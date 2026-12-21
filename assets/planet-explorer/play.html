@@ -3533,10 +3533,15 @@ html[data-boot] body>:not(#launch){visibility:hidden!important}
 #shop.guideLight:has(#skylinePlan) .dial{grid-template-columns:69px 45px minmax(0,1fr)}
 #shop.guideLight:has(#skylinePlan) .dial input{height:26px}
 @media(max-height:740px),(max-width:700px){#skylinePlan{max-height:82px}#shop.guideLight:has(#skylinePlan){gap:7px;padding:11px}}
-#planetMeter{width:100%;display:block;border:1px solid #849ca44a;border-radius:8px;margin:7px 0 10px;background:#111c27}
+#planetMeter{width:100%;display:block;box-shadow:0 0 0 1px #849ca44a;border-radius:8px;margin:7px auto;touch-action:none;cursor:crosshair;background:#111c27}
+#planetMeter:focus-visible{outline:2px solid #ffc989}
+#catchReadings{display:flex;justify-content:space-between;gap:4px;color:#d5e2e9;font-size:12px;font-variant-numeric:tabular-nums;margin-bottom:8px}
+#catchReadings span{display:flex;align-items:center;gap:4px}
+#catchReadings b{font-weight:500;color:#ffdda5}
+#catchReadings span:before{content:'';border-radius:50%;background:var(--light);border:1px solid #aac0ce;width:13px;height:13px}
 #shop.guideLight:has(#planetMeter) .dial{grid-template-columns:69px 40px minmax(0,1fr)}
 #shop.guideLight:has(#planetMeter) .dial input{height:30px}
-@media(max-height:740px),(max-width:700px){#planetMeter{max-height:102px;object-fit:contain}#shop.guideLight:has(#planetMeter){gap:7px;padding:11px}}
+@media(max-height:740px),(max-width:700px){#planetMeter{max-width:236px}#shop.guideLight:has(#planetMeter) .dial input{height:23px}#shop.guideLight:has(#planetMeter){gap:7px;padding:11px}}
 #shop.stepPanel{width:min(346px,calc(100vw - 18px));gap:9px;padding:13px}
 #stepMap{display:grid;grid-template-columns:1fr 72px 1fr;align-items:center;text-align:center;gap:5px 2px;font-size:12px;padding:4px 0 7px}
 #stepMap>span[data-at]{color:#b8ccda}
@@ -83731,7 +83736,24 @@ function installSillLight(){
 // enters the diffuse window emitter from the directions visible in glass.
 // The distant image is fixed to the ship. Walking never recaptures it.
 const planetField=new Float32Array(18*3)
-const portSample={glass:{value:null},pixels:new Uint8Array(192*92*4),rays:[],version:0,tint:new T.Color(),bounce:new T.Color(),sky:new T.Color()}
+function skyCollector(v){
+ const {planetGain,planetColour,planetX,planetY,planetReach}=v
+ Object.assign(portBlind,{planetGain,planetColour,planetX,planetY,planetReach})
+}
+// A virtual collector for the cabin's indirect lighting. Positions are
+// fixed to the ship. Dimensions below are fractions of the image width.
+function collectorPlan(){
+ const {planetX,planetY,planetReach}=portBlind
+ const x=planetX*.01,y=planetY*.01,span=92/192
+ // Open all the way without a jump, even with the reticle in a corner.
+ const radius=planetReach*.005+.84*(planetReach*.01)**4
+ return {x,y,span,radius,weight(u,v){
+  const d=Math.hypot(u-x,(v-y)*span)
+  return 1-T.MathUtils.smoothstep(d,radius*.84,radius*1.16)
+ }}
+}
+
+const portSample={glass:{value:null},pixels:new Uint8Array(192*92*4),rays:[],version:0,direction:new T.Vector3(),tint:new T.Color(),bounce:new T.Color(),sky:new T.Color()}
 function sampleExterior(rt){
  const {pixels,rays}=portSample
  renderer.readRenderTargetPixels(rt,(rt.width-192)/2,(rt.height-92)/2,192,92,pixels)
@@ -83759,29 +83781,47 @@ function apertureAngle(x,y,d,h){
  return edge(r,h-y)-edge(l,h-y)-edge(r,-h-y)+edge(l,-h-y)
 }
 function updatePlanetField(){
- const {centre,halfHeight:h,planetGain,planetColour}=portBlind
- const key=[portSample.version,centre,h,planetGain,planetColour,portBlind.transmission].join('/')
+ const {centre,halfHeight:h,planetGain,planetColour,planetX,planetY,planetReach}=portBlind
+ const key=[portSample.version,centre,h,planetGain,planetColour,planetX,planetY,planetReach,portBlind.transmission].join('/')
  if(key===portSample.key)return
  portSample.key=key
  const gain=planetGain*.01,saturation=planetColour*.01
+ // Weight the fixed sky once per edit, before projecting it at each seat.
+ const focus=collectorPlan()
+ const rays=portSample.rays
+ for(const ray of rays){
+  const [u,v]=ray
+  ray[5]=planetReach===100?1:focus.weight(.5+u*4.468/4.96,.5-v*4.468/2.36)
+ }
+ // A small gain boost on a tight spot, limited so the sky stays dark
+ // between worlds. This is an artistic cabin light, not a radiometer.
+ const boost=1+1.65*(1-T.MathUtils.smoothstep(focus.radius,.08,.42))
+ const direction=portSample.direction.set(0,0,0)
  for(let n=0;n<18;n++){
   const x=(n%3-1)*2.22,y=.38+(Math.floor(n/3)%2)*2.3-centre
   const d=1.68+Math.floor(n/6)*2.94
-  let r=0,g=0,b=0
+  let r=0,g=0,b=0,mx=0,my=0,mz=0
   // Project directions through the uncovered opening at each receiver.
   // Fractional bins on the boundaries let slats lower continuously.
-  for(const [u,v,R,G,B] of portSample.rays){
+  for(const [u,v,R,G,B,weight] of rays){
+   if(!weight)continue
    const a=clamp(.5+(2.38-Math.abs(x+d*u))/(.02313*d),0,1)
-   let t=a*clamp(.5+(h-Math.abs(y+d*v))/(.02296*d),0,1)
+   let t=weight*a*clamp(.5+(h-Math.abs(y+d*v))/(.02296*d),0,1)
    // The area average already scales the diffuse emitter. Preserve
    // direction-dependent colour when only a portion of a world is shaded.
    if(t&&portBlind.shadeMean<1)t*=horizonLight(x+d*u,centre+y+d*v)/portBlind.shadeMean
    r+=R*t;g+=G*t;b+=B*t
+   const flux=(.213*R+.715*G+.072*B)*t/Math.sqrt(1+u*u+v*v)
+   mx+=u*flux;my+=v*flux;mz-=flux
   }
   const energy=.213*r+.715*g+.072*b
-  const scale=2.95*gain/Math.max(.0001,apertureAngle(x,y,d,h))
+  const scale=2.95*gain*boost/Math.max(.0001,apertureAngle(x,y,d,h))
+  // One direction for the sky fill, weighted by the solid angle
+  // seen across the cabin. Local materials still receive their own RGB.
+  direction.x+=mx;direction.y+=my;direction.z+=mz
   for(const [i,c] of [r,g,b].entries())planetField[3*n+i]=scale*Math.max(0,energy+saturation*(c-energy))
  }
+ direction.multiplyScalar(gain*boost*2.95/18)
  portSample.tint.fromArray(planetField,21).add(new T.Color().fromArray(planetField,30)).multiplyScalar(.5)
  portSample.bounce.copy(portSample.tint).multiplyScalar(.65)
  portSample.sky.copy(portSample.tint).multiplyScalar(.51)
@@ -83810,42 +83850,109 @@ function planetMeterPanel(v,btn){
  const nav=(id,label,on)=>btn(id,label,'sub','aria-pressed="'+on+'"')
  card('Planet light','<div class="refitNav">'+btn('guideBack','‹ Blind')+nav('day','Day',!cabinEvening())+nav('evening','Evening',cabinEvening())+'</div>'+
   '<div class="refitBody"><div class="refitNav periods">'+['lookRoom','lookDesk','lookSofa'].map(k=>nav(k,lightViews[k][0],refit.lightView===k)).join('')+'</div>'+
-  '<canvas id="planetMeter" width="552" height="258" aria-label="Forward sky and reflected light at the desk, aisle and sofa"></canvas>'+
+  '<canvas id="planetMeter" tabindex="0" width="552" height="264"></canvas>'+
+  '<div id="catchReadings" aria-label="Simulated relative brightness">'+['Desk','Aisle','Sofa'].map(s=>'<span>'+s+' <b></b></span>').join('')+'</div>'+
+  finishDial('planetReach','Focus',8,100,1,v.planetReach,1,'%')+
   finishDial('planetGain','Strength',0,160,1,v.planetGain,1,'%')+
   finishDial('planetColour','Colour',0,160,1,v.planetColour,1,'%')+
   '<small id="fitNote" role="status"></small>'+
   '<div class="refitNav">'+btn('undo','Undo','sub','id="undoFinish" '+(refit.past.length?'':'disabled'))+btn('planetReset','Reset light')+'</div></div>'+
   '<div class="refitFoot">'+btn('cancel','Cancel')+btn('save','Save design'+oilCost(refit.parts),'primary')+'</div>','bespoke guideLight')
  wireFinishInputs($('#shop'))
+ aimCollector($('#planetMeter'))
  paintPlanetMeter()
 }
-function paintPlanetMeter(){
- const c=$('#planetMeter').getContext('2d')
- const {pixels,version}=portSample
- c.fillStyle='#071222';c.fillRect(0,0,552,258)
- if(version){
-  if(!portSample.image)portSample.image=canvas(192,92)
-  const image=portSample.image,data=image.createImageData(192,92)
-  for(let y=0;y<92;y++)data.data.set(pixels.subarray(768*y,768*(y+1)),768*(91-y))
-  image.putImageData(data,0,0)
-  c.drawImage(image.canvas,0,0,552,265)
+function aimCollector(el){
+ let drag
+ function set(x,y){
+  const planetX=clamp(Math.round(x),0,100),planetY=clamp(Math.round(y),0,100)
+  const planetReach=portBlind.planetReach===100?32:portBlind.planetReach
+  const dial=$('[data-prop=planetReach]')
+  dial.value=planetReach;dial.previousElementSibling.value=planetReach+'%'
+  changeFinish({planetX,planetY,planetReach})
  }
- c.fillStyle='rgba(4,12,21,.88)';c.fillRect(0,194,552,64)
- c.font='500 22px sans-serif';c.textAlign='left'
+ function move(e){
+  if(drag!==e.pointerId)return
+  const box=el.getBoundingClientRect()
+  set((e.clientX-box.left)*100/box.width,(e.clientY-box.top)*100/box.height)
+ }
+ el.onpointerdown=e=>{
+  if(drag!=null||e.button!==0)return
+  el.focus({preventScroll:true})
+  drag=e.pointerId;el.setPointerCapture(drag)
+  recordFinish();move(e)
+ }
+ el.onpointermove=move
+ el.onpointerup=e=>{if(e.pointerId===drag){move(e);drag=null}}
+ el.onpointercancel=el.onlostpointercapture=e=>{
+  if(e.pointerId!==drag)return
+  drag=null;$('#undoFinish').click()
+ }
+ el.onkeydown=e=>{
+  const delta={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key]
+  if(!delta)return
+  e.preventDefault();e.stopPropagation()
+  if(!e.repeat)recordFinish()
+  const step=e.shiftKey?10:2
+  set(portBlind.planetX+delta[0]*step,portBlind.planetY+delta[1]*step)
+ }
+}
+function seatLight(n,amount){
+ return new T.Color().fromArray(planetField,n*3).lerp(new T.Color().fromArray(planetField,(n+3)*3),.45).multiplyScalar(amount)
+}
+function meterBrightness(c){return .213*c.r+.715*c.g+.072*c.b}
+function catchReady(){
+ if(portBlind.planetReach>40)return false
  const amount=portBlind.transmission*portBlind.halfHeight/1.04
- ;['Desk','Aisle','Sofa'].forEach((s,i)=>{
-  const x=15+i*182
-  const colour=new T.Color().fromArray(planetField,(6+i)*3).multiplyScalar(amount)
-  c.fillStyle='#'+colour.getHexString()
-  c.beginPath();c.arc(x+16,225,15,0,tau);c.fill()
-  c.lineWidth=2;c.strokeStyle='#aec3cc';c.stroke()
-  c.fillStyle='#e6eee9';c.fillText(s,x+47,233)
+ return [6,7,8].some(n=>meterBrightness(seatLight(n,amount))>.035)
+}
+function catchPrize(r){
+ if(r.id!=='blind'||r.guide!=='planet'||life.jobs.includes('catchLight')||!catchReady())return ''
+ life.jobs.push('catchLight');save.loom.yarn++
+ return 'A piece of sky · +1 yarn'
+}
+function paintPlanetMeter(){
+ const el=$('#planetMeter'),c=el.getContext('2d')
+ const {pixels,version}=portSample
+ c.fillStyle='#071222';c.fillRect(0,0,552,264)
+ if(version){
+  const image=portSample.image??=canvas(192,92)
+  if(image.skyVersion!==version){
+   const data=image.createImageData(192,92)
+   for(let y=0;y<92;y++)data.data.set(pixels.subarray(768*y,768*(y+1)),768*(91-y))
+   image.putImageData(data,0,0);image.skyVersion=version
+  }
+  c.drawImage(image.canvas,0,0,552,264)
+ }
+ const {x,y,radius}=collectorPlan(),cx=x*552,cy=y*264,r=radius*552
+ const full=portBlind.planetReach===100
+ el.setAttribute('aria-label',full?'Whole sky. Click or use arrow keys to focus the light.':
+  'Sky focus '+portBlind.planetX+'% across, '+portBlind.planetY+'% down. Move with arrow keys.')
+ if(!full){
+  const shade=c.createRadialGradient(cx,cy,.84*r,cx,cy,1.16*r)
+  shade.addColorStop(0,'rgba(4,12,21,0)');shade.addColorStop(1,'rgba(4,12,21,.73)')
+  c.fillStyle=shade;c.fillRect(0,0,552,264)
+  c.beginPath();c.arc(cx,cy,r,0,tau)
+  for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   c.moveTo(cx+dx*5,cy+dy*5);c.lineTo(cx+dx*17,cy+dy*17)
+   c.moveTo(cx+dx*(r-7),cy+dy*(r-7));c.lineTo(cx+dx*(r+7),cy+dy*(r+7))
+  }
+  c.lineWidth=5;c.strokeStyle='#091923aa';c.stroke()
+  c.lineWidth=2.5;c.strokeStyle='#fff3c8';c.stroke()
+ }
+ const amount=portBlind.transmission*portBlind.halfHeight/1.04
+ document.querySelectorAll('#catchReadings span').forEach((s,i)=>{
+  const colour=seatLight(6+i,amount)
+  s.style.setProperty('--light','#'+colour.getHexString())
+  s.lastElementChild.textContent=Math.round(100*meterBrightness(colour))
  })
  const note=$('#fitNote')
  if(!portBlind.planetGain)note.textContent='Planet light off. The window still admits the base sky light.'
  else if(amount<.16)note.textContent='Most light is blocked. Raise the blind or reduce glass tint.'
- else if((portSample.tint.r+portSample.tint.g+portSample.tint.b)*100/portBlind.planetGain<.105)note.textContent='Little reflected light. Face a nearby sunlit world in flight.'
- else note.textContent='Simulated light from the forward view. Set Colour to zero for a neutral wash.'
+ else if(full)note.textContent='Tap the sky or use arrow keys to catch light. The readings show relative brightness.'
+ else if(portBlind.planetReach>40)note.textContent='Narrow the focus to 40% or less to catch a sunlit patch.'
+ else if(!catchReady())note.textContent='Too dark. Aim at a bright patch or increase Strength.'
+ else note.textContent=life.jobs.includes('catchLight')?'Light caught. Fly to another world to change its colour.':'Light caught. Save this view to earn 1 yarn.'
 }
 function planetLightPrize(){
  const v=save.interiors?.blind
@@ -84917,7 +85024,7 @@ function reflectedCabin(){
   this.dirty=false
   const night=cabinEvening()
   const {blades,transmission,halfHeight}=portBlind
-  const values=[night,transmission,portBlind.planetGain,portBlind.planetColour,portBlind.scatter,portBlind.beam,halfHeight,blades.count,blades.material.color.getHex(),strip.color.getHex()]
+  const values=[night,transmission,portBlind.planetGain,portBlind.planetColour,portBlind.planetX,portBlind.planetY,portBlind.planetReach,...horizonFilm,portBlind.scatter,portBlind.beam,halfHeight,blades.count,blades.material.color.getHex(),strip.color.getHex()]
   if(blades.count)values.push(blades.instanceMatrix.array[6])
   if(skyGarden?.track.visible){
    values.push('garden',...gardenBeam)
@@ -85408,18 +85515,29 @@ vec3 weather(vec3 p,float pixel){
  vec2 vort=mat2(cs,sn,-sn,cs)*p.xz;
  float plumes=turbulent(vec3(vort*14.,bend*55.)+curl*2.,pixel*50.);
  float a=bend+.005*plumes;
+ // Vary the altitude and colour of the cloud decks independently.
+ // The belt edges, wakes and tint are invented for this rendering.
  float belt=n(vec3(a*12.+12.,1.,.3))-.5;
  float ribbon=(n(vec3(a*52.+4.,6.,2.))-.5)*(1.-smoothstep(.006,.026,pixel));
  float thread=(n(vec3(a*191.,3.,0.))-.5)*(1.-smoothstep(.0014,.008,pixel));
- float stream=.122*belt+.073*ribbon+.038*thread+.034*cos(26.*a+.21)+.02*sin(48.*a);
- float drift=.112*curl+(.14+.18*polar)*plumes;
- float puff=smoothstep(.17,.38,plumes+.22*curl);
- float polarCap=smoothstep(.88,.995,abs(a));
- vec3 base=mix(vec3(.941,.795,.568),vec3(.589,.645,.634),polar*.89);
- base=mix(base,vec3(.342,.44,.449),polarCap*.49);
- base+=vec3(.058,.084,.129)*exp(-a*a*28.);
- base+=vec3(.74,.956,1.18)*(stream+drift);
- base+=vec3(.072,.088,.122)*puff;
+ float stream=.145*belt+.089*ribbon+.044*thread+.029*cos(26.*a+.21)+.017*sin(48.*a);
+ float drift=.064*curl+(.091+.119*polar)*plumes;
+ float polarCap=smoothstep(.83,.992,abs(a));
+ // A train of rising plumes is swept along the edge of a darker jet.
+ // Coordinate pairs stay continuous across the longitude seam.
+ float fold=plumes+.42*curl;
+ float jet=abs(a+.318+.011*fold);
+ float wake=1.-smoothstep(.011,.066+pixel,jet);
+ float crest=1.-smoothstep(.003,.013+pixel,abs(jet-.068-.018*fold));
+ float puff=smoothstep(.11,.34,fold+.048*sin(67.*a+2.*curl));
+ float veil=smoothstep(-.13,.19,sin(14.*a+.13*curl))*(1.-polarCap);
+ vec3 base=mix(vec3(.882,.738,.528),vec3(.56,.632,.667),polar);
+ base=mix(base,vec3(.344,.438,.468),polarCap*.56);
+ base+=vec3(.065,.114,.182)*exp(-a*a*38.);
+ base+=vec3(.026,.042,.056)*veil;
+ base+=vec3(.72,.944,1.13)*(stream+drift);
+ base-=vec3(.11,.122,.098)*wake;
+ base+=vec3(.065,.084,.121)*(puff*(.67+1.24*wake)+crest*(.38+.61*puff));
  return base;
 }
 void main(){
@@ -85433,14 +85551,19 @@ void main(){
  float shade=deposit(r,length(vec2(width*1.41,.0042)),max(.002,abs(lit.y))).a;
  float beam=t>0.?1.-shade:1.;
  float direct=smoothstep(-.074,.113,sun)*(.112+.92*pow(max(sun,0.),.49));
- float haze=pow(1.-mu,2.7);
+ float haze=pow(1.-mu,3.2);
  vec3 colour=weather(p,pixel);
  vec3 twilight=vec3(.045,.096,.156)*exp(-91.*sun*sun);
  float ringlight=(.035+.087*abs(p.y))*(1.-smoothstep(.42,.91,abs(p.y)));
  vec3 ambient=vec3(.012,.018,.029)+colour*ringlight*(.32+.68*max(0.,sun));
- vec3 day=colour*direct*(.71+.29*sqrt(mu));
+ // Longer sightlines trade cloud detail for a cooler upper veil.
+ float path=exp(-mu*6.4);
+ vec3 day=mix(colour,vec3(.545,.634,.692),path)*direct*(.55+.45*sqrt(mu));
  vec3 radiance=ambient+day*mix(vec3(.111,.148,.216),vec3(1.),beam)+twilight*(.45+.55*beam);
- radiance+=haze*vec3(.123,.227,.315)*(.19+.81*direct)*(.43+.57*beam);
+ radiance+=haze*vec3(.083,.157,.225)*(.12+.88*direct)*(.43+.57*beam);
+ // Smoothly compress the brightest highlights, retaining belt texture.
+ vec3 high=max(radiance-.82,vec3(0.));
+ radiance-=high*high/(.21+high);
  gl_FragColor=vec4(radiance,1.);
 }`
 
@@ -111115,6 +111238,11 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
+  {id:'catchLight',name:'A piece of sky',place:'Window · Planet light',prize:'1 yarn',
+   path:'M12 2v6m0 8v6M2 12h6m8 0h6M12 4a8 8 0 1 1 0 16 8 8 0 1 1 0-16',
+   text:'Catch the light from a sunlit patch of sky. Tap the planet in the window meter and keep Focus at 40% or less. Save when the light catches.',
+   tip:'Try a bright cloud or a ring. Compare the light at your desk and sofa. The readings use the simulated view. Use yarn and dye at the loom.',
+   actions:[['Planet light',edit('blind','planetOpen')],['Hand loom',speakerLoom]]},
   {id:'planetLight',name:'Borrowed light',place:'Window · Planet light',prize:'1 dye',
    path:'M2 7h20v10H2zM7 14a5 5 0 0 1 10-4M6 15l12-6M9 14a5 5 0 0 0 7-2M5 20h14',
    text:'Survey a world in Flight. Set two different strengths for reflected planet light, one for Day and one for Evening. Save the design to earn a dye.',
@@ -189396,10 +189524,9 @@ function changeFinish(patch){
   updatePlanetField()
   return
  }
- if(id==='blind'&&(patch.planetColour!=null||patch.planetGain!=null)){
+ if(id==='blind'&&Object.keys(patch).some(k=>k.startsWith('planet'))){
   // Moving the light controls leaves all of the fitted geometry intact.
-  const v=blindState(style)
-  portBlind.planetGain=v.planetGain;portBlind.planetColour=v.planetColour
+  skyCollector(blindState(style))
   cabinProbe.dirty=true;lastGlint=-Infinity
   updatePlanetField()
   return
@@ -190268,7 +190395,7 @@ function refitCommand(el){
  if(id==='blind'&&cmd==='planetReset'){
   recordFinish()
   const style=parts.blind?.[cabinEvening()?'evening':'day']
-  if(style){delete style.planetGain;delete style.planetColour}
+  if(style)for(const k of ['planetGain','planetColour','planetX','planetY','planetReach'])delete style[k]
   lighting();return refitPanel()
  }
  if(id==='blind'&&cmd.startsWith('basket'))return hangingCommand(cmd)
@@ -190406,7 +190533,7 @@ function refitCommand(el){
   keepOxfordPair(r)
   const bloomReward=commitOrchid(r.parts)
   if(pruning)takeShelfCut(r.parts.vinePot)
-  const pawReward=pawPrize(r.parts)
+  const pawReward=pawPrize(r.parts),skyReward=catchPrize(r)
   for(let i=0;i<3;i++)if(r.parts['pot'+i]&&!r.parts.osier?.[i]){
    const plan=osierPlan(i,r.parts)
    ;(r.parts.osier??={})[i]=plan
@@ -190415,7 +190542,7 @@ function refitCommand(el){
   save.interiors=r.parts
   receiverCommit(r)
   syncLightClock(new Date(Date.now()),true)
-  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
+  const reward=[cmd==='saveSeedLot'?emptyPortTray(r):'',dried,chartPrize(),wrapGift(),slipGift(),marquetryPrize(),shearPrize(),mendPrize(r),stayReward(r),orbitalBonus(r),viewerPrize(r),lunarWalkPrize(r),deckLampPrize(),osierPrize(),ridgePrize(),receiverPrize(),bellPrize(),forestPrize(),velvetPrize(),readingLightPrize(),clipHanging(r.parts.blind),pawReward,waxPrize(),bookmatchPrize(),gardenBandPrize(),buffedPrize(),firstBudPrize(),gardenKeysPrize(),sundialPrize(),wingPrize(),pressPrize(),knotReward(),mercerPrize(),plateReward(),woundPrize(),makersPrize(),irisRosePrize(),hopReward(),fluteReward(),tieReward(),plumePrize(),coatPrize(),twinCoverReward(),landingBonus(),bloomReward,seedTagPrize(),roseReward(),punchPrize(),castPrize(),palmPrize(),diameterPrize(),skyReward,planetLightPrize(),skylinePrize(),traySewBonus(),deskWatchBonus(),deskRisePrize(),readerPrize(),glassPrize(),keyRibbonPrize(),fieldStudyPrize(),bindingBonus(),fieldPinBonus(),cordBonus(),twoVolumesBonus(),letterBonus(),fieldEditionBonus(),inscriptionPrize(),pagePrintPrize(),nightLettersBonus(),lustreJob(),twilightBonus(),chartBonus(),waxBonus(),openingBonus(),stoneworkBonus(),impressionBonus(),sunsetBonus(),plateBonus(),brightworkBonus(),pantryPatinaBonus(),grainReward(),horizonBonus(),editionBonus(),caseBonus(),labelBonus(),posyBonus(),edgePairReward(),frostBonus(),glazingBonus(),tideReward(),stillLifeBonus(),colourWalkReward(r),pairBonus(),vistaReward(r),spreadReward(r),featherReward(),linenBonus(),marlineGift(),nameplatePrize(),solPrize(),reedPrize(),watchPrize(),fellGift(),skyThreadGift(),hemPrize(),borderPrize(),tasselPrize(),fringeBonus(),winterReward(),postReward(),sorrelReward(),trefoilReward(),starBlinkReward(),napReward(),skyStitchBonus(),seamBonus(),fanPrize(),offcutBonus(),borderBonus(),piecesBonus(),biasBonus(),insigniaBonus(),balanceBonus(),boxBonus(),pocketBonus(),flossPrize(),loopBorderPrize(),lapPrize(),pinLightPrize(),compassPrize(),nookBonus(),patinaPrize(),shapedBonus(),rosetteBonus(),incisedPrize(),planterBonus(),resistPrize(),leafSlipBonus(),stillPrize(),caseLightReward(),gildingReward(),prayerBonus(),keeperBonus(),deskPinBonus(),cutReward(),awardRaisedWeave(),footfallReward(),crewelPrize(),crossPrize(),opalReward(),trailBonus(),matchingHandles(),orchardStripBonus(),friezeBonus(),silverBonus(),glassPrintReward(),rimReward(),enamelPrize(),inlayReward(),dewPrize(),preserveBonus(),breakfastBonus(),centreBonus(),starPlateBonus(),crestBonus(),tackPrize(),finishStarStitch(),typeof housewarming==='function'?housewarming():'',typeof thresholdBonus==='function'?thresholdBonus():''].filter(Boolean).join(' · ')
   const sheet=r.spiceBack
   r.spiceBack=null
   persist()
@@ -211543,7 +211670,7 @@ const blindSteps=20,bladePitch=.104
 let portBlind
 function blindState(style){
  const night=cabinEvening()
- const {color,steps,angle,filter,coating,tape,breadth,azimuth,descent,diffusion,planetGain,planetColour,edgePaint,edgeWidth,sheen,stripeWidth,stripePlace,stripeReverse}=style?.[night?'evening':'day']||{}
+ const {color,steps,angle,filter,coating,tape,breadth,azimuth,descent,diffusion,planetGain,planetColour,planetX,planetY,planetReach,edgePaint,edgeWidth,sheen,stripeWidth,stripePlace,stripeReverse}=style?.[night?'evening':'day']||{}
  return {
   color:color??(night?'#b7946b':'#ddd3bc'),
   steps:clamp(Math.round(steps??(night?4:0)),0,blindSteps),
@@ -211551,6 +211678,7 @@ function blindState(style){
   azimuth:clamp(Math.round(azimuth??25),-45,45),
   descent:clamp(Math.round(descent??16),4,48),
   diffusion:clamp(Math.round(diffusion??16),0,100),
+  planetX:clamp(planetX??50,0,100),planetY:clamp(planetY??50,0,100),planetReach:clamp(planetReach??100,8,100),
   planetGain:clamp(planetGain??(night?62:92),0,160),planetColour:clamp(planetColour??115,0,160),
   filter:clamp(filter??0,0,85),
   coating:clamp(coating??(night?28:62),0,100),
@@ -211683,8 +211811,9 @@ function setBlind(style){
  setRose(style)
  hangGarden(style)
  if(typeof cabinProbe!=='undefined'&&cabinProbe)cabinProbe.dirty=true
- const {steps,angle,color,filter,coating,tape,breadth,azimuth,descent,diffusion,planetGain,planetColour,edgePaint,edgeWidth,sheen}=blindState(style)
- Object.assign(portBlind,{planetGain,planetColour})
+ const plan=blindState(style)
+ const {steps,angle,color,filter,coating,tape,breadth,azimuth,descent,diffusion,edgePaint,edgeWidth,sheen}=plan
+ skyCollector(plan)
  const {foot,blades,saddles,guides}=portBlind
  const tilt=angle*pi/180,length=steps*bladePitch
  portBlind.tilt=tilt
@@ -244435,9 +244564,13 @@ function cabinPass(windowFill,skyFill){
   projectSill()
   updateShelfLight()
   cabinProbe.update()
+  skyFill.position.set(1,2,-4)
   skyFill.color.set(0xc0dcff)
   if(glassLight==null){
    const amount=1-T.MathUtils.smoothstep(cabinEye.position.z,3.7,5.64)
+   // Aim the existing soft fill towards the weighted bright sky.
+   // Keep the window emitter centred on its physical opening.
+   skyFill.position.addScaledVector(portSample.direction,amount*13)
    skyFill.color.r+=amount*portSample.sky.r
    skyFill.color.g+=amount*portSample.sky.g
    skyFill.color.b+=amount*portSample.sky.b
