@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f80ea999877ff89bd6c721a694496b33dd5552296b52150cd6fbe49d907bf40b",
+    "title": "Orbital inlay",
+    "note": "A brass scale curves around the timber end of the command desk. Change the date to see how far Mercury, Venus, Earth and Mars are from the Sun. Choose the timber stain and sheen, mix a finish for the metal, and give each planet its own enamel colour and size.",
+    "tip": "Choose Missions → Cabin jobs → Orbital inlay → Set inlay → Daily alignment. Drag each planet into its glowing ring or use the alignment slider. Save all four for two garden seeds each day.",
+    "alt": "The handloom sits above a curved timber desk end. Four enamel planets and a sun mark a fine brass scale above the survey viewer.",
+    "date": "2026-12-21",
+    "build": "f80ea999877f",
+    "number": 362,
+    "mb": 50.7,
+    "image": "f80ea999877f.jpg"
+  },
+  {
     "sha256": "0d703852f6be16d8a49c9e1d664c254e3fb50c720ba3437d774ad13e3d2a3c5f",
     "title": "Survey viewer",
     "note": "The rail at the end of the desk now holds a brass survey viewer. Drag a model to turn and tilt it, adjust the light, and display a field note beside the catalogue measurement. Each subject remembers its own view.",
