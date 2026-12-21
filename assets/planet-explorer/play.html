@@ -986,6 +986,11 @@ nav svg{width:21px;height:21px}
 #pieceHint{color:#bbcec9;font-size:12px;min-height:32px;line-height:16px}
 #pieceHint.warning{color:#ffb291}
 #shop.piece button:disabled{opacity:.43}
+@media(max-width:700px){
+ #shop.piece #opalControls .dial{display:grid;align-items:center;grid-template-columns:75px minmax(0,1fr) 44px;gap:7px;margin:2px 0;padding:0}
+ #shop.piece #opalControls .dial input{grid-area:1/2;min-width:0;margin:0;height:32px}
+ #shop.piece #opalControls .dial output{grid-area:1/3;text-align:right}
+}
 #shop.piece #pleatBench .dial{display:grid;align-items:center;grid-template-columns:86px 51px minmax(0,1fr);gap:4px;font-size:12px;margin:6px 0;padding:0}
 #shop.piece #pleatBench .dial input{grid-area:1/3;margin:0;min-width:0;height:27px}
 #shop.piece #pleatBench .dial output{grid-area:1/2}
@@ -110249,6 +110254,7 @@ function homeProjects(){
    text:'Turn a reading seat at least 20° left or right. Confirm & sit, open Field guides, answer a question and choose Bookmark here.',
    tip:'Drag the arc to try the view. Check the gold outline in Move for room to stand. Turn a paired coffee table with its seat in Move a reading corner.',
    actions:[['Try a view',sightProject],['Sit & read',()=>readingProject(true)]]},
+  softLampJob(),
   readingBackJob(),
   {id:'seatBook',name:'A seat of your own',place:'Furniture · Reading seat',prize:'1 dye + daily yarn',
    path:'M2 5q5-2 10 1 5-3 10-1v10q-5-2-10 1-5-3-10-1zM12 6v10M4 19h16m-14 0v3m12-3v3M17 4v6l2-1 1 1V4',
@@ -115658,6 +115664,62 @@ function pressReadingBack(b){
 function supportSeams(o){
  return o.backSeams??[-122,-41,41,122]
 }
+
+// Diffuse occlusion from the low runners remains when the lamp is off.
+// Integrate each strip along its actual length in the reading frame.
+// The back shoe can shift sideways between the legs as the chair turns.
+function runnerShadow(g,o){
+ const back=o.reader&&o.backrest,arm=hasBookArm(o)
+ let plate=g.userData.runnerShade
+ if(!back&&!arm){
+  if(plate)plate.visible=false
+  return
+ }
+ if(!plate){
+  plate=g.userData.runnerShade=node(g)
+  const mesh=shadow(plate,0,.001,0,1.78,1.96,1)
+  mesh.raycast=()=>{}
+  mesh.castShadow=mesh.receiveShadow=false
+  const m=mesh.material
+  m.map=null;m.opacity=1
+  const rails=m.userData.rails=new T.Vector4()
+  m.onBeforeCompile=shader=>{
+   shader.uniforms.runners={value:rails}
+   shader.vertexShader='varying vec2 tread;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n tread=position.xy*vec2(1.,-1.);')
+   shader.fragmentShader=`
+    varying vec2 tread;
+    uniform vec4 runners;
+    float stripShade(vec2 a,vec2 b,float h,float width){
+     vec2 u=b-a;
+     float len=length(u);
+     u/=len;
+     vec2 p=tread-a;
+     float along=dot(p,u),end=len-along;
+     float d=length(vec2(dot(p,vec2(-u.y,u.x)),h));
+     float span=.5*(along/length(vec2(along,d))+end/length(vec2(end,d)));
+     return width*.5*h*h/(d*d*d)*span;
+    }
+   `+shader.fragmentShader.replace('#include <alphamap_fragment>',`
+    float s=runners.x,shoe=runners.y,base=.137*s;
+    float occ=0.;
+    if(runners.z>.5){
+     occ=stripShade(vec2(shoe,.074*s),vec2(shoe,.43*s),base-.021,.045)
+        +stripShade(vec2(-.145,.43*s),vec2(.145,.43*s),base-.024,.032)
+        +stripShade(vec2(-.106,.119*s),vec2(.106,.119*s),base-.005,.125);
+    }
+    if(runners.w>.5){
+     occ+=stripShade(vec2(.368,-.359),vec2(.368,-.031),.195*s,.066)
+         +stripShade(vec2(.0735,-.05),vec2(.3845,-.05),.195*s,.061);
+    }
+    diffuseColor.a=min(.42,occ)*(1.-smoothstep(.72,.89,length(tread)));
+   `)
+  }
+ }
+ const s=g.scale.y
+ plate.visible=true;plate.scale.setScalar(1/s)
+ plate.rotation.y=readingAxes(o).yaw-o.angle*pi/2
+ plate.children[0].material.userData.rails.set(s,back?g.userData.lumbar.shoe.position.x:0,back?1:0,arm?1:0)
+}
 function readingBackJob(){
  return {id:'bookBack',name:'A quiet chapter',place:'Hand loom · Reading seat',prize:'1 flax + 1 seed',
   path:'M5 14V6q0-3 3-3h8q3 0 3 3v8M9 3v9m6-9v9M4 15q8-2 16 0v3H4zM6 18v3m12-3v3',
@@ -118410,6 +118472,16 @@ function furnishInspector(o,price,commit,back){
    if(!wideShade)frameDisplay(Math.sign(o.x))
    return pierce.camera(wideShade)
   }
+  if(page==='light'&&light?.hood){
+   const seat=softChair(o)
+   const tx=seat?(o.x+seat.x)/2:o.x,tz=seat?(o.z+seat.z)/2:o.z
+   const dx=-Math.sign(o.x)*1.75,dz=(o.room?tz<3:tz>0)?1.18:-1.18
+   const phone=innerWidth<=700&&innerHeight>510
+   draft.needleZoom=phone?1.34:0
+   const target=phone?.9*placementScale(o):.67
+   faceRoom(o.room,tx+dx,1.46,tz+dz,Math.atan2(dx,dz),Math.atan2(target-1.46,Math.hypot(dx,dz)))
+   return
+  }
   if(page==='pleat'){
    if(!wideShade)frameDisplay(Math.sign(o.x))
    return frameShade(o,wideShade)
@@ -118507,7 +118579,7 @@ function furnishInspector(o,price,commit,back){
    faceRoom(o.room,o.x-side*distance,y,o.z,-side*pi/2,Math.atan2(target-y,distance))
   }
  }
- draft.resize=()=>{if(bench||moon||page==='lathe'||page==='move'||page==='service'||page==='mat'||page==='shelf'||page==='pull'||page==='pierce'||o.vessel||pouf||rest||planter||display){draft.grip=null;tufts?.restore();display?.restore();camera()}}
+ draft.resize=()=>{if(bench||moon||page==='light'||page==='lathe'||page==='move'||page==='service'||page==='mat'||page==='shelf'||page==='pull'||page==='pierce'||o.vessel||pouf||rest||planter||display){draft.grip=null;tufts?.restore();display?.restore();camera()}}
  function walkPiece(){
   if(blocked())return refresh()
   const saved=life.furniture.find(q=>q.id===o.id)
@@ -118567,6 +118639,7 @@ function furnishInspector(o,price,commit,back){
     page==='pot'?planter.trail.hint():
     page==='stems'?'Tap a flower or a numbered swatch to select a stem.':
     page==='blend'?(o.sow?'Confirm to grow your new colour.':'Mix colours from your window garden.'):
+    page==='light'&&light.hood?lampHint(o):
     page==='stowBook'?(life.jobs.includes('lowGuide')?'Park the tray to drag it. Try lift previews the movement.':o.armDrop>=180?'Take the guide, answer and close it for dye and flax.':'Drag the book down or set Drop to at least 180 mm for A clearer view.'):
     page==='backrest'?($('#backWood')?'Change the frame and trim. Choose Quilt to work on the fabric.':o.reader&&o.backrest?'Tap cloth to quilt, drag seams to move. Choose Move → Confirm & sit to read.':'Leave room behind the seat for the backrest.'):
     page==='tuft'?stoolMarks(o).length+' / 12 · Tap cloth to add, drag to move or tap a button to lift it.':
@@ -118679,7 +118752,9 @@ function furnishInspector(o,price,commit,back){
    return '<div class="refitNav">'+cmd('day','Day')+cmd('evening','Evening')+'</div><div class="refitNav">'+swatch('pieceLight','Light',light.tint)+swatch('pieceFrame','Frame',light.metal.color)+'</div>'+
    (light.lens?'<label class="finishLine">Phase <select id="lampPhase"><option value="live">Live · Earth view</option>'+
     phaseStamps().map(i=>'<option value="'+i+'" '+(life.phases[i]===o.lunarTime?'selected':'')+'>'+phases[i]+'</option>').join('')+'</select></label>':'')+
-   dial(night?'eveningPower':'power','Brightness',1,150,(night?o.eveningPower:o.power)??75,'%')+cmd('switch',on===false?'Switch on':'Switch off')
+   (light.hood?'<div id="opalControls">':'')+dial(night?'eveningPower':'power','Brightness',1,150,(night?o.eveningPower:o.power)??75,'%')+
+   (light.hood?dial(night?'eveningHaze':'dayHaze','Diffusion',0,100,lampDiffusion(o),'%')+'</div>':'')+
+   '<div class="refitNav">'+cmd('switch',on===false?'Switch on':'Switch off')+(light.hood?cmd('byChair','Beside chair'):'')+'</div>'
   }
   const area=padIndex(o)
   const names=pads(o.room).map(([a,b,c,d],i)=>'<option value="'+i+'" '+(i===area?'selected':'')+'>'+
@@ -118761,6 +118836,11 @@ function furnishInspector(o,price,commit,back){
   }
   for(const el of home.querySelectorAll('[data-piece]'))el.onclick=()=>{
    const k=el.dataset.piece
+   if(k==='byChair'&&light?.hood){
+    const trial=suggestLamp(o)
+    if(!trial)return
+    remember();Object.assign(o,trial);locate(g,o);return paint()
+   }
    if(k==='walkPreview')return walkPiece()
    if(k==='cartDetail'){cartDetail=!cartDetail;return paint()}
    if(k==='faceAisle'&&(cart||bench)){remember();o.angle=o.x>0?3:1;snapMount(o);locate(g,o);return paint()}
@@ -118961,6 +119041,55 @@ function furnishInspector(o,price,commit,back){
 // The floor shade has its own liner, binding tapes and three stays.
 // Keep the Blender topology and unchanged bottom ring as the mounting
 // envelope. Each cover has independent fabric, crown and tension.
+function lampDiffusion(o,evening=cabinEvening()){
+ return clamp((evening?o.eveningHaze:o.dayHaze)??50,0,100)
+}
+
+function softLampJob(){
+ return {id:'softLamp',name:'A softer light',place:'Floor lamp · Reading seat',prize:'1 flax + 1 seed',
+  path:'M8 3h8l3 9H5zM12 12v9m-4 0h8M6 15l-2 3m14-3 2 3M9 15l-1 2m7-2 1 2',
+  text:'Light a reading chair with a floor lamp. Set Diffusion to at least 70% and bookmark a field guide from the chair.',
+  tip:'Survey Saturn to unlock the lamp. Confirm a chair first, then choose Beside chair under Light. Day and Evening keep separate settings. Use the current cabin lighting or soften both.',
+  actions:[['Fit chair',()=>readingBackProject()],['Adjust lamp',()=>{prepareLamp(null,true);$('[data-piece=light]')?.click()}],['Sit & read',sitByLamp]]}
+}
+function besideReader(lamp,seat){
+ return seat.reader&&lamp.room===seat.room&&seat.room>=0&&Math.hypot(lamp.x-seat.x,lamp.z-seat.z)<=1.45
+}
+function softChair(lamp){
+ return life.furniture.find(q=>besideReader(lamp,q))
+}
+function softLight(seat){
+ return life.furniture.some(q=>q.kind==='lamp'&&besideReader(q,seat)&&lampDiffusion(q)>=70&&fitting(q).userData.light.level>0)
+}
+function sitByLamp(){
+ if(mode!=='cabin'){if(travel)finishTravel(true);enterCabin()}
+ closePanel();if(resting)standUp()
+ const seat=life.furniture.find(q=>q.reader&&softLight(q))
+ if(seat)return takeReadingSeat(seat)
+ readingBackProject(null,true)
+}
+function softLampReward(seat){
+ if(life.jobs.includes('softLamp')||!softLight(seat))return ''
+ life.jobs.push('softLamp');save.loom.flax++;save.seeds++
+ return ' · A softer light · +1 flax and a seed'
+}
+function lampHint(o){
+ const night=cabinEvening(),mode=night?'Evening':'Day'
+ if(!softChair(o))return 'Choose Beside chair to preview a nearby spot.'
+ if((night?o.eveningOn:o.on)===false)return mode+' lamp off. Switch on to read.'
+ if(life.jobs.includes('softLamp'))return mode+' · More diffusion softens the edges of shadows.'
+ return mode+(lampDiffusion(o)<70?' · Soften the light to 70% for reading.':' ready · Confirm and bookmark a guide in '+mode+' light.')
+}
+function suggestLamp(o){
+ const seats=life.furniture.filter(q=>q.reader&&q.room>=0)
+ if(!seats.length)return tell('Fit a reading chair and confirm it first.')
+ seats.sort((a,b)=>Number(b.room===o.room)-Number(a.room===o.room))
+ for(const seat of seats){
+  const trial={...o,room:seat.room}
+  if(findPlace(trial,pads(seat.room),q=>besideReader(q,seat)))return trial
+ }
+ tell('Make room next to the chair or reduce the lamp size under Move.')
+}
 const fluteSlots=new Float32Array(36)
 function shadeStyle(o){
  return {radius:(o.aperture??194)*.001,folds:o.folds??56,depth:(o.foldDepth??17)*.001,
@@ -119008,6 +119137,8 @@ function formShade(g,o){
   tint.multiply(mean)
  }
  l.through=b.lining
+ l.diffuse=lampDiffusion(o)*.01
+ l.opal.roughness=.21+.64*l.diffuse
  l.cutoff=.205/Math.hypot(b.radius,.205)
  l.transmission??=new T.Color()
  l.transmission.copy(tint).multiplyScalar(.68).addScalar(.32).multiplyScalar(b.lining)
@@ -119029,13 +119160,14 @@ const hoodFlux=`
   float radius=length(ray.xz)/cut.y;
   // The lower opening projects past the rolled edge. The socket and
   // turned stem block the centre. A spun cap returns light to that ring.
-  float opening=smoothstep(.495,.675,vertical);
+  float diffusion=mod(cut.z,2.);
+  float opening=smoothstep(.58-.17*diffusion,.66+.11*diffusion,vertical);
   float reflected=smoothstep(.56,.79,vertical)*(1.-smoothstep(.83,.984,vertical));
   float socket=1.-.93*smoothstep(.868,.997,vertical);
   float throat=mix(.095,1.,smoothstep(.026,.156,radius));
   float up=smoothstep(cut.x-.105,cut.x+.105,-vertical);
   float iris=.13+.87*smoothstep(.909,.988,-vertical);
-  vec3 flux=mix(cloth,vec3(1.22+1.19*reflected),opening);
+  vec3 flux=mix(cloth*mix(.82,1.19,diffusion),vec3(mix(1.08,1.38,diffusion)+mix(1.93,.45,diffusion)*reflected),opening);
   flux=mix(flux,vec3(iris),up)*socket*mix(throat,1.,up);
   // Project the nearest seat's underside onto the floor. Width grows
   // away from the occluder to approximate a finite opal light source.
@@ -119081,7 +119213,7 @@ function shadeSignature(values,g){
  const l=g.userData.light
  if(!l)return
  values.push(l.level,l.tint.getHex(),g.scale.y,g.scale.z)
- if(l.hood)values.push(l.cutoff,l.transmission.getHex())
+ if(l.hood)values.push(l.cutoff,l.diffuse,l.transmission.getHex())
 }
 function fillShadeUniforms(centres,colours,filters,cones,seats,i,inverse){
  let count=0
@@ -119093,7 +119225,7 @@ function fillShadeUniforms(centres,colours,filters,cones,seats,i,inverse){
   centres[count].set(p.x,p.y,p.z,lamp.cutoff)
   colours[count].copy(lamp.tint).multiplyScalar(lamp.level*1.18)
   filters[count].copy(lamp.transmission)
-  cones[count].set(lamp.cutoff,g.scale.y,0,shadeSeat(lamp,seats[count],true))
+  cones[count].set(lamp.cutoff,g.scale.y,lamp.diffuse,shadeSeat(lamp,seats[count],true))
   if(++count===3)break
  }
  return count
@@ -119126,6 +119258,171 @@ function wovenShadePrize(o){
  life.jobs.push('litLinen');save.loom.flax++;save.loom.dye++
  return ' · Pool of light · +1 flax and 1 dye'
 }
+
+// Downward projections of the three portable shade slots. The map is
+// shared across materials and views. ShaderLib clones texture uniforms,
+// so keep the live render target in a shared structure.
+const shadeDepth={sheet:null}
+const shadePitch=2.18
+const shadePixels=640
+let shadePass
+function receivesShade(g){
+ return g.userData.footrest||g.userData.tea||g.userData.pouf||g.userData.trolley
+}
+function makeShadePass(){
+ const camera=new T.PerspectiveCamera(360/pi*Math.atan(shadePitch),1,.065,2.6)
+ camera.rotation.x=-pi/2
+ const side=shadePixels
+ const atlas=new T.WebGLRenderTarget(3*side,side,{format:T.RedFormat,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
+ atlas.depthTexture=new T.DepthTexture(3*side,side,T.UnsignedIntType)
+ atlas.scissorTest=true
+ shadeDepth.sheet=atlas.depthTexture
+ const scene=new T.Scene(),ink=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide})
+ scene.matrixWorldAutoUpdate=false
+ const frustum=new T.Frustum(),clip=new T.Matrix4(),bounds=new T.Sphere()
+ // Reuse the live vertex and instance buffers without reparenting the
+ // player's objects, invoking their colour callbacks or changing layers.
+ const tiles=Array.from({length:3},()=>({eye:V(Infinity,0,0),pool:[],count:0,revision:0}))
+ let tile,changed,count
+ function collect(m){
+  if(!m.isMesh||!m.material?.depthWrite||m.material.transparent||m.isSkinnedMesh||
+   m.userData.fibres||m.count>96||m.count===0)return
+  const geo=m.geometry,p=geo.attributes.position
+  if(!p)return
+  if(!geo.boundingSphere)geo.computeBoundingSphere()
+  if(!m.isInstancedMesh){
+   bounds.copy(geo.boundingSphere).applyMatrix4(m.matrixWorld)
+   if(bounds.radius<.006||!frustum.intersectsSphere(bounds))return
+  }
+  let copy=tile.pool[count]
+  if(!copy||!!copy.isInstancedMesh!==!!m.isInstancedMesh){
+   copy=tile.pool[count]=new T.Mesh(geo,ink)
+   copy.frustumCulled=false
+   copy.matrixAutoUpdate=false
+   if(m.isInstancedMesh){
+    copy.isInstancedMesh=true
+    copy.instanceColor=copy.morphTexture=null
+   }
+   changed=true
+  }
+  if(copy.geometry!==geo){copy.geometry=geo;changed=true}
+  const instances=m.instanceMatrix
+  if(!changed&&(!copy.matrixWorld.equals(m.matrixWorld)||copy.revision!==p.version||
+     copy.instanceMatrix!==instances||copy.count!==m.count||copy.instanceVersion!==instances?.version))changed=true
+  copy.matrixWorld.copy(m.matrixWorld)
+  copy.revision=p.version
+  if(instances){
+   copy.instanceMatrix=instances;copy.instanceVersion=instances.version
+   copy.count=m.count
+  }
+  count++
+ }
+ function add(g){
+  if(!g?.visible)return
+  g.updateWorldMatrix(true,true)
+  g.traverseVisible(collect)
+ }
+ function draw(spot,i){
+  tile=tiles[i];count=0
+  const room=spot.userData.room
+  const eye=spot.position
+  changed=!tile.eye.equals(eye)
+  camera.position.copy(eye);camera.updateMatrixWorld()
+  frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+  for(const g of fittings.values()){
+   if(!g.visible||g.userData.room!==room||g.userData.light||
+      g.position.distanceToSquared(eye)>12)continue
+   if(receivesShade(g))add(g)
+  }
+  if(count){
+   if(explorer?.root&&cabinEye.position.distanceToSquared(eye)<10.24)add(explorer.root)
+   if(folio?.root?.visible)add(folio.root)
+   for(const pet of petModels){
+    if(pet?.root?.visible&&pet.root.getWorldPosition(bounds.center).distanceToSquared(eye)<7.84)add(pet.root)
+   }
+  }
+  if(tile.pool.length>count)tile.pool.length=count
+  if(!count){tile.count=0;return false}
+  if(!changed&&count===tile.count)return true
+  atlas.viewport.set(i*side,0,side,side)
+  atlas.scissor.copy(atlas.viewport)
+  scene.children=tile.pool
+  renderer.setRenderTarget(atlas)
+  renderer.clear(false,true,false)
+  renderer.render(scene,camera)
+  tile.count=count;tile.eye.copy(eye);tile.revision++
+  return true
+ }
+ return {tiles,draw}
+}
+function shadeOccluders(){
+ const target=renderer.getRenderTarget()
+ try{
+  for(let i=0;i<portableSpots.length;i++){
+   const spot=portableSpots[i]
+   const n=i*12
+   fluteSlots[n+7]=0
+   if(spot.decay!==41+i||!spot.intensity)continue
+   if(!shadePass&&![...fittings.values()].some(g=>g.visible&&g.userData.room===spot.userData.room&&receivesShade(g)))continue
+   shadePass??=makeShadePass()
+   if(shadePass.draw(spot,i)){
+    fluteSlots[n+7]=1
+    // The built-in sofa still uses its fixed underside. Loose seats
+    // now cast from the real upholstery and moving hardware.
+    if(spot.userData.room||fluteSlots[n+10]<.5)fluteSlots[n+10]=0
+   }
+  }
+ }finally{if(renderer.getRenderTarget()!==target)renderer.setRenderTarget(target)}
+}
+// Filter in the plane of the receiver. An opal bulb has finite width.
+// First locate blockers, then widen the penumbra with their separation
+// from the surface. Depth and bulb size are both in metres.
+const shadeLookup=`
+ struct LampDepth {sampler2D sheet;};
+ uniform LampDepth lampDepth;
+ float lampSample(vec2 uv){
+  float z=textureLod(lampDepth.sheet,uv,0.).r;
+  return .065/(1.-.975*z);
+ }
+ float lampShadeAt(vec3 ray,vec3 n,int slot,float diffusion){
+  float h=ray.y;
+  if(h<.068)return 1.;
+  vec2 axis=vec2(-ray.x,ray.z)/h;
+  float angle=max(abs(axis.x),abs(axis.y));
+  if(angle>=2.06)return 1.;
+  vec2 uv=.5+axis/4.36;
+  vec2 texel=vec2(1./1920.,1./640.);
+  uv.x=(uv.x+float(slot))/3.;
+  float facing=dot(n,ray)/h;
+  if(facing<=.001)return 1.;
+  vec2 slope=vec2(n.x,-n.z)*(.0068125*h/max(.3,facing));
+  float bias=.0028+.0022*h+.67*length(slope);
+  // Work on a fixed diagonal lattice so a slowly turning book
+  // cannot make a repeating staircase in the outer penumbra.
+  mat2 lattice=mat2(1.,1.,1.,-1.);
+  vec2 grid=uv/texel-.5;
+  vec2 origin=floor(.5*(lattice*grid)+.5);
+  vec2 weight=vec2(0.),blocked=vec2(0.);
+  float separation=0.;
+  float radius=mix(2.19,4.94,diffusion);
+  vec2 falloff=1./vec2(4.49,radius*radius);
+  for(int y=-3;y<=3;y++)for(int x=-3;x<=3;x++){
+   vec2 q=lattice*(origin+vec2(float(x),float(y)));
+   vec2 delta=q-grid;
+   vec2 w=max(vec2(0.),1.-dot(delta,delta)*falloff);
+   float d=lampSample((q+.5)*texel);
+   float gap=h+clamp(dot(slope,delta),-.076,.076)-d;
+   float cover=smoothstep(bias,bias+.013+.6*bias,gap);
+   weight+=w;
+   blocked+=w*cover;
+   separation+=w.y*cover*clamp(gap,0.,.46);
+  }
+  float edge=smoothstep(1.74,2.06,angle);
+  float softness=smoothstep(.034,.33,separation/max(.001,blocked.y));
+  vec2 shadow=blocked/weight;
+  return 1.-mix(.95,.84,diffusion)*(1.-edge)*mix(shadow.x,shadow.y,softness);
+ }
+`
 
 // Rolled aluminium reflector and a pierced inner sleeve from Lantern.blend.
 // A single repeat drives both the holes and the light diffused by the textile.
@@ -119885,7 +120182,7 @@ function illuminateFurniture(p){
    spot.decay=41+i
    spot.intensity*=1.43
    const drop=shadeSeat(l,nearestCushion,false)
-   fluteSlots.set([l.cutoff,l.hood.panel.parent.scale.y,source.room?1:0,drop],12*i)
+   fluteSlots.set([l.cutoff,l.hood.panel.parent.scale.y,(source.room?2:0)+l.diffuse,drop],12*i)
    l.transmission.toArray(fluteSlots,12*i+4)
    nearestCushion.toArray(fluteSlots,12*i+8)
   }
@@ -121230,7 +121527,7 @@ function placeMesh(g,o){
  const ground=g.userData.trolley||g.userData.bench||g.userData.press||g.userData.tea||g.userData.echo||g.userData.relic||g.userData.bower||g.userData.footrest||['lamp','europa','twin','lunar'].includes(o.kind)?.039:.049
  g.position.copy(deckPoint(o.room,o.x,ground,o.z));g.rotation.y=o.angle*pi/2+(o.room?berthFor(o.room).yaw:0)
  g.scale.setScalar(placementScale(o))
- if(g.userData.footrest){locateReadingArm(g,o);locateReadingBack(g,o)}
+ if(g.userData.footrest){locateReadingArm(g,o);locateReadingBack(g,o);runnerShadow(g,o)}
  const pull=g.userData.light?.pull
  if(pull){
   pull.pivot.rotation.y=-(Math.sign(o.x)+o.angle)*pi/2
@@ -158047,7 +158344,7 @@ function readingBar(){
 function markSeatBook(o){
  const seat=seatCopy()
  if(!seat||!life.read.includes(o.id))return
- let night=lanternReward(seat)+readingBackReward(seat)
+ let night=lanternReward(seat)+readingBackReward(seat)+softLampReward(seat)
  if(Math.abs(seatTurn(seat))>=20&&!life.jobs.includes('outlook')){
   life.jobs.push('outlook');save.loom.flax++;night+=' · A different angle · +1 flax'
  }
@@ -203211,6 +203508,7 @@ function installLineLights(){
  installSillLight()
  for(const shader of Object.values(T.ShaderLib)){
   if(shader.uniforms.pointLights)Object.assign(shader.uniforms,{
+   lampDepth:{value:shadeDepth},
    ...gardenInputs,rimFlux:{value:rimFlux},coveBeam:{value:coveFlux},bookBeam:{value:bookBeam},bedBeam:{value:bedFlux},chartBeam:{value:lightAxis},fluteSlots:{value:fluteSlots},deckFlux:{value:stepBeam},deckCut:{value:stepCuts},deckSoles:{value:stepFeet},
    slatField:{value:slatField},horizonFilm:{value:horizonFilm},roseBeam:{value:roseBeam},planetField:{value:planetField},lampSlabs:{value:lampSlabs},sillLevels:{value:sillLevels},footFlux:{value:footFlux},deskFront:{value:portGains.front},deskAft:{value:portGains.aft},
    seatFront:{value:starGains.front},seatAft:{value:starGains.aft},
@@ -203441,6 +203739,11 @@ function installLineLights(){
    #endif
    getPointLightInfo(pointLight,geometryPosition,directLight);
    if(!directLight.visible)continue;
+   if(pointLight.decay>=41.&&pointLight.decay<=43.){
+    int port=int(pointLight.decay)-41;
+    if(fluteSlots[3*port+1].w>.5)
+     directLight.color*=lampShadeAt((pointLight.position-geometryPosition)*mat3(viewMatrix),geometryNormal*mat3(viewMatrix),port,mod(fluteSlots[3*port].z,2.));
+   }
    #ifdef STOW_FACE
     if(pointLight.decay==${stripAxis.along}.&&pointLight.distance<0.){
      vec3 emit=cameraPosition+pointLight.position*mat3(viewMatrix);
@@ -203534,6 +203837,7 @@ function installLineLights(){
   uniform highp vec4 bedBeam,chartBeam,coveBeam[2];
   uniform highp vec4 bookBeam[5];
   uniform highp vec4 fluteSlots[9];
+  ${shadeLookup}
   ${hoodFlux}
   ${horizonShader}
   ${bladeShader}
@@ -203684,7 +203988,7 @@ function installLineLights(){
    float f=1.;
    bool hood=pointLight.decay>=41.;
    int index=3*int(max(0.,pointLight.decay-41.));
-   if(pointLight.decay!=35.&&(!hood||fluteSlots[index].z>.5)&&ray.z*side>reach){
+   if(pointLight.decay!=35.&&(!hood||fluteSlots[index].z>1.5)&&ray.z*side>reach){
     float t=reach/(ray.z*side);
     vec2 at=bulb.xy-ray.xy*t;
     float dx=abs(at.x-7.*floor(bulb.x/7.+.5))-.991;
@@ -236849,6 +237153,7 @@ function cabinPass(windowFill,skyFill){
    windowFill.intensity=opening.half<.001?0:(night?.36:1.15)*glassLight*amount
    skyFill.intensity*=1-amount*(1-.43*opening.half/2.6)
   }
+  shadeOccluders()
   projectSill()
   updateShelfLight()
   cabinProbe.update()
