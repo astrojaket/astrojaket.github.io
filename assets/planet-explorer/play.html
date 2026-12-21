@@ -87097,6 +87097,101 @@ function moveEarStroke(e){
  petModels[0].fur.earTufts(d.feathers/100,d)
 }
 
+// The shaded sockets and whisker filaments share the exact same roots.
+// Use a separate, slightly staggered bed on either side of the philtrum.
+function houndBed(){
+ const w=768,h=288,roots=[],data=new Uint8Array(w*h)
+ for(const side of [-1,1])for(let row=0;row<4;row++){
+  const n=[5,6,5,4][row]
+  for(let i=0;i<n;i++){
+   const j=roots.length,t=i/(n-1)
+   const x=side*(.014+.039*t+.002*row+.0021*Math.sin(5.73*j+side))
+   const y=-.041-.0078*row+.0038*t+.0019*Math.sin(13.87*j)-.0015*Math.sin(pi*t)
+   const rad=.00087+.00033*Math.cos(8.7*j+1.1*side)
+   const long=(row===1||row===2?i!==2:i%2===1)
+   const cx=(x+.08)*4800,cy=(y+.087)*4800
+   for(let v=Math.floor(cy)-18;v<=cy+18;v++)for(let u=Math.floor(cx)-18;u<=cx+18;u++){
+    const dx=(u+.5-cx)/(4800*rad),dy=(v+.5-cy)/(4800*rad)
+    const d=(.82*dx+.22*dy*side)**2+dy*dy
+    const tone=(long?1:.72)*(.65*Math.exp(-d*1.5)+.35*Math.exp(-d*.224))
+    data[v*w+u]=Math.max(data[v*w+u],Math.round(tone*255))
+   }
+   roots.push({j,x,y,row,t,long,side})
+  }
+ }
+ const map=new T.DataTexture(data,w,h,T.RedFormat)
+ map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter
+ map.generateMipmaps=map.needsUpdate=true
+ return {roots,map}
+}
+function houndFan(whiskers,bed,s,onFace){
+ for(const {j,x,y,row,t,long,side} of bed.roots){
+  if(s!==side)continue
+  const a=onFace(x,y,-.00035),r=Math.sin(j*3.952)
+  const span=(long?.051:.014)+.012*r+.011*t
+  const rise=.009-.006*row+.005*Math.sin(4.32*j+s)
+  const depth=.021-.038*t+.009*Math.cos(j*1.15)
+  const tip=a.clone().add(V(s*span,rise-.011*t,depth))
+  const b=a.clone().add(V(s*span*.16,.24*rise+.002,.009))
+  const c=a.clone().add(V(s*span*.61,.71*rise+.004,.012+depth*.64))
+  whiskers.push({line:new T.CubicBezierCurve3(a,b,c,tip),radius:(long?.00021:.000155)+.000026*r,
+   pale:j%3===1||row===3,fan:s,flex:.32+.14*t})
+ }
+}
+// Pull the soft outside edges of the nostrils up and out, leaving the
+// central groove and the junction with the muzzle fixed. Paint uses
+// rest coordinates even when the wings move.
+function houndNose(geo){
+ const g=geo.clone(),p=g.attributes.position,offset=new Float32Array(p.count*3)
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+  const tip=T.MathUtils.smoothstep(z,-.015,.014)
+  const wing=tip*Math.exp(-(((Math.abs(x)-.028)/.012)**2+((y-.003)/.012)**2))
+  offset[3*i]=Math.sign(x)*.00165*wing
+  offset[3*i+1]=(.00036+.00145*Math.tanh((y-.002)*230))*wing
+  offset[3*i+2]=.0007*wing
+ }
+ g.morphTargetsRelative=true
+ g.morphAttributes.position=[new T.BufferAttribute(offset,3)]
+ return g
+}
+function houndBreath(m,breath,dt){
+ const nose=m.head.userData.nose
+ const pressure=gesture?.pet===1&&gesture.kind==='company'?gesture.houndTouch||0:0
+ const swell=m.softTouch=(m.softTouch||0)+(pressure-(m.softTouch||0))*(1-Math.exp(-dt*(pressure?12:5)))
+ const sniff=Math.max(0,Math.sin(time*12.4+.7*breath))
+ const trial=petTrial?.index===1&&eyeDetail==='nose'
+ const amount=quietMotion.matches||trial?0:.125*(1+breath)+swell*(.29+.45*sniff)
+ nose.morphTargetInfluences[0]=amount
+ return amount
+}
+function houndHollow(x,y){
+ const u=(Math.abs(x)-21)/10
+ return Math.hypot(u,(y-1-4*u+3*u*u)/7.2)<1.04||
+  Math.hypot((Math.abs(x)-32)/8,(y+1+.26*(Math.abs(x)-31))/2.1)<1
+}
+function muzzleJob(){
+ const name=esc(save.pets[1].name)
+ return {id:'houndDots',name:'A familiar nose',place:'Dog · Sofa',prize:'1 dye + 1 yarn',
+  path:'M4 6q8-4 16 0 2 2-1 6l-5 4h-4l-5-4Q2 8 4 6M7 9l2 2m8-2-2 2M12 16v2q-3 4-6 1m6-1q3 4 6 1',
+  text:'Give '+name+' two nose freckles. Place one on either side of the centre crease. Save the look, then settle together on the command sofa.',
+  tip:'Tap the skin above each nostril. Drag to turn the face. Saving makes '+name+' your active companion. Finish a stroke on the sofa for dye and yarn.',
+  actions:[['Nose freckles',()=>{backHome('pets');if(save.pet!==1)pets(1);openNoseStudio()}],
+   ...(save.pet===1?[['Sit together',()=>{closePanel();if(resting)standUp();takeSeat('sit')}]]:[])]}
+}
+function houndPrize(j,p){
+ if(j.pet!==1||j.left||life.jobs.includes('houndDots')||!j.touchedHound)return ''
+ const dots=noseMarks(p)
+ if(!dots.some(s=>s.x<-1)||!dots.some(s=>s.x>1))return ''
+ life.jobs.push('houndDots');save.loom.dye++;save.loom.yarn++
+ return ' · A familiar nose · +1 dye and 1 yarn'
+}
+function openNoseStudio(){
+ const w=wardrobe[petTrial.index]
+ eyeDetail='nose';petAngle=0;w.dotTool=0;w.dotIndex=-1
+ pose('pet');petCard();$('#petOptions').scrollTop=0
+}
+
 // Smooth indexed surfaces from Art/Companions.blend. Unpack on first boarding.
 // Keep the rig pivots independent of the coat, eye optics and accessories.
 let animalShapes
@@ -87294,6 +87389,7 @@ const strokeOwner={value:-1}
 let strokeJob=null,strokeClock=0
 function pressCoat(job,limb){
  const crown=job.goal.crown,top=crown.userData.brow
+ if(job.pet===1)job.houndTouch=0
  if(!top||job.goal.amount<.53)return
  const pixels=strokeMap.image.data
  if(strokeJob!==job){
@@ -87324,6 +87420,10 @@ function pressCoat(job,limb){
    const h=p.y-top(p.x,p.z)
    if(h>=.028)continue
    const load=255*(1-easeStep((h-.004)/.007))
+   if(job.pet===1&&load>0){
+    job.houndTouch=Math.max(job.houndTouch,load/255)
+    if(load>100)job.touchedHound=true
+   }
    const shadow=255*(1-easeStep((h-.003)/.025))
    const u=p.x/.003+47.5,v=p.z/.003+31.5
    for(let y=Math.max(0,Math.ceil(v-5));y<96&&y<=v+5;y++){
@@ -87481,7 +87581,7 @@ const tabbyShader=`
 `
 
 function coatMaterial(fur,mark,k){
- if(!k)fur.bed=whiskerBed()
+ if(k!==2)fur.bed=k?houndBed():whiskerBed()
  const wool=new T.MeshStandardMaterial({vertexColors:true,roughness:.9,metalness:0})
  fur.vest=new T.Color(0xffefdb)
  fur.definition={value:1}
@@ -87530,6 +87630,7 @@ function coatMaterial(fur,mark,k){
  if(k!==2)fur.toHead=new T.Matrix4()
  fur.poseWeights=new T.Vector4(1,0,0,0)
  wool.onBeforeCompile=shader=>{
+  if(k!==2)shader.uniforms.whiskerShadow={value:fur.bed.map}
   if(!k){
    shader.uniforms.topcoat={value:fur.topcoat}
    shader.uniforms.loft={value:fur.loft}
@@ -87539,7 +87640,6 @@ function coatMaterial(fur,mark,k){
    shader.uniforms.ruffLay={value:fur.ruffLay}
    shader.uniforms.legBands={value:fur.legBands}
    shader.uniforms.catStride={value:fur.stride}
-   shader.uniforms.whiskerShadow={value:fur.bed.map}
    shader.uniforms.earBrush={value:fur.earBrush}
    shader.uniforms.earDye={value:fur.earDye}
    shader.uniforms.curlSpine={value:fur.curlSpine}
@@ -89089,6 +89189,25 @@ function coatMaterial(fur,mark,k){
      float height=groom.y+.08+.017*sin(arc*2.94)-.005*arc;
      height+=.00053*sin(242.*groom.x+88.*groom.z);
      float fade=(1.-smoothstep(.67,.99,arc))*smoothstep(.116,.149,groom.z);
+     vec2 sampleXY=vec2((groom.x+.08)/.16,(groom.y+.087)/.06);
+     float socket=texture2D(whiskerShadow,sampleXY).r*smoothstep(.175,.207,groom.z);
+     // Sweep the short dense hair away from the philtrum. The lip
+     // breaks up behind the whisker bed, keeping the shadow in the fold.
+     float x=abs(groom.x);
+     float trace=groom.y+.17*x-.19*(groom.z-.238)+.003*sin(49.*x-21.*groom.y);
+     vec2 lay=vec2(trace,x-.61*groom.z);
+     float down=texture2D(fibreGrain,lay*vec2(4.7,.82)).r-.5;
+     float tips=texture2D(fibreGrain,(lay+.0008*down)*vec2(9.4,2.3)).r-.5;
+     float mask=smoothstep(.14,.211,groom.z)*(1.-smoothstep(-.032,.009,groom.y));
+     float pad=mask*smoothstep(-.117,-.08,groom.y);
+     float creaseLine=x+.00026*down;
+     float cleft=(1.-smoothstep(.00045,.0033,creaseLine))*pad*smoothstep(-.09,-.076,groom.y);
+     float lightRoll=(1.-smoothstep(.002,.008,abs(creaseLine-.0037)))*pad;
+     diffuseColor.rgb*=1.+mask*(.31*down+.24*tips)+.054*lightRoll;
+     diffuseColor.rgb*=1.-.78*cleft;
+     diffuseColor.rgb*=1.-.88*socket;
+     shaft=mix(shaft,lay,pad*.82);
+     height+=.0026*down+.0014*tips;
      float crease=1.-smoothstep(.00023,.0023,abs(height));
      float roll=1.-smoothstep(.001,.007,abs(height+.0018));
      diffuseColor.rgb*=1.-fade*(.58*crease+.33*roll);
@@ -91728,12 +91847,11 @@ function animal(root,fur,mark,k){
    const line=new T.CubicBezierCurve3(base,a,b,tip)
    whiskers.push({line,radius:.000222+.000048*jitter,pale:seed%5!==2,fan:s,flex:.84-.19*t+.044*jitter})
   }
-  else for(let j=0;j<(dog?19:15);j++){
+  else if(dog)houndFan(whiskers,fur.bed,s,onFace)
+  else for(let j=0;j<15;j++){
    const row=j%3,rad=(dog?.018:.034)+(dog?.0073:.0046)*(j%5)+.0028*Math.sin(7.21*j)
    const y=ny-(dog?.021:.007)-row*.0077+.003*Math.cos(j*3.84)+rad*.096
    const pt=onFace(rad*s,y,-.00027)
-   if(dog)oval(head,0x84634b,pt.x,pt.y,pt.z+.00048,.00073+.00016*Math.cos(j),.00061,.00054)
-   if(dog&&j%2)continue
    // A short forward exit clears the convex muzzle. Spread the ends
    // across the cheek with one arc, keeping their slope continuous
    // even when a rabbit spreads its fan or a dog leans into a stroke.
@@ -91775,70 +91893,21 @@ function animal(root,fur,mark,k){
  noseMat.customProgramCacheKey=()=>'nose-leather-'+k
  // Pigment lives on the curved skin, in local millimetres. A mark
  // wraps over a nostril rim, without projecting onto the far side.
- if(!k)fur.noseInk={
+ if(k!==2)fur.noseInk={
+  noseFinish:{value:new T.Vector2(.58,.56)},
   focusDot:{value:-1},
   spots:{value:Array.from({length:16},()=>new T.Vector4(0,0,0,0))},
   pigment:{value:Array.from({length:16},()=>new T.Color())}
  }
  noseMat.onBeforeCompile=shader=>{
-  if(!k)Object.assign(shader.uniforms,fur.noseInk)
+  if(k!==2)Object.assign(shader.uniforms,fur.noseInk)
   const chart=k?'position':'freckleChart'
   shader.vertexShader=(k?'':'attribute vec3 freckleChart;\n')+'varying vec3 leather;\n'+
    shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n leather='+chart+';')
-  shader.fragmentShader=(k?'':'uniform vec4 spots[16]; uniform vec3 pigment[16]; uniform int focusDot;\n')+'varying vec3 leather;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+  shader.fragmentShader=(rabbit?'':'uniform vec2 noseFinish; uniform vec4 spots[16]; uniform vec3 pigment[16]; uniform int focusDot;\n')+'varying vec3 leather;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
    #include <normal_fragment_maps>
    vec3 hide=leather;
-   ${dog?`
-    float x=abs(leather.x);
-    float u=(x-.021)/.010;
-    float r=length(vec2(u,(leather.y-.001-.004*u+.003*u*u)/.0072));
-    float slit=length(vec2((x-.032)/.008,(leather.y+.001+.26*(x-.031))/.0021));
-    float hollow=1.-smoothstep(.58,1.14,min(r,slit));
-    diffuseColor.rgb*=1.-.96*hollow;
-    diffuseColor.rgb*=.76+.28*smoothstep(-.012,.012,leather.y);
-    // Broken islands of leather follow the upper roll of the nose.
-    // Use the distance to a cell border to round each island. A
-    // square grid of independent specular normals read as tiles.
-    vec2 uv=vec2(leather.x+.27*leather.z*leather.x/.038,
-                 leather.y-.65*leather.z*smoothstep(.0,.012,leather.y))*688.;
-    uv+=.18*sin(1.57*uv.yx+leather.z*780.);
-    vec2 origin=floor(uv),within=fract(uv);
-    float nearest=4.,second=4.;
-    vec2 toward=vec2(0.),other=vec2(0.);
-    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-     vec2 g=vec2(float(i),float(j));
-     vec3 h=fract((origin+g).xyx*vec3(.1031,.11369,.13787));
-     h+=dot(h,h.yzx+33.33);
-     vec2 ray=g+.14+.72*fract((h.xx+h.yz)*h.zy)-within;
-     float ds=dot(ray,ray);
-     if(ds<nearest){
-      second=nearest;other=toward;nearest=ds;toward=ray;
-     }else if(ds<second){second=ds;other=ray;}
-    }
-    float edge=sqrt(second)-sqrt(nearest);
-    float pebble=smoothstep(.0,.34,edge);
-    float detail=(1.-smoothstep(.48,1.31,length(fwidth(uv))))*(1.-hollow);
-    vec2 slope=mix(normalize(other-toward),-toward,pebble)*detail;
-    vec2 axis=vec2(dot(slope,dFdx(uv)),dot(slope,dFdy(uv)));
-    vec3 bump=vec3(.13*axis/max(.008,length(fwidth(uv))),0.);
-    normal=normalize(normal+bump-normal*dot(normal,bump));
-    roughnessFactor=mix(.427-.093*pebble*detail,.94,hollow);
-    diffuseColor.rgb*=1.+detail*(pebble-.54)*.43;
-   `:rabbit?`
-    float x=abs(leather.x);
-    float slit=length(vec2((x-.007)/.005,(leather.y+.002-.55*x)/.0016));
-    diffuseColor.rgb*=.13+.87*smoothstep(.42,1.38,slit);
-    diffuseColor.rgb*=.68+.32*smoothstep(0.,.002,x);
-    hide*=58.;
-   `:`
-    // Pigment follows the incision in the Blender cartilage.
-    float x=abs(leather.x);
-    float u=(x-.010)/.005;
-    float seam=.00025+.0018*u-.0013*u*u;
-    float r=length(vec2(u,(leather.y-seam)/.00235));
-    float cavity=1.-smoothstep(.67,1.19,r);
-    float wing=(1.-smoothstep(.00023,.00136,abs(leather.y+.0009)))*smoothstep(.012,.017,x);
-    float fold=1.-smoothstep(.00012,.0012,x);
+   ${rabbit?'':`
     vec3 mm=leather*1000.;
     float filterWidth=max(.055,.48*length(fwidth(mm)));
     vec3 grain=sin(mm*5.7+sin(mm.yzx*3.8));
@@ -91855,6 +91924,66 @@ function animal(root,fur,mark,k){
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,1.,.89),rim);
      }
     }
+   `}
+   ${dog?`
+    float x=abs(leather.x);
+    float u=(x-.021)/.010;
+    float r=length(vec2(u,(leather.y-.001-.004*u+.003*u*u)/.0072));
+    float slit=length(vec2((x-.032)/.008,(leather.y+.001+.26*(x-.031))/.0021));
+    float hollow=1.-smoothstep(.58,1.14,min(r,slit));
+    diffuseColor.rgb*=1.-.96*hollow;
+    diffuseColor.rgb*=.76+.28*smoothstep(-.012,.012,leather.y);
+    // Broken islands of leather follow the upper roll of the nose.
+    // Use the distance to a cell border to round each island. A
+    // square grid of independent specular normals read as tiles.
+    vec2 uv=vec2(leather.x+.27*leather.z*leather.x/.038,
+                 leather.y-.65*leather.z*smoothstep(.0,.012,leather.y))*mix(798.,298.,noseFinish.y);
+    uv+=.18*sin(1.57*uv.yx+leather.z*780.);
+    vec2 origin=floor(uv),within=fract(uv);
+    float nearest=4.,second=4.;
+    vec2 toward=vec2(0.),other=vec2(0.);
+    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+     vec2 g=vec2(float(i),float(j));
+     vec3 h=fract((origin+g).xyx*vec3(.1031,.11369,.13787));
+     h+=dot(h,h.yzx+33.33);
+     vec2 ray=g+.14+.72*fract((h.xx+h.yz)*h.zy)-within;
+     float ds=dot(ray,ray);
+     if(ds<nearest){
+      second=nearest;other=toward;nearest=ds;toward=ray;
+     }else if(ds<second){second=ds;other=ray;}
+    }
+    float edge=sqrt(second)-sqrt(nearest);
+    float pebble=smoothstep(.0,.34,edge);
+    float footprint=length(fwidth(uv));
+    float detail=(1.-smoothstep(.51,1.77,footprint))*(1.-hollow);
+    vec2 slope=mix(normalize(other-toward),-toward,pebble)*detail;
+    vec2 axis=vec2(dot(slope,dFdx(uv)),dot(slope,dFdy(uv)));
+    float groove=1.-smoothstep(.0,.21,edge);
+    float film=.5+.5*sin(1.42*uv.x+sin(uv.y*1.93)+sin(.71*uv.x+uv.y*.88));
+    float rim=smoothstep(.83,1.11,r)*(1.-smoothstep(1.08,1.5,r));
+    float border=1.-smoothstep(.001,.004,x);
+    float dew=.45*rim+.51*film*detail+.17*smoothstep(.0,.014,leather.y);
+    vec3 bump=vec3(.235*axis/max(.012,footprint),0.);
+    bump+=.038*detail*vec3(sin(mm.x*17.+mm.y),cos(mm.y*15.+mm.z),0.);
+    normal=normalize(normal+bump-normal*dot(normal,bump));
+    roughnessFactor=mix(clamp(.611-.27*noseFinish.x-.069*pebble*detail-.153*dew+.035*border,.216,.66),.95,hollow);
+    diffuseColor.rgb*=1.-.25*border;
+    diffuseColor.rgb*=1.+detail*(.28*(pebble-.43)-.54*(groove-.33)+.18*grain.y);
+   `:rabbit?`
+    float x=abs(leather.x);
+    float slit=length(vec2((x-.007)/.005,(leather.y+.002-.55*x)/.0016));
+    diffuseColor.rgb*=.13+.87*smoothstep(.42,1.38,slit);
+    diffuseColor.rgb*=.68+.32*smoothstep(0.,.002,x);
+    hide*=58.;
+   `:`
+    // Pigment follows the incision in the Blender cartilage.
+    float x=abs(leather.x);
+    float u=(x-.010)/.005;
+    float seam=.00025+.0018*u-.0013*u*u;
+    float r=length(vec2(u,(leather.y-seam)/.00235));
+    float cavity=1.-smoothstep(.67,1.19,r);
+    float wing=(1.-smoothstep(.00023,.00136,abs(leather.y+.0009)))*smoothstep(.012,.017,x);
+    float fold=1.-smoothstep(.00012,.0012,x);
     float flush=smoothstep(-.012,.009,leather.y+.00075*grain.y);
     diffuseColor.rgb*=mix(vec3(.58,.39,.36),vec3(.99,.89,.86),flush)*(1.-.26*fold);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.014,.0045,.003),max(cavity,.89*wing));
@@ -91894,8 +92023,8 @@ function animal(root,fur,mark,k){
    diffuseColor.rgb*=1.+.42*pores*clarity;`}
   `)
  }
- const nose=part(head,shape.nose,noseMat,0,ny,nz)
- if(k){
+ const nose=part(head,dog?houndNose(shape.nose):shape.nose,noseMat,0,ny,nz)
+ if(rabbit){
   const groove=Array.from({length:9},(_,i)=>onFace(0,ny-(dog?.0066:rabbit?.0029:.004)*i,k?.00049:.00063))
   part(head,new T.TubeGeometry(new T.CatmullRomCurve3(groove),14,dog?.00086:.00055,5),0x553429,0,0,0)
  }
@@ -93308,14 +93437,14 @@ function syncNoseInk(fur,p){
 }
 function dotNose(e){
  if(e.button!==0||!e.isPrimary)return
- const p=petTrial,dots=noseMarks(p),nose=petModels[0].head.userData.nose
+ const p=petTrial,dots=noseMarks(p),nose=petModels[p.index].head.userData.nose
  picker.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cabinEye)
  const hit=picker.intersectObject(nose,false)[0]
  if(!hit)return tell('Tap the nose to place or erase a freckle')
- const w=wardrobe[0],mode=w.dotTool??0
+ const w=wardrobe[p.index],mode=w.dotTool??0
  // The shader paints in the tapered bind pose. Interpolate those same
  // coordinates at the live triangle hit, even at full roundness.
- const {face:{a,b,c},barycoord:t}=hit,chart=nose.geometry.attributes.freckleChart
+ const {face:{a,b,c},barycoord:t}=hit,chart=nose.geometry.attributes.freckleChart||nose.geometry.attributes.position
  const xyz=V().fromBufferAttribute(chart,a).multiplyScalar(t.x)
   .addScaledVector(V().fromBufferAttribute(chart,b),t.y)
   .addScaledVector(V().fromBufferAttribute(chart,c),t.z)
@@ -93335,17 +93464,17 @@ function dotNose(e){
  else{
   if(mode===0&&dots.length>=16)return tell('Erase a freckle to make room for another')
   const u=(Math.abs(x)-10)/5,seam=.25+1.8*u-1.3*u*u
-  if(Math.hypot(u,(y-seam)/2.35)<1||Math.abs(x)>13&&Math.abs(y+.9)<.65)
+  if(p.index===1?houndHollow(x,y):Math.hypot(u,(y-seam)/2.35)<1||Math.abs(x)>13&&Math.abs(y+.9)<.65)
    return tell('Choose the skin around the nostril')
   if(mode===2)dots[w.dotIndex]={...dots[w.dotIndex],x,y,z}
   else{
-   const d=coatDyes(p,0)
+   const d=coatDyes(p,p.index)
    dots.push({x,y,z,r:.48+.023*d.dotSize,ink:d.dotInk})
   }
  }
  rememberLook()
  p.noseDots=dots
- syncNoseInk(petModels[0].fur,p)
+ syncNoseInk(petModels[p.index].fur,p)
  $('#dotCount').textContent=dots.length+' / 16'
  $('#wipeDots').disabled=!dots.length
 }
@@ -93361,7 +93490,7 @@ function coatDyes(p,k){
   dieCount:clamp(Math.round(p.dieCount??12),6,20),leafTint:p.leafTint??'#f5c278',
   stitchBias:clamp(p.stitchBias??58,0,100),
   strapWidth:clamp(p.strapWidth??80,52,115),tagSize:clamp(p.tagSize??94,68,132),
-  ...faceDyes(p),...naturalCoat(p),...(k===2?rabbitDetails(p):k===0?{noseRound:Number.isFinite(p.noseRound)?clamp(p.noseRound,0,100):85,dotInk:p.dotInk??'#512922',dotSize:clamp(p.dotSize??42,0,100),...tabbyEars(p),...guardDyes(p),...browLook(p),...tabbyLines(p,base)}:{}),...tailPattern(p,k),base:p.base??'#'+base[1].toString(16).padStart(6,'0'),mark:p.mark??'#'+base[2].toString(16).padStart(6,'0'),
+  ...faceDyes(p),...naturalCoat(p),...(k===2?rabbitDetails(p):k===0?{noseRound:Number.isFinite(p.noseRound)?clamp(p.noseRound,0,100):85,dotInk:p.dotInk??'#512922',dotSize:clamp(p.dotSize??42,0,100),...tabbyEars(p),...guardDyes(p),...browLook(p),...tabbyLines(p,base)}:{dotInk:p.dotInk??'#bd8777',dotSize:clamp(p.dotSize??65,0,100),noseShine:clamp(p.noseShine??58,0,100),noseGrain:clamp(p.noseGrain??56,0,100)}),...tailPattern(p,k),base:p.base??'#'+base[1].toString(16).padStart(6,'0'),mark:p.mark??'#'+base[2].toString(16).padStart(6,'0'),
   ...irisPatch(p,false),...irisPatch(p,true),
   fleckSize:clamp(p.fleckSize??38,0,100),fleckInk:p.fleckInk??'#efbd69',
   whiskerRoot:p.whiskerRoot??'#b59a7c',whiskerTip:p.whiskerTip??'#eee2c9',
@@ -93376,11 +93505,14 @@ function dyePet(m,p,k){
  m.fur.color.set(d.base);m.mark.color.set(d.mark);m.fur.vest.set(d.vest)
  m.fur.definition.value=d.definition/100
  m.fur.faceDye.set(d.faceDye)
- if(!k){
+ if(k!==2){
   syncNoseInk(m.fur,p)
-  m.head.userData.nose.morphTargetInfluences[0]=d.noseRound/100
-  const w=petTrial===p&&eyeDetail==='nose'&&wardrobe[0]
+  const w=petTrial===p&&eyeDetail==='nose'&&wardrobe[k]
   m.fur.noseInk.focusDot.value=w?.dotTool===2?w.dotIndex:-1
+  if(k===1)m.fur.noseInk.noseFinish.value.set(d.noseShine*.01,d.noseGrain*.01)
+ }
+ if(!k){
+  m.head.userData.nose.morphTargetInfluences[0]=d.noseRound/100
   const tint=new T.Color(d.guardTint)
   m.fur.topcoat.set(tint.r,tint.g,tint.b,d.tipping*.01)
   m.fur.loft.set(d.loft*.01,d.tufting*.01)
@@ -94248,7 +94380,7 @@ function turnCompanion(delta){
 function frameEyes(){
  const k=petTrial.index,centre=petModels[k].head.getWorldPosition(V())
  if(eyeDetail==='nose'){
-  petModels[0].head.userData.nose.getWorldPosition(centre)
+  petModels[k].head.userData.nose.getWorldPosition(centre)
   cabinEye.position.copy(centre).add(V(-.644,.035,.765).multiplyScalar(.172))
   cabinPose.yaw=-.7;cabinPose.pitch=-.035
   return
@@ -94498,7 +94630,7 @@ function petCard(){
    '<small>Painted marks stay over the natural pattern. Reset keeps your colours and brushwork.</small>'+
    '<div class="row">'+button('coatDetail','Back to coat')+button('resetCut','Reset shape')+'</div></div>'+actions,'pets')
  }else if(eyeDetail==='nose'){
-  const dots=noseMarks(p),count=dots.length,w=wardrobe[0],mode=w.dotTool??0
+  const dots=noseMarks(p),count=dots.length,w=wardrobe[p.index],mode=w.dotTool??0
   const slot=mode===2?dots[w.dotIndex]:null
   if(slot){
    d.dotInk=slot.ink
@@ -94511,7 +94643,8 @@ function petCard(){
    '<div class="row">'+tool(0,'Add')+tool(2,'Edit')+tool(1,'Erase')+button('wipeDots','Clear','sub','id="wipeDots" '+(count?'':'disabled'))+'</div>'+
    '<small style="min-height:2.6em;display:block">'+hint+'</small>'+
    '<div class="dyeRow">'+picker('nose','Nose')+picker('dotInk',slot?'Freckle '+(w.dotIndex+1):'Next freckle')+'</div>'+range('dotSize','Size')+
-   range('noseRound','Roundness')+
+   (p.index===1?range('noseGrain','Skin grain')+range('noseShine','Sheen')+
+    (life.jobs.includes('houndDots')?'':'<small>Place a freckle on each side, save and stroke '+esc(p.name)+' on the sofa for 1 dye and 1 yarn.</small>'):range('noseRound','Roundness'))+
    '<div class="row">'+button('faceView','Left','sub','data-n="-1"')+button('faceView','Front','sub','data-n="0"')+button('faceView','Right','sub','data-n="1"')+'</div>'+
    '<div class="row">'+button('irisBack','Back to face','sub')+'</div></div>'+actions,'pets')
  }else if(eyeDetail==='brows'){
@@ -94578,7 +94711,7 @@ function petCard(){
    '<div class="row">'+button('pairEyes',p.splitEyes?'Match both eyes':'Colour separately','sub')+button('irisDetail','Iris detail','sub','data-n="0"')+'</div>'+
    '<div class="row">'+button('facePattern','Face markings','sub','style="flex-grow:1.5"')+(p.index?'':button('faceBars','Stripes','sub')+button('catEars','Cat ears','sub'))+'</div>'+
    '<div class="dyeRow">'+(p.splitEyes?picker('irisRight','Right eye')+picker('iris','Left eye'):picker('iris','Both eyes'))+picker('innerIris','Inner ring')+picker('nose','Nose')+'</div>'+
-   (p.index?'':'<div class="row">'+button('noseDetail','Nose freckles','sub')+button('brows','Brow whiskers','sub')+'</div>')+
+   (p.index===2?'':'<div class="row">'+button('noseDetail','Nose freckles','sub')+(p.index?'':button('brows','Brow whiskers','sub'))+'</div>')+
    '<label class="marking">Ring width<input type="range" data-dye="ring" min="0" max="100" value="'+d.ring+'"><output>'+d.ring+'%</output></label>'+
    (p.index!==1?'<label class="marking">Ear tufts<input type="range" data-dye="feathers" min="40" max="225" value="'+d.feathers+'"><output>'+d.feathers+'%</output></label>':'')+
    '<div class="dyeRow">'+picker('whiskerRoot','Whisker roots')+picker('whiskerTip','Whisker tips')+'</div>'+
@@ -94614,7 +94747,7 @@ function petCard(){
  function bind(el,key){
   let active=false
   if(eyeDetail==='nose'&&(key==='dotSize'||key==='dotInk')){
-   const w=wardrobe[0]
+   const w=wardrobe[p.index]
    el.disabled=w.dotTool===1||w.dotTool===2&&!noseMarks(p)[w.dotIndex]
   }
   el.oninput=()=>{
@@ -94665,7 +94798,7 @@ function petCard(){
    }
    // Replace the mark and its array together. Look history and the
    // original companion share all unchanged values until Save.
-   const slot=eyeDetail==='nose'&&wardrobe[0].dotTool===2?wardrobe[0].dotIndex:-1
+   const slot=eyeDetail==='nose'&&wardrobe[p.index].dotTool===2?wardrobe[p.index].dotIndex:-1
    const value=el.type==='range'?+el.value:el.value
    if(slot>=0&&(key==='dotSize'||key==='dotInk')&&noseMarks(p)[slot]){
     const dots=noseMarks(p)
@@ -95071,10 +95204,9 @@ function homeAction(a,el){
  }
  case 'coatDetail':
   coatDetail=!coatDetail;petAngle=coatDetail?1.07:0;pose('pet');petCard();$('#petOptions').scrollTop=0;break
- case 'noseDetail':
-  eyeDetail='nose';petAngle=0;wardrobe[0].dotTool=0;wardrobe[0].dotIndex=-1;petCard();$('#petOptions').scrollTop=0;break
- case 'dotTool':wardrobe[0].dotTool=n;wardrobe[0].dotIndex=-1;petCard();break
- case 'wipeDots':rememberLook();petTrial.noseDots=[];wardrobe[0].dotIndex=-1;petCard();break
+ case 'noseDetail':openNoseStudio();break
+ case 'dotTool':wardrobe[petTrial.index].dotTool=n;wardrobe[petTrial.index].dotIndex=-1;petCard();break
+ case 'wipeDots':rememberLook();petTrial.noseDots=[];wardrobe[petTrial.index].dotIndex=-1;petCard();break
  case 'faceView':petAngle=n*(eyeDetail==='nose'?.5:petTrial.index===2?.94:.69);break
  case 'coatView':petAngle=n*(coatDetail==='guard'&&wardrobe[0].ruffView?1.18:pi/2);break
  case 'toolHide':openLeather();break
@@ -109681,7 +109813,8 @@ function walkFriend(dt,k){
  // relax towards the cheek for sleep. Each side follows the turn.
  if(m.fur.whiskers.steer){
   const alert=Math.max(engaged*(1-fold),poised*(1-fold),rising)
-  const fan=.35*fold+(nap?.touch||0)*.24+.25*Math.max(scratch,comfort)-.254*alert-.23*dip
+  const sniff=k===1?houndBreath(m,breath,dt):0
+  const fan=-.126*sniff+.35*fold+(nap?.touch||0)*.24+.25*Math.max(scratch,comfort)-.254*alert-.23*dip
   m.fur.whiskers.steer(fan+.015*breath+(gazePose?.rest||0)*.21,.125*alert*Math.sin(turn)+.044*(gazePose?.away||0),dt)
  }
  const comb=!k&&typeof followComb==='function'&&followComb(dt)
@@ -111312,6 +111445,7 @@ function homeProjects(){
    text:'Give your companion a softly lit path. Dim one section and select Pets or Both. Save the design, then choose Call pet in the command cabin.',
    tip:'Use the current time of day. Keep the hatch lights on and call from the entrance. Earn yarn when your companion reaches the light.',
    actions:[['Tune aisle lights',edit('pathLight','stepOpen')],['Hand loom',speakerLoom]]},
+  muzzleJob(),
   windowPauseJob(),
   basketJob(edit),
   {id:'fourfold',name:'Fourfold',place:'Hand loom · Sofa cushion',prize:'1 flax + 1 dye',
@@ -134017,9 +134151,10 @@ function endCompany(j,finished){
  const knit=!j.left&&!life.jobs.includes('closeKnit')&&sharedCloth(p).ready
  if(knit){life.jobs.push('closeKnit');save.loom.dye++;save.loom.flax++}
  const tied=j.left?tiedGift(day):''
- const message=reaction+mark+tied+(knit?' · Close knit · +1 dye and 1 flax':'')+(cuffs?' · A familiar thread · Tassel cuffs unlocked':'')+(throwGift?' · Throw +1 yarn':'')+(quilt?' · +1 yarn':'')+(study?' · Sun stripes at the loom':'')+(pair?' · Stitch paws':'')
+ const freckle=houndPrize(j,p)
+ const message=reaction+mark+tied+freckle+(knit?' · Close knit · +1 dye and 1 flax':'')+(cuffs?' · A familiar thread · Tassel cuffs unlocked':'')+(throwGift?' · Throw +1 yarn':'')+(quilt?' · +1 yarn':'')+(study?' · Sun stripes at the loom':'')+(pair?' · Stitch paws':'')
  if(p.companyDay===day){
-  if(rhythm||tied||quilt||study||pair||throwGift||cuffs||knit)persist()
+  if(rhythm||tied||quilt||study||pair||throwGift||cuffs||knit||freckle)persist()
   return tell(message)
  }
  p.companyDay=day;bondPoint(message)
@@ -191800,7 +191935,7 @@ function refitLens(camera){
  if(petTrial&&eyeDetail==='nose'){
   const b=$('#shop').getBoundingClientRect(),small=innerWidth<=700
   const w=small?innerWidth:b.left,h=Math.max(95,(small?b.top:innerHeight)-90)
-  camera.fov=360/pi*Math.atan(innerHeight*Math.max(.081/w,.064/h)/.316)
+  camera.fov=360/pi*Math.atan(innerHeight*(petTrial.index===1?Math.max(.137/w,.106/h)/.300:Math.max(.081/w,.064/h)/.316))
   camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2-90,innerWidth,innerHeight)
   return
  }
