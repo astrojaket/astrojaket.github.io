@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "99ffa2752e50f555824302c6ec47ef8debd1bad3306422f58ff1f938627bbc04",
+    "title": "Lunar walk",
+    "note": "Eight glass moons light up under your boots and your companion’s paws. A small dash marks the Moon’s phase as seen from Earth at ship time. Give each moon its own size and tint, and choose the metal and rubber around it.",
+    "tip": "Choose Missions → Cabin jobs → Lunar walk → Daily mix. Tap two moons to swap them. Start with new moon, put full moon in slot 5 and end with waning crescent. Save the completed cycle for one dye each day.",
+    "alt": "Eight illuminated Moon phases set into the command cabin threshold at night. A short line of light marks waxing crescent.",
+    "date": "2026-12-21",
+    "build": "99ffa2752e50",
+    "number": 360,
+    "mb": 50.6,
+    "image": "99ffa2752e50.jpg"
+  },
+  {
     "sha256": "f5ad14bf9888fc23dad409892f1e41ca659f4b1ab562a14337bb0963258330d5",
     "title": "Dusk watch",
     "note": "Take a stitched leather grip and draw a curtain by hand. The folds gather under brass rings as you sidestep along the bunk. Set separate openings for day and evening and watch the curtains shift when you turn in and wake up.",
