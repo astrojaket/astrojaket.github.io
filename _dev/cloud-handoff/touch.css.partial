@@ -1,0 +1,42 @@
+#home:has(#moveStick){--low:max(16px,env(safe-area-inset-bottom));--lhs:max(22px,env(safe-area-inset-left));--rhs:max(22px,env(safe-area-inset-right))}
+#home:has(#moveStick) #useLabel{display:none}
+#home:has(#moveStick) #sight{width:10px;height:10px;background:#08162255;border:2px solid white;box-shadow:0 0 0 1px #06131ccc}
+#home:has(#thumbUse:enabled) #sight{background:var(--mint);border-color:var(--mint)}
+#moveStick,#thumbMenu,#thumbUse{position:absolute;bottom:var(--low);border:1px solid #dbffff66;background:#071927ce;box-shadow:0 3px 16px #0003;color:#e8fafa;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#moveStick{width:clamp(94px,30dvh,120px);aspect-ratio:1;left:var(--lhs);border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#08142342 35%,#0418279c)}
+#moveStick:before,#moveStick:after{content:'';position:absolute;width:5px;height:5px;border-radius:50%;box-shadow:0 39px #fff9,0 -39px #fff9}
+#moveStick:after{transform:rotate(90deg)}
+#moveStick i{width:40%;aspect-ratio:1;border-radius:50%;background:linear-gradient(#b6fff3dd,#60c5bdcc);border:1px solid #eaffffbd;box-shadow:0 2px 8px #00192366;z-index:1}
+#thumbMenu,#thumbUse{font-weight:650;font-size:14px;border-radius:26px;min-height:48px;padding:0 17px;touch-action:manipulation}
+#thumbMenu{left:50%;transform:translateX(-50%)}
+#thumbMenu svg{color:var(--mint)}
+#thumbUse{right:var(--rhs);min-height:58px;bottom:calc(var(--low) + 16px);max-width:min(210px,29vw);background:var(--mint);color:#062328;line-height:1.25;padding:9px 15px}
+#thumbUse:disabled{pointer-events:none;color:#fff;background:#09182788;border-style:dashed;font-weight:500}
+#thumbUse:active,#thumbMenu:active{background:white;color:#102939}
+#cabinBar.thumbTray{visibility:hidden;pointer-events:none;position:absolute;bottom:calc(var(--low) + 56px);display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:min(440px,94vw);padding:8px;max-height:calc(100dvh - var(--low) - 110px);overflow:auto;background:#08192af7;z-index:4}
+#cabinBar.thumbTray.expanded{visibility:visible;pointer-events:auto}
+#cabinBar.thumbTray:not(.expanded){height:0;padding:0;overflow:hidden}
+#cabinBar.thumbTray>div{display:none}
+#cabinBar.thumbTray button{display:flex;min-width:0;white-space:normal;min-height:54px;padding:5px 2px;font-size:12px;gap:3px;background:#ffffff0d;overflow-wrap:anywhere}
+#cabinBar.thumbTray button.primary{background:var(--mint)}
+#cabinBar.thumbTray label{grid-column:1/-1;display:flex;align-items:center;padding:0 10px;gap:10px;font-size:13px}
+.thumbTray input{flex:1;min-width:50px;height:44px;accent-color:var(--mint)}
+.thumbTray output{min-width:38px}
+#home:has(.thumbTray.expanded) :is(#moveStick,#thumbUse,#hotspots){visibility:hidden}
+#home:has(#moveStick) #location{left:var(--lhs)}
+#home:has(#moveStick) #labelBtn{min-height:40px}
+body:has(#moveStick) header{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+body:has(#moveStick) #utility{gap:1px}
+body:has(#moveStick) #utility button{width:40px;height:44px}
+@media(orientation:landscape) and (max-height:520px){
+ body:has(#moveStick) header{height:56px}
+ body:has(#moveStick) .brand{display:none}
+ body:has(#moveStick) nav{position:static;transform:none;gap:0;padding:2px}
+ body:has(#moveStick) nav button{height:40px;padding:0 8px}
+ #home:has(#moveStick) #location{top:58px}
+}
+@media(max-width:405px){
+ #moveStick{width:94px;left:14px}
+ #thumbUse{right:12px;font-size:12px;padding:6px 9px;bottom:calc(var(--low) + 51px);min-height:46px}
+ #thumbMenu{padding:0 11px;font-size:13px}
+}
