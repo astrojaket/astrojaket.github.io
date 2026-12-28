@@ -18,6 +18,18 @@ permalink: /planet-explorer/
   .pe-play,.pe-home {display:inline-flex;align-items:center;gap:.75rem;text-decoration:none;font-weight:800;color:#062443;background:#a7efe1;padding:.79rem 1.4rem;border-radius:100px}
   .pe-home {color:#b6f5eb;background:transparent;box-shadow:inset 0 0 0 1px #a7efe190}
   .pe-home:hover,.pe-home:focus-visible {background:#19374b;color:white}
+  .pe-device {display:flex;max-width:23rem;border:1px solid #bad3f146;background:#050e20ca;gap:4px;border-radius:16px;padding:4px}
+  .pe-device label {flex:1;position:relative;cursor:pointer;margin:0}
+  .pe-device input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+  .pe-device span {display:flex;align-items:center;justify-content:center;gap:.48em;color:#cad6eb;min-height:46px;border-radius:12px;font-size:.96rem;font-weight:700}
+  .pe-device svg {fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+  .pe-device input:checked+span {background:#214764;color:#aefff0;box-shadow:inset 0 0 0 1px #92e6d782}
+  .pe-device input:focus-visible+span {outline:3px solid #ffd98a;outline-offset:2px}
+  .pe-device label:hover span {color:white}
+  .pe-page .pe-mode-note {font-size:.91rem;color:#c8d8ed;margin:.55rem 0 0 .1rem}
+  .pe-page .pe-actions {margin:1.1rem 0 .9rem}
+  .pe-page .pe-actions a {min-height:46px;justify-content:center}
+  @media(max-width:525px){.pe-device {max-width:none}.pe-device span{font-size:.88rem}.pe-page .pe-actions{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.pe-page .pe-actions a{font-size:.92rem;gap:.4rem}}
   .pe-log-top {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:.5rem;padding-bottom:.7rem}
   .pe-log-top h2 {margin:0}
   .pe-read:not([hidden]) {display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;font-size:.94rem;color:var(--ink-soft)}
@@ -56,12 +68,17 @@ permalink: /planet-explorer/
     <div class="pe-copy">
       <div class="pe-label">Aster &nbsp; / &nbsp; Browser game</div>
       <h1>Planet Explorer</h1>
-      <p>Start in orbit around Saturn. Track a faint signal, study a new world and spend your survey credits making your ship a home.</p>
+      <p>Fly from Saturn to Mars. Drill for clay, grow your first plant and make the Command cabin your own.</p>
+      <div class="pe-device" role="radiogroup" aria-label="Play mode">
+        <label><input type="radio" name="pe-mode" value="desktop" checked><span><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Desktop</span></label>
+        <label><input type="radio" name="pe-mode" value="mobile"><span><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg>Mobile</span></label>
+      </div>
+      <p class="pe-mode-note" aria-live="polite">Keyboard and mouse · Full graphics</p>
       <div class="pe-actions">
-      <a class="pe-play" href="/assets/planet-explorer/play.html?v={{ latest.build }}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1.5 15 8 3 14.5Z"/></svg>Play Planet Explorer</a>
+      <a class="pe-play" href="/assets/planet-explorer/play.html?v={{ latest.build }}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1.5 15 8 3 14.5Z"/></svg>Play game</a>
       <a class="pe-home" href="/assets/planet-explorer/play.html?v={{ latest.build }}#cabin"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9 10 2l8 7v8H2Zm6 8v-6h4v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Enter cabin</a>
       </div>
-      <span class="pe-meta">Updated {{ latest.date | date: "%-d %B %Y" }} · {{ latest.mb }}&nbsp;MB · WebGL&nbsp;2</span>
+      <span class="pe-meta">Updated {{ latest.date | date: "%-d %B %Y" }} · {{ latest.mb }}&nbsp;MB initial download · WebGL&nbsp;2</span>
       <a class="pe-jump" href="#log"><span>Build {{ latest.number }}</span>{{ latest.title | escape }}<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 2v13m-6-6 6 6 6-6"/></svg></a>
     </div>
   </header>
@@ -92,6 +109,22 @@ permalink: /planet-explorer/
   </section>
   <script>
     (() => {
+      const modes = document.querySelectorAll('.pe-device input')
+      const note = document.querySelector('.pe-mode-note')
+      const links = document.querySelectorAll('.pe-page a[href*="/planet-explorer/play.html"]')
+      function selectMode(mode) {
+        modes.forEach(input => input.checked = input.value === mode)
+        note.textContent = mode === 'mobile' ? 'Touch controls · Lighter graphics' : 'Keyboard and mouse · Full graphics'
+        links.forEach(link => {
+          const url = new URL(link.href)
+          url.searchParams.set('mode', mode)
+          link.href = url.pathname + url.search + url.hash
+        })
+      }
+      const mobile = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1
+      selectMode(mobile ? 'mobile' : 'desktop')
+      modes.forEach(input => input.addEventListener('change', () => selectMode(input.value)))
+      window.addEventListener('pageshow', () => selectMode(document.querySelector('.pe-device input:checked').value))
       const key = 'PlanetExplorer_Astra_LogRead'
       const panel = document.querySelector('.pe-read')
       const entries = [...document.querySelectorAll('#log .pe-entry')]

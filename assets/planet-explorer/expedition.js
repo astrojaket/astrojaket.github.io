@@ -1,0 +1,417 @@
+// Version 1 saves store Ember Ridge directly in expedition. Each extra
+// deposit has its own record. Cargo travels with the ship between sites.
+window.MarsSites=(()=>{
+ const site=(id,name,seed,x,z)=>Object.freeze({id,name,seed,
+  deposit:Object.freeze({id:'mars:'+id+':clay-01',x,z,total:3})})
+ const ridge=site('ember-ridge','Ember Ridge',760412,5.2,-5)
+ const list=Object.freeze([ridge,site('cinder-vale','Cinder Vale',492817,-5.4,-10.2)])
+ const empty=Object.freeze({mined:0,scanned:false})
+ const find=id=>list.find(s=>s.id===id)
+ const active=f=>find(f.site===undefined?ridge.id:f.site)
+ const record=(f,s)=>s===ridge?f:f.deposits?.[s.deposit.id]??empty
+ function read(f,id){
+  const {mined,scanned}=record(f,find(id))
+  return {mined,scanned}
+ }
+ const available=(f,s)=>record(f,s).mined<s.deposit.total
+ function preferred(f){
+  const here=active(f)
+  return (available(f,here)?here:list.find(s=>available(f,s))||here).id
+ }
+ const exhausted=f=>!list.some(s=>available(f,s))
+ const totalMined=f=>list.reduce((total,s)=>total+record(f,s).mined,0)
+ const anyScan=f=>list.some(s=>record(f,s).scanned)
+ const count=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max
+ function valid(f){
+  if(!active(f)||!count(f.clay,3)||!count(f.mined,ridge.deposit.total)||typeof f.scanned!=='boolean')return false
+  if(f.deposits!==undefined){
+   if(!f.deposits||typeof f.deposits!=='object'||Array.isArray(f.deposits))return false
+   for(const [key,value] of Object.entries(f.deposits)){
+    const s=list.find(item=>item.deposit.id===key)
+    if(!s||s===ridge||!value||typeof value!=='object'||Array.isArray(value)||
+       !count(value.mined,s.deposit.total)||typeof value.scanned!=='boolean'||
+       (value.mined>0&&!value.scanned))return false
+   }
+  }
+  return f.clay<=totalMined(f)
+ }
+ // Copy changed records so a failed write can restore the original object.
+ function patch(f,s,change){
+  if(s===ridge||!('mined' in change||'scanned' in change))return change
+  const old=record(f,s)
+  const {mined=old.mined,scanned=old.scanned,...rest}=change
+  return {...rest,deposits:{...f.deposits,[s.deposit.id]:{...old,mined,scanned}}}
+ }
+ return Object.freeze({list,find,active,preferred,read,exhausted,totalMined,anyScan,valid,patch})
+})()
+
+// Coordinates local scenes with Aster's orbital simulation. The orbital pose
+// stays parked while the surface uses metres relative to the lander.
+window.installExpedition = function installExpedition(api) {
+ const {renderer,T,field,mobile,saveState,tell}=api
+ const host=document.createElement('div')
+ host.id='expedition'; host.hidden=true
+ document.body.append(host)
+ const canvas=renderer.domElement
+ const notice=document.createElement('div')
+ notice.id='graphicsNotice';notice.hidden=true;notice.setAttribute('role','alert')
+ notice.textContent='Graphics paused. Waiting for the display to recover…'
+ document.body.append(notice)
+ let scene=null,sceneName='',paused=false
+ // A pointer that starts as a drag cannot activate a HUD button on release.
+ let press=null
+ document.addEventListener('pointerdown',event=>{
+  const button=event.target.closest('#expedition button,#pieceSave,#place,#clayRecipe')
+  if(button)press={id:event.pointerId,button,x:event.clientX,y:event.clientY,moved:false}
+ },true)
+ document.addEventListener('pointermove',event=>{
+  if(press?.id===event.pointerId&&Math.hypot(press.x-event.clientX,press.y-event.clientY)>10)press.moved=true
+ },true)
+ document.addEventListener('click',event=>{
+  if(event.detail&&press?.moved&&press.button.contains(event.target)){
+   event.preventDefault()
+   event.stopImmediatePropagation()
+  }
+  press=null
+ },true)
+ function reset(){
+  api.dropInputs()
+  scene?.resetInput()
+ }
+ function dispose(){
+  reset()
+  scene?.dispose()
+  renderer.renderLists.dispose()
+  scene=null;sceneName=''
+  host.replaceChildren()
+  host.hidden=true
+  document.body.classList.remove('onExpedition')
+  renderer.setRenderTarget(null)
+  api.refresh()
+ }
+ function depart(){
+  dispose()
+  api.depart()
+  const returnFocus=document.querySelector('#missionRibbon button')
+  if(returnFocus)returnFocus.focus({preventScroll:true})
+ }
+ function leave(abort){
+  if(!saveState({phase:'orbit',x:0,z:0,yaw:0}))return false
+  depart()
+  // The focused flight button already shows the first planter action.
+  // Announce the cargo without drawing a second label over that button.
+  const message=abort?'Descent cancelled · Back in orbit':field.clay?'Clay aboard · Open Cabin to make a planter':'Back in Mars orbit'
+  if(!abort&&field.starter&&field.clay){
+   const status=document.getElementById('toast')
+   status.classList.remove('show')
+   status.textContent=message
+  }else tell(message)
+  return true
+ }
+ function enter(which){
+  if(scene||paused)return
+  api.park()
+  reset()
+  host.hidden=false
+  document.body.classList.add('onExpedition')
+  sceneName=which
+  try{
+   const sites=window.MarsSites,site=sites.active(field),seam=sites.read(field,site.id)
+   const checkpoint=patch=>saveState(sites.patch(field,site,patch))
+   scene=window.createMars({T,renderer,host,field,site,seam,saveState:checkpoint,leave,tell,mobile,lookSpeed:api.lookSpeed(),approach:api.makeApproach()})
+   const controls=host.querySelector('.px-mars')
+   if(controls)controls.focus({preventScroll:true})
+  }catch(error){
+   depart()
+   tell('Could not open this scene. Your progress is saved.')
+   console.error(error)
+  }
+ }
+ function land(id=window.MarsSites.preferred(field)){
+  if(scene||paused||!api.canLand())return
+  const site=window.MarsSites.find(id)
+  if(!site)return tell('Choose a landing site.')
+  if(saveState({site:site.id,phase:'descent',x:0,z:0,yaw:Math.atan2(site.deposit.x,-site.deposit.z)}))enter('mars')
+ }
+ // Diagnostics use fixed state buckets and a rolling interval window.
+ // They run only when the URL contains ?diagnostics.
+ const key='PlanetExplorer.display.1', debug=new URLSearchParams(location.search).has('diagnostics')
+ let previous=null,lastState='',losses=0,restores=0,buffer='',resizes=0,targets=0
+ let passes=0,calls=0,dimensions=debug?new WeakMap():null
+ let switches=0,frameSwitches=0,uniqueTargets=0,offscreen=0,largestTargetPixels=0
+ let blockMs=0,blockIntervals=0
+ try{previous=JSON.parse(sessionStorage.getItem(key))}catch{}
+ const stateNames=['loading','hidden','paused','boarding','flight','cabin','panel','expedition','other']
+ const intervalStepMs=.5,intervalLimitMs=500,intervalBinCount=intervalLimitMs/intervalStepMs+1
+ function freshStats(){
+  return {callbacks:0,activeCount:0,idleCallbacks:0,intervalCount:0,elapsedMs:0,
+   stallsOver50Ms:0,stallsOver250Ms:0,maxIntervalMs:0,peakPasses:0,peakDrawCalls:0,
+   peakGeometries:0,peakTextures:0,
+   blocks:0,slowBlocks:0,lowestFps:null,blockCoverageMs:0,
+   offscreenPasses:0,peakTargetSwitches:0,bins:new Uint32Array(intervalBinCount)}
+ }
+ const runStats=debug?freshStats():null,stateStats=debug?Object.create(null):null
+ if(debug)for(const name of stateNames)stateStats[name]=freshStats()
+ const recent=debug?new Array(300):null
+ let recentCount=0,recentNext=0,lastDrawAt=0,lastDrawState='',lastCycleState='',lastPhase=''
+ let hiddenSince=debug&&document.hidden?performance.now():null,hiddenTotalMs=0
+ let pausedSince=null,pausedTotalMs=0
+ const runStartedAt=debug?performance.now():0,runStartedWall=debug?Date.now():0
+ const nav=debug?performance.getEntriesByType('navigation')[0]:null
+ let loadComplete=debug&&document.readyState==='complete'
+ let loadAt=loadComplete?(nav&&nav.loadEventEnd>0?nav.loadEventEnd:performance.now()):null
+ const interruptions=debug?{hidden:0,visible:0,blur:0,focus:0,pagehide:0,pageshow:0,
+  resize:0,orientationEvent:0,orientation:0,contextLost:0,contextRestored:0}:null
+ function orientationName(){
+  return window.innerWidth>=window.innerHeight?'landscape':'portrait'
+ }
+ const orientation=debug?{initial:orientationName(),current:orientationName(),changes:0,counts:Object.create(null)}:null
+ if(debug)orientation.counts[orientation.current]=1
+ let sample={}
+ function noteOrientation(){
+  const next=orientationName()
+  if(next===orientation.current)return
+  orientation.current=next;orientation.changes++;interruptions.orientation++
+  orientation.counts[next]=(orientation.counts[next]||0)+1
+ }
+ // A queued animation callback can carry a timestamp from before the tab resumed.
+ let resumeAfter=-Infinity
+ function interruptFrames(){
+  resumeAfter=performance.now()
+  resetActiveBaseline()
+  lastCycleState=''
+  passes=calls=frameSwitches=offscreen=0
+ }
+ function resetActiveBaseline(){
+  lastDrawAt=0;lastDrawState='';blockMs=blockIntervals=0
+ }
+ // Only consecutive active draws within one phase can form a block.
+ // End at the first complete interval past one second. Keep the actual
+ // elapsed time, including a slow frame. A partial block is not scored.
+ function recordBlock(stats,fps){
+  stats.blocks++;stats.blockCoverageMs+=blockMs
+  if(fps<30)stats.slowBlocks++
+  if(stats.lowestFps===null||fps<stats.lowestFps)stats.lowestFps=fps
+ }
+ function classify(state){
+  if(document.hidden)return 'hidden'
+  if(paused)return 'paused'
+  if(!loadComplete)return 'loading'
+  if(state==='boarding')return 'boarding'
+  if(scene)return 'expedition'
+  if(state==='flight'||state==='cabin')return state
+  return state?'panel':'other'
+ }
+ function addInterval(stats,ms){
+  stats.intervalCount++;stats.elapsedMs+=ms
+  const bin=Math.min(intervalBinCount-1,Math.ceil(ms/intervalStepMs))
+  stats.bins[bin]++
+  if(ms>stats.maxIntervalMs)stats.maxIntervalMs=ms
+  if(ms>50)stats.stallsOver50Ms++
+  if(ms>250)stats.stallsOver250Ms++
+ }
+ function percentile95(stats){
+  if(!stats.intervalCount)return null
+  const goal=Math.ceil(stats.intervalCount*.95)
+  let total=0
+  for(let i=0;i<stats.bins.length;i++){
+   total+=stats.bins[i]
+   if(total>=goal)return Math.min(intervalLimitMs,i*intervalStepMs)
+  }
+  return null
+ }
+ function compactStats(stats){
+  return {callbacks:stats.callbacks,activeCount:stats.activeCount,idleCallbacks:stats.idleCallbacks,
+   intervalCount:stats.intervalCount,elapsedMs:Math.round(stats.elapsedMs*10)/10,
+   p95Ms:percentile95(stats),p95ResolutionMs:intervalStepMs,p95Capped:!!stats.intervalCount&&stats.bins[intervalBinCount-1]>stats.intervalCount*.05,
+   fps:stats.elapsedMs?Math.round(stats.intervalCount*100000/stats.elapsedMs)/100:null,
+   stallsOver50Ms:stats.stallsOver50Ms,stallsOver250Ms:stats.stallsOver250Ms,
+   maxIntervalMs:Math.round(stats.maxIntervalMs*10)/10,peakPasses:stats.peakPasses,
+   blocks:stats.blocks,slowBlocks:stats.slowBlocks,lowestFps:stats.lowestFps,
+   blockCoverageMs:Math.round(stats.blockCoverageMs*10)/10,
+   offscreenPasses:stats.offscreenPasses,peakTargetSwitches:stats.peakTargetSwitches,
+   peakDrawCalls:stats.peakDrawCalls,peakGeometries:stats.peakGeometries,peakTextures:stats.peakTextures}
+ }
+ function duration(total,since,now){return Math.round((total+(since===null?0:Math.max(0,now-since)))*10)/10}
+ function summarySnapshot(now){
+  const states=Object.create(null)
+  for(const name of stateNames)states[name]=compactStats(stateStats[name])
+  const pageLoadMs=loadComplete&&loadAt!==null?Math.max(0,loadAt-(nav?.startTime||0)):null
+  return {
+   startedAt:runStartedWall,wallElapsedMs:Math.round((now-runStartedAt)*10)/10,
+   run:compactStats(runStats),states,
+   loading:{complete:loadComplete,pageLoadMs:pageLoadMs===null?null:Math.round(pageLoadMs),
+    responseMs:nav&&nav.responseEnd>0?Math.round(nav.responseEnd-nav.startTime):null,
+    domInteractiveMs:nav&&nav.domInteractive>0?Math.round(nav.domInteractive-nav.startTime):null,
+    domContentLoadedMs:nav&&nav.domContentLoadedEventEnd>0?Math.round(nav.domContentLoadedEventEnd-nav.startTime):null,
+    loadEventMs:nav&&nav.loadEventEnd>0?Math.round(nav.loadEventEnd-nav.startTime):pageLoadMs===null?null:Math.round(pageLoadMs)},
+   hiddenMs:duration(hiddenTotalMs,hiddenSince,now),pausedMs:duration(pausedTotalMs,pausedSince,now),
+   orientation:{initial:orientation.initial,current:orientation.current,changes:orientation.changes,counts:{...orientation.counts}},
+   interruptions:{...interruptions},
+   currentPhase:lastPhase,buffer,resizes,targets,
+   targetActivity:{switches,uniqueTargets,largestTargetPixels},
+   memory:{geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
+   bounds:{blockMinimumMs:1000,stateBuckets:stateNames.length,intervalWindow:recent.length,intervalResolutionMs:intervalStepMs,intervalCapMs:intervalLimitMs}
+  }
+ }
+ function checkpoint(state,force=false){
+  if(!force&&state===lastState)return
+  lastState=state
+  const data={state,losses,restores,buffer,resizes,targets,at:Date.now()}
+  if(debug)data.summary=summarySnapshot(performance.now())
+  try{sessionStorage.setItem(key,JSON.stringify(data))}catch{}
+ }
+ if(debug&&!loadComplete)window.addEventListener('load',()=>{loadComplete=true;loadAt=performance.now()},{once:true})
+ if(debug){
+  const render=renderer.render,bind=renderer.setRenderTarget
+  renderer.render=function(...args){
+   if(this.getRenderTarget())offscreen++
+   const result=render.apply(this,args)
+   calls+=this.info.render.calls
+   passes++
+   return result
+  }
+  renderer.setRenderTarget=function(target,...rest){
+   // A resize, a different render target and a repeated bind are
+   // different events. Track identities without retaining textures.
+   const prior=this.getRenderTarget()
+   const result=bind.call(this,target,...rest)
+   const bound=this.getRenderTarget()
+   if(prior!==bound){switches++;frameSwitches++}
+   if(bound){
+    const size=dimensions.get(bound)
+    if(!size){uniqueTargets++;dimensions.set(bound,{w:bound.width,h:bound.height})}
+    else if(size.w!==bound.width||size.h!==bound.height){
+     targets++;size.w=bound.width;size.h=bound.height
+    }
+    largestTargetPixels=Math.max(largestTargetPixels,bound.width*bound.height)
+   }
+   return result
+  }
+ }
+ function measure(now,state){
+  const size=canvas.width+'x'+canvas.height
+  if(buffer&&buffer!==size)resizes++
+  buffer=size
+  const current=sceneName||state
+  if(debug){
+   const phase=classify(state),drawState=lastCycleState||phase
+   if(drawState!==phase)resetActiveBaseline()
+   const framePasses=passes,frameCalls=calls,memory=renderer.info.memory
+   passes=calls=0
+   const bucket=stateStats[drawState]||stateStats.other
+   bucket.callbacks++;runStats.callbacks++
+   bucket.offscreenPasses+=offscreen;runStats.offscreenPasses+=offscreen
+   bucket.peakTargetSwitches=Math.max(bucket.peakTargetSwitches,frameSwitches)
+   runStats.peakTargetSwitches=Math.max(runStats.peakTargetSwitches,frameSwitches)
+   frameSwitches=offscreen=0
+   if(framePasses>bucket.peakPasses)bucket.peakPasses=framePasses
+   if(frameCalls>bucket.peakDrawCalls)bucket.peakDrawCalls=frameCalls
+   if(memory.geometries>bucket.peakGeometries)bucket.peakGeometries=memory.geometries
+   if(memory.textures>bucket.peakTextures)bucket.peakTextures=memory.textures
+   if(framePasses>runStats.peakPasses)runStats.peakPasses=framePasses
+   if(frameCalls>runStats.peakDrawCalls)runStats.peakDrawCalls=frameCalls
+   if(memory.geometries>runStats.peakGeometries)runStats.peakGeometries=memory.geometries
+   if(memory.textures>runStats.peakTextures)runStats.peakTextures=memory.textures
+   const active=drawState==='flight'||drawState==='cabin'||drawState==='expedition'||drawState==='panel'
+   if(framePasses){
+    bucket.activeCount++
+    if(active)runStats.activeCount++
+    if(lastDrawAt&&lastDrawState===drawState&&now>lastDrawAt){
+     const dt=now-lastDrawAt
+     addInterval(bucket,dt)
+     if(active){
+      addInterval(runStats,dt)
+      blockIntervals++;blockMs+=dt
+      if(blockMs>=1000){
+       const fps=blockIntervals*1000/blockMs
+       recordBlock(bucket,fps);recordBlock(runStats,fps)
+       blockMs=blockIntervals=0
+      }
+     }
+     recent[recentNext]=Math.round(dt*10)/10
+     recentNext=(recentNext+1)%recent.length
+     if(recentCount<recent.length)recentCount++
+    }
+    if(drawState===phase&&now>resumeAfter&&!document.hidden&&!paused){lastDrawAt=now;lastDrawState=drawState}
+    sample.passes=framePasses;sample.calls=frameCalls
+    sample.geometries=memory.geometries;sample.textures=memory.textures
+   }else{
+    bucket.idleCallbacks++;runStats.idleCallbacks++
+    resetActiveBaseline()
+   }
+   if(current!==lastState){recentCount=0;recentNext=0}
+   lastPhase=phase;lastCycleState=phase
+  }
+  checkpoint(current)
+ }
+ function recentIntervals(){
+  const out=new Array(recentCount),start=recentCount===recent.length?recentNext:0
+  for(let i=0;i<recentCount;i++)out[i]=recent[(start+i)%recent.length]
+  return out
+ }
+ if(debug)window.explorerStats=()=>({previous,state:lastState,losses,restores,buffer,resizes,targets,
+  ...sample,intervals:recentIntervals(),summary:summarySnapshot(performance.now())})
+ canvas.addEventListener('webglcontextlost',event=>{
+  event.preventDefault()
+  paused=true;losses++;reset();host.inert=true;notice.hidden=false
+  if(debug){interruptions.contextLost++;if(pausedSince===null)pausedSince=performance.now();interruptFrames()}
+  checkpoint('context lost / '+lastState,true)
+  // Clear scene listeners and release Three.js objects while the old GL
+  // context is still lost. Its handles are invalid in the restored context.
+  // Keep the scene name so recovery can reopen the last committed phase.
+  if(scene){
+   scene.dispose()
+   scene=null
+   renderer.renderLists.dispose()
+   host.replaceChildren()
+  }
+ })
+ canvas.addEventListener('webglcontextrestored',()=>{
+  // Three.js recreates its GL state first. Rebuild disposable local scenes
+  // from the last committed inventory, without reloading the document.
+  const restore=sceneName
+  restores++;paused=false;host.inert=false
+  if(debug){interruptions.contextRestored++;if(pausedSince!==null){pausedTotalMs+=performance.now()-pausedSince;pausedSince=null}interruptFrames()}
+  api.recover()
+  if(restore)enter(restore)
+  notice.hidden=true
+  checkpoint('restored',true)
+  tell('Graphics restored · Reduced resolution')
+ })
+ window.addEventListener('pagehide',()=>{
+  reset()
+  if(debug){interruptions.pagehide++;interruptFrames();checkpoint('pagehide / '+lastState,true)}
+ })
+ window.addEventListener('pageshow',()=>{
+  if(debug){interruptions.pageshow++;interruptFrames()}
+ })
+ window.addEventListener('blur',()=>{
+  reset()
+  if(debug){interruptions.blur++;interruptFrames()}
+ })
+ window.addEventListener('focus',()=>{
+  if(debug){interruptions.focus++;interruptFrames()}
+ })
+ window.addEventListener('resize',()=>{
+  reset()
+  if(debug){interruptions.resize++;noteOrientation();interruptFrames()}
+ })
+ if(debug)window.addEventListener('orientationchange',()=>{
+  interruptions.orientationEvent++;noteOrientation();interruptFrames()
+ })
+ document.addEventListener('visibilitychange',()=>{
+  reset()
+  if(debug){
+   const now=performance.now();interruptFrames()
+   if(document.hidden){interruptions.hidden++;if(hiddenSince===null)hiddenSince=now}
+   else{interruptions.visible++;if(hiddenSince!==null){hiddenTotalMs+=now-hiddenSince;hiddenSince=null}}
+  }
+  if(document.hidden)checkpoint('background / '+lastState,true)
+ })
+ return {
+  land, resume:()=>enter('mars'),
+  get active(){return !!scene},get paused(){return paused},
+  measure,frame(dt){scene.frame(Math.min(.08,dt))}
+ }
+}

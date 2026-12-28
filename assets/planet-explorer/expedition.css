@@ -1,0 +1,772 @@
+#expedition,#graphicsNotice{position:fixed;inset:0;z-index:12;touch-action:none;overflow:hidden}
+body.onExpedition>:is(header,#shade,#clock,#flight,#home,#overlay,#finder){display:none!important}
+body.onExpedition #toast{z-index:30}
+#graphicsNotice{z-index:10001;background:#081525ed;color:#e6f7ff;display:grid;place-items:center;padding:32px;text-align:center}
+html[data-boot] body>#graphicsNotice{visibility:visible!important}
+#missionRibbon .expeditionLink{min-height:42px;color:var(--gold)}
+#missionRibbon .expeditionLink b{font-size:14px}
+#missionRibbon:has(.expeditionLink) #stores{display:none}
+#overlay .marsRoute{max-width:490px}
+.marsStudy{margin:10px 0 15px}
+.marsStudy img{display:block;width:100%;height:auto;border-radius:8px;background:#05080c}
+.marsStudy figcaption{font-size:12px;color:#bfccd6;line-height:1.4;margin-top:6px}
+.marsStudy a{color:var(--mint)}
+#overlay .marsRoute{gap:10px}
+#overlay .marsRoute .tiny{line-height:1.5;letter-spacing:1.3px}
+@media(max-height:580px){.marsStudy img{width:130px;float:left;margin-right:10px}.marsStudy{display:flow-root}}
+.marsRoute .row button{min-height:44px}
+/* Keep the two thumb zones disjoint in both orientations. */
+:where(html[data-mode="mobile"]) #expedition .px-mars-pad{position:absolute;z-index:5;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:4px;left:max(10px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));pointer-events:auto}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-pad button{border:1px solid #f7e9da38;border-radius:12px;background:#17161bd9;color:#ffeadc;font-size:16px;touch-action:none}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-pad button:first-child{grid-column:2;grid-row:1}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-pad button:nth-child(n+2){grid-row:2}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-foot{display:block;left:auto;right:max(10px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(290px,calc(100vw - 170px))}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-help,:where(html[data-mode="mobile"]) #expedition .px-mars-actions kbd,:where(html[data-mode="mobile"]) #expedition .px-mars-button-icon{display:none}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-actions{display:grid;grid-template-columns:2fr 3fr;gap:4px}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-action{min-width:0;min-height:44px;padding:3px 5px;font-size:10px;letter-spacing:.03em;white-space:normal;text-align:center}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-board{max-width:none;grid-column:1/-1}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-readout{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 102px);top:auto;transform:none}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-direction{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 110px)}
+ :where(html[data-mode="mobile"]) #expedition .px-mars-message{top:calc(max(12px,env(safe-area-inset-top)) + 90px)}
+html[data-mode="desktop"] #expedition .px-mars-pad{display:none}
+@media (max-height:530px) {
+ #expedition .px-mars-card{padding:6px 10px}
+ #expedition .px-mars-readout{left:max(10px,env(safe-area-inset-left));width:180px}
+ #expedition :is(.px-mars-target-copy,.px-mars-pack-note,.px-mars-eyebrow){display:none}
+ #expedition .px-mars-message{top:max(12px,env(safe-area-inset-top));max-width:36vw}
+ #expedition .px-mars-actions{grid-template-columns:1fr 1fr 1fr}
+ #expedition .px-mars-board{grid-column:auto}
+ #expedition .px-mars-direction{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 55px)}
+}
+#location #clayRecipe{position:absolute;top:calc(100% + 7px);right:0;white-space:nowrap;min-height:44px;padding:7px 12px;border:1px solid #f4c77d88;border-radius:22px;background:#101d29ed;color:#ffda98;font-size:12px}
+#location[data-pick] #clayRecipe{display:none}
+#location:has(#clayRecipe) #sofaBlink{max-width:110px}
+@media(max-width:389px){#expedition .px-mars-actions{max-width:100%}}
+@media(max-width:500px){
+ #expedition .px-mars-readout{left:auto;right:10px;max-width:46vw;width:auto;padding:9px}
+ #expedition .px-mars-direction{left:14px;right:auto;top:36%;bottom:auto}
+ #expedition .px-mars-target-copy{font-size:10px}
+}
+#expedition .px-mars:focus-visible{outline:2px solid #ffbb8b;outline-offset:-4px}
+#expedition .px-mars-pad button:focus-visible{outline:2px solid #ffbb8b;outline-offset:2px}
+/* Keep cabin notifications below the aiming point and clear of the
+   controls. In landscape the space above the menu is between the thumbs. */
+#home:not([hidden]):has(#moveStick):not(:has(.thumbTray.expanded))~#toast{
+ top:auto;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 138px);
+ width:max-content;max-width:88vw;transition:opacity .2s;transform:translateX(-50%)
+}
+@media(orientation:landscape) and (max-height:520px){
+ #home:not([hidden]):has(#moveStick):not(:has(.thumbTray.expanded))~#toast{
+  bottom:calc(max(16px,env(safe-area-inset-bottom)) + 60px);
+  max-width:34vw;font-size:12px;padding:8px 10px
+ }
+}
+
+/* Orbit: navigation and interaction system. No full-screen blur or web fonts. */
+:root{--mint:#91f5e0;--gold:#ffbd86;--panel:#091323;--edge:#abcfe535;--face:"Avenir Next",system-ui,sans-serif;--digits:"SF Mono",Menlo,monospace;--soft:#b5c4db;--wash:#b4d6ff0c;--sky:#90caff;--deck:#0d192a;--selection:linear-gradient(112deg,#9ef9e2,#82dafa)}
+body,button,input,select,textarea,#launch,#shop,.dialog{font-family:var(--face);font-variant-numeric:tabular-nums}
+body .dialog :is(h1,h2,h3,h4),#shop :is(h2,h3,h4),#target h1{font-family:var(--face);font-weight:600;letter-spacing:-.035em;line-height:1.12}
+body .dialog h3{font-size:clamp(17px,2vw,21px)}
+body .dialog :is(p,small){line-height:1.42}
+body .tiny,body .eyebrow,#region,#clock,#purse,.questLine{font-family:var(--digits);font-weight:500;letter-spacing:.09em}
+header .brand{color:white;font-weight:600;letter-spacing:2px}header .brand>svg{color:var(--mint)}
+header nav{border-radius:19px;padding:5px;gap:4px;background:#091423ed;box-shadow:0 4px 20px #02091350}
+header nav button{border-radius:14px;font-weight:500;gap:8px;min-width:44px}
+header nav button.active{box-shadow:none;background:#193a46;color:var(--mint)}
+nav svg .goldLine,button svg .goldLine{stroke:currentColor}
+header #utility button{width:40px;height:44px;border-radius:50%}
+header #utility{gap:1px}
+#shade{background:linear-gradient(#020714be,transparent 26%,transparent 64%,#030913cf),linear-gradient(90deg,#03071582,transparent 41%)}
+#target h1{font-weight:510;letter-spacing:-.05em}
+#target #kind{color:#e6eefb}
+#target #distance{font-family:var(--digits);font-size:14px;color:#dce3f2}
+#flight #missionRibbon{padding:0;border:none;gap:3px;z-index:2}
+#flight #missionRibbon>button:first-child,#flight.firstFlightGuide #missionRibbon .expeditionLink{
+ background:#081526f2;border:1px solid #92f9da5c;color:#f6faff;border-radius:18px;text-shadow:none;
+ padding:8px 14px;min-height:54px;gap:12px;box-shadow:0 6px 16px #0002;justify-content:start;text-align:left
+}
+#missionRibbon button>span small{display:block;font-size:11px;font-weight:550;letter-spacing:.05em;color:var(--mint)}
+#missionRibbon button>span b{font-size:15px;display:block;line-height:1.3;font-weight:600}
+#missionRibbon button>i{color:var(--mint)}#missionRibbon button>span:last-child{margin-left:auto;font-size:20px}
+#flight.firstFlightGuide #missionRibbon .expeditionLink{background:var(--selection);color:#041c29;border-color:transparent}
+#flight.firstFlightGuide #missionRibbon :is(i,small){color:#13515d}
+#flight #missionRibbon #stores{color:white;background:#071322dc;padding:6px 11px;border-radius:14px}
+#flight #missionRibbon #stores.warn{color:var(--gold)}
+#flight #verbs button,#radar #signals,#home #location button,#home #thumbMenu,#home #thumbUse{border-radius:16px;background:#09172ae8;color:#edf5ff;border:1px solid var(--edge)}
+#flight:not(.firstFlightGuide) #action,#home #clayRecipe:not(:disabled),body button.primary:not(:disabled){background:var(--selection);color:#04202d;border-color:transparent;box-shadow:none}
+body button.primary:not(:disabled):hover{filter:brightness(1.08)}
+#home #location #clayRecipe,#home #location #cabinTrack{border-color:#77ffe572;color:var(--mint);background:#0b2733f2}
+#home #location #cabinTrack span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#home #location #cabinTrack{max-width:220px;min-height:44px;font-size:13px;padding:0 10px}
+#home #location:has(#cabinTrack:not([hidden])) #clayRecipe{display:none}
+#home #roomName{color:#f1f7ff;font-size:12px}
+#home #cabinBar,#shop,#overlay .dialog,#finder:not([hidden]) .dialog{border-color:#bdd9ff35;background:radial-gradient(ellipse 85% 240px at 90% 0%,#16304b8a,transparent),#091423fa;border-radius:24px;box-shadow:0 16px 66px #02071269}
+#overlay{backdrop-filter:none;background:#0209139c}
+#overlay .heading{border:0;padding-bottom:0;margin-bottom:14px;background:none;gap:8px}
+#overlay .heading:after{display:none}
+#overlay .heading .tiny{color:var(--mint);font-size:11px;margin-bottom:6px;letter-spacing:.13em}
+#overlay .heading h2{font-size:clamp(24px,3vw,33px)}
+#overlay .heading .close,.life .trail button{width:44px;height:44px;border:1px solid var(--edge);background:var(--wash);border-radius:50%;flex:none}
+#overlay .heading .close svg{width:18px;height:18px}
+body :is(.primary,.sub){border-radius:14px}
+body :is(.dialog,#shop) .sub{background:#92c0ea0c;border-color:#b4daf02e;color:#dfeeff}
+body :is(.dialog,#shop) .sub:not(:disabled):hover{background:#335a726e}
+/* Cabin view has four choice groups and one independent toggle. */
+#overlay .viewTune:has(#autoScale) .viewSwitch button.sub:not(#autoScale)[aria-pressed=true]{
+ color:#082433;background:var(--mint);border-color:var(--mint);box-shadow:inset 0 -3px #1981745e
+}
+#overlay .viewTune .viewSwitch:has(#autoScale){display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#overlay .viewTune #autoScale.sub{
+ grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 3px;
+ color:#dfeeff;background:transparent;border-color:transparent;box-shadow:none;border-radius:8px
+}
+#overlay .viewTune #autoScale.sub::after{
+ content:"";width:38px;height:22px;flex:none;border-radius:12px;
+ background:radial-gradient(circle at 11px 50%,#fff 7px,transparent 8px) #53687b
+}
+#overlay .viewTune #autoScale.sub[aria-pressed=true]::after{
+ background:radial-gradient(circle at 27px 50%,#082433 7px,transparent 8px) var(--mint)
+}
+#overlay .viewTune:has(#autoScale) .viewSwitch button{transition:none}
+#overlay .viewTune:has(#autoScale) .viewSwitch button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#overlay .viewTune:has(#autoScale) .viewDial{margin-top:7px}
+#overlay .viewTune:has(#autoScale) .paneQuality{margin-top:10px}
+#overlay .viewTune:has(#autoScale){padding-bottom:13px;scroll-padding:12px 0 72px}
+#overlay .viewTune:has(#autoScale) .viewButtons{position:sticky;bottom:-13px;background:#0e1d28;padding:6px 0 13px;margin-bottom:-13px;z-index:1}
+@media(min-width:701px) and (max-height:850px){
+ #overlay .viewTune:has(#autoScale){padding-top:13px}
+ #overlay .viewTune:has(#autoScale) .tiny{display:none}
+ #overlay .viewTune:has(#autoScale) .heading{margin-bottom:6px}
+ #overlay .viewTune:has(#autoScale) .viewDial{gap:2px;margin-top:5px}
+ #overlay .viewTune:has(#autoScale) .paneQuality{margin-top:6px}
+ #overlay .viewTune:has(#autoScale) .paneQuality legend{margin-bottom:4px}
+ #overlay .viewTune:has(#autoScale) #viewHint{margin:6px 0 0}
+}
+@media(max-width:700px),(max-height:600px){
+ #overlay .viewTune:has(#autoScale) .viewSwitch button{min-height:44px}
+ #overlay .viewTune:has(#autoScale) .viewButtons button{min-height:44px}
+}
+#overlay .launch,#cabinBar.thumbTray button:not(.primary),#overlay .line,#overlay .jobItem{border-radius:15px;background:var(--wash);border-color:var(--edge)}
+#overlay .line{margin:3px 0;padding:9px 12px;min-height:48px}
+#overlay :is(input[type=search],input[type=text],select),#overlay #query,#overlay #findJob{background:#040e1c;border-color:var(--edge);border-radius:13px;color:#e1efff}
+#overlay .line:hover,#overlay .line.selected,#overlay .launch:hover{background:#194050}
+#overlay .facts>div,#overlay .quiz,#overlay article:not(.questHero){background:#a5cbff0a;border:1px solid var(--edge);border-radius:17px}
+body #toast,#levelNote{border-radius:17px;font-weight:550;border:1px solid var(--edge);background:#0a182bf5;color:#edfaff}
+#levelNote{position:fixed;pointer-events:none;z-index:28;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:10px 16px;width:max-content;max-width:90%;color:var(--mint);text-align:center;font-size:14px;box-shadow:0 3px 20px #0006}
+#overlay .dialog:has(.questHub){width:min(530px,94vw);padding:clamp(15px,4vw,25px)}
+#overlay .dialog:has(.questHub) .heading{margin-bottom:18px}
+#overlay .life:has(.trail) .heading{padding-left:52px;min-height:46px}
+#overlay .life:has(.trail){position:relative}
+#overlay .life .trail{position:absolute;left:16px;top:16px;margin:0;float:none}
+@media(min-width:761px){#overlay .life .trail{left:25px;top:25px}}
+.questHub{--tone:var(--mint);display:flex;flex-direction:column;gap:11px}
+.questHub.tree1{--tone:var(--gold)}
+.levelChips,.questTabs{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.levelChip{display:block;text-align:left;background:var(--wash);border:1px solid var(--edge);border-radius:17px;padding:12px;min-height:80px;color:var(--tone);font-size:14px;min-width:0}
+.levelChip+button{--tone:var(--gold)}
+.levelChip span,.questLine,.questPath h3,.levelPerks li{display:flex;align-items:center;gap:7px}
+.levelChip span{font-weight:600}.levelChip svg,.questHub svg{width:19px;height:19px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.levelChip b,.questLine b,.questPath small,.questRow span,.questNode small,.levelPerks small{margin-left:auto}
+.levelChip b{font:600 12px var(--digits);white-space:nowrap}
+.levelChip small{display:block;font:11px var(--digits);color:var(--soft)}
+.levelChip em{display:block;font-style:normal;font-weight:500;font-size:13px;line-height:1.28;margin-top:6px;white-space:normal;text-wrap:balance;color:#e4edf6}
+.levelChips .levelChip{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0}
+
+.questHub progress{display:block;width:100%;appearance:none;border:0;height:5px;border-radius:10px;overflow:hidden;background:#adc5e12e;margin:10px 0 7px;accent-color:var(--tone)}
+.questHub progress::-webkit-progress-bar{background:#adc5e12e}.questHub progress::-webkit-progress-value{background:var(--tone);border-radius:10px}
+.questHero{position:relative;overflow:hidden;padding:17px!important;border:1px solid #87c9ea45!important;border-radius:20px;margin:0!important;background:linear-gradient(115deg,#152d42,#0c1d30)}
+.questHero.marsQuest{background:radial-gradient(ellipse at 106% -26%,#844d4291,transparent 60%),linear-gradient(110deg,#1c293d,#101c32)}
+.questLine{font-size:12px;color:var(--tone);letter-spacing:.03em;font-weight:550}
+.questLine b{font-size:11px;color:#f4d2a9;letter-spacing:0}
+#overlay .questHero h3{margin:9px 0 4px;font-size:25px;outline:none}
+#overlay .questHero p,#overlay .questExtra p{font-size:15px;margin:8px 0 12px;color:#d3e0f3}
+.questHero>small{display:flex;align-items:center;gap:8px;color:var(--gold)}
+.questPerk{display:flex;align-items:flex-start;gap:6px;min-width:0;color:var(--gold);font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+.questPerk svg{width:16px;height:16px;flex:none;color:var(--gold)}
+.questPerk span{min-width:0;overflow-wrap:anywhere}
+#overlay .questHero .controls .questPerk{flex:1 1 145px;padding:4px 1px}
+#overlay .questHub .nextPath>.questPerk{grid-column:1/-1;margin:2px 0 0;font:500 12px/1.25 var(--face);white-space:normal;color:var(--tone)}
+#overlay .questHub .nextPath>.questPerk svg{width:15px;height:15px;margin-top:1px}
+#overlay .questHub .nextPath>.questPerk span{font-size:12px;line-height:1.25;color:inherit;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:370px),(max-height:520px){
+ #overlay .questHero .controls .questPerk{flex-basis:125px;font-size:11px}
+ #overlay .questHub .nextPath>.questPerk{font-size:11px;line-height:1.2}
+ #overlay .questHub .nextPath>.questPerk svg{width:14px;height:14px}
+ #overlay .questHub .nextPath>.questPerk span{font-size:11px;line-height:1.2}
+}
+#overlay .questHub .controls{margin:10px 0 0;gap:6px}
+#overlay .questHub .controls button,#overlay :is(.marsRoute,.clayRecipe) .controls button{min-height:46px;flex:auto;font-size:15px;line-height:1.3;white-space:normal}
+.questSteps{display:flex;list-style:none;margin:14px 0;padding:0;font-size:12px;color:#c3cfe0}
+.questSteps li{flex:1;text-align:center;position:relative;isolation:isolate}
+.questSteps li+li:before{content:"";position:absolute;right:calc(50% + 17px);width:calc(100% - 34px);height:1px;background:#8295af85;top:16px;z-index:-1}
+.questSteps li svg{display:block;margin:0 auto 5px;border-radius:100%;width:34px;height:34px;padding:7px;background:#091728;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7;box-sizing:border-box}
+.questSteps li.earned{color:var(--mint)}.questSteps li.now{font-weight:650;color:white}
+.questSteps li.now svg{color:#071924;background:var(--mint);box-shadow:0 0 0 4px #80ffe41c}
+.questRow,.questNode,.questExtra summary,.questTabs button{width:100%;min-height:49px;padding:9px 12px;border-radius:15px;text-align:left;background:var(--wash);border:1px solid var(--edge);justify-content:start;font-weight:550;font-size:15px;line-height:1.24}
+.questRow svg:first-child,.questNode svg{color:var(--tone)}
+.questRow svg:last-child{margin-left:auto;width:16px}.questRow span+svg:last-child{margin-left:0}
+.questRow span,.questPath small,.questNode small{font-size:12px;color:var(--soft);white-space:nowrap}
+.questExtra summary{cursor:pointer;padding:14px;color:#dbe7f6;box-sizing:border-box}
+.questExtra[open] summary{margin-bottom:10px}.questHub .questExtra .launchers{grid-template-columns:1fr 1fr}
+.questTabs button{text-align:center;justify-content:center;padding:8px 4px;gap:5px;font-size:14px}
+.questTabs button[aria-pressed=true]{color:var(--tone);border-color:var(--tone);background:#8ea5c824}
+.questPath h3{padding:3px 4px}.questNode{background:none;border-color:transparent}
+.questNode[aria-pressed=true]{background:#7fc6ea15;border-color:#89d6ea49}
+.questNode.locked,.questNode.locked svg{color:var(--soft)}
+.questNode.ready small,.questNode.ready svg{color:var(--gold)}
+.questNode.earned small,.questNode.earned svg{color:var(--mint)}
+.levelPerks{padding:0;list-style:none;font-size:13px}
+.levelPerks li{padding:9px 2px;gap:12px;border-bottom:1px solid var(--edge);color:var(--soft)}
+.levelPerks li.active{color:var(--tone)}.levelPerks b{display:block;font-size:15px;color:#fff}
+#overlay .marsRoute .marsStudy{margin:0}#overlay .marsStudy img{border-radius:16px}
+.siteInfo{color:var(--gold);font-size:13px;font-weight:550}
+#overlay :is(.marsRoute,.clayRecipe) p{font-size:16px;color:#e1ebfb;margin:2px 0}
+#overlay .marsRoute .questSteps{margin:8px 0}
+@media(max-width:760px){
+ header .brand>div{display:none}header .brand svg{width:35px}
+ body header nav{top:46px;gap:0;padding:0 4px;border-radius:16px;min-width:min(340px,96vw);justify-content:space-between}
+ body header nav button,body:has(#moveStick) header nav button{height:45px;padding:0 9px;border-radius:13px}
+ body header nav button svg{display:block;width:21px;height:21px}
+ body header nav button span{display:none}body header nav button.active span{display:inline;font-size:12px}
+ body header,body:has(#moveStick) header{height:46px;padding:0 max(14px,env(safe-area-inset-left))}
+ #flight #missionRibbon,#flight #missionRibbon:has(.expeditionLink){top:100px;left:max(12px,env(safe-area-inset-left))}
+ #flight #missionRibbon>button:first-child,#flight.firstFlightGuide #missionRibbon .expeditionLink{min-height:51px;padding:6px 12px;gap:9px}
+ #flight #missionRibbon #stores:not(.warn){display:none}
+ #flight #missionRibbon button>span b{font-size:14px}
+ body #clock{top:101px;font-size:0;right:12px;min-width:44px;min-height:44px}
+ #clock b{font-size:12px;border-radius:10px}
+ #flight:not([hidden])~#toast{top:calc(162px + env(safe-area-inset-top));max-width:90vw}
+ #flight #action kbd{display:none}
+ body #target h1{font-size:41px}
+ #overlay{top:95px;height:calc(100% - 95px)}
+ #overlay .dialog{max-height:calc(100dvh - 106px)}
+ #home #location,#home:has(#moveStick) #location{top:100px;gap:6px;flex-wrap:wrap;max-width:94vw}
+ #home #location #cabinTrack{max-width:190px}
+ #home #location #roomName{font-size:11px}
+ #home #location button{min-height:44px}
+ #home #location #pickFinish span{display:none}
+ #home #location #pickFinish{width:44px;min-width:44px}
+ #levelNote{top:3px;padding:9px 12px;font-size:12px;max-width:94vw}
+}
+@media(max-width:410px){
+ .levelChip{font-size:13px;padding:9px}.levelChip span{gap:5px}.levelChip svg{width:16px;height:16px}
+ .questHero{padding:13px!important}.questLine{font-size:11px}
+}
+@media(max-width:360px){
+ .levelChip svg,.questTabs button svg{display:none}.levelChip{padding:8px}.levelChip span{font-size:12px}
+ .questTabs button{font-size:13px}.questLine{letter-spacing:0}
+ body header nav button,body:has(#moveStick) header nav button{padding:0 5px}
+ body #target h1{font-size:31px}
+}
+@media(orientation:landscape) and (max-height:520px){
+ body header,body:has(#moveStick) header{height:50px;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+ body header .brand{display:none}
+ body header nav,body:has(#moveStick) header nav{position:static;transform:none;padding:1px;gap:2px;min-width:0}
+ body header nav button,body:has(#moveStick) header nav button{height:43px;min-width:45px;padding:0 8px}
+ body header nav button svg{display:block}body header nav button:not(.active) span{display:none}
+ body #clock{top:54px}
+ #flight #missionRibbon,#flight #missionRibbon:has(.expeditionLink){top:55px}
+ #flight #missionRibbon #stores{display:none}
+ #flight #missionRibbon>button:first-child,#flight.firstFlightGuide #missionRibbon .expeditionLink{min-height:44px;padding:4px 12px;border-radius:14px}
+ #flight:not([hidden])~#toast{top:56px;max-width:32vw}
+ #overlay{top:52px;height:calc(100% - 52px)}
+ #overlay .dialog{max-height:calc(100dvh - 58px)}
+ #home #location,#home:has(#moveStick) #location{top:55px}
+ #levelNote{top:auto;bottom:10px}
+}
+#overlay .life .trail button{padding:0;min-width:44px}
+#overlay .life .trail svg{width:20px;height:20px;flex:none}
+.questNode{position:relative}
+.questPath .questNode+.questNode:before{content:"";position:absolute;left:21px;bottom:calc(50% + 13px);height:23px;border-left:1px dashed #b3cde95c}
+.questHero .controls .primary:only-child{width:100%}
+#overlay .marsRoute .marsStudy img{object-fit:cover;object-position:center;height:120px}
+@media(max-width:760px){
+ #flight #missionRibbon button:first-child{max-width:calc(100vw - 83px)}
+ #flight #missionRibbon button:first-child span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #flight #missionRibbon button:first-child :is(small,b){text-overflow:ellipsis;overflow:hidden}
+ #flight #pad button{width:44px;height:44px}
+ #flight #pad{gap:3px}
+ #flight #speed{max-width:24vw}
+ #flight #meter{width:100%}
+ #flight #value{white-space:nowrap}
+}
+@media(max-width:345px){#flight #scope{max-width:58px;max-height:58px}#flight #region{font-size:8px}}
+@media(orientation:landscape) and (max-height:520px){
+ #flight #pad{left:67%}
+ #flight #missionRibbon button:first-child{max-width:30vw}
+ #flight #missionRibbon button:first-child :is(small,b){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:20vw}
+ #flight #missionRibbon button:first-child{min-width:0}
+}
+@media(max-height:350px){
+ #flight:has(.expeditionLink) #target,#flight #target{top:114px;transform:none}
+ #flight #target :is(.eyebrow,#kind){display:none}
+ #flight #target h1{font-size:22px;display:inline-block;vertical-align:middle;margin:0}
+ #flight #target #distance{display:inline-flex;vertical-align:middle;margin:0 0 0 9px;font-size:12px}
+ #flight #verbs{margin-top:9px}
+ #flight #pad{left:60%}
+}
+@media(max-width:760px) and (orientation:portrait){
+ #expedition .px-mars-quest-label,#expedition .px-mars-mission>.px-mars-eyebrow{display:none}
+ #expedition .px-mars-quest-title{font-size:12px;line-height:1.25;letter-spacing:.01em}
+ #expedition .px-mars-quest-note{font-size:11px}
+ #expedition .px-mars-message{top:calc(max(12px,env(safe-area-inset-top)) + 147px)}
+}
+@media(max-height:530px){
+ #expedition .px-mars-quest-label,#expedition .px-mars-mission>.px-mars-eyebrow,#expedition .px-mars-mission>.px-mars-phase{display:none}
+ #expedition .px-mars-quest-title{font-size:12px}
+ #expedition .px-mars-quest{margin-top:2px;padding-top:2px}
+}
+
+/* Mars field quest tracker. Keep the rest of the expedition HUD intact. */
+#expedition .px-mars{
+  color:#eaf3f5;
+  font-family:"Avenir Next",Avenir,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+#expedition .px-mars-card{
+  background:linear-gradient(145deg,rgba(10,24,40,.91),rgba(12,27,43,.82));
+  border-color:rgba(145,245,224,.22);
+  box-shadow:0 12px 34px rgba(2,9,20,.28);
+}
+#expedition .px-mars-mission{min-width:218px;padding:12px 15px 13px}
+#expedition .px-mars-eyebrow{color:#91f5e0}
+#expedition .px-mars-signal{background:#91f5e0;box-shadow:0 0 11px rgba(145,245,224,.75)}
+#expedition .px-mars-mission>strong{color:#f5f8f6;letter-spacing:.09em}
+#expedition .px-mars-phase{color:#b8c9d2}
+#expedition .px-mars-quest{
+  display:grid;
+  grid-template-columns:27px minmax(0,1fr);
+  align-items:center;
+  gap:9px;
+  margin-top:10px;
+  padding-top:9px;
+  border-top:1px solid rgba(145,245,224,.19);
+}
+#expedition .px-mars-quest-icon{
+  display:grid;
+  place-items:center;
+  width:25px;
+  height:25px;
+  border:1px solid rgba(255,189,134,.47);
+  border-radius:8px;
+  background:rgba(255,189,134,.11);
+  color:#ffbd86;
+  font-size:15px;
+  line-height:1;
+}
+#expedition .px-mars-quest-copy{display:grid;gap:2px;min-width:0}
+#expedition .px-mars-quest-label{color:#91f5e0;font-size:8px;font-weight:750;letter-spacing:.16em}
+#expedition .px-mars-quest-title{color:#fff4e8;font-size:11px;line-height:1.22;font-weight:750;letter-spacing:.045em}
+#expedition .px-mars-quest-note{color:#c2d0d5;font-size:9px;line-height:1.28;letter-spacing:.01em}
+#expedition .px-mars-pack>strong{color:#ffbd86}
+#expedition .px-mars-target-name{color:#f5f8f6}
+#expedition .px-mars-range{color:#d9e8e8}
+#expedition .px-mars-aim{color:#ffbd86}
+#expedition .px-mars-aim.is-good{color:#91f5e0}
+#expedition .px-mars-meter{background:rgba(234,243,245,.13)}
+#expedition .px-mars-meter i{background:linear-gradient(90deg,#91f5e0,#ffbd86)}
+#expedition .px-mars-reticle.is-good{border-color:#91f5e0;box-shadow:0 0 18px rgba(145,245,224,.5)}
+#expedition .px-mars-reticle.is-good i{background:#91f5e0}
+#expedition .px-mars-direction{color:#e4eef0;text-shadow:0 2px 8px #06101c}
+#expedition .px-mars-direction b{border-color:rgba(145,245,224,.4)}
+#expedition .px-mars-direction b:after{border-bottom-color:#ffbd86}
+#expedition .px-mars-direction strong{color:#f5f8f6}
+#expedition .px-mars-help{border-left-color:#91f5e0;background:linear-gradient(90deg,rgba(9,22,39,.8),transparent);color:#d8e5e8}
+#expedition .px-mars-action{
+  border-color:rgba(145,245,224,.22);
+  border-radius:9px 14px 14px 14px;
+  background:linear-gradient(145deg,rgba(15,33,51,.96),rgba(9,20,35,.94));
+  color:#f5f8f6;
+  font-family:"Avenir Next",Avenir,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  letter-spacing:.055em;
+}
+#expedition .px-mars-action:hover:not(:disabled),
+#expedition .px-mars-action:focus-visible{border-color:#91f5e0;background:#173148}
+#expedition .px-mars-action:focus-visible,
+#expedition .px-mars-pad button:focus-visible{outline:2px solid #ffbd86;outline-offset:3px}
+#expedition .px-mars-button-icon{color:#ffbd86}
+#expedition .px-mars-action kbd{background:rgba(145,245,224,.09);color:#c8dcdf}
+#expedition .px-mars-drill.is-held{border-color:#ffbd86;background:linear-gradient(135deg,#453324,#14283a);box-shadow:0 0 20px rgba(255,189,134,.22)}
+#expedition .px-mars-message{border-color:rgba(145,245,224,.32);background:rgba(8,20,35,.94);color:#f3f8f6}
+
+@media(max-width:760px){
+  #expedition .px-mars-mission{min-width:0;width:min(218px,calc(100vw - 145px));padding:9px 10px 10px}
+  #expedition .px-mars-quest{grid-template-columns:22px minmax(0,1fr);gap:7px;margin-top:7px;padding-top:7px}
+  #expedition .px-mars-quest-icon{width:21px;height:21px;border-radius:7px;font-size:13px}
+  #expedition .px-mars-quest-label{font-size:7px}
+  #expedition .px-mars-quest-title{font-size:10px}
+  #expedition .px-mars-quest-note{font-size:8px}
+}
+@media(max-width:390px){
+  #expedition .px-mars-mission{width:min(194px,calc(100vw - 140px))}
+  #expedition .px-mars-quest-title{font-size:9px}
+}
+@media(max-height:530px){
+  #expedition .px-mars-quest{margin-top:5px;padding-top:5px}
+  #expedition .px-mars-quest-note{display:none}
+}
+/* Defer visible level alerts during transitions. Avoid covering controls. */
+body.onExpedition #levelNote,body:has(#launch:not([hidden])) #levelNote{display:none}
+
+#levelNote{right:var(--pad);left:auto;transform:none;font-size:13px;max-width:30vw;top:18px}
+@media(max-width:1050px){
+ #levelNote{top:4px;right:10px;max-width:calc(100vw - 20px);font-size:12px;line-height:1.18;padding:8px 12px}
+ body:has(#levelNote:not([hidden])) .brand{visibility:hidden}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #levelNote{top:4px;right:5px;max-width:43vw;bottom:auto;font-size:11px}
+}
+#expedition .px-mars-quest-title{font-size:12px;font-weight:650;letter-spacing:0}
+#expedition .px-mars-quest-note{font-size:11px;letter-spacing:0}
+#expedition .px-mars-quest-label{display:none}
+#expedition .px-mars-mission>strong,#expedition .px-mars-target-name,#expedition .px-mars-action{font-weight:600;letter-spacing:.03em}
+#expedition .px-mars-phase{font-size:10px}
+#expedition .px-mars-pack .px-mars-eyebrow{font-size:10px;letter-spacing:.08em}
+#expedition .px-mars-mission .px-mars-quest{margin-top:7px;padding-top:7px}
+#expedition .px-mars-target-copy{font-size:11px}
+#expedition .px-mars-action{font-size:11px}
+#expedition .px-mars-card{border-radius:16px}
+@media(max-width:360px){
+ #expedition .px-mars-action{font-size:10px}
+ #expedition .px-mars-quest-title{font-size:11px}
+ #expedition .px-mars-quest-note{font-size:10px}
+}
+@media(max-height:530px) and (max-width:700px){
+ #expedition .px-mars-mission{width:29vw}
+ #expedition .px-mars-quest-icon{display:none}
+ #expedition .px-mars-mission .px-mars-quest{display:block}
+}
+
+#shop .journeyNote{display:flex;align-items:center;gap:8px}
+#shop .journeyNote i{color:var(--mint)}
+#questFeedback:empty{display:none}
+#questFeedback{padding:9px 12px;color:var(--mint);font-size:14px;line-height:1.4;background:#82fcd40c;border:1px solid #91f5e043;border-radius:14px}
+body:has(#missionPage) #toast{display:none}
+body:has(#levelNote:not([hidden])) .brand{visibility:hidden}
+#levelNote{right:auto;left:var(--pad);max-width:22vw;font-size:12px}
+@media(max-width:1200px){
+ #levelNote{font-size:0;padding:8px 10px;left:9px;right:auto;max-width:none}
+ #levelNote:after{content:attr(data-level);font:600 12px var(--face)}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #levelNote{left:51%;right:auto;max-width:19vw;padding:5px}
+ #levelNote:after{font-size:10px}
+}
+/* The first planter leads to a choice. Both paths have the same tap area. */
+.nextQuest{padding:16px;border:1px solid #8cc5ff40;border-radius:20px;background:radial-gradient(ellipse at 110% -14%,#954e363d,transparent 63%),#0b1d31}
+.nextQuest .questLine{font-size:14px}
+#overlay .nextQuest h3{margin:8px 0 13px;font-size:22px;line-height:1.15}
+.questHub .nextPath{position:relative;display:grid;width:100%;grid-template-columns:1fr auto;gap:3px 6px;align-items:center;text-align:left;white-space:normal;background:#0f2d39;border:1px solid #7df0d640;padding:12px;border-radius:15px;line-height:1.25;min-height:102px}
+.questHub .nextPath+.nextPath{--tone:var(--gold);margin-top:9px;background:#2a2530;border-color:#fbc18d52}
+.nextPath span,.nextPath small,.nextPath strong{grid-column:1}
+.nextPath span{color:var(--soft);font-weight:500;font-size:14px}
+.nextPath span:first-child,.nextPath b{display:flex;align-items:center;gap:6px;color:var(--tone);font-weight:600;font-size:13px}
+.nextPath strong{color:white;font-size:18px;font-weight:600}
+.nextPath small{font:12px var(--digits);color:var(--tone);margin-top:3px}
+.nextPath .pathLevel{font:12px var(--digits)}
+.nextPath b{grid-column:2;grid-row:1/6;gap:0}
+@media(max-width:370px),(max-height:520px){
+ #overlay .dialog:has(.questHub>.nextQuest){padding:10px 12px}
+ #overlay .dialog:has(.questHub>.nextQuest) .heading{margin:0 0 6px;min-height:44px}
+ .questHub:has(>.nextQuest){gap:6px}
+ .nextQuest{padding:8px}
+ #overlay .nextQuest h3{margin:3px 0 6px;font-size:18px}
+ .questHub .nextPath{padding:7px 9px;gap:2px 5px}
+ .nextPath b{grid-row:1}
+ .nextPath strong,.nextPath span:not(:first-child),.nextPath small{grid-column:1/-1}
+ .nextPath strong{font-size:16px}
+ .nextPath span:not(:first-child,.pathLevel){font-size:13px}
+}
+@media(orientation:landscape) and (min-width:548px) and (max-height:520px){
+ #overlay .dialog:has(.questHub>.nextQuest){width:min(760px,95vw,calc(100vw - 2 * max(env(safe-area-inset-left),env(safe-area-inset-right))))}
+ #overlay .dialog:has(.questHub>.nextQuest) .heading .tiny{display:none}
+ .nextQuest{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px}
+ .nextQuest>.questLine,.nextQuest>h3{grid-column:1/-1}
+ #overlay .nextQuest h3{margin:0 0 2px}
+ .questHub .nextPath+.nextPath{margin-top:0}
+}
+.questHero.cabinQuest{--tone:var(--gold);background:linear-gradient(120deg,#2a2530,#101f31)!important}
+.jobStatus:not(:empty){padding:7px 0;color:var(--gold);font-size:14px;line-height:1.3}
+/* Keep the current action in view during first cabin assembly. */
+#launch:has(#launchTime){padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));overflow-y:auto;justify-content:safe center}
+#launch:has(.boardingQuest)>svg{width:min(70vw,35dvh,300px)}
+#launch:has(.boardingQuest) strong{font-weight:600;font-size:clamp(16px,4.3vw,22px);letter-spacing:.18em}
+#launch:has(.boardingQuest) progress{height:5px;border-radius:9px;overflow:hidden}
+#launch:has(.boardingQuest) #launchSize{font:12px var(--digits);color:var(--mint)}
+#launchCraft.boardingQuest{width:min(100%,370px);max-width:none;gap:13px;align-items:flex-start;flex:none;border:1px solid #9dd0f04a;border-radius:20px;background:linear-gradient(120deg,#132940,#0b1c2e);padding:17px;font-size:15px;line-height:1.45;color:#d4e3f3}
+.boardingQuest .briefMark{background:#92ffeb0f;border-radius:13px;border:1px solid #94ffe830;display:grid;place-items:center;padding:10px}
+#launchCraft.boardingQuest svg{width:23px;height:23px;stroke:var(--mint);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#launchCraft.boardingQuest b{font-size:21px;letter-spacing:-.03em;font-weight:600;line-height:1.2;margin:3px 0 6px;color:#f5fbff}
+#launchCraft.boardingQuest small{font:600 12px var(--digits);color:var(--mint)}
+@media(max-height:530px){
+ #launch:has(.boardingQuest){gap:7px}
+ #launch:has(.boardingQuest)>svg{display:none}
+ #launchCraft.boardingQuest{display:flex;width:min(100%,445px);padding:11px 14px;font-size:14px;line-height:1.3}
+ #launchCraft.boardingQuest b{font-size:18px;margin:1px 0 4px}
+ #launch:has(.boardingQuest) #arrivalPrint{max-height:16dvh;overflow:hidden}
+ #launch:has(#foldLeave) #launchCraft.boardingQuest{display:none}
+}
+@media(max-width:360px){#launchCraft.boardingQuest{padding:14px;font-size:14px;gap:9px}.boardingQuest .briefMark{padding:6px}}
+#arrivalMars{position:relative;width:min(90vw,350px,55dvh);margin:0;border-radius:20px;overflow:hidden;border:1px solid #f4b98a44}
+#arrivalMars{aspect-ratio:2.42}
+#arrivalMars img{display:block;width:112%;height:100%;margin-left:-6%;object-fit:cover}
+#arrivalMars figcaption{position:absolute;inset:auto 0 0;background:linear-gradient(transparent,#130c0aea);padding:27px 4px 8px;color:#fff6e8;font:500 11px var(--face)}
+#launch:has(#arrivalMars)>svg,#launch:has(#arrivalPrint) #arrivalMars{display:none}
+@media(max-height:530px){#arrivalMars{display:none}}
+
+/* Keep the survey reading below the astronaut. Bound the panel by the
+   actual thumb zones so that neither safe inset can move it over a button. */
+@media (max-width:760px) and (min-height:531px), (max-width:500px) {
+ #expedition .px-mars:not(.transit) .px-mars-readout{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 9px;
+  left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));
+  top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 100px);
+  width:auto;max-width:460px;margin:auto;padding:9px 12px;border-radius:13px;transform:none
+ }
+ #expedition .px-mars-readout .px-mars-eyebrow{display:none}
+ #expedition .px-mars-target-name{margin:0;line-height:1.2;letter-spacing:0}
+ #expedition .px-mars-target-line{align-items:center;gap:10px;font-size:11px;letter-spacing:0;font-variant-numeric:tabular-nums}
+ #expedition .px-mars-meter{grid-column:1/-1;margin:0;border-radius:3px}
+ #expedition .px-mars-target-copy{grid-column:1/-1;margin:0;font-size:12px;line-height:1.25;color:#d4e2ed}
+}
+@media(max-width:360px){
+ #expedition .px-mars-target-name{font-size:10.5px}
+ #expedition .px-mars-target-line{gap:6px;font-size:10px}
+}
+@media(max-width:760px) and (max-height:660px){
+ #expedition .px-mars:not(.transit) .px-mars-target-copy{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #expedition .px-mars:not(.transit) .px-mars-readout{padding:6px 9px}
+}
+@media (min-width:501px) and (max-height:530px) and (pointer:coarse),
+ (min-width:501px) and (max-height:530px) and (max-width:760px) {
+ #expedition .px-mars:not(.transit) .px-mars-foot{width:min(244px,42vw)}
+ #expedition .px-mars:not(.transit) .px-mars-actions{width:100%}
+ #expedition .px-mars:not(.transit) .px-mars-readout{
+  top:auto;bottom:max(12px,env(safe-area-inset-bottom));transform:none;
+  left:calc(max(10px,env(safe-area-inset-left)) + 148px);
+  right:calc(max(10px,env(safe-area-inset-right)) + min(244px,42vw) + 8px);
+  width:auto;max-width:224px;margin:auto;padding:6px 9px;border-radius:12px;
+  container-type:inline-size
+ }
+ #expedition .px-mars-target-name{margin:0 0 3px;font-size:10.5px;letter-spacing:0;line-height:1.18}
+ #expedition .px-mars-target-line{letter-spacing:0;gap:3px;font-size:10px;font-variant-numeric:tabular-nums}
+ #expedition .px-mars-meter{margin-top:4px}
+ @container (max-width:126px){
+  #expedition .px-mars-target-name{display:none}
+  #expedition .px-mars-target-line{flex-direction:column;align-items:center;text-align:center}
+ }
+}
+/* The centre notice occupies at most 36vw. Reserve a gap between its
+   left edge and the mission after the landscape cutout is applied. */
+@media (min-width:501px) and (max-height:530px) {
+ #expedition .px-mars-mission{
+  min-width:0;max-width:calc(32vw - max(18px,env(safe-area-inset-left)) - 8px)
+ }
+ #expedition .px-mars-direction{right:max(12px,env(safe-area-inset-right))}
+}
+/* On a short screen keep the current objective beside both levels. */
+@media(orientation:landscape) and (min-width:548px) and (max-height:520px){
+ #overlay .dialog:has(.questHub>.levelChips){width:min(760px,95vw,calc(100vw - 2 * max(env(safe-area-inset-left),env(safe-area-inset-right))));padding:10px 14px}
+ #overlay .dialog:has(.questHub>.levelChips) .heading{margin:0 0 6px;min-height:44px}
+ #overlay .dialog:has(.questHub>.levelChips) .heading .tiny{display:none}
+ #overlay .dialog:has(.questHub>.levelChips) .heading h2{margin:0;font-size:21px}
+ .questHub:has(>.levelChips){display:grid;grid-template-columns:minmax(172px,34%) minmax(0,1fr);gap:9px}
+ .questHub>.levelChips{grid-template-columns:1fr;grid-template-rows:repeat(2,auto);align-content:start;gap:7px}
+ .levelChips .levelChip{padding:5px 8px;min-height:0}
+ .levelChip em{font-size:12px;margin-top:3px}
+ .levelChip span{font-size:13px}
+ .levelChip progress{margin:4px 0}
+ .questHub:has(>.levelChips)>:is(#questFeedback,.questRow,.questExtra){grid-column:1/-1}
+ #overlay .levelChips+.questHero{padding:10px 12px!important}
+ #overlay .levelChips+.questHero h3{margin:3px 0;font-size:20px}
+ #overlay .levelChips+.questHero p{font-size:14px;margin:6px 0}
+ #overlay .levelChips+.questHero .controls{margin-top:6px}
+ .levelChips+.marsQuest .questSteps{margin:7px 0}
+ .levelChips+.marsQuest .questLine{display:none}
+}
+@media(max-width:360px) and (max-height:600px){
+ #overlay .dialog:has(.questHub>.levelChips) .heading{margin-bottom:9px}
+ .levelChip progress{margin:6px 0}
+}
+
+/* Each level opens its own quest. Keep the two destinations aligned. */
+.levelChips .levelChip .pathLink{font-size:13px;line-height:1.2;white-space:normal;gap:4px;margin-top:auto;padding-top:9px}
+.levelChips .pathLink svg{height:15px;width:15px}
+.levelChips .pathLink svg:last-child{margin-left:auto}
+@media(orientation:landscape) and (min-width:548px) and (max-height:520px){
+ .levelChips .levelChip .pathLink{font-size:12px;padding-top:4px}
+ .levelChips .levelChip small{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@media(max-width:360px) and (max-height:600px){
+ #overlay .dialog:has(.questHub>.levelChips) .heading .tiny,.levelChips+.marsQuest .questLine{display:none}
+ .levelChips+.marsQuest h3{margin-top:0}
+ .levelChips .levelChip .pathLink{padding-top:5px}
+}
+
+/* Leave the suit, hands and drill contact clear on short touch displays.
+   The live announcement already gives the detail of the current step. */
+@media (orientation:portrait) and (max-width:760px) and (max-height:700px){
+ #expedition .px-mars:not(.transit) .px-mars-quest-note,
+ #expedition .px-mars:not(.transit) .px-mars-phase,
+ #expedition .px-mars:not(.transit) .px-mars-pack .px-mars-eyebrow{display:none}
+ #expedition .px-mars:not(.transit) .px-mars-mission{padding:7px 9px}
+ #expedition .px-mars:not(.transit) .px-mars-direction{top:42%;right:13px;left:auto;bottom:auto} #expedition .px-mars:not(.transit) .px-mars-message{
+  width:max-content;max-width:calc(100vw - 28px);padding:7px 12px;
+  top:calc(max(12px,env(safe-area-inset-top)) + 94px);border-radius:14px
+ }
+}
+@media (min-width:501px) and (max-height:530px) and (max-width:700px){
+ #expedition .px-mars-mission>strong{font-size:12px;letter-spacing:.01em;margin-top:0}
+ #expedition .px-mars-mission{padding:7px 8px}
+ #expedition .px-mars:not(.transit) .px-mars-readout{padding:4px}
+ #expedition .px-mars-target-line{line-height:1.1}
+}
+@media (min-width:761px) and (min-height:531px){
+ /* Centre between the two actual card widths, including unequal insets. */
+ #expedition .px-mars{
+  --mission-width:clamp(218px,27vw,276px);
+  --notice-start:calc(max(18px,env(safe-area-inset-left)) + var(--mission-width) + 12px);
+  --notice-end:calc(max(18px,env(safe-area-inset-right)) + 152px)
+ }
+ #expedition .px-mars-mission{width:var(--mission-width)}
+ #expedition .px-mars-message{
+  left:calc((100% + var(--notice-start) - var(--notice-end))/2);
+  top:max(16px,env(safe-area-inset-top));width:max-content;
+  max-width:min(540px,calc(100% - var(--notice-start) - var(--notice-end)))
+ }
+}
+
+/* Keep the filters reachable above the scrolling job list on narrow phones. */
+@media (max-width:700px) and (orientation:portrait) {
+ #overlay .dialog:has(.jobFilter){scroll-padding-top:62px}
+ #overlay .jobFilter{position:sticky;top:-16px;z-index:2;padding:8px 0;background:#112338}
+ #overlay .jobFilter :is(#findJob,#jobState){height:44px}
+}
+
+#overlay .questHub .questTools{margin:-3px 0 0}
+#overlay .questHub .questTools .controls{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin:0}
+#overlay .questHub .questTools .controls button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:52px;padding:6px 5px;text-align:center;font-size:13px;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+#overlay .questHub .questTools .controls button svg{width:17px;height:17px;flex:none}
+#overlay .questHub .questTools .controls button span{display:block;min-width:0}
+@media(max-width:360px){
+ #overlay .questHub .questTools .controls{gap:4px}
+ #overlay .questHub .questTools .controls button{min-height:52px;padding:5px 4px;font-size:12px;line-height:1.12}
+ #overlay .questHub .questTools .controls button svg{width:15px;height:15px}
+}
+
+/* Keep the active task and its actions together on short phone screens. */
+@media(max-height:660px){
+ #overlay .dialog:has(.questTools){padding:9px 11px}
+ #overlay .dialog:has(.questTools) .trail{top:9px;left:11px}
+ #overlay .dialog:has(.questTools) .heading{margin:0 0 6px;min-height:44px}
+ #overlay .dialog:has(.questTools) .heading h2{margin:0;font-size:21px}
+ .questHub:has(>.questTools){gap:7px}
+ .questHub:has(>.questTools) :is(.questTabs button,.questExtra summary){min-height:44px;padding:8px 4px}
+ .questHub:has(>.questTools) .questExtra summary{padding:12px 9px;font-size:14px}
+ #overlay .questHub:has(>.questTools) .questHero{padding:10px!important}
+ #overlay .questHub:has(>.questTools) .questHero h3{margin:4px 0;font-size:20px}
+ #overlay .questHub:has(>.questTools) .questHero p{font-size:14px;margin:5px 0}
+ #overlay .questHub:has(>.questTools) .questHero .controls{margin-top:5px}
+ #overlay .questHub:has(>.questTools) .questHero .controls button{font-size:14px;padding:6px 7px;min-height:44px;min-width:0}
+}
+@media(orientation:landscape) and (max-height:500px) and (min-width:550px){
+ #overlay .dialog:has(.questTools){width:min(800px,95vw,calc(100vw - 2 * max(env(safe-area-inset-left),env(safe-area-inset-right))))}
+ .questHub:has(>.questTools){display:grid;grid-template-columns:minmax(215px,39%) minmax(0,1fr);align-items:start;grid-template-rows:auto auto auto 1fr}
+ .questHub:has(>.questTools)>*{grid-column:1/-1}
+ .questHub:has(>.questTools)>:is(.questTabs,.questExtra,.questTools){grid-column:1}
+ .questHub:has(>.questTools)>.questHero{grid-area:1/2/5/3}
+ .questHub:has(>.questTools) .questTabs{gap:5px}
+ .questHub:has(>.questTools) .questTabs button{font-size:13px}
+ .questHub:has(>.questTools) .questTabs svg{display:none}
+}
+
+/* Window drawer. Keep the controls for saving and cancelling outside the
+   scroll area. Each group of 12 threads keeps its reading order. */
+@media (pointer:coarse),(max-width:760px),(max-height:520px){
+ #shop.bespoke.windowSew{
+  box-sizing:border-box;align-items:stretch;gap:6px;padding:10px;overflow:hidden;
+  left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));
+  width:auto;max-width:430px;margin-inline:auto;bottom:max(8px,env(safe-area-inset-bottom));
+  max-height:min(62dvh,calc(100dvh - env(safe-area-inset-top) - 98px - max(8px,env(safe-area-inset-bottom))))
+ }
+ #shop.windowSew>.row.between{flex:none;min-height:44px;gap:6px;margin:0}
+ #shop.windowSew>.row.between h3{min-width:0;margin:0;font-size:clamp(16px,4.4vw,20px);line-height:1.15}
+ #shop.windowSew .close{display:grid;flex:0 0 44px;place-items:center;width:44px;height:44px;background:#142635;color:#f3fbff;border:1px solid #9cb8c5a8;border-radius:50%}
+ #shop.windowSew .refitBody{flex:1 1 auto;min-width:0;gap:7px;padding:0 4px 4px 0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+ #shop.windowSew .refitBody>*{min-width:0}
+ #shop.windowSew .refitNav{flex:none;gap:4px;margin:0}
+ #shop.bespoke.windowSew :is(button,select,input),#shop.windowSew #nookLamp{
+  box-sizing:border-box;min-width:44px;min-height:44px;touch-action:manipulation
+ }
+ #shop.windowSew .refitNav button,#shop.windowSew .refitFoot button{flex:1 1 0;padding:4px 3px;font-size:12px;line-height:1.15;white-space:normal}
+ #shop.windowSew .refitFoot{flex:none;align-items:stretch;gap:4px;padding-top:6px}
+ #shop.windowSew .waySlider{grid-template-columns:83px 34px minmax(0,1fr)}
+ #shop.windowSew .waySlider input{width:100%;height:44px;margin:0;touch-action:pan-x}
+ #shop.windowSew .wayColours input[type=color]{width:100%;padding:2px}
+ #shop.windowSew .warp{grid-template-columns:repeat(6,minmax(44px,1fr));gap:4px}
+ #shop.windowSew .warp button{min-height:44px;border:1px solid #ffffff80;border-radius:6px;color:white;font-size:14px;font-weight:700;text-shadow:0 1px 3px #000,0 0 2px #000}
+ #shop.windowSew .refitBody>small{margin:1px 0;line-height:1.3}
+ #shop.windowSew #nookNote{flex:none;margin:0;font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+ #shop.windowSew button:disabled{border-color:#526b78;background-color:#14232d;color:#b4c2ca;opacity:1}
+ #shop.windowSew :is(button,input,select):focus-visible{outline:3px solid #a5e8d7;outline-offset:-3px}
+}
+@media (max-width:359px){
+ #shop.windowSew .warp{grid-template-columns:repeat(4,minmax(44px,1fr))}
+}
+@media (min-width:701px) and (pointer:coarse),(orientation:landscape) and (max-height:520px){
+ #shop.bespoke.windowSew{
+  left:auto;margin:0;width:min(352px,calc(100vw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right))));
+  max-height:calc(100dvh - env(safe-area-inset-top) - 56px - max(8px,env(safe-area-inset-bottom)))
+ }
+}
+@media (orientation:landscape) and (max-height:410px){
+ /* Keep the panel heading available to screen readers. */
+ #shop.bespoke.windowSew{padding:7px;gap:4px}
+ #shop.windowSew>.row.between{position:absolute;right:7px;top:7px}
+ #shop.windowSew>.row.between h3{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ #shop.windowSew>.refitNav{margin-right:49px}
+ #shop.windowSew .refitFoot{padding-top:4px}
+}
+
+/* Keep the recipe inside the safe edge when the room label disappears.
+   In short landscape views the open tray covers the cabin shortcuts. */
+@media(max-width:370px){
+ #home #location #clayRecipe{left:0;right:auto}
+}
+@media(orientation:landscape) and (max-height:440px){
+ #home:has(.thumbTray.expanded) #location{visibility:hidden}
+}
+
+/* Compact selectable sites for the Mars landing route. */
+#overlay .marsRoute .siteInfo{margin:2px 0 0;color:#c8dce6;font-size:11px;line-height:1.35}
+#overlay .marsSiteChoices{min-width:0;margin:0;padding:0;border:0}
+#overlay .marsSiteChoices legend{padding:0;margin:0 0 6px;color:#f5f8f6;font-size:13px;font-weight:650}
+#overlay .marsSiteGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+#overlay .marsSiteChoice{display:block;position:relative;min-width:0;color:#f5f8f6;cursor:pointer;touch-action:manipulation}
+#overlay .marsSiteChoice input{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#overlay .marsSiteCard{display:grid;gap:7px;min-height:100%;padding:9px;border:1px solid #b4d1dc66;border-radius:13px;background:linear-gradient(145deg,#15283b,#0c1929);box-shadow:0 5px 13px #02091466;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease}
+#overlay .marsSiteChoice input:checked+.marsSiteCard{border-color:#93f0d8;background:linear-gradient(145deg,#1b3a44,#10243a);box-shadow:inset 0 0 0 1px #93f0d82a,0 5px 16px #0209147a}
+#overlay .marsSiteChoice input:focus-visible+.marsSiteCard{outline:2px solid #ffbd86;outline-offset:2px}
+#overlay .marsSiteTop{display:grid;grid-template-columns:38px minmax(0,1fr) 14px;align-items:center;gap:7px;min-width:0}
+#overlay .marsSiteRelief{display:block;width:38px;height:27px;fill:none;stroke:#ffbd86;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#overlay .marsSiteTitle{display:grid;gap:2px;min-width:0}
+#overlay .marsSiteTitle strong{overflow-wrap:anywhere;color:#fff;font-size:13px;line-height:1.15;font-weight:700}
+#overlay .marsSiteFeature{color:#e0edf3;font-size:11px;line-height:1.2}
+#overlay .marsSiteRadio{display:grid;place-items:center;width:14px;height:14px;border:1.5px solid #e5f1f5;border-radius:50%;background:#081624}
+#overlay .marsSiteChoice input:checked+.marsSiteCard .marsSiteRadio{border-color:#93f0d8;box-shadow:inset 0 0 0 3px #10243a;background:#93f0d8}
+#overlay .marsSiteDetails{display:grid;grid-template-columns:1fr 1.25fr;gap:5px;min-width:0;padding-top:6px;border-top:1px solid #cde4ec40}
+#overlay .marsSiteDetails>span{display:grid;gap:2px;min-width:0}
+#overlay .marsSiteDetails small{color:#c0d4de;font-size:9px;line-height:1.1}
+#overlay .marsSiteDetails b{overflow-wrap:anywhere;color:#ffe0a7;font-size:11px;line-height:1.2;font-variant-numeric:tabular-nums}
+#overlay .marsSiteSurvey{color:#b8f4e5;font-size:9px;line-height:1.1}
+#overlay .marsRouteHint{position:relative}
+#overlay .marsSiteSelectionStatus{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(max-width:390px){
+ #overlay .marsSiteGrid{gap:6px}
+ #overlay .marsSiteCard{padding:7px;gap:6px}
+ #overlay .marsSiteTop{grid-template-columns:32px minmax(0,1fr) 13px;gap:5px}
+ #overlay .marsSiteRelief{width:32px;height:24px}
+ #overlay .marsSiteTitle strong{font-size:12px}
+ #overlay .marsSiteFeature{font-size:10px}
+}
+@media(max-height:580px){#overlay .marsSiteCard{padding:7px;gap:5px}}
+@media(prefers-reduced-motion:reduce){#overlay .marsSiteCard{transition:none}}
