@@ -280,6 +280,7 @@
     const field = options.field;
     const saveState = options.saveState;
     const leave = options.leave;
+    const suit = options.suit;
     const tell = options.tell || function () {};
     const mobile = !!options.mobile;
     const clamp = T.MathUtils.clamp;
@@ -343,7 +344,7 @@
         </section>
         <section class="px-mars-card px-mars-pack" aria-live="polite">
           <div class="px-mars-eyebrow">FIELD CARGO</div>
-          <strong><span class="px-mars-clay">0</span><small> / 3 ${resource.toUpperCase()}</small></strong>
+          <strong><span class="px-mars-clay">0</span><small> / 3 <span>${resource.toUpperCase()}</span></small></strong>
           <span class="px-mars-pack-note">1 ${resource} per ${recipe}</span>
         </section>
       </div>
@@ -859,13 +860,30 @@
       return { width, valley, innerShelf, outerShelf, gate, exposure, relief };
     }
 
+    // OSIRIS-REx Altimetry Working Group, global 3.25 m DSK v021a.
+    // See _dev/bennu-topography.py. +X east, +Z south, +Y radial at
+    // 55 N, 300 E in kernel frame 10106. Nightfall is a fictional site.
+    const bennu=body===111955;
+    const bennuField=bennu?atob('TVVbb36EfIGHjJCVnKCorq62ydrd287Ix8bIzMLCvLezq6mrqrKgoKGUioWCend1bW1sZWNgWVdUUldbYnSBfYKHjJGWnqGntK+2297m283Ly8nJy8TCvLaxqqeooa2gpKOZjoeHh3VzcXJubG1nYF1ZVVldYG12foeHjJKYnaCmubO41N3g2M/MzMvNzsjBu7exqKanoqilpKOZkoqKi3d4dHVxdXZsZGFeVlpeY2x0f4mGjpObnaGotba6xM7f187MzcvN0NHPxL6yp6WnpqWjo6WdmI6Nhnx8eXd4endzamZlWF1iaW51fIiIkZadn6Kqt7q7vcXf08zMzczN0szc3MO1raioqqOgoaKgm5OOh4F/fXl6e3V0cGpoWmJobXN4foWOlJifo6WtvL6+ucHT0MzLzczMzsTc3cSysK6ssqOgoJuenp2YioOHgn59fnl1c29lX2VtcHZ+gIaPlpugpKeot7/EwsPKzs3Nzs/Mx8LV0LWwrqyuvKWhoZyeoJ+dlouSh4OEgn57eHBlYmduc3qDgo2Ol5ufoqqrsrzDx9Hd0tDR0NHOyMHDwbGsqqivt6iho6KjoZ2Tl5WPiY2Pg35+em9rYGlzd3uEhZiTmJufo6yzusHEx9Da2NTV0tPSy8O/t7atp6asrailo6KmopqNkpGMjZKPhIF/em95bXR5gIKEiJaXm56hprC9v8rMxc7O0NTX1NTTysXEurixqaWioqarqqapoZeRkY2Ii5CLhIR9eHJ1dIqMjYqKjJSbm5+krK7DwMPLxcjJys7T1NXWy8bBu7WuqqSgnJyhqLCuopqWkY6HhouKhIN7fHhobYWWmpeUkJWbnJ6kra7Dw8DDw8bKzc3P0NLUz8nCubOuqqegn5uZm6Spp5+cmJCHhoeLiYZ+fHhpZ3uXmZefj5WaoKGmq7THxcLBxsjJ0M7Ozs/QzczIvLSwraqkop2al5edp6GelZKLh4eJiYx+eG9raG6Ek4yTj5Wco6Wnq7nEwsPBx9DL0tTSz8/Pzs7Nwbq0sa2npKGdmJaapZmYjZCQh4aAfYh+f3JtaWdqfoaJj5aeo6aprrjFwMLAxtTS09bi593R0t3RxL25tbGqpqWhm5iYnJGOiJCVhoF7gYSCgIByZmNzeYaQkJqfpqqrsrzFwMG/xMzLz9DY6/fY1u/hx724t7ezqaemoJ2dmZOPioyOhn1+iYOBfntxYWJ2goiSkaeqq66vtcHBvL/FzMfCydHQ3OTZ3u/qysG6uLa3r6yqp6SjopuSjIiIj4mDjYt+fnNtYGNzgomRmaixsLCyucG9u77CzMfOytLW2dXS2OPywsG/vbi1sa+tqaqoq6GYjoiEi5eZkJJ9f3N5YmJwgIeOnKKmqa60ub66ur/AyM7Yz8/U1tHRzc3dvLi7wLu0s7CurLCysqSakYqDgYuTjIR9goWIbWhwe46OmJuhoaa6t7y8u8DCx9XWzsvP19HSzsfHvra4uraysbOvsK+2saSakYuFgYSHiIF/hpGYb3J1e5WQmJmgp6e8tre8vr++ydTRzcvP1dLSz8fEvrm6trKwsLWysa6trKOYko2Jg4WCgYqKjZSZZnB2f4+TmJyhqayxr7a4u7u3v8nMy8nPz83PzMTEv7i2s7OysLCvsbCuqKKYlJSPiYJ+eYKQk5aLYnB2g52Ylp2hpaiuscG2t7i7ubvAxMbKzMjIysPFurWxr6+1s66trq6voaCYm5mViX57d4KSjZNcYXBylq6nmJ2hpqu1tL+1tbe9ube3vMLHycbGyMC9t7GvramssK2rqqqtpZ2bn5mShX59fIaQioFgYmxxo6OonZ6iqLS1uLa2tbi5tbO0uMDExsjFwsi9t7Ourqupq6iqpq6xsaWcl5GMg39+doGMi3t2Ymlzk5mZmp6kqLW3t7e3tbW2sbCztb/CxcnExNXa0sGurqyrqaSpp667vqWdnpKLkIR/dn18e3BpYmp6f5KTm6KoqLW7trW3trO1rbCys7m+xsrG0OHk5+LOrqeop6Smp626taOfo5qOlJKJfHZyYlxdYWqBeY+Tnp2mpqy2sa6xtbOyrbGusbi2vcrN0+Pp6+bkuamnpaOkp6muqZqipqCViIiMin5rX1tZY2qJgY6RmZmgoqSrqairsLW0sLGusru0uMW+x+Hs5uLWt6yqpqOipaehnZWnsKmWhoOFg39nYmJaaG6Ji46Sk5WZnZ+ioqSmqrS2r7WurbW1tb+4ucfa2c3AuqyqqKSlpaqkmJeksKqJhH9+fHRmYWFcbXODkJOSkJGTmZ6cnp+jpauutLqprbC3uru4ubu8wb63tq2rqqioqKmlo6GhqJSIgH96eXFmYmFec3p6kZaTjI2QlJqYmpugoqaqt7mqsLG3vr25uLu9v7m2urCurq2pqKinqp6ino6PhIB6dW9oYmBfe357goqRiYmMkJOUlpecn6KorrKurK+2vLy6ub7Cx765u7aysbCsqqmppZKZlZKPiIaBcm5uY19deoB7fICHiYeJjJCSkpOYnKGnqKipq62xt727v8HIzcW9u7m2s7GtraaomJOTkI+Oh4OAdXZuZ2FYcHp+eHyChYWFiIyQkJCTmqSlqKirrrSvs7y+w8XHz8rBvry5trGrpqSmm5SQjo+JgH97cHdmZGFXfn9/dXd8f4GHhIeMjY+RmaWlqauusrWxtLu/xMbFxsTEwsC6uLCnoKSon5uei4+Jf353cHFqY1tVfId9dXV5fH6JgYSJipCRlqGlq66vs7Kztrq+wsPDxMXFwcG7tK6koaSnp5+ehIaIf3p1eXRqcHBXZW1ydHd5en2Af4OHiY+Rl5+lrK+vr6+ytrm8v8DBwsTBwL+8ta2mo6SlqpmXi4SGg3t6fG1seHtXX2JpcHR4en6AfoGFiY2TmaCmrK6urq6vs7i6vb6+v7+9vsHAtrCqpKisqpGSjYaFg354d2toc3teWGJlbnB1eX+Df4KHi5CWnKOnqqusra2usbe3u7u8vby7u77As7CqoqOqo5GNh4OEhYN2c3BoaGlbUFpha21yeH2Af4SLj5OboaOnqqqqrKysr7Gyt7q6urq5uLi9rq6noqCVlI6EgH+BhYF1Z2tqXVlbSlNbY2hvdnqAfoWNkpaboqKlqamorKuqq6yssba3t7a3t7WzqqikoJuUko2Dfnl0fXpwZWdoXFNWRk1WXWRqcneAgYaNkpaboqGip6enq6inqKiorbGxsLW0trGpq6ihnZiUkIuIf3p2d3tzZWNiYE9NQ0pSWGBob3Z9f4eMkZWZnp6foaSlp6alpqalqK6qq7a1sq2pqaSfnJmRi4eKg3t4dHV1ZWViY1NNQUhOVV5mbHR4fYSJjpKWmpucnp+lqaSjoqOhoqmlp6uuq6qqpp+ZmJmKioWDgHp3dXF3Z2tlYFRUPkdPVFxkaW91fIGGi4+VmJaYmpukpaGfn6CdnKOjpKSlpKWmpZmWkpCIiYmFf3lzc2xnZG9tZFZJO0VNUlhhZmxxd3yChouOkpKTlJeem5yanJuamaGioaGgoJ2ZpJWVjoqFg4OCgoVxcWtjX2ZrbW9UOkFJUFddY2hucnZ9gYeIjY2PkpOalZaVlZaXl5uen6Gkn5uWnZCNiYWBgH59eoFxc21kXWBmbVZUNz1GS1RXXGJqbnF4fYKDh4uMkZGUkJCQkJGSk5WZnKGnoJmVko+LiIR/fnt9dXNub21nX1pZYUs7MzhBRE5SVVxjZ21yeHyAhImMjo6OjIyMi4qMkJGVm56gmpWSj4yLiIR/fnl4cW9samxsYltLT05BLjY7QUtPT1hcYWhtc3uAgoeKi4yKiImHhoeKj5CSmZuclpKQjIyMhYSAgnt0cG5qZGJlZFxMQDw5LTI2PkdMT1NXWmNqcHp8gIWDiIqJhYWCgISIi42Pl5aYlI+Ni4iIhIGDg3p0cXFqZ2FbW1tSQjs3Jy0yNz1ESlBSVl1la3N1eXt5f4WEgX99fICFiImNk46NjYqKiYiFg4ODfXhzcXVlY2NoZ19ZQzs4JCwuMzk+QUZMUVdeZWxuc3V3fH98gn16fH+ChoiKioyLiYWFi4aDgoJ7d3NxbW1lX1leYF5GQjs2IioqLjU5PEFGTFNZYWRocXV0eH55fXt6enyAhYiDg4mNhoGCiX97e3dzcnNwaWZkZF1QS1BEPzk1Gx4kKS4zODxCSU5UWl9iam5vbXR0dXZ3d3p9goOAgIWUhXt9gHlzc3JvcXR0amJgXldRR0ZBOzg1FhkfJSkuMzk/RUpRV11iY2RlZmxxdHZ2d3l6fX97eXd5eHN1enVtbm5vb3JvY2ZmVFRYSkI/Ozc4VVVWVlZXWFpcXVxdXl9hYF5eXl5eX19fX2FhYmNjZGRmZmdpaWhnZmVlZWZnaGdmZWVkZGNjZGNhX19fXl5eXlxdXVtaWllYWFdXV1dWVFRUVVVVVVVUVFRVVVZXV1hYV1dXV1dXVlZVVFRTU1NTU1JRUFBPT1BQTk1OUFBQUVNTTElMTk9QUVJOSUdHR0ZGRkdISEdGR0hJSEdHSEhIR0hJSUlHRkdISUhJSktIR0dHR0hJSUtNTkxNT1BSUlJPTU9PTU1OT1BPTk5NTU9PUE9PUFBQUFBPTk1NTUxNTUxMTExNTU1NTk9RUE9PT09OT09PT09NTEtLTUtLS0xLTExMS0tMS0pJSUlISEdHRkZGRUVFRURERUVGRkZGRkZGRUVFREVFRERDRUdIRkVERERERERERkdISEhLUFJRTk1OTkxKSkpKSklISEdISEhISUlJSUlJSUlJSUlJSktLTE1OT09PT1BRUVJTU1JSUlNTVFNUVFRUVFRUVVZXV1dYWVpaXF1hZGViYF9fX2BgYGBgYWJjZGRkZGVmZmZnZmZmZWVmZ2hoZ2ZmZmZmZWVjYWBfX19gXl1eXV1dW1lZWFhXVlVVVVVVVVVVVVRUVFVWVldYWFhYWFdXV1dWVlZWVlVUU1NSUlNTUlFQUFBQT09OT1BQTk1OT01LSkxOUFBOS0hHSEhISElIRkdJS0tLSUdISUlKSEZISkhGR0dHR0dHSEhISElKSklKS0tLS0tMTUxMTE1NTExMTU5OTk5PUFBPT09QUFFRUVFRUVFPTk9OTk5OTk1OTU5OTk5OTk5PT05OTk5PTk5OTk1NTEtLTE1NTU1MTE1NTk1NS0pJSElISEhHRkZGRkVFRUVFRkZHSEhHR0dHR0dGRkZGRkVFRURER0hHRkVFRUZGRkZGRkZHR0hISEhJSkpKSkpJSUlJSklJSUlISElJSUlJSUlJSElLS0tLTE1PT05PUVFRUlJSVFRTVFRUVFRVVVRUU1NTVFVWVlZXWFlaXF1dXV1fY2NhYWFhYWFhYmJjY2NkZGVlZWZnZ2ZmZ2doaGhoaGhnZmZlZWRjY2JiYWBfX19eXFxdW1paWVlYV1dXV1hXVlhXVlhZWFdXWVpaWVlaWllYV1dXWFpZV1VUVFRUU1NSUlJSUlFQUFFRUE9PTk5OTUtMTU1NTEtLTE1NTk1LSUlJSEhISUpLS0pHRkVGR0hJSEdGRklLTEtLS0lISUtMS0pKS0pKS0xNTExNTU5OUVJVV1RRT1FSU1NRT1BRUVFRUlJRUVJRUVFQUFFSUVBQUVFQUE9PT09PT09PT09PT09PT05OTU5NTUxNTUxOT01NUVBNTElJSUlIR0dHRkZFRkZGR0dISEhISkpKSUlISEhISEhJSUhHRkVFRUVFRkZGRUZHR0dGRkZHR0ZGRkZGRkdJSkpJSUlJSkpJSEhJSUpKSUlJSUhISktLTk9NTE1OUFRVU1RUVFRWWFdVVFVUU1NSUlNTUlJTVFRVVVZWV1lZWlpbW1tcXV5fYGFiY2NiY2RkZGRlZWZnZ2dnaGhoaGhoaWppaGdoZ2ZmY2JiYmJhYF9fYGBdXF1cXF5cXFxbWllZWllZWlpaW1pZWVpcW1taWltZV1dVVVVUVVZWVVRUVFRUVVNSUVFRUFBPT1BQUE9OTk1NTk1MTExNTU1MTEtKSklLTUxJSEdHSElKS0tJSUtKSUlJSEhISEhJSUlISElJSk1KSElKTExMS0tLTExOTk9PUE5MTU9UV1hXVlNTWFdTUlJTU1NSUVFRUlJRUVJSUVFRUlJTUlJSUVFRUVFSUlFRUFBQUE9PT09PT05NTk1MTExMTExLSklJSUlIR0dHR0dISUlJSkpJSUlKSkpKSkpKSUlISUlKSEhIR0dHRkZEREVGRkZGRkdHR0ZGRkZHR0dHR0ZGRkdHR0dIR0dHR0dISUpKSktMTE1OTk5LTE5PT09PTk9OTlBRUlRXV1ZRUFBQUFBRUlFQUFBRUlNUVFRVVlZXWFlaWlpbXFxcXV5fYGFjZGVkZWZoZ2dnZ2hpaWlqamlqamlpaWlnZ2hmZWNjYWJhYWBgYGBgX2VoZ2JfXV1cW1xcXF1dXV5eXl5dXFxbWlhYV1ZXV1ZUU1JTVFVUUlBQUFBQUFFRU1NSUU9OTU1NTU1NTUxNTUxMTExLS0tLTEtLS0tKSklIR0hHR0dHSUpJSUlJSk1OTk5NTEtJS01MSkhISUhISUpLTE1PTk1OTk9PUFFRUVBQT09OTk1PTUxPUE9RVFRTU1VUU1NUVVRSUVJUU1NSUlJTVFVVVFNSUlFRUVFSUlJQUVJTUVVbYVtRT05OTk5OTU1NTEtKSklJSUlJSUpKS0xMTExMTExMTExLS0tKSUlJSUhISUlHR0dGR0ZERERFR0ZGRkZGR0dGRkZGRkdISUdIR0dHR0dJSUlISEhFRklKSElJSkxLSUlVWVlYWVdST05PT05PT05OTk5NTU1OT09OT09PUFJSU1NSUlNTVFVVVlZXWFpbXV1cXV1eX2BhYWJjZWZnaGlpaGptbWtsbGtsa2ppaWloaGdpamxsa2hmZ2NiYmRiZWhmYmFfX19fXl9fX19fX19eXV5dXFpYV1dXV1ZWVVRTUlJRUVBQT09OTU1MTExMTUxLS0xMSUlKSktLS0tLS0tKSklJSEhJSktKSkpKSktLSkhHRkVISUZFRkdISUpJSUlISElKS0pJS0xMTEtKSktMTE5PT09PT1BQUFFSUVJSUlJSUlBPTk9QUVFRUlJTVFRVVlhWVVVWVVNSUlJTUlNTVFVXV1dWVVRTVFRTU1RUU1NTVFRUV1paVE5PT1BUVlVSTUxMS0pKSkpKSktLS0pMTUxNTk1NT05NTUxMS0tLSkpMSUdGR0ZFRUVFRUVFRUZIR0dIR0pHR0dHR0dIS01LS0pIR0dHR0hISEdISUhISEhJSUxKSU1OU1haV1NOTUxLS0tLSkpJSkpKS0xMTU1NTU5PT1BSU1NTUFFSUlNUVFRVVldYWVlZW1xdXl5fYWJjZGVmZmhpaWlqamtsbW1tbWxsa2trampqa2tqbmpoaGdnZmVlZWRkZGRmZGNjY2JhYF9eXVxbWllYV1ZYWFhXVlZWVlRTU1ZTUE9OTU1MTEtMS0tKSUlJSEhHR0dHSEhJSUpKSkpJSUlISUlHR0dIR0hJSUlKSEhISEdHS01PTUtJSUlJSkpKSklJS09NS0tLS0tNTExOTk1NTU1OTk9QUVJTU1NVVFRTU1RTU1JSU1RUVVdWVFVXWltaWVlXVVVVVVVVVVRVVVVWV1lZWVlYWFhWVlVYWFdWVlhYVFRTUlNSUFBPUFBTUE1MS0tLS0tLTExMTE1NTU1NTExOT01NTk5NTUtLSkpJSEhGR0ZGRkRDQ0RDQ0ZKR0hHR0ZFR0lJRkhHR0dHSEpISUhISEhJSUlJSElJSUlKSkhIR0dHR0lLSklJSUlLS0hGRkZHR0dIS0pJSUtLTE1NUFFQUFBQUFNVU1JSU1RVVVZWVldZWlpaWltcXl9gYWJlamxpaGlpampra2xubm5ubm5ubmxsbW9xcW1ra2pqaWlpaWpqaGhnZ2ZnZ2RiYV9dXVxcWFVWWVpaWFdVVVVUVFZVUlBOTUxMS0pKSkpLTU1LSklIR0ZGRkZHSEhHR0ZGRkdISUlJSk1LR0ZHRkZHR0hKS0tLS0pKSkpNT05LSkpKS0tKSkpKS0xOUVFPUE9PT1BOTU5OT1BQUlRVU1VWVVZWVlVVV1dXWFhWVlZXV1hZWVlZV1ZYWVpaWFdZWVlbWl9hXltbW1xbW1tbW1tcW1pYWVlZWFZWWVhUVFNSUlFRUFBQT09PTk5OTk5NTk5NTU1NTk9PUFBPT09QUVNPTUtKS0pKSUdHRkVERERDQ0NCQkJCQkREREVFRUhJSEhISElKS0lISUpISUpJS0pKSkpJSUlJSklJSUlKSkpJSUhGRkRDQkFCQ0NDQ0RFRkdISElJSktNTU1OT09PT1FOTlJVVFJUVlZWVlZXWFhYWFlZWltdX19fYGFhYmNkZWZna25tcW1ubm5tbW1tbGxtbm5ubWxsbG1ubWxsbm5sbGxqZmRjYmBeXFpZWFdWVVVVVVVVVVRUUVFRT05OTUxMS0tLSklIR0hJTVFRTElIRkZGR0dHR0hKS0lJSUhJS0pJSUhFREZHTlJOS0pLSkpLS0xMTExNTExMTExNTU1NTlBRVFdVVldUUlNTUVFSU1NTVFVVVldXV1hYWVlaWlhYWVlZW1taWVpcXFxcW1xdXV1dXFtaWltbXF1cXV1dXl1dXl9fX19gX15dXVtbW1paXlpWVFNUU1JRUVFSUlJRUFFSUlJTVlFSUlFSU1NSUlJSUlJRUVJTUlNWU05MS0pJR0hHRkVDQkJCQUFBQkFBQkJCQ0RFR0dHR0dISUlJSUlJSUlJSUpKSUlJSUpKSktLS0tNTEpJSUhHRENEQkA/P0FCQkNDREVGR0dISUpKS0xMTU5OTk5OTU1NTk9RUlFSUlNTVFRVVVZWV1hYWFlaXF1fYGFiYmNlZmdoaGlsbWtsbW5ubm5ucHBvcG9yb29vcW9ubm5ubW1uamtqZ2ZlYFxbWVlZWVlYWVxfYl1YVFFRUU9MS0pKSkpJSEZERUVGR0hNUVJPTkxJR0VFRkdGR0lHR0hISElJTE5NTElFRUlIRkZISkpLSktOTkxNT1RWVlFQUVFTVFJTVFVWWVhZV1dXV1dXWVdXV1dYWFhYWVlaW1xcW1tbW1tbW1taWVlaWltdX2NkY11cXF5gYGJiXmBgYWFhYmJhYWFiZmNiY2NiY2FfYF5dW1lcWVdWV1dXVlVWVlZVVVVVVVRVVlVUVFVVVFRWVFNVVVVWVVJTVFNSUVFRUVBPTk1MS0lJR0ZEQkJDQ0NDQ0NDRERFSEpJSUpKS05PTkpJSUlJSEhISEhIR0dJSkpKSklKSEhIR0dGRUREQkE/Pj4+QEFDREVGR0dISElKS0xNTExNTU1NTUtLS0tMTE1OTk9PUFFSVFRTU1NUVVVVV1hZW15eXF1fYWJjZWVmaGpra21ub29ydnRycG9wb29vb3Bvbm5tbGxtbGxpaGhoaWdjXl1eX2BhaGhnZ2VhW1RPTUtKSUlJSUhISEdGRERFRUNEREVGRkdIR0dHRkZGRkRERkVFREZGRUNDQ0JCRkhJR0VESElJSktLS0xOTlBSUVFSUlJTU1RUVldZWVlZWFlZWlpaWltbXV5dW1tbXFxcXF1dXV1dXVxcW1xcXF1dXV9eXl5fYmNfX2BiYWJgYGFhYWFjZWZnaWlqaWppZ2hoZmZlZWRjYV5eXl9fYF1cXFtbW1tZWVpZWVhXVldWWFhYWVlYWFhZWllYVlZVU1NTUlBPTk5PT1BRUE9NTUxLSUhKTUpFRERERUZGRkZHR0dHR0ZGR0dHR0dHSEhIR0ZGRkZGRkdHR0dGRUZIR0ZJSEZEREZCQUBBQ0NERUVFRkdHR0ZHSElLS0tMTU5NTEtLTlJTUE1MTE1MTEtMTE1OTk5OT1FRUlNTVFZYXmFcXFxeYGJjZWdoaWprbXByd29vb3BxcG9vb29ubm1sbWtqaGhnZmdnZGFgX15fXl5eXlxXUk9OTUxKSUlISEZFRUZFRERHRUVEQkFDQ0NDRERCRUtLSURDRkZIRENFQkNFQkJBQkJCQURDQkdMRENFSU1RUVBQUlNUVFRTU1RUVVZWV1dXWFlaW1tcXFxdXl1eXl5dXl5eXl9eXl9fX19fXl1eXl5eXV5eX2FgYGFiYmNkY2RoaGZlZ2VlZ2hqbG9sbWxtbGxsbW1ramtsbW5paGZnZ2ZlY2JiYV9fYGFgX19fXl5dXV5fYGBeW19eXVxeXlxaWFhXVVNSUlJSUVJTUlJQUFBQUVJRT05MTE1MS0pJSEhJSUlJR0ZHR0dHR0dGRUVFREVFRUdGRURFRUVFR0ZDRUNDQ0JEQ0JAQkBDQEFBQURGR0dIRUVFRkZHSElJSUlJSkpKSktLSEpJSElJS01OTUxMSUhISEhJSktMTlBPT1JTUlFSVVhbXF9hYWJkZWZmZ2hqa2xubnBwcHBwcHFwb29ta2loZ2ZlY2JhYGBgX1xaWFhXVVRUUExKSEhGREVERENDRUVDRERCQUBBQUBAQEA/QEA/QD4+QEBAQz9AQURCPz5AQEFBQEA/P0BAQEBDQ0NEREVGR0lQTU5RU1VWVldXV1dYWFlZWltbXFxdXl9eXl1eXl1dXV1dXl9hYmNnZWNhYGBgYGBfX2BhYmNhYWJjY2VoaWhpaWpqamxtbG1wbmxsbG1vcHJyc3JxcXJ3dXJ1cW5ua2lra2dlY2RlZGJhYmJkY2VlZGRpYmVnZ2pnYF5hX15cW1taW1lZWVlbXVtaWFhXV1RTUlNTU1JQTk1NTUxLS0tKSEhIR0dIR0dGRkhJSEVDQ0NDQkFBQkJCRERBQUFAPz9AQT9ITkI9SEdCPT08QUFAQEJDREZGR0dHR0dHSEhISEdHRkdKSEFBQUNFRkZFREJCQkNDQ0REREVHSEhJSUlKSkpLTFFYXF9hYmBhYmVlZ2pvbG1vcHJ0cnJycnJycnNubGtpZmRjY2ZqamVaWFZVU1FPT09OT05NTUtJSEhIRkVERERBQEJCPj0+Pz49PT0/Pj0+PkI/PT48PT4+P0FDRT4/QUFAQEBAPj08P0BCRERERERFRkdJSUtNT1FYWVlaWltbW1xhX2FeXl9gYmJhYF9fXl1dXV1dXl9gYmFhYmRkZGRkY2FhYmFiYmNjZGVmZ2doamxsb2tsb3FycXNzc3Jxc3J3fXt9fHh3eXt6d3d3dnV3dXRxbW5vaWlpbGZmaGRkZWVlaW5wdWViYmFhYmFhYGBfX19fXl1eXV1eXVxcXFxbWlhWVFJRUVFRUE9PT05NTExMSkpLSkpKSUpKR0VDQkJBQD8/QEFHRUFAPj89PT09PTw8PTxAREA6Ojg5OTo9PD4/P0BDQ0ZGR0VFRUVGR0dGRkVEQ0NCQUE9PDw9PTw9Pj4+Pj8/Pz4+Pz9AQUJDREVGRkZHSElLTlBRVVhbXWBiZGZpbW9yfn56dnRzcnR1dHZxcG5saWZjYWBfXltZV1VST05MSkpKSktJSUhHRURDQT4/QD49Ozw8PT4+PTs7Ojs7PD08Pjw6Ozw+PDk5O0BAPkBAQUFBQkNDQEBBQkNDREVFR0lMT0pLS01QUVNWWVpcXF1hYF9gYWJiYmNkZGVmZmVlY2JjY2NlZmdmZmZnZ2doZ2ZlZWVkZGRkZGVmZmdoaGhqa2xtbm5ydHZ0dHh4d3h7ent9gYaDfn18fH19fn18fXt/fn18enVzcW9wbW5wbm1sa2xtbm9xcG9wbGlqa2ZmZmdoZGJiYmNhYGBiY2NhYF9fXl5cWldUUlBQT1BQTk1NTExNS0pISEpKSUlHR0dEQUFAQD8/Pj4+PT09PT4+PDs6OTg3NzY3ODg4ODk4ODo6PDw/Pj9BQEBAQEBCQUJCQ0NCQ0JCQUFBQD8/PDs7Ojo5OTk4ODk6Ozw8PDw7Ozw9Pj8/QEFBQUNFSEpMUFNVV1lbXWBjZmlweXZ5goJ6dXV0cnFwbmpnZmRiYF9dXFtaWFZTUlBPTktLSklIRUVGRkRERkhJRkNAOzg4OTk5OTs+ODg5ODo9PTo5ODs+Pzk7OTc7PDs7QT1AQ0I+QT4/QUNEREVFRkhLTE1OUFFUV1hbXl9gYWBhY2RlZWZnZ2hoaGlqamttbW1tbW1tbWxsbG1ra2trbGtra2loaGhpaWdnaGhpaWtsbm9wcXNzdnh4enl4eXl6ent9f4WGhoeHhISGhoWDhIWGiYaIioV/fnp2dXJycnVzdXZ3eHJxcnJwcHFwbnBwbm5ubW1wbmtrb2tpaGpqamhnZWRjYmJfWFZUUlJRUFBRUU9NS0pJSkpJSUlIRkVEQj89PDw9PT0/Pz4+PT09RD5AOzk3Njc4ODc3OTk4Ojo6Ozw8PDs+Pj9AQD9AQEBAQEFBQEA/P0BAPz48PDg4Nzg4ODY1NzY1NjY4OTs7Ozs7PDs8PT4/Pj4+P0BBS01OT1FTVVdbZGRnaW5ydnd1dnZ1dHNvcGdiX15dW1taV1hbVlBOTUxKSkxKRkI+PT89PDw6OTg3NTQ0MjExMzQ1ODk4Nzc3NzY2NTU1Njc2NTU1NDQzNzg3OTs5OTs+PT0+QkdEQ0RFSElLS1BRVFNXWFxfYWNlZmhqamtrbGxtbm9vcHBxcXFycnJzcnJzc3Rzc3RycnNzcnJyc3Fwb25tbW1tbGxsa2ttbm5ydXV0dnh8gH+Cfn58fX+Cg4aNkpKSkZCQkZKPjoyNkZGRkZCOjI2Ih4OCfIB/fX98hHyNhIKEgHl5d3d4dXZ1dnh3d3l2dXd7dHJxcnJvc3h3dGxka3FzbmFcW1hVU1JSU1JQTk1SUk1LSUdGRkVDQT89PT48Ozs+Pj07OTs7PTw6NzU0MzI1NDY3ODc6Ojw7PDw8PDs7PDw9PT4+QD49PT8/Pj07OTg4Nzo6OTk3NjQyMzQ2NjY3Nzk6Ozo6Ojo5Ojs+Pj0+QEFAQkNGR01MTlJWWl5hZWlsbnV0c3NzdXVvbG5nXltZV1tXUE1LSURCQkE/Pj08Ojo6Ojk4NjU0MzEwLy4uLS0uLS0tLi8xMzU1NDU2NTU0MzIxMTEyMjQyMzU0NTc7QEVCQUQ/RUFFSEpKUE1NT09RUllbWVxfY2ZnaWtsbXBycXJ0dnZ3d3Z2dXd4eXt8ent7e3t7fHt7e3x8fH18e3p5d3VzcnJxcXBwcXFwcHF0c3V4fH6AhIaGg4WMioiIi42QlZiWmZucnqCjpaeonZ2cnJuZl5KQkIyLjI2Njo+KiYiFhIaGg4WDg4SFhISGh4eGhYWFh4iHhYODhYiJhH97eHZzb2tnZGJgXl1dXFxYV1dWU1JRT05MSklHSEdGRUZEQUFBQ0E9Pz46OTk5ODk6ODY1NTExMjQ2Njc5Nzc4OTk5OkFFRUA+PTw7Ojo8Ozs7Ojo6Ozo5OTo8ODk3Njc4NzY2NjY2Njc4OTo7PDw8PD0+QEJERkZGRkVGSUlLTlFUV1tfZGhrbnBvbXFwbWpoZWJfXVpXVVNPS0hFQkE9PDo5OTk4NjQzMzIxMDAzNjUwLSwqLCkoJiQkJScoKiwtLi8xMjMyMjExMDEwLy8xLzE0Njc5Ojs9RkhHSERHSUZLS01OUFRVVldcXmBkaWlrcHFzc3R1d3l6e3x8fX+AgIGCgoOBgICBgoOEhISFhoiHiIiGhIWFhYSCf317enl3d3Z3dnd4eHt9foSFiYmNjpKUk5SWmJmYmpudnqCmo6anqKqop6mnpaSioZ2Zl5aQj5CVlZSVlZOQj4+Tk5GVlZyZm5qbmpmZmJmXlpeWk5acm5WTk5GNiIaCgH57d3VybmttZ2FlZGFcWVtZVFFQTk1MSklKR0dFREI/PTs5OTg3ODc2NjY2NTc3Njo3NzU0NDQzMjI0NTMzNTk4OjxMSEQ9Ozs6Ojw8Ozo5ODg4Nzo8OzY1NDQ2Nzc3Nzc3ODg5OTo7PD09Pz9ERkZFR0dHSElKS0xPUlVXWV5hZWhsbm9vbGttbWpnZmBfXV1XWFZQTEhEQD87ODY0MzIyMC8vLSspKCgnJycmJSUkIiAfHh0cHR8fICEjJSgqLC4tLzAxMTAvLy4uLy8vMDI0OEBHRERGRUdHSUtMTlBTVFRXWFpeYmRmZ2tvdXZ3eXp7fX+Bg4aEhYeIiomJiYmKi4mJiouMjI2OjY6Pjo+OjpCQkZGPkJCMiomHhoSBgIGAgH+BhISKjZGSk5WXmpmanKGfoaKjqKirqrCurq+ysK+wsLCurqWipJ+cm5yloqWkoqKhoKCipKiop6anpaSioaCdm5qZmpqamZmcqKWelZWUko2KhoSIlpiRhnt4dXFqZWZmXFtYVlVUU1hVUlFRUlFMSUVBQT46ODY2NDU1Njc3NzY0NjY2NjYzMjIzMzMxMTMyMjEyQ1RUU1NSUUtFPz09PDs7Ozo6Ojo7ODcyMjIyNTU2Nzc3Nzg5OTo7PD0+PkBBRUVERUZGREJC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P0BCQT9AQDw7Ojg6Oj1BR0tQVlxjZWhpaW1xc3V6fIB/gIOFh4uOkpWVlZacnqipsra9xMnN0NPW2NnY19TQysW8t7Swr6ytrq6tqqmnpqalpKOhn52cmpeWk5KRj4yJiIeIhIB+fnp7e3h4eHh6e3p7fH19f4CDhIOEhIWFh4aFh4eGhoeFiYyKh4V9eHp2eHl8fX99fHh7eHFpaG50eHl3b3Zxdnp3fnl7fn1/gIGEhYiLjpCSk5WXmZmbn6Ojpaeqqqeur6akoKCioqOlpqWlpqWko6Kin5iWk4+LhoWDg4B8e3l5eHd3hHl3dnZzcW5ubW1paGVhXV1dWVZXVlJQUVBPTUtHRkZGREJCQD9BQUFAQERBPj49Ozg2NDIxLywrKSknJiYlJScnJiUlJSYnKi0vMjI0Njk9REFDSE9VVFtXTUtLS0pPTVBOUFNMSklKRkVFRkc5NzY1NDgzMTEyMDAvLy8wMTIzNTk6Oz4/QEREREVHSElKS0xLTFBNTk9OUVRSUVVYXmJmaWttbnBzdXh6foaLjouNj5OYmqOhpKWkqqyus7i8xsrS3unz7evn4t3VycG8trKtq6qtrKuopaKgnZyampmYmJmXlpaRjY2MioyJhYKBgX99endzb25qamtvcXN1d3h5enp6eXl6enl6fXp6ent6end3dnNzcG1qaWpoZ2ZmZmpnbmxsbGloZ2lseX13a2twb3F0dXV1d3p9fX5/gIKGh4uOjY6Ul5qam52in5yenZydoJuZnJ+jpKerqq6yuLSop6eio6arp6KempeQjIuNi4uNjZuXkJSXkIeEf316eHV0cm1qa2VhX1xaW1paWllYVk1LSklGR0RDQkNERUVFRERFRENCPzw8OTkzMC4tLSosKyYlJSUmJycpKSsvMDIwMDExMjI0ODpFS09TVlVTWVhERERLUVVSUlFRUFFST1BMTU1FRUM/Pj48PDw7PDw8PDs7Pzw7PD9AQkNERUZJSkxOTlBQU1NSU1RVVVVXWVpcYWRkZmhwcXJyc3Z6gH+ChYSKjI6SlZuorKutq6uwsLi4ubzCyNDU2uTg4ODe29TOyL63s7Gsrqmqp6OoqailoJeUkI6OjIyJiIaFg4OAfn18e3p5enx5eHZ1c3Fvb29vb21zcHFxcnJycW9ub3BvcHBwb29ubWxramdlYl5cWllXWVZTVFhYWlpcX2FhX15fX2JkaG1rbW9vcHFzdnh7hIeJjI6SlJSVk5OUk5KRjYaGiYeIjI2RkpuZlpianZ2fpKGmraqtpqWqpqWoqaanp6mqqaenqa2npqWlp5+clpWTko+NiYWFgXt2cnBsaWtnYl5cVU5SVlNRTktJR0hHR0hKSkpJSEhGS0lHREA8Ojg3NTMyLy8sLCgoKyopKSksLC4qKissLC4wMzIzMTQxMDAvMDI0ODs8PTw/Q0pLUFNWVVRXVFRUU1JQT05MSUhFRktHQ0JCQkRHRUFCRkJERkhHSEpMT1BSVFZXWVpbXV1fYWJmZ2plaWptcHh4eXt8foCDiYuIi4yNj5CUl5iaoKyzubu9v77Aw8bFyMzO0s/Oy8nMwr+7urWyrqyqp6Wjnpybl5SRj4yIg358e3t6eXx8fXh2dXRzcG9vbm5wdHV2cm9ubGxrbGtqa2pqamlpampoamhmZ2ZmZGRkYmFeWVdTUFFRVE5KSEpLUE5JS0hJU1FRTlBUWVpfZWtubGxucXJ1dHd5fIB6e4GEiH18enl3eHN5hoR+fn13e3yBf4F/goWHjJOQlJeWmJWam5+foqOfoaSoq6+ytrm8v8O8uLS1tbS0tLGvrq2op52YjoaBe3x5dnJyb2tpX2JcWVdeY1ZWXVZXWVtYWFdWVVNRTlZSUExJR0hFQj47OTc2NjQzMTMvLy8wMDE3OC4vLzAyMTAwMTI2NDY1NTU3Oz5CRkhGSU1RVFdZWFxdW1xdX11cXFpVU1JSUE5KSklJSkdFQkNDRUZISk1PUFFSU1ZXWFtdX2JjZWdpa2tvcHBydHh5e36AgoKBgYGFiIqKjI6Sj5KSlZeZnqmyucDCw8LAw8HBwcK9u726uL61tLKxsqyoo56amZGOkIyMiYiHhYJ9fHl1dHJua2pqaWdmY2NjYmFhYWFhYmFiYmJjZ2ptbWlnZGNkYWBfYF9eXl5eXVtaWVhZWFdVUlFRS0pFQ0NCRENCQ0NFRkFBQkRERENCRElNU1VZW19iZ2poaGtpaGtpamtpaWxpZ2ZkYmFeYF9fX2JlaG93dnZ3gomHgYSKioiMiouPk5SXmJiUn6KjqKy5wcPEx8vNz8/Nzc7N0MvHwr68uLGqoZyXlI+Lh4OAfXl2c3J6bWtvdHFpZ2ZlaWdrdXJpYl9cW1hjYFxYWVJRT0xJRkRESUU/PTw+ODk5OTg3OTlJPTo3OTo+PDo6QDg6Oz09QENISUxOT1JTVFdgYGdkZGZmZ2ZnZ2VjYWFhYGBfXltYVlhWVVVWWVpaWlxaWllbXWBjZWVmZmhra21vcXh2eHl7foGCg4WIi46QkZOTk5STk5GRj46OkpedpKu1wL2/vL2/u7m1s7Oup6WqqaCjn5qblpWTkpCNioeEhH17ent8gYqNg350bGptamVjX15bWFhXV1RUVldUVlZeXF1bWllaW11gX15dXF1cXFtaWFZUVFVTUVBPT05OVFFGQ0E+PT5CQT89OT86ODk8OTk5Oj09REpWXF9XUFFRVFZeZGh6d29damVYW2RkXldUVFVRUVNSU1ZXWVteXF5dX2Rsb290enqAfYOBg4OGjY2Ql5Sbn6Kutru7v8LGx8vN0NPW19ja2dTSzcrIxr22sa6qpZ+ak42IhYWDg4KDgX5/g4KAfn17e3t9dXFubWllcWxnZWFdWldWTUxNSUpHR0lEQ0RCQEBAQUFCQUJDRUJEREVEQ0REQ0ZIS05QUVVXWldYXGBjZmVmaWxucnNxcXFxcW1tbnBvbm1samdnZ2ZnZmZkZGNiYmJjZGZoam1wc3RzdXd3d3l8f4KEiImJi4yPlJaYmpiYl5WUlJaXnZiVmZqhpqqus7Swra6qqqepqqSgnJyTkI6Mi42HhYGChIGBgYB+fnt4d3Z2go2PkZKRjIR4dG9jXFpWUlBQT05PUlJZXFxZXFxcWlteWVdaWlpYV1hYVVJNR0M/Pjw8PUBERkhHRUFAPzo5OTc3Njg3Mzc2NjU5NTEyMDZBPkBCSk1PT09PTU1OUVRVVVRUU1BRSkhISEpNTk1LSUlLS05TWFVkYV1dbXJncHRjY2lsaG1uc35/fYCEi4uSl5ykpqmwtrW3ubu+xsjL0Nbd3dzg5N/i29bQzcbCv7u3sq+sqaWinp2cmpqXlpeWlZiWkI6MjImFf3p4dn97dnNxcWhlZGRgW1lVU1NSVlZUUlRTU1RTUlRYVlJSUlJVU1VWVVNUUlZXWlxeYWRna2xvbnBxc3N4eXx7eHl8foKAfHp6eXx7fHx8fX5/fX58fHl2dHN0cnN0d3Z4eHl7fX+BhIaKjJCRk5SYlZWVlpeZnJ2dnJuclZKRkZCRlZedo6WmpqSinqKgj4uFg4ODg4OCg4F8eoCIj4+NjYuIiIqIfn15dXRycXFyhI+Bc29raGtmXlxZV1BOTk5OTUtKSk1KTFBSUVJRUVJSU1RVWFRVUU1IQz87OTY0MjIzODo+RTw5NjQyMTAwMDE1MzwyMC4zNzY+SU9YYV5cV1BISkxQVFJUYF9eTEtKSUhHR0VEQ0RDQURFREREQkVHRUdKTVBUUlNUVlZYWFteXWVgYGdlZWlucHN3fIGKkZqeoKOmqaqutb27wsrPzM/R1dbY19jW09HT0M7Iw763srGwrrSysKyrq6ysq6mmoZ2bmpqYlZKNioSVkY2Ig4GAeHVycW9xcm9xa2lpa2xpaHFvbG5vdnZycG5ubWpoYV9dXF1eYGFkZmltcXZ6e319f4OEh4iMjI6RkJKRjYuJiYiJjYyOj5CRkpKQjYuJh4WDgYGAgH19gISFiIiLjZGTlJaWl5uepKKcmZmZm5ydnp+blZCNioiHh4qOjo+Ri4iGhYaCgoCCfHZzcm5ramtsf42RlZugoZ2al5SNhX56dnRwbmxqaGdkY2NfXFlVUlBRVE5NT0tKR0VGQkBBQ0RERUZHSEhKTk5PTk5OT09NSUVCPjs4NjU1NjY3ODc2MzEyLjAsJiQkJigoKS8wMTIwNTg9QkZHRUJCQkZFSkpMT0lFREhNTkpFQz8/PTw+Pj5AP0FCQ0RCQkRGSEdHSElKS01OT09PUFJTVVNUVVhdZGZmamxuc3mFi5GXmZmcn6Omqayws7m9wsXFxcrIx8nJzc3IxMC8u7m3vLq8vcHDwsHCvrq5t7W0saytpqSinpuYrKytq6mopqaioJ6dn52cnJuYj4uHhISBgH+EgH9+gIGCg4OBeHZ3bmpqbWxtb3Z6foSIiouIh4qPlJqiqqOhoKGhoZ6cnJucnJ2cnZ6en5+enp2enJuampeVlJOTk5OTk5OTkpaWlpWWl5WWlpeVlZWVlJOTlJWTj42Hg395eHd2d3t7d3ZzeXxxcGtrb25raGRjY2JiaXOCh4qNkI6Lh4WDgHx6dXFua2dlY2JiX15dXFlWVFJSUVBOTEtKTUpIRkNERkJCQEBBQD8/QUBDQkNFR0hHR0dGRkRDPz07OTk4NjMyMTExLi0sKiUkJiYnKCwtLjE4Nzk5PD0+PT47ODc5ODk4ODk4ODo5Ojo8Ozs5Ojw8PDw8PT4+Pz08PkA/Pz9AQEFERUREREVGR0lKTE1PUVRXWVtdXmNobW94eoB/hYKEiYuNj5iYlpmjoaior7SysbKztbi7u7q6ubu9vr7BxcXHys3Q2s7GxcTDv7y5t7Sxr62srL28u7m3ta+rqKWioZ+fn52dnp6dm5mWk4yKiYmJjYuOjpGSkZCSlZSSj4qMi4+Ump+jqKusq6usr7CxvcC6s7KysrSzsa2qqqyyvsiyrKuoo6GenJycm5ubmZaWlpaXlZSVl5KRkJCPjo2LioqKiIuEgoWFhISEhIN/fnl2dG1samlxcnVxaWdjZ2VkZWViYV9eY2pgXVxtcXR2dXZ3eHl5d3VycG5raGViXl1bWFZVVFZUU1JSUE9OTU1MTExPUk9NS0lGR0RCS05PTlBQSUlIRUVFRUREQkE/Pz49OTg3NjY3NzU1NDExLy0sLTM7Q0RCQTIzOTY6OzY1NDQyMzEyMjExLi4wMTEvMTIzNDg5Ojs6OTs6PDo5OTk5OTk7PTo6Ozs7Ozw8PD4/QEJDREVHSUpKTU9RUlRXW11hZGVobG1ucXV4dHZ1d3h7fX+AgoiMjZCTl52hpKeqrK+xtri8vb/BwcDBv7++vsC+vr2+v729vby8vb3HzMW8vLWwr6imop+cnJmZmp6fn6GioZ6cmpmZlZeVlpWYoKatsba5wMLCw8XGxcXGxsTFwL+/vsDBw8PExcPCwsLExMC9vb28u7q4s66rpJ2YlZOSlpSPiYqJiYqKiYmHh4iMiYeGhYaEgn97eHZzb21sbGxub29vbWtpaGhlYWBkYFtaXFxWWVlZXl1ZWldcW1xgX11fW1tfX19gY2NkZWZpZGNjZWJhYl1bWllXV1ZVV1VUU1JRUVBQUFFTUVJSUVBOTUxLSUlMTU5RUU9RTElHQ0JFR0VFRUVDQkFCPz8+PTs4NjEvMTg1MjE0Nzo+Pz45Ojo6Ozk4ODg5Njc0NDMzMTAwMTEyMzQ1Nzc6OTk5ODg3ODc2NzY2NTU0MzUzMzQ0NTc5Ojw4OTk5Ojw9P0NEREVHS0xOT1FSUlRVVldZWVteYGRlZWhqbGxsbnN0dHV6fHuAg4mPl5mfnqCkpqmtsLGxsbGys7WytLa4ubzAwcDBw8bJvr28u7e2tLOxr62sqqmpqKipqqqrqqmmo6Kgop+krKiprLe/v8PKz9PX3ODh4eDf2dXNxcC+vr6+v8THyszRzcnIx8XBwL26t7Wyr6uloJqXkpGLh4aFgoODgIB/fXx7enp4dnZ2d3h2dXRycG9tbm1qZ2ZjY2NiYWFfX1xeX1taWFdUU1RQTEpJSUpMTlJUVldWXF5fYGBfW1lYVlZXWFlaW19eXl9fXFlYV1VWVlVWV1ZWVVZVVVZWVVRUU1NTU1NUVVVWVVRTUlJTVVdWWlZXWVxdYF9eXU5MRklISlBJRkJCPTo5Nzg4NzY1NjY3ODk5OTk5PD4/QEE/PDw8Pj87Ojk4OTk+QTo6Ozk6OTk4ODc2NjU1NDQ1NTQzMzIyMTExMjM0NTc6ODc3ODc4OTo7PT5BQUFEQkNFREVHSUpNT1JSVVZVVllaXVxgX2BjZGVpaWtvc3d6fYCGjYqOj5KUmpygoaCipKamqKmpq66vsLK1uLu8vg=='):'';
+    function bennuHeightSample(x,z){
+      // Tangent grid sampled at 2 m. These are levels along the local up
+      // axis in metres from the body centre. The source is coarser.
+      const u=clamp(28+x*.5,0,56),v=clamp(28+z*.5,0,56);
+      const i=Math.min(55,Math.floor(u)),j=Math.min(55,Math.floor(v));
+      const p=57*j+i;
+      return 217+.1*lerp(lerp(bennuField.charCodeAt(p),bennuField.charCodeAt(p+1),u-i),
+        lerp(bennuField.charCodeAt(p+57),bennuField.charCodeAt(p+58),u-i),v-j);
+    }
+    const bennuOrigin=bennu?bennuHeightSample(0,0):0;
     function heightAt(x, z) {
       if(remote){
         const r=Math.hypot(x,z);
-        const shape=icy?0:-r*r/(242.22+Math.sqrt(Math.max(0,242.22*242.22-r*r)));
+        // Preserve the safe landing area and the first leg to the seam.
+        // Beyond it, layer simulated sub-grid rubble on measured relief.
+        const shape=bennu?(bennuHeightSample(x,z)-bennuOrigin):0;
         const landing=smoothRamp((Math.hypot(x-shipAt.x,z-shipAt.z)-4.35)/1.8);
         const rim=icy?smoothRamp((r-18)/58)*(4+5*geologyNoise(x,z,.036,731)):0;
-        return landing*(geology.heightAt(x,z)+shape*smoothRamp((r-10)/15)+rim);
+        return landing*(geology.heightAt(x,z)+shape*smoothRamp((r-10)/18)+rim);
       }
       const broad = 0.24 * Math.sin(x * 0.115 + z * 0.07) + 0.18 * Math.cos(z * 0.14 - x * 0.08);
       const ripples = 0.105 * Math.sin(x * 0.33 + z * 0.21) + 0.07 * Math.cos(z * 0.38 - x * 0.31);
@@ -1220,6 +1238,33 @@
     terrainGeo.computeVertexNormals();
     if(split)yield;
     const groundMap=makeRegolith(windTile());
+    // Use the existing PolyCam preview as a contrast reference, not a
+    // registered map. Keep the generated grain if the photo is offline.
+    // Pack it into the regolith texture's existing alpha channel. It
+    // carries surface contrast only. No new sampler or pass is needed.
+    if(bennu){
+      const reference=new Image();
+      reference.onload=()=>{
+        if(disposed)return;
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=256;
+        const ctx=canvas.getContext('2d');
+        if(!ctx)return;
+        try{
+          ctx.drawImage(reference,32,12,356,356,0,0,256,256);
+          const input=ctx.getImageData(0,0,256,256).data, out=groundMap.image.data;
+          for(let j=0;j<256;j++)for(let i=0;i<256;i++){
+            const k=(j*256+i)*4;
+            const edge=smoothRamp(Math.min(i,j,255-i,255-j)/15);
+            out[k+3]=clamp(128+edge*(input[k]-84)*1.58+(out[k+3]-128)*.24,0,255);
+          }
+          groundMap.needsUpdate=true;
+        }catch{
+          // Restricted canvas access keeps the original procedural map.
+        }finally{canvas.width=canvas.height=1;}
+      };
+      reference.src='bennu-boulders.jpg';
+    }
     const ground=mesh(scene,terrainGeo,material(new T.MeshStandardMaterial({
       color:0xc4d1e3,map:groundMap,vertexColors:true,roughness:.94,metalness:0
     })));
@@ -1229,7 +1274,144 @@
 
     // A low, continuous skirt adds broken bedding at the distant edge.
     const ridgeAngles = new Float32Array(336);
+    // Simulated pressure ridges beyond the solid ice. Distances are
+    // measured from the shared edge. Only evaluate the active bands.
+    function iceRelief(x,z,d){
+      const warp=2.7*geologyNoise(x,z,.021,3101)+.8*geologyNoise(x,z,.067,3103);
+      const crossWarp=2.1*geologyNoise(x,z,.019,3107)+.6*geologyNoise(x,z,.058,3109);
+      const along=.81*x+.59*z+warp,cross=-.59*x+.81*z+crossWarp;
+      function band(k,w){const u=Math.sin(k*Math.PI)/w;return Math.exp(-u*u);}
+      let y=0;
+      if(d<24){
+        const ridge=1.02*band(along/8.8,.29)+.48*band(cross/14.6,.22);
+        const broken=ridge*(.76+.24*geologyNoise(x,z,.037,3113))
+          -.57*band((cross+3.1)/11.7,.17)+.17*geologyNoise(x,z,.16,3119);
+        y+=broken*smoothRamp(d/3.2)*(1-smoothRamp((d-17)/7));
+      }
+      if(d>15 && d<78){
+        const shelf=.50*geologyNoise(x,z,.034,3127)+.22*geologyNoise(x,z,.11,3129)
+          +.11*geologyNoise(x,z,.29,3131);
+        y+=shelf*smoothRamp((d-15)/15)*(1-smoothRamp((d-62)/16));
+      }
+      if(d>60){
+        const crest=along+1.7*geologyNoise(x,z,.043,3137);
+        const cut=cross+1.3*geologyNoise(x,z,.051,3139);
+        const high=3*geologyNoise(x,z,.024,3143)+geologyNoise(x,z,.074,3147)
+          +.34*geologyNoise(x,z,.21,3151)+1.22*band(crest/13.8,.25)-.62*band((cut+4.4)/18.1,.17);
+        y+=high*smoothRamp((d-60)/23);
+      }
+      return y;
+    }
+    let remoteTerrain;
+    function* makeRemoteRange(){
+      // Copy the 752 actual edge samples. A strip of triangles joins them
+      // to 376 outward rays without overlapping surfaces or T junctions.
+      const rays=376, bands=40, boundary=2*rays, count=boundary+bands*rays;
+      const pos=new Float32Array(count*3), col=new Float32Array(count*3);
+      const uv=new Float32Array(count*2), indices=new Uint16Array(rays*(9+6*(bands-1)));
+      const last=terrainSegments,row=last+1;
+      function border(i){
+        const k=i%last;
+        if(i<last)return k;
+        if(i<2*last)return k*row+last;
+        if(i<3*last)return last*row+last-k;
+        return (last-k)*row;
+      }
+      for(let i=0;i<boundary;i++){
+        const p=border(i);
+        for(let j=0;j<3;j++){
+          pos[3*i+j]=terrainPos[3*p+j];col[3*i+j]=terrainCol[3*p+j];
+        }
+        uv[2*i]=terrainUv[2*p];uv[2*i+1]=terrainUv[2*p+1];
+      }
+      ridgeAngles.fill(-Math.PI);
+      let n=0;
+      function face(a,b,c){indices[n++]=a;indices[n++]=b;indices[n++]=c;}
+      for(let a=0;a<rays;a++){
+        if(split&&a&&a%94===0)yield;
+        const left=a*2, right=(left+2)%boundary, next=(a+1)%rays;
+        const x0=pos[3*left],z0=pos[3*left+2],edge=Math.hypot(x0,z0);
+        const dx=x0/edge,dz=z0/edge;
+        const start=bennu?Math.atan2(edge,bennuHeightSample(x0,z0)):0;
+        const az=Math.round((Math.atan2(z0,x0)/(2*Math.PI)+1)*ridgeAngles.length)%ridgeAngles.length;
+        let top=-Math.PI/2;
+        face(left,left+1,boundary+a);
+        face(left+1,boundary+next,boundary+a);
+        face(left+1,right,boundary+next);
+        for(let j=1;j<=bands;j++){
+          const base=boundary+(j-1)*rays,i=base+a;
+          let r,y,arc;
+          if(bennu){
+            // Radial samples extend over the visible limb. Preserve the
+            // measured ellipsoidal profile instead of drawing a sphere.
+            const angle=start+.0125*j+(2.16-start-.0125*bands)*(j/bands)**2;
+            const radius=210+bennuField.charCodeAt(57*57+i-boundary)/3;
+            r=radius*Math.sin(angle);
+            y=radius*Math.cos(angle)-bennuOrigin;
+            arc=edge+(angle-start)*bennuOrigin;
+          }else{
+            arc=r=edge+2.48*j;
+            y=heightAt(dx*r,dz*r)+iceRelief(dx*r,dz*r,r-edge);
+          }
+          const x=dx*arc,z=dz*arc;
+          pos[3*i]=dx*r;pos[3*i+1]=y;pos[3*i+2]=dz*r;
+          uv[2*i]=.5+x/terrainSize;uv[2*i+1]=.5+z/terrainSize;
+          // Suppress high-frequency colour noise on long, sparse faces.
+          // It would otherwise turn each ray into a bright or dark stripe.
+          terrainColor.setHex(geology.toneAt(x,z));
+          const fade=smoothRamp((arc-edge)/26);
+          const bedTone=icy?.59:.047;
+          const strength=fade*(bennu?.87:.62);
+          col[3*i]=lerp(terrainColor.r,bedTone,strength);
+          col[3*i+1]=lerp(terrainColor.g,bedTone*(icy?1.09:.98),strength);
+          col[3*i+2]=lerp(terrainColor.b,bedTone*(icy?1.15:.95),strength);
+          top=Math.max(top,Math.atan2(y-1.65,r));
+          if(j<bands){
+            face(i,base+next,i+rays);
+            face(base+next,base+next+rays,i+rays);
+          }
+        }
+        ridgeAngles[az]=Math.max(ridgeAngles[az],top);
+      }
+      // The square edge subtends uneven angles in the visor strip.
+      for(let i=0;i<ridgeAngles.length;i++){
+        if(ridgeAngles[i]<-2){
+          const m=ridgeAngles.length;
+          ridgeAngles[i]=.5*(ridgeAngles[(i+m-1)%m]+ridgeAngles[(i+1)%m]);
+        }
+      }
+      const geo=geometry(new T.BufferGeometry());
+      geo.setAttribute('position',new T.BufferAttribute(pos,3));
+      geo.setAttribute('color',new T.BufferAttribute(col,3));
+      geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+      geo.setIndex(new T.BufferAttribute(indices,1));
+      geo.computeVertexNormals();
+      const near=terrainGeo.attributes.normal,far=geo.attributes.normal;
+      const normal=new T.Vector3(),outer=new T.Vector3();
+      for(let i=0;i<boundary;i++){
+        const k=border(i);
+        normal.fromBufferAttribute(near,k).add(outer.fromBufferAttribute(far,i)).normalize();
+        near.setXYZ(k,normal.x,normal.y,normal.z);
+        far.setXYZ(i,normal.x,normal.y,normal.z);
+      }
+      // A small baked crevice term follows the measured slopes. The
+      // unlit hemisphere receives only weak reflected light in vacuum.
+      if(bennu){
+        for(let i=boundary;i<count;i++){
+          const k=i*3, radius=Math.hypot(pos[k],pos[k+1]+bennuOrigin,pos[k+2]);
+          const sun=(pos[k]*solar.x+(pos[k+1]+bennuOrigin)*solar.y+pos[k+2]*solar.z)/radius;
+          const night=.24+.76*smoothRamp((sun+.14)/.32);
+          const left=i%rays?i-1:i+rays-1, right=(i+1)%rays?i+1:i-rays+1;
+          const curvature=2*bennuField.charCodeAt(3249+i-boundary)
+            -bennuField.charCodeAt(3249+left-boundary)-bennuField.charCodeAt(3249+right-boundary);
+          const gain=night*(1+clamp(curvature*.022,-.23,.12));
+          col[k]*=gain;col[k+1]*=gain;col[k+2]*=gain;
+        }
+      }
+      remoteTerrain=mesh(scene,geo,ground.material);
+    }
     function* makeDistantRange() {
+      if(remote){yield* makeRemoteRange();return;}
       const sectors = 336, bands = 46, vertices = sectors * (bands + 1);
       const positions = new Float32Array(vertices * 3);
       const colors = new Float32Array(positions.length);
@@ -1243,19 +1425,6 @@
         for (let j = 0; j <= bands; j++) {
           const edge = 56 / Math.max(Math.abs(ca), Math.abs(sa));
           const radius = edge - 4.1 + j * 2.18, x = ca * radius, z = sa * radius;
-          if(remote){
-            const i=j*sectors+a;
-            const y=heightAt(x,z)-(j===0?1.45:0);
-            ridgeAngles[a]=Math.max(ridgeAngles[a],Math.atan2(y-1.65,radius));
-            positions[i*3]=x;positions[i*3+1]=y;positions[i*3+2]=z;
-            apronUv[i*2]=.5+x/terrainSize;apronUv[i*2+1]=.5+z/terrainSize;
-            rock.setHex(geology.toneAt(x,z)).toArray(colors,i*3);
-            if(j<bands){
-              const next=j*sectors+(a+1)%sectors;
-              indices.push(i,next,i+sectors,next,next+sectors,i+sectors);
-            }
-            continue;
-          }
           const mid = geologyNoise(x, z, .081, 253), high = geologyNoise(x, z, .26, 381);
           const formation=geologyNoise(x,z,.028,773), alteration=geologyNoise(x,z,.061,902);
           // Broad material variation interrupts repeated color bands without
@@ -1501,7 +1670,18 @@
         const tint = new T.Color().setRGB(brightness + mineral * 0.022, brightness + mineral * 0.004, brightness - mineral * 0.025);
         tint.multiply(rockMaterials[materialIndex].color);
         forms[geometryIndex].push({matrix:rockTransform.matrix.clone(),tint});
-        rockRecords.push({ x, z, scaleX, scaleZ, top:scaleY*1.32 });
+        // Measure each transformed weathered shell once. The scale alone
+        // misses the square corners and tilt. Reserve room for the stance
+        // and the toe while the unloaded foot changes direction.
+        const data=rockGeometries[geometryIndex].attributes.position.array;
+        const m=rockTransform.matrix.elements;
+        let extent2=0;
+        for(let k=0;k<data.length;k+=3){
+          const a=data[k],b=data[k+1],c=data[k+2];
+          const u=m[0]*a+m[4]*b+m[8]*c,v=m[2]*a+m[6]*b+m[10]*c;
+          extent2=Math.max(extent2,u*u+v*v);
+        }
+        rockRecords.push({x,z,scaleX,scaleZ,top:scaleY*1.32,radius:Math.sqrt(extent2)+.34});
       }
       for(let i=0;i<forms.length;i++){
         const entries=forms[i];
@@ -1572,10 +1752,111 @@
         pebbles.setColorAt(pebbleCount - 1, pebbleTint);
       }
     }
-    pebbles.count = pebbleCount;
-    pebbles.instanceMatrix.needsUpdate = true;
-    if (pebbles.instanceColor) pebbles.instanceColor.needsUpdate = true;
+    // Keep the landing area and seam scatter in their original seed order
+    // until the contact map is baked. Then draw only the local tile window.
+    const pebbleBaseCount=pebbleCount;
+    pebbles.count=pebbleBaseCount;
     scene.add(pebbles);
+    const chipSpan=8, chipSide=terrainSize/chipSpan, chipHalf=terrainSize*.5;
+    const tileAt=v=>Math.min(chipSide-1,Math.max(0,Math.floor((v+chipHalf)/chipSpan)));
+    const sourceTiles=new Map(), liveTiles=new Map();
+    const tileReach=2, tileLimit=(tileReach*2+1)**2;
+    const tileSeed=seedNumber(siteId);
+    let cellX=-1,cellZ=-1,chipBuilds=0,chipEvictions=0;
+    function chipBuffer(n){
+      return {matrix:new Float32Array(n*16),color:new Float32Array(n*3),count:0};
+    }
+    function buildPebbleTile(i,j,key){
+      chipBuilds++;
+      const original=sourceTiles.get(key);
+      const x0=i*chipSpan-chipHalf,z0=j*chipSpan-chipHalf;
+      // The original 60 m scatter is centred on (3,-3). Extend only the
+      // uncovered ground. Never advance the generator used by gameplay.
+      if(x0>=-27&&x0+chipSpan<=33&&z0>=-33&&z0+chipSpan<=27)return original;
+      const next=seeded(tileSeed ^ Math.imul(key+1,0x9e3779b1));
+      const amount=icy?15:32, tile=chipBuffer((original?.count||0)+amount);
+      if(original){
+        tile.matrix.set(original.matrix);
+        tile.color.set(original.color);
+        tile.count=original.count;
+      }
+      for(let k=0;k<amount;k++){
+        const x=x0+.18+next()*(chipSpan-.36),z=z0+.18+next()*(chipSpan-.36);
+        if(Math.abs(x-3)<30&&Math.abs(z+3)<30)continue;
+        const s=.13+.75*next()**2.6;
+        const fracture=geologyNoise(x,z,2.1,1873);
+        const mineral=geologyNoise(x,z,.8,73);
+        const light=.95+mineral*.16+fracture*.12;
+        // Embed the lower edge in the actual triangle, even on a bank.
+        dummy.position.set(x,meshHeight(x,z)-s*.012,z);
+        dummy.rotation.set(.5*(next()-.5),next()*Math.PI*2,.5*(next()-.5));
+        dummy.scale.set(s*(1.25+.31*fracture),s*(.69+.18*fracture),s*(.97-.16*fracture));
+        dummy.updateMatrix();
+        dummy.matrix.toArray(tile.matrix,16*tile.count);
+        const c=tile.count++*3;
+        tile.color[c]=light+mineral*.018;tile.color[c+1]=light+mineral*.005;tile.color[c+2]=light-mineral*.02;
+      }
+      return tile;
+    }
+    function updatePebbles(x,z){
+      const tx=tileAt(x),tz=tileAt(z);
+      if(tx===cellX&&tz===cellZ)return;
+      cellX=tx;cellZ=tz;
+      for(const key of liveTiles.keys()){
+        if(Math.abs(key%chipSide-tx)>tileReach||Math.abs(Math.floor(key/chipSide)-tz)>tileReach){
+          liveTiles.delete(key);chipEvictions++;
+        }
+      }
+      // Stable row order restores the same instance data on every visit.
+      // At least 16 m separates the player from any changed row.
+      let n=0;
+      for(let j=Math.max(0,tz-tileReach);j<=Math.min(chipSide-1,tz+tileReach);j++){
+        for(let i=Math.max(0,tx-tileReach);i<=Math.min(chipSide-1,tx+tileReach);i++){
+          const key=j*chipSide+i;
+          if(!liveTiles.has(key))liveTiles.set(key,buildPebbleTile(i,j,key));
+          const tile=liveTiles.get(key);
+          if(!tile||!tile.count)continue;
+          const count=Math.min(tile.count,pebbles.instanceMatrix.count-n);
+          if(count<=0)break;
+          pebbles.instanceMatrix.array.set(tile.matrix.subarray(0,count*16),n*16);
+          pebbles.instanceColor.array.set(tile.color.subarray(0,count*3),n*3);
+          n+=count;
+        }
+      }
+      pebbles.count=n;
+      projectChipContacts((tx+.5)*chipSpan-chipHalf,(tz+.5)*chipSpan-chipHalf);
+      for(const attribute of [pebbles.instanceMatrix,pebbles.instanceColor]){
+        attribute.clearUpdateRanges();
+        if(n)attribute.addUpdateRange(0,n*attribute.itemSize);
+        attribute.needsUpdate=true;
+      }
+    }
+    function finalisePebbles(){
+      // Group the authored scatter once. Each tile stores just the used slots.
+      const m=pebbles.instanceMatrix.array,c=pebbles.instanceColor.array;
+      const ids=new Uint16Array(pebbleCount),sizes=new Uint16Array(chipSide*chipSide);
+      for(let k=0;k<pebbleCount;k++){
+        const id=tileAt(m[k*16+12])+chipSide*tileAt(m[k*16+14]);
+        ids[k]=id;sizes[id]++;
+      }
+      for(let k=0;k<pebbleCount;k++){
+        const id=ids[k];
+        let tile=sourceTiles.get(id);
+        if(!tile){tile=chipBuffer(sizes[id]);sourceTiles.set(id,tile);}
+        const n=tile.count++;
+        for(let v=0;v<16;v++)tile.matrix[n*16+v]=m[k*16+v];
+        for(let v=0;v<3;v++)tile.color[n*3+v]=c[k*3+v];
+      }
+      // These chips never extend more than a metre above the terrain.
+      if(!terrainGeo.boundingSphere)terrainGeo.computeBoundingSphere();
+      pebbles.boundingSphere=terrainGeo.boundingSphere.clone();
+      pebbles.boundingSphere.radius+=1;
+      updatePebbles(player.x,player.z);
+    }
+    function pebbleStats(){
+      return {count:pebbles.count,capacity:pebbles.instanceMatrix.count,tiles:liveTiles.size,
+        limit:tileLimit,builds:chipBuilds,evictions:chipEvictions};
+    }
 
     // Gale Crater, PSP_001488_1750 / PSP_001752_1750, NASA/JPL-Caltech/UArizona.
     // The flight uses the same origin and grid rotation as galeHeight. Heights
@@ -1867,7 +2148,7 @@
           gl_FragColor=vec4(sky,skyOpacity);
         }`
     }));
-    const distantSurface=remote?(icy?'#define EUROPA\n':'')+
+    const distantSurface=icy?'#define EUROPA\n'+
       `// Project the far surface on a sphere. Both the rim and the sky use the
 // same ray and grain tile, so the last visible triangle has no hard edge.
 uniform sampler2D siteDetail;
@@ -1897,13 +2178,11 @@ vec3 distantSite(vec3 d, float h, vec3 sunlight, vec3 space){
    vec2 loc=centre+delta/(3100.+radius*6.);
    vec3 ice=textureLod(galileo,loc,clamp(log2(max(1.,range*.00031)),0.,7.)).rgb;
    vec3 tint=mix(vec3(.73,.79,.85),ice*vec3(.91,.97,1.03)+vec3(.053,.092,.118),.85*photoReady);
- #else
-   vec3 tint=vec3(.277,.27,.26)*(1.+.43*coarse.g+.34*fine.r);
  #endif
  float detail=.96+.21*coarse.r+.11*coarse.g+.29*fine.g;
  return mix(space,tint*light*detail,1.-smoothstep(horizon-width,horizon+width,d.y));
 }
-`.replace('RADIUS_M',icy?'1560800.':'242.22'):'';
+`.replace('RADIUS_M','1560800.'):'';
     if(remote){
       skyMat.uniforms.siteDetail={value:groundMap};
       if(icy){
@@ -1926,7 +2205,7 @@ void main(){
  sky+=vec3(1.,.985,.96)*(1.-smoothstep(SUN_RAD-aa,SUN_RAD+aa,sun));
  #ifdef EUROPA
  // A simulated sub-Jovian view. Use the angular radius at the mean orbit.
- vec3 axis=normalize(vec3(.52,.265,-.81));
+ vec3 axis=normalize(vec3(.244,.142,-.96));
  vec3 east=normalize(cross(axis,vec3(0.,1.,0.)));
  vec3 north=cross(east,axis);
  vec2 uv=vec2(dot(d,east),dot(d,north))/.104;
@@ -1942,7 +2221,11 @@ void main(){
    sky=mix(sky,bands*(.09+.94*lit)*(.72+.28*z),1.-smoothstep(1.-edge,1.+edge,rr));
  }
  #endif
+ #ifdef EUROPA
  gl_FragColor=vec4(distantSite(d,h,solar,sky),skyOpacity);
+ #else
+ gl_FragColor=vec4(sky,skyOpacity);
+ #endif
 }
 `.replaceAll('SUN_RAD',icy?'.0009':'.0046');
     }
@@ -1970,6 +2253,35 @@ void main(){
     const solarX=solar.x/solar.y,solarZ=solar.z/solar.y;
     const padProjection=new T.Vector4(shipAt.x,shipAt.z,solarX,solarZ);
     const deckProjection=new T.Vector4();
+    // The lander uses red and blue. Green is the shadow mask for meshes.
+    // Reuse spare alpha for ground contacts beyond the fixed 56 m map.
+    // Each eight metre step shifts by 64 whole texels to avoid shimmer.
+    const chipContact=new T.Vector3();
+    function projectChipContacts(cx,cz){
+      chipContact.set(cx,cz,0);
+      if(Math.max(Math.abs(cx),Math.abs(cz))<20)return;
+      const scale=maskSize/16, m=pebbles.instanceMatrix.array;
+      for(let k=3;k<padPixels.length;k+=4)padPixels[k]=0;
+      for(let n=0;n<pebbles.count;n++){
+        const k=n*16, x=m[k+12],z=m[k+14];
+        if(Math.max(Math.abs(x),Math.abs(z))<27.95||Math.abs(x-cx)>8.3||Math.abs(z-cz)>8.3)continue;
+        const r=Math.hypot(m[k+8],m[k+9],m[k+10])*.15;
+        if(r<.03)continue;
+        const u=(x-cx+8-r*.46*solar.x/solar.y)*scale-.5;
+        const v=(z-cz+8-r*.46*solar.z/solar.y)*scale-.5;
+        const a=Math.max(.88,scale*r*1.68),b=Math.max(.8,scale*r*1.42);
+        for(let j=Math.max(1,Math.floor(v-b));j<=Math.min(maskSize-2,v+b);j++){
+          for(let i=Math.max(1,Math.floor(u-a));i<=Math.min(maskSize-2,u+a);i++){
+            const w=((u-i)/a)**2+((v-j)/b)**2;
+            if(w>=1)continue;
+            const p=4*(j*maskSize+i)+3;
+            padPixels[p]=Math.max(padPixels[p],Math.min(174,1800*r)*(1-smoothRamp((w-.26)/.74)));
+          }
+        }
+        chipContact.z=1;
+      }
+      if(chipContact.z)shadowMap.needsUpdate=true;
+    }
     const padLight=new T.Vector2(1,1);
     palette.shadow = material(new T.MeshBasicMaterial({ alphaMap:shadowMap, transparent:true, depthWrite:false, color:0x020101, toneMapped:false }));
     // Project fixed rock and pebble contacts into one single-channel
@@ -2053,7 +2365,7 @@ void main(){
     for(const rock of rockRecords){
       imprint(rock.x,rock.z,rock.scaleX*1.23,rock.scaleZ*1.23,0,118);
     }
-    for(let i=0;i<pebbleCount;i++){
+    for(let i=0;i<pebbleBaseCount;i++){
       const m=pebbles.instanceMatrix.array,k=i*16;
       const r=Math.hypot(m[k+8],m[k+9],m[k+10])*.15;
       if(r>.022)imprint(m[k+12],m[k+14],r*1.55,r*1.3,r*.45,Math.min(152,2000*r));
@@ -2072,6 +2384,7 @@ void main(){
       // rotated ground plane so the contrast follows the same outcrop
       // when seen from either side. Slope and dust change the weights.
       shader.uniforms.padMask={value:shadowMap};
+      shader.uniforms.chipContact={value:chipContact};
       shader.uniforms.padProjection={value:padProjection};
       shader.uniforms.deckProjection={value:deckProjection};
       shader.uniforms.padLight={value:padLight};
@@ -2093,6 +2406,7 @@ void main(){
         uniform vec4 deckProjection;
         uniform vec2 padLight;
         uniform sampler2D padMask;
+        uniform vec3 chipContact;
       `+shader.fragmentShader.replace('#include <map_fragment>',`
         mat2 spin=mat2(.8,-.6,.6,.8);
         vec2 valley=(vMapUv-vec2(.5*112./${regolithSpan}))*${regolithSpan};
@@ -2143,6 +2457,12 @@ void main(){
       // This baked map also contains the cast shadow from the direct sun.
       shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
         `float shade=texture2D(aoMap,vAoMapUv).r;
+        if(chipContact.z>0.){
+          vec2 delta=valley-chipContact.xy;
+          float edge=max(abs(delta.x),abs(delta.y));
+          float contact=texture2D(padMask,.5+delta*(1./16.)).a;
+          shade=min(shade,1.-contact*(1.-smoothstep(6.,8.,edge)));
+        }
         // This baked mask includes cast shadows. Keep some sky fill in its dark areas.
         // The filtered Curiosity contrast tile supplies a visual proxy for
         // fine crevices. Attenuate sky fill there, leaving the solar beam
@@ -2170,7 +2490,31 @@ void main(){
 
     };
 
-    if(remote){
+    if(bennu){
+      // The sky behind a small airless body contains no second projected
+      // surface. Both cameras draw the same opaque terrain material.
+      const finishGround=ground.material.onBeforeCompile;
+      ground.material.onBeforeCompile=shader=>{
+        finishGround(shader);
+        // Blend out the simulated metre-scale stone colour at altitude.
+        // Keep the measured surface normals and broader PolyCam contrast.
+        shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`
+          #include <color_vertex>
+          float altitude=smoothstep(22.,112.,cameraPosition.y);
+          float localField=1.-smoothstep(54.,96.,max(abs(position.x),abs(position.z)));
+          vColor.rgb=mix(vColor.rgb,vec3(.045,.044,.043),.96*altitude*localField);`);
+        shader.fragmentShader=shader.fragmentShader
+          .replace('#include <fog_fragment>','')
+          .replace('diffuseColor.rgb*=gain*soilTint;',`
+            // Use physical surface coordinates for both scales. The
+            // coarser layer breaks up the regular rays on the aerial mesh.
+            float field=texture2D(map,spin*valley*.0092+.41).a-.5;
+            float macro=clamp(1.26+1.47*field,.46,1.97);
+            diffuseColor.rgb*=gain*mix(soilTint,vec3(.98,1.,1.04),.53)*macro;`);
+      };
+      ground.material.customProgramCacheKey=()=>'Bennu-altimetry';
+    }
+    if(icy){
       const finishGround=ground.material.onBeforeCompile;
       ground.material.onBeforeCompile=shader=>{
         finishGround(shader);
@@ -2181,6 +2525,14 @@ void main(){
           shader.uniforms.photoReady=skyMat.uniforms.photoReady;
         }
         shader.fragmentShader='uniform vec3 siteSolar;\n'+distantSurface+shader.fragmentShader
+          .replace('diffuseColor.rgb*=gain*soilTint;',`
+            // Galileo PIA18413 gives broad iron and ice colour changes.
+            // Keep the high-resolution simulated frost and broken ridges.
+            vec2 sheet=mat2(.93,.368,-.368,.93)*valley;
+            vec2 sampleUv=.5+sheet/(156.+2.32*length(sheet));
+            vec3 cover=texture2D(galileo,sampleUv).rgb;
+            vec3 bands=clamp((cover-vec3(.56,.52,.49))*.94+.99,.57,1.28);
+            diffuseColor.rgb*=gain*mix(soilTint,bands,photoReady*.76);`)
           .replace('gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,airWeight);',`
             vec3 ray=inverseTransformDirection(-vViewPosition,viewMatrix);
             float fade=smoothstep(78.,137.,length(valley));
@@ -3359,6 +3711,91 @@ void main(){
     const landingPoints = [
       [-legSide, legFront], [legSide, legFront], [-1.22, -1.22], [1.22, -1.22]
     ];
+    // Both the walk solver and the return planner use the same suit clearance.
+    // A four metre cell holds only the disks whose bounds cross it. The local
+    // walking square spans 25 cells per axis, inside the key stride of 32.
+    function indexWalkRocks(records,shipAt,deposit,landingPoints){
+      const cells=new Map(), disks=[], corners=[];
+      const cell=v=>Math.floor(v*.25);
+      function insert(x,z,r){
+        const disk={x,z,r};
+        disks.push(disk);
+        for(let j=cell(z-r);j<=cell(z+r);j++){
+          for(let i=cell(x-r);i<=cell(x+r);i++){
+            const key=j*32+i;
+            let bucket=cells.get(key);
+            if(!bucket){bucket=[];cells.set(key,bucket);}
+            bucket.push(disk);
+          }
+        }
+      }
+      for(const rock of records)insert(rock.x,rock.z,rock.radius);
+      // Do not leave a slot between stones narrower than the clearance
+      // on both sides of a return path. Round off these pinch points so
+      // a restored player slides to the same side as an approaching one.
+      for(let i=0;i<records.length;i++){
+        const a=disks[i];
+        for(let j=0;j<i;j++){
+          const b=disks[j],dx=b.x-a.x,dz=b.z-a.z,d2=dx*dx+dz*dz;
+          if(d2>(a.r+b.r+.15)**2 || d2<(a.r+b.r-.15)**2)continue;
+          const t=.5+.5*(a.r-b.r)/Math.sqrt(d2);
+          insert(a.x+t*dx,a.z+t*dz,Math.min(a.r,b.r)*.55);
+        }
+      }
+      // The landing gear can share an edge with a boulder. Resolve all
+      // of the disks together so pushing off a leg cannot enter the rock.
+      insert(shipAt.x,shipAt.z,2.36);
+      insert(deposit.x,deposit.z,1.65);
+      for(const pad of landingPoints)insert(shipAt.x+pad[1]*1.72,shipAt.z-pad[0]*1.72,.97);
+      function inside(x,z,d){
+        const dx=x-d.x,dz=z-d.z;
+        return dx*dx+dz*dz<d.r*d.r-1e-10;
+      }
+      function blocked(x,z){
+        const bucket=cells.get(cell(z)*32+cell(x));
+        if(bucket)for(let i=0;i<bucket.length;i++)if(inside(x,z,bucket[i]))return true;
+        return false;
+      }
+      // At overlapping boulders a radial push can enter the next rock.
+      // Save the exposed intersections of their clearance circles once.
+      for(let i=0;i<disks.length;i++){
+        const a=disks[i];
+        for(let j=0;j<i;j++){
+          const b=disks[j], dx=b.x-a.x,dz=b.z-a.z, d2=dx*dx+dz*dz;
+          if(d2>=(a.r+b.r)**2 || d2<=(a.r-b.r)**2)continue;
+          const along=(a.r*a.r-b.r*b.r+d2)/(2*d2);
+          const across=Math.sqrt(Math.max(0,a.r*a.r/d2-along*along));
+          for(let sign=-1;sign<=1;sign+=2){
+            const x=a.x+along*dx-sign*across*dz,z=a.z+along*dz+sign*across*dx;
+            if(!blocked(x,z))corners.push({x,z});
+          }
+        }
+      }
+      function resolve(p,oldX,oldZ){
+        const x=p.x,z=p.z;
+        if(!blocked(x,z))return;
+        // A regular step can always fall back to the last safe footprint.
+        // For a restored position inside rock, find the nearest exposed edge.
+        let bx=oldX,bz=oldZ,best=blocked(oldX,oldZ)?Infinity:(oldX-x)**2+(oldZ-z)**2;
+        for(let i=0;i<disks.length;i++){
+          const d=disks[i];
+          if(!inside(x,z,d))continue;
+          const dx=x-d.x,dz=z-d.z,len=Math.hypot(dx,dz);
+          const dist=(d.r-len)**2;
+          if(dist>=best)continue;
+          const tx=d.x+(len?dx*d.r/len:(d.x===shipAt.x||d.x>0?-d.r:d.r)),tz=d.z+(len?dz*d.r/len:0);
+          if(!blocked(tx,tz)){bx=tx;bz=tz;best=dist;}
+        }
+        for(let i=0;i<corners.length;i++){
+          const c=corners[i],dist=(c.x-x)**2+(c.z-z)**2;
+          if(dist<best){bx=c.x;bz=c.z;best=dist;}
+        }
+        p.x=bx;p.z=bz;
+      }
+      return {disks,resolve};
+    }
+    const walkRocks=indexWalkRocks(rockRecords,shipAt,deposit,landingPoints);
+
     const feet = [];
     if(split)yield;
     // One indexed, vertex-coloured assembly serves every load-bearing leg.
@@ -3601,6 +4038,26 @@ void main(){
     const landerAxis = new T.Vector3(13,13.3,20);
     const landerCentre = new T.Vector3(shipAt.x,0,shipAt.z);
     let separationStart=.33;
+    // Pitch the camera over the lander as the small asteroid rises into
+    // view. Use the same continuous pitch profile in both camera paths.
+    function bennuPitch(){
+      return .56*smoothRamp((clock-1.84)/(entry-1.84))
+        *(1-smoothRamp((clock-entry)/(approachEnd-entry)));
+    }
+    function placeBennu(rise,approach){
+      // Scale about the eye to preserve the angular size of the asteroid.
+      // The terrain then fits inside the existing 274 m sky dome without
+      // moving the lander or reducing depth precision on the walking route.
+      const fit=approach?210/(rise+lift+610):1;
+      for(const part of [ground,remoteTerrain]){
+        if(approach)part.layers.enable(1);
+        else part.layers.disable(1);
+        part.scale.setScalar(fit);
+        part.position.copy(landerEye.position).multiplyScalar(1-fit);
+        part.position.y-=rise*fit;
+        part.updateMatrixWorld(true);
+      }
+    }
     function drawApproachLander(km,opacity){
       if(clock<=separationStart)return;
       const t=clamp((clock-separationStart)/(entry-separationStart),0,1);
@@ -3611,7 +4068,12 @@ void main(){
       landerCentre.y=ship.position.y+1.7;
       // Approach along the final sightline. Keep the hull at full scale
       // and settle into the field camera's exact position at 880 m.
-      landerEye.position.copy(landerCentre).addScaledVector(landerAxis,1+3.6*remain*remain);
+      if(bennu){
+        const radius=Math.hypot(13,20),angle=Math.atan2(13.3,radius)+bennuPitch();
+        const distance=Math.hypot(radius,13.3)*(1+3.6*remain*remain);
+        landerEye.position.set(13*distance*Math.cos(angle)/radius,distance*Math.sin(angle),
+          20*distance*Math.cos(angle)/radius).add(landerCentre);
+      }else landerEye.position.copy(landerCentre).addScaledVector(landerAxis,1+3.6*remain*remain);
       landerEye.lookAt(landerCentre);
       landerEye.aspect=Math.max(1,host.clientWidth||window.innerWidth||1)/Math.max(1,host.clientHeight||window.innerHeight||1);
       landerEye.updateProjectionMatrix();
@@ -3635,6 +4097,10 @@ void main(){
         skyMat.uniforms.galeMix.value=basin?1:smoothRamp((km-1.)/3.);
         skyMat.uniforms.eyeRise.value=Math.max(0,km*1000-lift);
       }else skyDome.layers.disable(1);
+      // Until the sky handoff the limb is below the frame. Avoid
+      // compiling a translucent variant of the opaque ground shader.
+      const showTerrain=bennu&&opacity===1;
+      if(showTerrain)placeBennu(Math.max(0,km*1000-lift),true);
       const background=scene.background,auto=scene.matrixWorldAutoUpdate;
       const mapping=renderer.toneMapping,exposure=renderer.toneMappingExposure;
       const near=scene.fog.near,far=scene.fog.far;
@@ -3649,6 +4115,7 @@ void main(){
         renderer.clearDepth();
         renderer.render(scene,landerEye);
       }finally{
+        if(showTerrain)placeBennu(0,false);
         renderer.toneMapping=mapping;
         renderer.toneMappingExposure=exposure;
         scene.fog.near=near;scene.fog.far=far;
@@ -3975,7 +4442,7 @@ void main(){
       }
       pebbles.count=pebbleCount;
       // Include the chips from the drill site before freezing the bounds.
-      pebbles.computeBoundingSphere();
+      finalisePebbles();
     }
     if(split)yield;
     // Bake direct-light occlusion on the ledge from the real clast triangles.
@@ -7714,6 +8181,7 @@ void main(){
     }
 
     function stopDrill() {
+      if(drillActive)suit?.drill(0,0);
       drillOwner = null;
       drillActive = false;
       drillTime = 0;
@@ -7721,6 +8189,7 @@ void main(){
     }
 
     function releaseAll() {
+      suit?.stop();
       cancelShipWalk();
       keys.clear();
       heldButtons.clear();
@@ -7777,18 +8246,7 @@ void main(){
 
       const clearance = 0.06;
       const boardRadius = 2.82;
-      const disks = [
-        { x: shipAt.x, z: shipAt.z, r: 2.36 },
-        { x: deposit.x, z: deposit.z, r: 1.65 }
-      ];
-      for (const pad of landingPoints) {
-        disks.push({ x: shipAt.x + pad[1] * 1.72, z: shipAt.z - pad[0] * 1.72, r: 0.97 });
-      }
-      for (const rock of rockRecords) {
-        if (rock.top < 0.31) continue;
-        disks.push({ x: rock.x, z: rock.z,
-          r: Math.max(rock.scaleX, rock.scaleZ) * 0.87 + 0.24 });
-      }
+      const disks=walkRocks.disks;
 
       const ramp = {
         minX: shipAt.x + 1.45, maxX: 1.58,
@@ -8100,60 +8558,13 @@ void main(){
       const speed = surfacePace;
       player.x = clamp(player.x + vx * speed * dt, -48, 48);
       player.z = clamp(player.z + vz * speed * dt, -48, 48);
-      // Each deployed foot extends beyond the hull. Only the one in
-      // the player's quadrant can touch the suit. Slide along its edge
-      // so the player can still walk around it to reach boarding range.
-      const hullX=player.x-shipAt.x,hullZ=player.z-shipAt.z;
-      const hullSq=hullX*hullX+hullZ*hullZ;
-      if(hullSq<4*4){
-        if(hullSq<2.36*2.36 && hullSq>0){
-          const scale=2.36/Math.sqrt(hullSq);
-          player.x=shipAt.x+hullX*scale;
-          player.z=shipAt.z+hullZ*scale;
-        }
-        const pad=landingPoints[(hullX>0?0:2)+(hullZ>0?0:1)];
-        const px=pad[1]*1.72,pz=-pad[0]*1.72;
-        const dx=player.x-shipAt.x-px,dz=player.z-shipAt.z-pz;
-        const r2=dx*dx+dz*dz,clearance=.97;
-        if(r2<clearance*clearance){
-          // A saved position can coincide with an earlier foot location.
-          const scale=r2>0 ? clearance/Math.sqrt(r2) : 0;
-          let x=px+(r2>0 ? dx*scale : Math.sign(px)*clearance),z=pz+dz*scale;
-          if(x*x+z*z<2.36*2.36){
-            // At the junction of the two circles, use their intersection.
-            // Pushing out of either circle alone can re-enter the other.
-            const reach=legRadius*1.72;
-            const along=(2.36*2.36+reach*reach-clearance*clearance)/(2*reach);
-            const across=Math.sqrt(2.36*2.36-along*along)*(px*dz-pz*dx<0?-1:1);
-            x=(along*px-across*pz)/reach;
-            z=(along*pz+across*px)/reach;
-          }
-          player.x=shipAt.x+x;
-          player.z=shipAt.z+z;
-        }
-      }
-      const faceX=player.x-deposit.x,faceZ=player.z-deposit.z;
-      const faceSq=faceX*faceX+faceZ*faceZ;
-      if(faceSq<1.65*1.65 && faceSq>0){
-        const scale=1.65/Math.sqrt(faceSq);
-        player.x=deposit.x+faceX*scale;
-        player.z=deposit.z+faceZ*scale;
-      }
+      walkRocks.resolve(player,beforeX,beforeZ);
       // Keep walking players on the outside of the ramp side rails.
       // The automatic boarding walk uses the open end of the ramp.
       if(player.x<1.58 && player.x>shipAt.x+1.45 && Math.abs(player.z-shipAt.z)<1.5){
         const side=beforeZ>=shipAt.z?1:-1;
         if(beforeX>=1.58)player.x=1.58;
         else if(Math.abs(beforeZ-shipAt.z)>=1.5)player.z=shipAt.z+side*1.5;
-      }
-      for(const rock of rockRecords){
-        if(rock.top<.31) continue;
-        const dx=player.x-rock.x,dz=player.z-rock.z;
-        const radius=Math.max(rock.scaleX,rock.scaleZ)*.87+.24;
-        if(dx*dx+dz*dz>=radius*radius) continue;
-        const d=Math.hypot(dx,dz)||1;
-        player.x=rock.x+dx*radius/d;
-        player.z=rock.z+dz*radius/d;
       }
       if (shipWalk && distanceToShip() <= 2.899) {
         cancelShipWalk();
@@ -8444,7 +8855,11 @@ void main(){
       const tx=rampWalk?.boarding && Math.abs(z-shipAt.z)<.77 && x>shipAt.x
         ? Math.max(rampWalk.path[rampWalk.path.length-1].x,x+dx*ahead) : x+dx*ahead;
       const tz=z+dz*ahead;
-      footprint(goal,stepping,tx,tz,angle,braced&&!moving);
+      // Shorten the predicted step at a rock before the swing starts.
+      // Only adjust the free foot. Never drag the supporting boot.
+      goal.x=tx;goal.z=tz;
+      if(surface&&moving)walkRocks.resolve(goal,x,z);
+      footprint(goal,stepping,goal.x,goal.z,angle,braced&&!moving);
       const steer=f.t<=dt*(1+2*catchUp)?1:1-Math.exp(-dt*32*(1-smoothRamp((u-.35)/.59)));
       f.endX=lerp(f.endX??goal.x,goal.x,steer);
       f.endZ=lerp(f.endZ??goal.z,goal.z,steer);
@@ -8474,7 +8889,13 @@ void main(){
       // Ease vertical speed to zero at toe-off and touchdown on a
       // straight walking step. Other motions keep their original arc.
       f.lift=f.height*Math.sin(Math.PI*(f.ordinary?smoothRamp(u):u));
-      if(u>=1){f.lift=0;stepping=null;}
+      if(u>=1){
+        f.lift=0;
+        // Use the planted footprint. Turning in place can also move a boot.
+        const span=Math.hypot(f.x-f.startX,f.z-f.startZ);
+        if(surface&&!braced&&span>.045)suit?.step(stepping.side,Math.min(1,.24+.68*span));
+        stepping=null;
+      }
     }
     // The tread is a strip of planar trapezoids. Its gap above each
     // terrain triangle varies linearly. Check the corners, edge crossings
@@ -9221,6 +9642,10 @@ void main(){
         drillCrossGrip.scale.set(drillRightHandPoint.distanceTo(drillLeftHandPoint) / .55, 1, 1);
         dustTime += dt;
         if (dustTime > 0.12) { dustTime = 0; createSparks(); }
+        // Only transmit motor vibration while both hands and the bit are seated.
+        const right=camera.matrixWorld.elements;
+        const pan=right[0]*(drillContactPoint.x-player.x)+right[2]*(drillContactPoint.z-player.z);
+        suit?.drill(.6+.4*feed,clamp(pan,-.65,.65));
         drillTime += dt;
         if (drillTime >= contactSeconds) {
           const nextMined = Math.min(deposit.total, mined + 1);
@@ -9246,6 +9671,7 @@ void main(){
           }
         }
       } else if (using) {
+        suit?.drill(0,0);
         drillTime = 0;
       }
       // Solve the shoulder before aligning the palm with the handle.
@@ -9334,7 +9760,7 @@ void main(){
           // landing site without pitching into an overhead view. The
           // angular velocity is zero at both joins, including on abort.
           const q=clamp((clock-entry)/(approachEnd-entry),0,1);
-          const tilt=.24*Math.sin(q*Math.PI)**2;
+          const tilt=bennu?bennuPitch():.24*Math.sin(q*Math.PI)**2;
           const radius=Math.hypot(13,20), angle=Math.atan2(13.3,radius)+tilt;
           const range=Math.hypot(13.3,radius);
           camera.position.set(shipAt.x+13*range*Math.cos(angle)/radius,
@@ -9716,7 +10142,7 @@ void main(){
           : !drillTime ? 'BRACING' : progress + '%';
         const instruction = !left ? 'Seam depleted. Return to the ship.'
           : clay >= 3 ? 'Cargo full. Return to the ship.'
-          : !scanned ? (remote||isCinder ? 'Face the ' + depositNoun + '. Scan within 15 m.' : 'Face the amber rock. Scan within 15 m.')
+          : !scanned ? (remote||isCinder ? 'Face the ' + depositNoun + ' within 15 m.' : 'Face the amber rock. Scan within 15 m.')
           : clay && mined && !drillActive ? left + ` recoverable · extra ${resource} is optional`
           : left + ' recoverable · ' +
             (!inRange ? 'move within 4.35 m' : !inAim ? 'face the marker'
@@ -10021,6 +10447,7 @@ void main(){
       if (leaving) return;
       if (phase === 'surface') {
         updatePlayer(dt);
+        updatePebbles(player.x,player.z);
         if (scanActive) {
           const target = facingDeposit();
           if (target.distance <= 15 && target.angle <= 0.48) {
@@ -10086,7 +10513,7 @@ void main(){
       }
     }
 
-    function resetInput() { releaseAll(); }
+    function resetInput() { releaseAll(); suit?.interrupt(); }
 
     function dispose() {
       if (disposed) return;
@@ -10094,6 +10521,7 @@ void main(){
       landingWork=null;
       releaseBasin();
       releaseAll();
+      suit?.dispose();
       for (const entry of listeners) entry[0].removeEventListener(entry[1], entry[2], entry[3]);
       listeners.length = 0;
       ui.scan.removeEventListener('click', beginScan);

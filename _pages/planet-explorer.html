@@ -27,6 +27,9 @@ permalink: /planet-explorer/
   .pe-device input:focus-visible+span {outline:3px solid #ffd98a;outline-offset:2px}
   .pe-device label:hover span {color:white}
   .pe-page .pe-mode-note {font-size:.91rem;color:#c8d8ed;margin:.55rem 0 0 .1rem}
+  .pe-graphics:not([hidden]) {display:flex;align-items:center;gap:.7rem;max-width:23rem;color:#c8d8ed;font-size:.91rem;margin:.45rem 0 0}
+  .pe-graphics select {flex:1;min-width:0;font:inherit;color:#e7f5ff;background:#102745;border:1px solid #bad3f15e;border-radius:10px;padding:.5rem;min-height:44px;color-scheme:dark}
+  .pe-graphics select:focus-visible {outline:3px solid #ffd98a;outline-offset:2px}
   .pe-page .pe-actions {margin:1.1rem 0 .9rem}
   .pe-page .pe-actions a {min-height:46px;justify-content:center}
   @media(max-width:525px){.pe-device {max-width:none}.pe-device span{font-size:.88rem}.pe-page .pe-actions{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.pe-page .pe-actions a{font-size:.92rem;gap:.4rem}}
@@ -73,7 +76,10 @@ permalink: /planet-explorer/
         <label><input type="radio" name="pe-mode" value="desktop" checked><span><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Desktop</span></label>
         <label><input type="radio" name="pe-mode" value="mobile"><span><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg>Mobile</span></label>
       </div>
-      <p class="pe-mode-note" aria-live="polite">Keyboard and mouse · Full graphics</p>
+      <p class="pe-mode-note" aria-live="polite">Keyboard and mouse</p>
+      <label class="pe-graphics" hidden>Cabin graphics
+        <select><option value="auto">Automatic</option><option value="fast">Performance</option><option value="full">Full detail</option></select>
+      </label>
       <div class="pe-actions">
       <a class="pe-play" href="/assets/planet-explorer/play.html?v={{ latest.build }}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1.5 15 8 3 14.5Z"/></svg>Play game</a>
       <a class="pe-home" href="/assets/planet-explorer/play.html?v={{ latest.build }}#cabin"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9 10 2l8 7v8H2Zm6 8v-6h4v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Enter cabin</a>
@@ -112,18 +118,24 @@ permalink: /planet-explorer/
       const modes = document.querySelectorAll('.pe-device input')
       const note = document.querySelector('.pe-mode-note')
       const links = document.querySelectorAll('.pe-page a[href*="/planet-explorer/play.html"]')
+      const graphics = document.querySelector('.pe-graphics')
+      const quality = graphics.querySelector('select')
       function selectMode(mode) {
+        graphics.hidden = mode === 'mobile'
         modes.forEach(input => input.checked = input.value === mode)
-        note.textContent = mode === 'mobile' ? 'Touch controls · Lighter graphics' : 'Keyboard and mouse · Full graphics'
+        note.textContent = mode === 'mobile' ? 'Touch controls · Lighter graphics' : 'Keyboard and mouse'
         links.forEach(link => {
           const url = new URL(link.href)
           url.searchParams.set('mode', mode)
+          if (mode === 'desktop' && quality.value !== 'auto') url.searchParams.set('cabin', quality.value)
+          else url.searchParams.delete('cabin')
           link.href = url.pathname + url.search + url.hash
         })
       }
       const mobile = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 1
       selectMode(mobile ? 'mobile' : 'desktop')
       modes.forEach(input => input.addEventListener('change', () => selectMode(input.value)))
+      quality.addEventListener('change', () => selectMode(document.querySelector('.pe-device input:checked').value))
       window.addEventListener('pageshow', () => selectMode(document.querySelector('.pe-device input:checked').value))
       const key = 'PlanetExplorer_Astra_LogRead'
       const panel = document.querySelector('.pe-read')

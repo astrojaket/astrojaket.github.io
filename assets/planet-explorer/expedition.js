@@ -117,6 +117,418 @@ window.installExpedition = function installExpedition(api) {
   }
   press=null
  },true)
+const createSuitSound = (function () {
+  'use strict';
+
+  var profiles = {
+    mars: {
+      stepGain: 0.074,
+      stepAttack: 0.004,
+      stepTail: 0.165,
+      stepBands: [
+        { frequency: 118, q: 0.62, weight: 0.53 },
+        { frequency: 510, q: 0.78, weight: 0.35 },
+        { frequency: 1450, q: 0.86, weight: 0.15 }
+      ],
+      drillGain: 0.026,
+      drillBands: [
+        { frequency: 108, q: 0.58, weight: 0.53 },
+        { frequency: 390, q: 0.72, weight: 0.34 },
+        { frequency: 1050, q: 0.82, weight: 0.15 }
+      ]
+    },
+    europa: {
+      stepGain: 0.071,
+      stepAttack: 0.003,
+      stepTail: 0.132,
+      stepBands: [
+        { frequency: 154, q: 0.66, weight: 0.40 },
+        { frequency: 790, q: 0.88, weight: 0.40 },
+        { frequency: 2380, q: 0.92, weight: 0.23 }
+      ],
+      drillGain: 0.024,
+      drillBands: [
+        { frequency: 132, q: 0.62, weight: 0.40 },
+        { frequency: 610, q: 0.78, weight: 0.40 },
+        { frequency: 1710, q: 0.88, weight: 0.20 }
+      ]
+    },
+    bennu: {
+      stepGain: 0.068,
+      stepAttack: 0.005,
+      stepTail: 0.184,
+      stepBands: [
+        { frequency: 84, q: 0.58, weight: 0.66 },
+        { frequency: 325, q: 0.76, weight: 0.31 },
+        { frequency: 890, q: 0.80, weight: 0.11 }
+      ],
+      drillGain: 0.023,
+      drillBands: [
+        { frequency: 76, q: 0.55, weight: 0.64 },
+        { frequency: 275, q: 0.70, weight: 0.31 },
+        { frequency: 720, q: 0.78, weight: 0.12 }
+      ]
+    }
+  };
+
+  function clamp(value, low, high) {
+    value = Number(value);
+    if (!Number.isFinite(value)) return low;
+    return value < low ? low : value > high ? high : value;
+  }
+
+  function profileFor(body) {
+    var id = Number(body);
+    var name = typeof body === 'string' ? body.toLowerCase() : '';
+    if (id === 502 || name === 'europa' || name === 'ice') return profiles.europa;
+    if (id === 111955 || name === 'bennu' || name === 'carbon') return profiles.bennu;
+    return profiles.mars;
+  }
+
+  function createSuitSound(context, body) {
+    if (!context || typeof context.createGain !== 'function' ||
+        typeof context.createBuffer !== 'function' ||
+        typeof context.createBufferSource !== 'function' ||
+        typeof context.createBiquadFilter !== 'function' ||
+        typeof context.createStereoPanner !== 'function') {
+      throw new TypeError('createSuitSound needs a Web Audio context');
+    }
+
+    var profile = profileFor(body);
+    var isDisposed = false;
+    var isClosed = context.state === 'closed';
+    var voices = new Set();
+    var nextSeed = 0x2f6e2b1;
+    var drillLoad = 0;
+    var drillPan = 0;
+    var noiseBuffer = null;
+    var drillSource = null;
+    var drillPanner = null;
+    var drillGain = null;
+    var drillNodes = [];
+    var stateListener = null;
+    var output = context.createGain();
+    output.gain.value = 1;
+    if (context.destination) output.connect(context.destination);
+
+    function running() {
+      return !isDisposed && !isClosed &&
+        (typeof context.state !== 'string' || context.state === 'running');
+    }
+
+    function setAt(parameter, value, time) {
+      if (parameter && typeof parameter.setValueAtTime === 'function') {
+        parameter.setValueAtTime(value, time);
+      } else if (parameter) {
+        parameter.value = value;
+      }
+    }
+
+    function cancel(parameter, time) {
+      if (parameter && typeof parameter.cancelScheduledValues === 'function') {
+        parameter.cancelScheduledValues(time);
+      }
+    }
+
+    function ramp(parameter, value, time, duration) {
+      if (!parameter) return;
+      var current = Number(parameter.value);
+      if (!Number.isFinite(current)) current = value;
+      if (typeof parameter.cancelAndHoldAtTime === 'function') {
+        parameter.cancelAndHoldAtTime(time);
+      } else {
+        cancel(parameter, time);
+        setAt(parameter, current, time);
+      }
+      if (typeof parameter.linearRampToValueAtTime === 'function') {
+        parameter.linearRampToValueAtTime(value, time + duration);
+      } else {
+        setAt(parameter, value, time + duration);
+      }
+    }
+
+    function rampToSilence(parameter, time, duration) {
+      ramp(parameter, 0.00001, time, duration);
+      setAt(parameter, 0, time + duration);
+    }
+
+    function setSilent(parameter, time) {
+      if (!parameter) return;
+      cancel(parameter, time);
+      setAt(parameter, 0, time);
+    }
+
+    function safeDisconnect(node) {
+      if (!node || typeof node.disconnect !== 'function') return;
+      try { node.disconnect(); } catch (ignore) { /* Already disconnected. */ }
+    }
+
+    function seedRandom() {
+      nextSeed ^= nextSeed << 13;
+      nextSeed ^= nextSeed >>> 17;
+      nextSeed ^= nextSeed << 5;
+      return (nextSeed >>> 0) / 4294967296;
+    }
+
+    function makeNoiseBuffer() {
+      var sampleRate = Number(context.sampleRate) || 48000;
+      var length = Math.max(2048, Math.min(24000, Math.floor(sampleRate * 0.42)));
+      var buffer = context.createBuffer(1, length, sampleRate);
+      var samples = buffer.getChannelData(0);
+      for (var i = 0; i < length; i++) samples[i] = seedRandom() * 2 - 1;
+      // Blend the last few samples into the first ones to reduce loop clicks.
+      var blendLength = Math.min(256, Math.floor(length / 8));
+      for (var j = 0; j < blendLength; j++) {
+        var amount = (j + 1) / blendLength;
+        var tail = length - blendLength + j;
+        samples[tail] = samples[tail] * (1 - amount) + samples[j] * amount;
+      }
+      return buffer;
+    }
+
+    function noise() {
+      if (!noiseBuffer) noiseBuffer = makeNoiseBuffer();
+      return noiseBuffer;
+    }
+
+    function makePanner(side, time) {
+      var panner = context.createStereoPanner();
+      setAt(panner.pan, clamp(side, -1, 1), time);
+      panner.connect(output);
+      return panner;
+    }
+
+    function makeBand(source, destination, band, time, nodes) {
+      var filter = context.createBiquadFilter();
+      var layer = context.createGain();
+      filter.type = 'bandpass';
+      setAt(filter.frequency, band.frequency, time);
+      setAt(filter.Q, band.q, time);
+      setAt(layer.gain, band.weight, time);
+      source.connect(filter);
+      filter.connect(layer);
+      layer.connect(destination);
+      nodes.push(filter, layer);
+    }
+
+    function forgetVoice(voice) {
+      if (!voice || voice.forgotten) return;
+      voice.forgotten = true;
+      voices.delete(voice);
+      for (var i = 0; i < voice.nodes.length; i++) safeDisconnect(voice.nodes[i]);
+    }
+
+    function endVoice(voice, duration, hard) {
+      if (!voice || voice.forgotten) return;
+      var now = Number(context.currentTime) || 0;
+      if (hard || !running()) {
+        setSilent(voice.envelope.gain, now);
+        try { voice.source.stop(now); } catch (ignore) { /* The source may have ended. */ }
+        forgetVoice(voice);
+        return;
+      }
+      ramp(voice.envelope.gain, 0.00001, now, duration);
+      voice.endAt = now + duration + 0.012;
+      try { voice.source.stop(voice.endAt); } catch (ignore) { /* The source may have ended. */ }
+    }
+
+    function makeDrillLoop() {
+      if (isClosed) return;
+      var now = Number(context.currentTime) || 0;
+      var source = context.createBufferSource();
+      var gain = context.createGain();
+      var panner = context.createStereoPanner();
+      source.buffer = noise();
+      source.loop = true;
+      gain.gain.value = 0;
+      panner.pan.value = 0;
+      for (var i = 0; i < profile.drillBands.length; i++) {
+        makeBand(source, gain, profile.drillBands[i], now, drillNodes);
+      }
+      gain.connect(panner);
+      panner.connect(output);
+      drillNodes.push(source, gain, panner);
+      drillSource = source;
+      drillGain = gain;
+      drillPanner = panner;
+      source.start(now);
+    }
+
+    function muteForSuspension() {
+      var now = Number(context.currentTime) || 0;
+      drillLoad = 0;
+      if (drillGain) setSilent(drillGain.gain, now);
+      voices.forEach(function (voice) { endVoice(voice, 0, true); });
+    }
+
+    if (!isClosed) makeDrillLoop();
+    if (context && typeof context.addEventListener === 'function') {
+      stateListener = function () {
+        if (context.state === 'closed') isClosed = true;
+        if (!running()) muteForSuspension();
+      };
+      context.addEventListener('statechange', stateListener);
+    }
+
+    function step(side, impact) {
+      if (!running()) return;
+      impact = clamp(impact, 0, 1);
+      if (impact <= 0 || voices.size >= 4) return;
+
+      var now = Number(context.currentTime) || 0;
+      var tail = profile.stepTail;
+      var source = context.createBufferSource();
+      var envelope = context.createGain();
+      var panner = makePanner(side, now);
+      var nodes = [source, envelope, panner];
+      source.buffer = noise();
+      for (var i = 0; i < profile.stepBands.length; i++) {
+        makeBand(source, envelope, profile.stepBands[i], now, nodes);
+      }
+      envelope.connect(panner);
+      setAt(envelope.gain, 0.00001, now);
+      envelope.gain.linearRampToValueAtTime(profile.stepGain * impact, now + profile.stepAttack);
+      envelope.gain.exponentialRampToValueAtTime(0.00001, now + tail);
+
+      var voice = {
+        source: source,
+        envelope: envelope,
+        nodes: nodes,
+        endAt: now + tail + 0.012,
+        forgotten: false
+      };
+      voices.add(voice);
+      source.onended = function () { forgetVoice(voice); };
+      var offsetMax = Math.max(0, source.buffer.duration - tail - 0.025);
+      var offset = seedRandom() * offsetMax;
+      try {
+        source.start(now, offset);
+        source.stop(voice.endAt);
+      } catch (error) {
+        forgetVoice(voice);
+      }
+    }
+
+    function drill(load, pan) {
+      if (isDisposed) return;
+      load = clamp(load, 0, 1);
+      pan = clamp(pan, -1, 1);
+      if (!running()) {
+        drillLoad = 0;
+        if (drillGain) setSilent(drillGain.gain, Number(context.currentTime) || 0);
+        return;
+      }
+      var now = Number(context.currentTime) || 0;
+      var loadChanged = Math.abs(load - drillLoad) >= 0.012 || (load === 0 && drillLoad > 0);
+      var panChanged = Math.abs(pan - drillPan) >= 0.015;
+      if (!loadChanged && !panChanged) return;
+      drillLoad = load;
+      drillPan = pan;
+      if (drillPanner && panChanged) ramp(drillPanner.pan, pan, now, 0.055);
+      if (drillGain && loadChanged) {
+        if (load === 0) rampToSilence(drillGain.gain, now, 0.045);
+        else ramp(drillGain.gain, profile.drillGain * load, now, 0.075);
+      }
+    }
+
+    function stop() {
+      if (isDisposed) return;
+      var now = Number(context.currentTime) || 0;
+      drillLoad = 0;
+      if (drillGain) {
+        if (running()) rampToSilence(drillGain.gain, now, 0.045);
+        else setSilent(drillGain.gain, now);
+      }
+      voices.forEach(function (voice) { endVoice(voice, 0.025, false); });
+    }
+
+    function dispose() {
+      if (isDisposed) return;
+      stop();
+      isDisposed = true;
+      if (stateListener && typeof context.removeEventListener === 'function') {
+        context.removeEventListener('statechange', stateListener);
+      }
+      var now = Number(context.currentTime) || 0;
+      if (drillGain) setSilent(drillGain.gain, now);
+      if (drillSource) {
+        try { drillSource.stop(now); } catch (ignore) { /* The source may have ended. */ }
+      }
+      voices.forEach(function (voice) { endVoice(voice, 0, true); });
+      for (var i = 0; i < drillNodes.length; i++) safeDisconnect(drillNodes[i]);
+      drillNodes.length = 0;
+      safeDisconnect(output);
+      drillSource = null;
+      drillGain = null;
+      drillPanner = null;
+      noiseBuffer = null;
+    }
+
+    return { step: step, drill: drill, stop: stop, dispose: dispose };
+  }
+
+  return createSuitSound;
+})();
+
+ // Suit vibration is separate from the ship mixer, which fades on landing.
+ // A restored save waits for input before it can open an audio context.
+ function surfaceAudio(body){
+  let engine=null,button=null,root=null,failed=false,interrupted=false
+  function unlock(){
+   if(failed||document.hidden||!api.soundEnabled())return
+   try{
+    interrupted=false
+    const context=api.soundContext()
+    if(context)engine??=createSuitSound(context,body)
+   }catch(error){
+    failed=true
+    button.disabled=true
+    button.title='Sound unavailable'
+   }
+  }
+  function paint(){
+   const on=api.soundEnabled()
+   button.setAttribute('aria-pressed',String(on))
+   button.title=on?'Mute game':'Enable sound'
+   button.innerHTML=api.soundIcon()
+  }
+  function toggle(event){
+   const on=!api.soundEnabled()
+   api.setSound(on)
+   paint()
+   if(on)unlock()
+   else{engine?.dispose();engine=null}
+   if(event.detail)root.focus({preventScroll:true})
+  }
+  return {
+   attach(element){
+    root=element
+    const pack=root.querySelector('.px-mars-pack')
+    if(!pack||!window.AudioContext||!api.soundEnabled)return
+    button=document.createElement('button')
+    button.type='button'
+    button.className='px-mars-sound'
+    button.setAttribute('aria-label','Game sound')
+    paint()
+    pack.append(button)
+    button.addEventListener('click',toggle)
+    root.addEventListener('pointerdown',unlock,true)
+    window.addEventListener('keydown',unlock,true)
+    if(navigator.userActivation?.isActive)unlock()
+   },
+   step(side,impact){if(!interrupted&&!document.hidden)engine?.step(side,impact)},
+   drill(load,pan){if(!interrupted&&!document.hidden)engine?.drill(load,pan)},
+   interrupt(){interrupted=true;engine?.stop()},
+   stop(){engine?.stop()},
+   dispose(){
+    root?.removeEventListener('pointerdown',unlock,true)
+    window.removeEventListener('keydown',unlock,true)
+    button?.removeEventListener('click',toggle)
+    engine?.dispose()
+    engine=null
+   }
+  }
+ }
  function reset(){
   api.dropInputs()
   scene?.resetInput()
@@ -166,9 +578,10 @@ window.installExpedition = function installExpedition(api) {
   try{
    const sites=window.MarsSites,site=sites.active(field),seam=sites.read(field,site.id)
    const checkpoint=patch=>saveState(sites.patch(field,site,patch))
-   scene=window.createMars({T,renderer,host,field,site,seam,saveState:checkpoint,leave,tell,mobile,lookSpeed:api.lookSpeed(),approach:api.makeApproach()})
+   const suit=surfaceAudio(site.body)
+   scene=window.createMars({suit,T,renderer,host,field,site,seam,saveState:checkpoint,leave,tell,mobile,lookSpeed:api.lookSpeed(),approach:api.makeApproach()})
    const controls=host.querySelector('.px-mars')
-   if(controls)controls.focus({preventScroll:true})
+   if(controls){controls.focus({preventScroll:true});suit.attach(controls)}
   }catch(error){
    depart()
    tell('Could not open this scene. Your progress is saved.')

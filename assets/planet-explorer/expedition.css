@@ -770,3 +770,26 @@ body:has(#levelNote:not([hidden])) .brand{visibility:hidden}
 }
 @media(max-height:580px){#overlay .marsSiteCard{padding:7px;gap:5px}}
 @media(prefers-reduced-motion:reduce){#overlay .marsSiteCard{transition:none}}
+
+/* Keep the cargo and sound controls inside the same safe area. */
+#expedition .px-mars-pack:has(.px-mars-sound){
+ position:relative;min-height:50px;padding-left:52px;padding-right:9px
+}
+#expedition .px-mars-sound{
+ position:absolute;pointer-events:auto;top:50%;left:3px;transform:translateY(-50%);
+ width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;
+ color:#d8e5ec;background:transparent;border:0;border-radius:10px;touch-action:manipulation
+}
+#expedition .px-mars-sound[aria-pressed=true]{color:#ffbd86}
+#expedition .px-mars-sound:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+#expedition .px-mars-sound:active{background:#ffffff19}
+#expedition .px-mars-sound svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#expedition .px-mars-pack:has(.px-mars-sound)>strong small{display:inline;font-size:14px}
+#expedition .px-mars-pack:has(.px-mars-sound)>strong small span{display:block;font-size:10px;margin-top:3px}
+#expedition .px-mars-pack:has(.px-mars-sound) .px-mars-pack-note{margin-left:-44px;letter-spacing:0}
+@media(max-width:760px),(max-height:530px){
+ #expedition .px-mars-pack:has(.px-mars-sound){padding:6px 8px 6px 50px}
+ #expedition .px-mars-pack:has(.px-mars-sound) :is(.px-mars-eyebrow,.px-mars-pack-note){display:none}
+ #expedition .px-mars-pack:has(.px-mars-sound)>strong{font-size:16px;margin:0}
+ #expedition .px-mars-pack:has(.px-mars-sound)>strong small{font-size:12px;letter-spacing:.03em}
+}

@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "d6c8c8aeac8c0e711a4b9aeabd1ca8d9cf07b3ed3d2912503443261bfeea6b0a",
+    "title": "Faster cabin turns in Safari",
+    "note": "Desktop on Mac Safari now uses simpler shadows and reflections in the cabin. It keeps keyboard and mouse controls, desktop resolution and detailed pet fur. Bennu also has a new horizon based on OSIRIS-REx measurements.",
+    "tip": "Choose Desktop. Leave Cabin graphics on Automatic or select Performance for smoother turns. Select Full detail for the original shadows and reflections.",
+    "alt": "The Command cabin with its main window, work surfaces and desktop controls.",
+    "date": "2026-12-28",
+    "build": "d6c8c8aeac8c",
+    "number": 413,
+    "mb": 15.7,
+    "image": "d6c8c8aeac8c.jpg"
+  },
+  {
     "sha256": "e59cb14753c46319a800efeed2316aa4f7ae17b8538c666bc8dbfec0887cfc5d",
     "title": "Ice on Europa, carbon on Bennu",
     "note": "Land on fractured ice at Mirror Fault or explore the boulders at Nightfall. Bring one sample back to make a Europa ice light or a Bennu charcoal stool. Each deposit has three samples. Your previous surveys, credits and cabin designs carry over.",

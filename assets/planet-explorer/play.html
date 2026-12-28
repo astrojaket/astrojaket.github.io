@@ -4979,7 +4979,7 @@ body:has(#moveStick) #utility button{width:40px;height:44px}
  #thumbUse{right:12px;font-size:12px;padding:6px 9px;bottom:calc(var(--low) + 51px);min-height:46px}
  #thumbMenu{padding:0 11px;font-size:13px}
 }
-</style><link rel="stylesheet" href="expedition.css?v=8e8b7ed18cbd">
+</style><link rel="stylesheet" href="expedition.css?v=fed38b5dddd8">
 <style id="quest-activity-groups">
 #overlay .questHub .questActivities{display:grid;gap:6px;min-width:0}
 #overlay .questHub .questActivities+ .questActivities{margin-top:3px}
@@ -83302,8 +83302,8 @@ boot.payload={branchTips,vectors,hyg,coast,motion,dataset,hygData,gaiaData,artDa
 })();
 document.getElementById('launch').stage('Preparing flight controls',83)
 </script>
-<script src="mars.js?v=509c18261047"></script>
-<script src="expedition.js?v=278ab230e470"></script>
+<script src="mars.js?v=7c9fc647eb10"></script>
+<script src="expedition.js?v=a6c860afc10d"></script>
 <script>
 (()=>{
 'use strict';
@@ -85890,7 +85890,7 @@ function reflectedCabin(){
  // The mobile pass uses syncMobileCommandLight and never bakes the
  // desktop room reflections. Keep the dirty flag used by furnishing
  // tools, but skip the unused scene, PMREM generators and 12 MiB target.
- if(mobileLite){cabinProbe={dirty:true};return}
+ if(directCabin){cabinProbe={dirty:true};return}
  projectCabinLight()
  const scene=new T.Scene(),position=V(0,1.852,0)
  const bake=new T.PMREMGenerator(renderer)
@@ -86587,10 +86587,17 @@ void main(){
 }`
 
 const $=s=>document.querySelector(s)
-const mobileCabinPixelBudget=160000
 const requestedMode=new URLSearchParams(location.search).get('mode')
 const mobileLite=requestedMode==='mobile'||(requestedMode!=='desktop'&&(matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>1))
 document.documentElement.dataset.mode=mobileLite?'mobile':'desktop'
+// Keep the desktop camera, controls and flight renderer independent of
+// the cabin lighting path. A URL override also allows matched tests.
+const cabinGraphics=new URLSearchParams(location.search).get('cabin')
+const macSafari=/Macintosh/.test(navigator.userAgent)&&/Version\/[^ ]+ Safari\//.test(navigator.userAgent)&&navigator.maxTouchPoints<2
+const directCabin=mobileLite||cabinGraphics==='fast'||(macSafari&&cabinGraphics!=='full')
+// Keep more grain and print detail on desktop without changing touch memory use.
+const cabinPixelBudget=mobileLite?160000:524288
+document.documentElement.dataset.cabin=directCabin?'fast':'full'
 const renderer=new T.WebGLRenderer({canvas:$('#view'),antialias:!mobileLite,alpha:false,powerPreference:mobileLite?'default':'high-performance'})
 // Keep diagnostics for failed links. Successful shader logs are
 // still available in a debug session via renderer.debug.
@@ -86607,11 +86614,11 @@ function texture(c){let t=new T.CanvasTexture(c.canvas);t.colorSpace=T.SRGBColor
 function cabinSpan(w,h){
  const span=Math.max(w,h),area=w*h
  let capped=Math.min(span,renderer.capabilities.maxTextureSize)
- if(area>mobileCabinPixelBudget)capped=Math.min(capped,Math.ceil(span*Math.sqrt(mobileCabinPixelBudget/area)))
+ if(area>cabinPixelBudget)capped=Math.min(capped,Math.ceil(span*Math.sqrt(cabinPixelBudget/area)))
  return capped
 }
 function cabinInk(w,h){
- if(!mobileLite)return canvas(w,h)
+ if(!directCabin)return canvas(w,h)
  const scale=cabinSpan(w,h)/Math.max(w,h)
  return canvas(Math.max(1,Math.floor(scale*w)),Math.max(1,Math.floor(scale*h)))
 }
@@ -86625,7 +86632,7 @@ function finishCabinInk(art,target){
 }
 function cabinPrint(c){
  const map=texture(c)
- if(!mobileLite)return map
+ if(!directCabin)return map
  const capped=cabinSpan(c.canvas.width,c.canvas.height)
  const preview=Math.max(96,Math.ceil(capped/2))
  if(preview<capped)map.cabinPreviewLimit=preview
@@ -87099,7 +87106,7 @@ async function prepareCabinBounds(gl,view){
    if(map?.isCanvasTexture&&map.image.width*map.image.height>=32768&&
       !map.cabinPreviewLimit&&map.version&&renderer.properties.get(map).__version!==map.version){
     const old=renderer.capabilities.cabinPixels
-    renderer.capabilities.cabinPixels=mobileCabinPixelBudget
+    renderer.capabilities.cabinPixels=cabinPixelBudget
     try{renderer.initTexture(map)}
     finally{renderer.capabilities.cabinPixels=old}
    }
@@ -87113,7 +87120,7 @@ async function prepareCabinBounds(gl,view){
 }
 async function firstCabinView(){
  const gl=renderer.getContext()
- const paint=drawCabin(0,mobileLite)
+ const paint=drawCabin(0,directCabin)
  if(typeof paint==='function'){
   // The pose and the bounds traversal can each fill a refresh.
   // Keep the camera parked and the loading card responsive between them.
@@ -87129,7 +87136,7 @@ async function firstCabinView(){
  try{
   gl.flush()
   while(!gl.isContextLost()&&gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED)
-   await new Promise(resolve=>mobileLite?requestAnimationFrame(resolve):setTimeout(resolve,40))
+   await new Promise(resolve=>directCabin?requestAnimationFrame(resolve):setTimeout(resolve,40))
  }finally{gl.deleteSync(sync)}
 }
 let boarding=false
@@ -87323,7 +87330,7 @@ async function boardCabin(welcome=false){
   if(label)launchScreen.board(label,++station,9)
   // A chain of scheduler yields can still occupy one long frame.
   // On phones let the browser repaint the loading card between batches.
-  else if(!mobileLite){
+  else if(!directCabin){
    if(globalThis.scheduler?.yield)return globalThis.scheduler.yield()
    return new Promise(resolve=>setTimeout(resolve,0))
   }
@@ -87351,7 +87358,7 @@ async function boardCabin(welcome=false){
   // The synchronous cabin editor drains the same generators without waits.
   let nextBreak=performance.now()+14
   for(const label of cabinAssembly(dressed)){
-   if(label||!mobileLite||performance.now()>=nextBreak){
+   if(label||!directCabin||performance.now()>=nextBreak){
     await step(label)
     if(label==='Unpacking the window seat')stopCoats?.prepareBerth?.()
     stopCoats?.prepareFlower?.()
@@ -87360,16 +87367,16 @@ async function boardCabin(welcome=false){
   }
   enterCabin(true)
   if(welcome)boardBearing()
-  if(mobileLite)await preparePhonePrograms(step('Lighting the cabin'))
+  if(directCabin)await preparePhonePrograms(step('Lighting the cabin'))
   else await prepareDeckPrograms(step('Lighting the cabin'))
   await step('Drawing the first view')
   await firstCabinView()
   // Finish the initial hit test after the graphics fence, before input
   // is enabled. Subsequent views update it in the draw callback.
-  if(mobileLite&&!renderer.getContext().isContextLost())finishCabinInteraction()
+  if(directCabin&&!renderer.getContext().isContextLost())finishCabinInteraction()
   // The chart rack and book covers have their own finished prints. Retire
   // the temporary Earth upload once, unless the live globe needs it.
-  if(mobileLite&&earthTexture&&!visible.get(byId.get(399))?.group.visible){
+  if(directCabin&&earthTexture&&!visible.get(byId.get(399))?.group.visible){
    earthTexture.dispose()
    earthTexture.needsUpdate=true
   }
@@ -87394,7 +87401,7 @@ function makeCabin(){
  for(const _ of cabinAssembly()){}
 }
 function* cabinAssembly(dressed){
- const split=boarding&&mobileLite
+ const split=boarding&&directCabin
  beginStarterCabinAssembly()
  yield 'Opening the command cabin'
  yield* materialsSteps(split)
@@ -87452,7 +87459,7 @@ function* cabinAssembly(dressed){
  // The worker has already prepared the shared cover leather. Consume it
  // before retiring the worker and its pending images. First opening a
  // journal then needs only its own text, cover and fasteners.
- if(mobileLite)bindingLeather()
+ if(directCabin)bindingLeather()
  dressed?.()
  yield 'Preparing the garden and berth'
  yield* coziness(split)
@@ -91642,7 +91649,7 @@ function coatMaterial(fur,mark,k){
    #endif
   `)
   if(typeof stepLighting==='function')stepLighting(shader)
-  if(mobileLite)mobileCommandShader(shader)
+  if(directCabin)mobileCommandShader(shader)
  }
  // Resolve contact shading from the continuous skin. Single hairs produce
  // unstable depth derivatives at subpixel scale and darken neighbouring pixels.
@@ -92026,10 +92033,10 @@ function startCoats(){
  let task,url
  try{
   const fns=[expandStock,stockBytes,rabbitKeys,bowlReach,companionForm,anatomy,orbitDistance,earHalfWidth,coatTint,templeFur,coatLayout,growCoat,spinCoats]
-  if(mobileLite)fns.push(sendCabinPixels,glazePixels,finishPixelsSteps,finishPixels,leatherPixels,reliefPixels,prayerPixels,pressPixels)
+  if(directCabin)fns.push(sendCabinPixels,glazePixels,finishPixelsSteps,finishPixels,leatherPixels,reliefPixels,prayerPixels,pressPixels)
   const script=new Blob([source.textContent,
    '\nconst T=THREE,V=(...p)=>new T.Vector3(...p),pi=Math.PI,tau=2*pi;let animalShapes,artData;\n',
-   mobileLite?'const clamp=T.MathUtils.clamp,seed='+seed+',easeStep='+easeStep+';\n':'',
+   directCabin?'const clamp=T.MathUtils.clamp,seed='+seed+',easeStep='+easeStep+';\n':'',
    fns.join('\n'),'\nonmessage=spinCoats;'],{type:'text/javascript'})
   url=URL.createObjectURL(script)
   task=new Worker(url)
@@ -92046,18 +92053,18 @@ function startCoats(){
    else readyCoats.set(data.id,data.buffers)
   }
   task.onerror=e=>{e.preventDefault();task.terminate()}
-  const glaze=mobileLite&&!wheelMap&&life.furniture.some(o=>o.room>=0&&isBower(o))
+  const glaze=directCabin&&!wheelMap&&life.furniture.some(o=>o.room>=0&&isBower(o))
   const companions=workerMesh(artData.companions)
-  task.postMessage({prints:mobileLite,glaze,shareShapes:mobileLite&&!animalShapes?.bytes,companions,crew:[...new Set([0,...aboard().filter(k=>k!==3)])]},[companions.bytes.buffer])
+  task.postMessage({prints:directCabin,glaze,shareShapes:directCabin&&!animalShapes?.bytes,companions,crew:[...new Set([0,...aboard().filter(k=>k!==3)])]},[companions.bytes.buffer])
   const stop=()=>{task.onmessage=null;task.terminate();readyCoats.clear()}
-  if(mobileLite)stop.prepareBerth=()=>{
+  if(directCabin)stop.prepareBerth=()=>{
    const berth=workerMesh(artData.berth)
    task.postMessage({berth},[berth.bytes.buffer])
   }
   // Keep the same canvas rasterizer as the editor. OffscreenCanvas
   // antialiasing can alter the mask and the order of the pigment noise.
   // Transfer one source at a loading break, never during play.
-  if(mobileLite&&typeof ImageData!=='undefined'){
+  if(directCabin&&typeof ImageData!=='undefined'){
    const pending=[]
    for(const side of [-1,1]){
     const style=save.interiors?.[side<0?'starFolio':'portFolio']
@@ -92725,7 +92732,7 @@ function socketSurface(eye,k,r){
 // During phone assembly reuse the cabin's triangle bounds. The renderer
 // still tests actual faces, in order, including ties on shared edges.
 function fittingContact(ray,object){
- if(!mobileLite||!boarding)return ray.intersectObject(object,false)[0]
+ if(!directCabin||!boarding)return ray.intersectObject(object,false)[0]
  if(!object.layers.test(ray.layers))return
  const hits=[]
  cabinCast(object,ray,hits)
@@ -92806,7 +92813,7 @@ function* animalEye(head,s,k,fur,split=false){
   shader.uniforms.tint={value:iris};shader.uniforms.dilation=pupil;shader.uniforms.gaze={value:look}
   Object.assign(shader.uniforms,optics.uniforms)
   // The phone path skips the full cabin lighting hook that supplies the window film.
-  if(mobileLite)shader.uniforms.horizonFilm={value:horizonFilm}
+  if(directCabin)shader.uniforms.horizonFilm={value:horizonFilm}
   const shared=`varying float visibilityLid,lowerGap;
    varying vec2 optical;
    varying vec3 eyePoint,capNormal;
@@ -92821,7 +92828,7 @@ function* animalEye(head,s,k,fur,split=false){
    capNormal=mat3(modelMatrix)*vec3(curve,sqrt(max(.05,1.-dot(curve,curve))));
    eyePoint=(modelMatrix*vec4(position,1.)).xyz;
   `)
-  shader.fragmentShader=shared+(mobileLite?horizonShader:'')+`uniform vec3 tint,collarTint,irisAccent,irisSector,paneCentre,lightRGB[4];
+  shader.fragmentShader=shared+(directCabin?horizonShader:'')+`uniform vec3 tint,collarTint,irisAccent,irisSector,paneCentre,lightRGB[4];
    uniform vec3 irisMarks[10],irisPaint[10];
    ${k===1?'uniform vec4 cutLight[22];':''}
    uniform float collarSize,dilation,paneFlux;
@@ -93161,7 +93168,7 @@ function* animalEye(head,s,k,fur,split=false){
     surfaceInfo.w=.475;
    `)
   }
-  if(mobileLite)mobileCommandShader(shader)
+  if(directCabin)mobileCommandShader(shader)
  }
  const film=part(eye,geo,cornea,0,0,0)
  film.onBeforeRender=function(renderer,scene,camera){
@@ -94201,7 +94208,7 @@ function* animal(root,fur,mark,k,split){
    normal=normalize(normal+vec3(pores*.16,(fract(pores*19.)-.5)*.105,0.)*clarity);
    diffuseColor.rgb*=1.+.42*pores*clarity;`}
   `)
-  if(mobileLite)mobileCommandShader(shader)
+  if(directCabin)mobileCommandShader(shader)
  }
  const nose=part(head,dog?houndNose(shape.nose):shape.nose,noseMat,0,ny,nz)
  if(rabbit)nose.scale.set(1.06,1,.73)
@@ -96996,7 +97003,7 @@ function* roomLayers(split=false){
  for(let l of bulbs)if(!l.isDirectionalLight)l.color.copy(strip.color)
  garden.visible=equipped('green');model.visible=equipped('model')
  vines.visible=equipped('ivy');lamps.visible=equipped('stars');reading.visible=equipped('lantern');throwRug.visible=equipped('ginger')
- applyPet();yield* shelfLayers(split&&mobileLite)
+ applyPet();yield* shelfLayers(split&&directCabin)
  for(let b of bulbs)b.userData.power??=b.intensity
  if(split)yield
  yield* cabinLayers(split)
@@ -97477,7 +97484,7 @@ async function previewCorgi(){
    iris:draft.iris,right:draft.splitEyes?draft.irisRight:null}
   session.lib=lib
   session.pet=lib.makePembroke(T,body,mobileLite?12000:36000,palette)
-  if(mobileLite)session.shadow=lib.corgiContact(T,session.pet)
+  if(directCabin)session.shadow=lib.corgiContact(T,session.pet)
   petModels[1].root.parent.add(session.pet.dog)
   Object.assign(wardrobe[1],{step:0,stride:false,playing:false,heel:false})
   coatDetail='paws';petAngle=-1.01
@@ -107337,7 +107344,7 @@ function mountSpecimen(p,s,i){
  let plate=plates[i]
  if(plate?.stamp!==stamp){
   const t=plate?.t||Object.assign(document.createElement('canvas'),{width:512,height:512}).getContext('2d',{willReadFrequently:true})
-  const pixels=boarding&&mobileLite&&takeCabinPixels('flower/'+stamp)
+  const pixels=boarding&&directCabin&&takeCabinPixels('flower/'+stamp)
   if(pixels)t.putImageData(pixels,0,0)
   else{
    t.clearRect(0,0,512,512)
@@ -108129,7 +108136,7 @@ function makeWayCase(f){
  wayPanel(root,'reveal',f.frame)
  wayPanel(root,'spline',f.foil)
  // Tint and brightness belong to each case. Only the unpainted linen is shared.
- const clothMap=mobileLite?(wayLinen??=wayCloth()):wayCloth()
+ const clothMap=directCabin?(wayLinen??=wayCloth()):wayCloth()
  f.cloth=wayScreen(root,clothMap,0,0,.191,1.112,1.32,.27).material
  f.cloth.bumpMap=cloth.bumpMap;f.cloth.bumpScale=.00145
  const posts=[]
@@ -108165,7 +108172,7 @@ function makeCameo(f){
 function wayInk(m,p){
  const key=JSON.stringify([p.world,p.flower,p.paper])
  if(m.key===key)return
- const c=mobileLite?canvas(512):m.ink
+ const c=directCabin?canvas(512):m.ink
  if(p.flower){
   c.fillStyle=p.paper||'#efdcb9';c.fillRect(0,0,512,512)
   printPressing(c,{bloom:p.flower,foil:'#855329'},256,256,1.55)
@@ -109207,7 +109214,7 @@ function chooseWindowEdition(d,e){
 const galleryMillGeometries=new Map(),galleryTubeGeometries=new Map()
 const galleryShellShapes=new WeakSet()
 function galleryMill(root,material,x,y,z,w,h,d,r,key){
- if(!mobileLite||material===woodPaint||material===wallPaint||key)return mill(root,material,x,y,z,w,h,d,r,key)
+ if(!directCabin||material===woodPaint||material===wallPaint||key)return mill(root,material,x,y,z,w,h,d,r,key)
  const id=[w,h,d,r].join('/')
  let geometry=galleryMillGeometries.get(id)
  if(!geometry){
@@ -109219,7 +109226,7 @@ function galleryMill(root,material,x,y,z,w,h,d,r,key){
  return part(root,geometry,material,x,y,z)
 }
 function galleryTube(root,material,x,y,z,r,h,r2=r){
- if(!mobileLite)return tube(root,material,x,y,z,r,h,r2)
+ if(!directCabin)return tube(root,material,x,y,z,r,h,r2)
  const id=[r,r2,h].join('/')
  let geometry=galleryTubeGeometries.get(id)
  if(!geometry){
@@ -114243,7 +114250,7 @@ const cabinCast=(()=>{
  const offset=V()
  return (o,ray,hits)=>{
   if(o.raycast===mesh.raycast){
-   if(mobileLite&&ray.near===0&&o.geometry.boundingSphere){
+   if(directCabin&&ray.near===0&&o.geometry.boundingSphere){
     sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld)
     offset.subVectors(sphere.center,ray.ray.origin)
     const along=offset.dot(ray.ray.direction)
@@ -128963,7 +128970,7 @@ function animateHome(dt){
   // The phone looks through two aligned openings. A fixed distance
   // hides the far room until the player is already looking into it.
   // Project its hatch onto the command wall, including both reveals.
-  if(mobileLite&&!bay.visible&&z<=foreDoor-1.7&&bay.position.z===aftDoor&&Math.abs(cabinEye.position.x)<3.38){
+  if(directCabin&&!bay.visible&&z<=foreDoor-1.7&&bay.position.z===aftDoor&&Math.abs(cabinEye.position.x)<3.38){
    const t=(foreDoor-z)/(aftDoor-z)
    bay.visible=Math.abs(cabinEye.position.x*(1-t)+bay.position.x*t)<=2.24+1.39*t
   }
@@ -135652,7 +135659,7 @@ function layRug(id,v){
  layCarving(r,v.pileCuts)
  r.tie.color.set(threads[2])
  for(let k=0;k<3;k++)r.uniforms.yarns.value[k].set(threads[k])
- if(mobileLite)mobileRugs.set(m,r.uniforms)
+ if(directCabin)mobileRugs.set(m,r.uniforms)
  if(!r.shader)weavePile(r,m)
  const surface=id==='bedroom:rug'?pathReceiver:r.shader
  if(m.onBeforeCompile!==surface){m.onBeforeCompile=surface;m.needsUpdate=true}
@@ -146622,7 +146629,7 @@ function pressWadding(seat,weight){
  panNormals(g,joins,true)
 }
 function loadPetCushion(k,occupied,rest,phase,jump=null,stretching=false,portrait=false){
- const contactTint=mobileLite||portrait
+ const contactTint=directCabin||portrait
  const seat=sofaSeats[2],g=seat.geometry,m=petModels[k]
  const {position:p,color:c}=g.attributes
  const foam=seat.userData.foam??={base:p.clone(),tint:c.clone(),pressure:0}
@@ -167572,7 +167579,7 @@ function* makeStow(split){
   deskKits.set(id,kit)
   // Retain socket placement and tool metadata. Only the hidden meshes
   // wait until first use. Keep tools with independent callers eager.
-  if(mobileLite&&(benchTools.includes(id)||pocketTools.includes(id)||
+  if(directCabin&&(benchTools.includes(id)||pocketTools.includes(id)||
       ['studio','lab','paint','minerals'].includes(id))){
    deferredDeskKitIds.add(id)
    kit.stowStock=shapes
@@ -189521,7 +189528,7 @@ function silverPrint(variant){
   // The same decorative print is shared by the mirrored frames. Prepare
   // its mobile mip source during boarding, before the first turn, without
   // resampling science images, player photographs or the desktop print.
-  if(mobileLite&&print.image.width>1280){
+  if(directCabin&&print.image.width>1280){
    const src=print.image,w=1280,h=Math.round(src.height*w/src.width)
    const paper=canvas(w,h)
    if(paper){
@@ -192764,7 +192771,7 @@ function tidePrint(pane,s,aspect,width,bedside=false){
  if(!pane.paperRT){
   // Limit this to an uncropped, single bedside print during initial
   // boarding. Photos, connected panels, custom crops and edits stay native.
-  if(bedside&&mobileLite&&boarding&&pane.spec.zoom===100&&!pane.spec.fill&&
+  if(bedside&&directCabin&&boarding&&pane.spec.zoom===100&&!pane.spec.fill&&
      Math.round(width/aspect)===2*Math.round(width*.5/aspect)){
    suitePreview={pane,frame:pane.image.parent,width,aspect,design:s}
    width*=.5
@@ -193972,7 +193979,7 @@ async function decodeFinishes(){
   delete artData.finishes[key]
  }
  const keys=Object.keys(artData.finishes)
- if(mobileLite){
+ if(directCabin){
   // Only one decoded image and scratch canvas are needed at a time.
   for(const key of keys)await load(key)
  }else await Promise.all(keys.map(load))
@@ -197811,7 +197818,7 @@ function finishCabin(){
 }
 function* cabinLayers(split=false){
  dressShelf()
- if(split&&mobileLite)yield
+ if(split&&directCabin)yield
  if(typeof cabinProbe!=='undefined'&&cabinProbe)cabinProbe.dirty=true
  const d=refitDefaults()
  syncPostTrack(d.ledge)
@@ -197819,7 +197826,7 @@ function* cabinLayers(split=false){
  if(stepUnit)syncStep()
  if(typeof alcove!=='undefined'&&alcove){drawCurtains(0);lightPaper()}
  if(typeof meridian!=='undefined'&&meridian){updateFinder();syncPlates()}
- if(split&&mobileLite)yield
+ if(split&&directCabin)yield
  syncStow(d.drawers,d.grip)
  showStillFlowers(d.deskPosy)
  dressPortCase(d)
@@ -197852,7 +197859,7 @@ function* cabinLayers(split=false){
  for(const [id,s] of fittingsByName){
   if(split&&performance.now()>=until){
    yield
-   until=performance.now()+(mobileLite?14:65)
+   until=performance.now()+(directCabin?14:65)
   }
   const v=coverStyle(d,id)
   if(typeof alcove!=='undefined'&&alcove?.cases?.[id])dressBunkCase(id,v)
@@ -197904,14 +197911,14 @@ function* cabinLayers(split=false){
  if(typeof dressStock==='function')dressStock()
  if(typeof dressGalley==='function')dressGalley(d)
  if(typeof galleyRig!=='undefined'&&galleyRig?.wash)dressWash(d[washID]||{},d)
- if(split&&mobileLite)yield
- if(typeof passage!=="undefined"&&passage)yield* dressPassage(d,split&&mobileLite)
+ if(split&&directCabin)yield
+ if(typeof passage!=="undefined"&&passage)yield* dressPassage(d,split&&directCabin)
  if(split)yield
  if(dayClock){paintDayClock(d.dayClock||{});setClockLamp(d.clockCase?.wash??75);repaintKeys()}
  fitDrop(fittingsByName.get('throw').root,d.throw)
  blanketMark(fittingsByName.get('throw').root.userData.drape.sheet,d.throw,true)
- if(split&&mobileLite)yield
- if(split&&mobileLite&&refit?.view!=='velvet')yield* sofaLayers(true)
+ if(split&&directCabin)yield
+ if(split&&directCabin&&refit?.view!=='velvet')yield* sofaLayers(true)
  else settleBlankets()
  if(typeof dressChecks==='function')dressChecks()
  if(split)yield
@@ -197919,31 +197926,31 @@ function* cabinLayers(split=false){
  dressBedBooks(d)
  if(split)yield
  dyeVoyage(d)
- if(split&&mobileLite)yield
+ if(split&&directCabin)yield
  if(typeof syncCells==='function'){
-  if(split&&mobileLite)yield* cellLayers(true)
+  if(split&&directCabin)yield* cellLayers(true)
   else syncCells()
  }
  fitStation(d)
  finishRidges(d)
  if(split)yield
  finishOsier(d)
- if(split&&mobileLite)yield
+ if(split&&directCabin)yield
  finishSheaf(d)
- if(split&&mobileLite)yield
+ if(split&&directCabin)yield
  finishPad(d.blotter||{})
  mountPapers(d.fieldBoard)
- if(split&&mobileLite)yield
+ if(split&&directCabin)yield
  dressManuals(d.manuals)
  if(typeof syncEntries==='function')syncEntries(d)
  syncWayCases()
  if(split)yield
- yield* windowSetLayers(split&&mobileLite)
+ yield* windowSetLayers(split&&directCabin)
  if(split)yield
  refreshCollection()
  displayPhoto()
  if(typeof syncSuite==='function')syncSuite()
- if(split&&mobileLite)yield
+ if(split&&directCabin)yield
  if(typeof syncNests==='function')syncNests()
  for(const id of deckCloths.keys())layRug(id,d[id]||{})
  setBlades(d.filterBlade)
@@ -201284,7 +201291,7 @@ function cutBox(w,h,d,r){
  return geo
 }
 function mill(g,m,x,y,z,w,h,d,r,key){
- const geo=mobileLite&&boarding&&w>0&&h>0&&d>0?cutMobileBox(w,h,d,r):cutBox(w,h,d,r)
+ const geo=directCabin&&boarding&&w>0&&h>0&&d>0?cutMobileBox(w,h,d,r):cutBox(w,h,d,r)
  const partMesh=part(g,geo,m,x,y,z)
  if(key)partMesh.userData.roomPart=key
  return partMesh
@@ -220023,7 +220030,7 @@ function inkPane(p,data){
  if(code===p.code)return p.share
  p.code=code
  const {ink:retained,mm,body,side,index}=p,prints=data?.prints||[],foil=data?.foil||'#745333'
- const c=mobileLite?canvas(mm*2,212):retained
+ const c=directCabin?canvas(mm*2,212):retained
  c.save();c.scale(2,2)
  c.fillStyle='#fffdf7';c.fillRect(0,0,mm,106)
  // The same etched grain remains fixed in the glass while the ink moves.
@@ -222480,7 +222487,7 @@ function beyondJamb(camera,mirror=false){
   if(command){
    // Opposite hatch projected onto the command doorway, padded at
    // both ends to retain the reveal at the steepest viewing angle.
-   const phone=mobileLite&&!mirror&&z===aftDoor&&p.z<foreDoor-1.25
+   const phone=directCabin&&!mirror&&z===aftDoor&&p.z<foreDoor-1.25
    const t=phone?(passageLip-p.z)/(bayLip-p.z):(foreDoor-p.z)/(z-p.z)
    const span=phone?passageHalf+bayHalf*t:2.24+1.39*t
    if(Math.abs(p.x+(x-p.x)*t)>span){
@@ -222517,7 +222524,7 @@ function passageSight(p){
  // inside it the desktop pass already excludes the wings. The phone
  // keeps oblique sight lines open, so test them against both jambs.
  const command=Math.abs(p.x)<3.38&&p.z<foreDoor
- if(command&&p.z<3.22&&!mobileLite)return
+ if(command&&p.z<3.22&&!directCabin)return
  const exit=command?doorCone(p,0,foreDoor,1,2.06,3):null
  const entry=doorCone(p,0,foreDoor,-1,2.06,3)
  const doors=new Map()
@@ -223018,7 +223025,7 @@ function mobileCommandShader(shader,finish){
 }
 // The touch path has no depth contact pass. Share one small set of
 // heel-to-toe segments across the boards, metal rails and woven runner.
-const deckPaws=mobileLite?{
+const deckPaws=directCabin?{
  deckPets:{value:0},deckLoads:{value:new Float32Array(4)},
  deckBodies:{value:new Float32Array(16)},deckFeet:{value:new Float32Array(128)}
 }:null
@@ -223098,7 +223105,7 @@ function phonePawShade(shader){
  `)
 }
 function syncMobileCommandLight(){
- if(!mobileLite||!portBlind)return
+ if(!directCabin||!portBlind)return
  const night=cabinEvening(),pane=mobileCommandLight.pane.value
  pane.set(1.852,portBlind.halfHeight/1.04,T.MathUtils.clamp(portBlind.transmission??1,0,1),night?1:0)
  mobileCommandLight.ray.value.copy(portBlind.incoming).normalize()
@@ -223330,7 +223337,7 @@ function liteMaterial(m,o){
  low.commandFinish.value.set(rough,m.metalness??0)
  return low
 }
-// Only the mobile cabin eye groups fittings. Gather the actual visible draws,
+// The direct cabin renderer groups fittings. Gather the actual visible draws,
 // after the doorway, layer and frustum checks and before any GPU upload.
 // The source meshes remain in place for interaction, animation and editing.
 function mobileFittings(){
@@ -223704,7 +223711,7 @@ function mobileFittings(){
   trim=outsideStitches(cabinEye,strips)
  },end(){trim=null;strips.length=0;end()}}
 }
-const phoneFittings=mobileLite?mobileFittings():null
+const phoneFittings=directCabin?mobileFittings():null
 function fittingLevelFor(cam,focal,soft,inverse=cam.matrixWorldInverse){
  return function levelFor(g,o,m,group,knownScale,knownDepth){
   const idx=g.index,p=g.attributes.position
@@ -223927,7 +223934,7 @@ function desktopCabinOpaqueBatches(){
  renderer.domElement.addEventListener('webglcontextlost',clear)
  return {begin,hook,end}
 }
-const desktopCabinOpaqueBatch=mobileLite?null:desktopCabinOpaqueBatches()
+const desktopCabinOpaqueBatch=directCabin?null:desktopCabinOpaqueBatches()
 
 function drawFittings(cam,hidden,screened,target=reflected,cutFinish=null){
  if(!deck.matrixWorldAutoUpdate&&cam!==cabinEye&&cam!==reflectionEye)explorer.root.updateMatrixWorld(true)
@@ -223984,8 +223991,8 @@ function drawFittings(cam,hidden,screened,target=reflected,cutFinish=null){
    return direct.call(this,c,s,g,m,o,group)
   }
   if(c===cam&&(!early||!ordinaryFitting(o))&&(hidden?.(o)||screened?.(o)))return
-  if(mobileLite&&c===cabinEye){
-   if(m.defines?.GUARD_HAIR)return
+  if(directCabin&&c===cabinEye){
+   if(mobileLite&&m.defines?.GUARD_HAIR)return
    // Keep every part in its original batch. Dropping hidden members
    // earlier can change the transform precision of a visible neighbour.
    if(cutFinish&&!o.isInstancedMesh&&m.onBeforeCompile!==T.Material.prototype.onBeforeCompile&&cutFinish(o,true))return
@@ -224063,8 +224070,8 @@ function drawFittings(cam,hidden,screened,target=reflected,cutFinish=null){
  if(early)cam.screenedByDoor=early
  renderer.setOpaqueSort(deckDepthOrder)
  const before=deck.onBeforeRender
- if(mobileLite&&cam===cabinEye){
-  renderer.capabilities.cabinPixels=mobileCabinPixelBudget
+ if(directCabin&&cam===cabinEye){
+  renderer.capabilities.cabinPixels=cabinPixelBudget
   if(!boarding&&!cabinTextureResidency?.front)renderer.capabilities.cabinPages=cabinTextureResidency?.pages
   seatedClothLight()
   phoneFittings.begin(focal,levelFor)
@@ -224076,7 +224083,7 @@ function drawFittings(cam,hidden,screened,target=reflected,cutFinish=null){
  // editor, or a camera change retains the full scene query.
  if(cam===cabinEye){
   cam.cabinPickResult=null
-  if(freeView()&&!panel&&!refit&&!draft&&!cursor&&!save.labels&&(!mobileLite||renderer.getRenderTarget()===null)){
+  if(freeView()&&!panel&&!refit&&!draft&&!cursor&&!save.labels&&(!directCabin||renderer.getRenderTarget()===null)){
    cam.updateMatrixWorld()
    reticleScan.setFromCamera({x:0,y:0},cam)
    cabinReticle.objects.length=0
@@ -224094,7 +224101,7 @@ function drawFittings(cam,hidden,screened,target=reflected,cutFinish=null){
    desktopCabinOpaqueBatch.end()
   }
   if(cam===cabinEye)cam.cabinPickCollect=null
-  if(mobileLite&&cam===cabinEye){
+  if(directCabin&&cam===cabinEye){
    cam.fittingPass=null
    renderer.capabilities.cabinPixels=0
    renderer.capabilities.cabinPages=null
@@ -224129,7 +224136,7 @@ function outsideStitches(cam,strips=null){
   if(strips){
    if(!o.cabinStrip||!o.frustumCulled||!o.boundingSphere||o.instanceColor||!ordinaryFitting(o)||
       o.children.length||!o.material.visible||o.material.transparent||o.renderOrder||o.count>224)return false
-  }else if((mobileLite&&o.cabinStrip)||!(o.userData.fibres||o.userData.plugs))return false
+  }else if((directCabin&&o.cabinStrip)||!(o.userData.fibres||o.userData.plugs))return false
   const g=o.geometry,p=g.attributes.position,a=o.instanceMatrix
   if(g.morphAttributes.position||o.morphTexture||o.material.displacementMap)return false
   let state=stitchBlocks.get(o)
@@ -224206,7 +224213,7 @@ function outsideJoinery(cam){
  return (o,finish=false)=>{
   const g=o.geometry,m=o.material
   if(!o.frustumCulled||o.isInstancedMesh||o.isSkinnedMesh||o.isBatchedMesh||o.morphTargetInfluences||
-    (!mobileLite&&g.type!=='BoxGeometry'&&g.type!=='CylinderGeometry')||
+    (!directCabin&&g.type!=='BoxGeometry'&&g.type!=='CylinderGeometry')||
     g.isInstancedBufferGeometry||!g.attributes.position||g.attributes.position.isGLBufferAttribute||
     g.attributes.position.isInterleavedBufferAttribute||g.morphAttributes.position?.length||
     !ordinaryFitting(o)||!(m.isMeshStandardMaterial||m.isMeshBasicMaterial)||
@@ -224216,7 +224223,7 @@ function outsideJoinery(cam){
   // The original grain, stain and normal maps do not move vertices.
   // Do not use a previous pose to cull a moving suit or an edited cut.
   if(m.onBeforeCompile!==T.Material.prototype.onBeforeCompile&&
-    (!finish||!mobileLite||!m.isMeshStandardMaterial||o.fitCloth||p.version!==0||
+    (!finish||!directCabin||!m.isMeshStandardMaterial||o.fitCloth||p.version!==0||
      m.userData.iris||m.transparent||m.defines?.TABBY||m.defines?.RABBIT||m.defines?.RETRIEVER))return false
   let record=fittingExtents.get(g)
   if(!record||record.p!==p||record.version!==p.version){
@@ -224224,7 +224231,7 @@ function outsideJoinery(cam){
    fittingExtents.set(g,record)
   }
   view.multiplyMatrices(clip,o.matrixWorld)
-  if(mobileLite)return beyondCabinPlane(view.elements,record.box)
+  if(directCabin)return beyondCabinPlane(view.elements,record.box)
   test.setFromProjectionMatrix(view)
   return !test.intersectsBox(record.box)
  }
@@ -224242,7 +224249,7 @@ function drawThroughHatch(){
  const backing=lastPane?.userData.silverBack
  if(backing)backing.visible=lastPane.material.uniforms.silver.value.w===1
  try{
-  if(!mobileLite){
+  if(!directCabin){
    reflectPrintRail()
    pane=reflectPicture()
    easels=reflectEasels()
@@ -224434,7 +224441,7 @@ function deckVariants(visit){
 // uniforms before the link completes can stop the entire walk.
 const readyBays=new WeakSet(),bayQueue=[],bayLinks=new Set()
 function queueBayFinishes(){
- if(mobileLite)return
+ if(directCabin)return
  if(!renderer.extensions.has('KHR_parallel_shader_compile'))return
  for(const id of save.rooms){
   const bay=bayModels[id]
@@ -224575,7 +224582,7 @@ async function preparePhonePrograms(firstPaint){
   }
   if(variants.length>=limit)return
   if(o.isMesh&&o.layers.test(cabinEye.layers)&&!o.isBatchedMesh&&
-     o.material.visible&&!o.material.defines?.GUARD_HAIR)add(o)
+     o.material.visible&&(!mobileLite||!o.material.defines?.GUARD_HAIR))add(o)
   for(const child of o.children)visit(child)
  }
  visit(deck)
@@ -224934,7 +224941,7 @@ function walkReflection(pane,q,c,d,reach){
 // lazily on first draw. Collect those once on the way to the window, with
 // a small CPU budget and no extra view or render target.
 let wingPrep
-if(!mobileLite)renderer.domElement.addEventListener('webglcontextlost',()=>{
+if(!directCabin)renderer.domElement.addEventListener('webglcontextlost',()=>{
  // A restored target has no colour or depth, even at the same eye.
  daylightPlate?.reset()
  taskPlate?.reset()
@@ -225169,7 +225176,7 @@ function reflectPort(){
   // head turn does not change that projection. Keep the original
   // short limit for cropped views, edits and translated cameras.
   const fixedPane=fullPort&&d>=3.75&&!refit&&!staging&&!sillRig
-  const settledGlassHold=!mobileLite&&!panel&&!gesture&&travel<1e-8&&
+  const settledGlassHold=!directCabin&&!panel&&!gesture&&travel<1e-8&&
    (alignment>.9999999||fixedPane)&&!silver&&!mirror&&save.rate<=60?2000:840
   if(settled&&glance&&t-lastGlint<settledGlassHold&&
      walkingMirror.eye.position.distanceToSquared(q)<.000025){
@@ -225234,7 +225241,7 @@ function reflectPort(){
  // A fixed eye sees the same reflected room through the entire window
  // at any head angle. Only cache the whole pane when moving subjects
  // are drawn separately. A single-layer capture includes their old pose.
- const wholeAperture=settled&&d>=3.75&&!mobileLite&&!panel&&!refit&&!staging&&!silver&&save.rate<=60
+ const wholeAperture=settled&&d>=3.75&&!directCabin&&!panel&&!refit&&!staging&&!silver&&save.rate<=60
  fullPort=wholeAperture||live&&d>=3.75&&coversPort(pane,c)
  lastGlassTurn=turn
  portLens(cam,q,c,d,side,across,pane,reach)
@@ -234533,7 +234540,7 @@ function sewnStock(encoded,bytes=stockBytes(encoded)){
   k+=24
   const g=new T.BufferGeometry()
   const [w,h]=sewnStockSpans[name]||[.47,.6]
-  if(mobileLite&&count>=128){
+  if(directCabin&&count>=128){
    k=stockFields(g,data,k,count,w,h)
   }else{
    const pos=new Float32Array(3*count),norm=new Float32Array(3*count)
@@ -236783,8 +236790,8 @@ function watchProjection(v){
  return {origin,points}
 }
 function engraveWatch(panel,v){
- const c=mobileLite?canvas(2048,768):panel.c
- const mask=mobileLite?canvas(2048,768):panel.mask
+ const c=directCabin?canvas(2048,768):panel.c
+ const mask=directCabin?canvas(2048,768):panel.mask
  const {origin,points}=watchProjection(v)
  panel.stars=points
  const pin=points.find(o=>o.o.id&&o.o.id===v.pair)
@@ -248548,7 +248555,7 @@ function bindVolume(root){
   return {c,mat}
  }
  const cover=printed(600,800,true),strip=printed(160,768),edge=printed(384,256),braid=printed(64,832)
- if(mobileLite){
+ if(directCabin){
   cover.mat.map.cabinBinding=true
   edge.mat.map.cabinBinding=true
  }
@@ -248729,7 +248736,7 @@ function bindPrint(book,o,style,slot,read,jacket=null){
  paintCuts(book,o,style)
  // Stamp the jacket and cover together before the one resize. Keep the
  // original relief map and use the same drawing coordinates for edits.
- const art=mobileLite?canvas(600,800):cover.c
+ const art=directCabin?canvas(600,800):cover.c
  printBoard(cover.mat,o,style,read,art)
  if(jacket)printDustJacket(book,o,jacket,read,art)
  finishCabinInk(art,cover.c)
@@ -251677,16 +251684,16 @@ function buildCaseBank(){
   const key=node(root,x,0,z)
   const resin=metal(0x375550,.42,.18)
   fit(key,'keyDish',resin)
-  const cell=mobileLite?row:0
+  const cell=directCabin?row:0
   if(!cell){
-   const ink=canvas(192,mobileLite?576:288),legend=cabinPrint(ink)
+   const ink=canvas(192,directCabin?576:288),legend=cabinPrint(ink)
    legend.anisotropy=8
-   if(mobileLite)legend.cabinCellSpan=144
+   if(directCabin)legend.cabinCellSpan=144
    columns[col]={ink,legend}
   }
   const {ink,legend}=columns[col]
   const plate=new T.PlaneGeometry(.0162,.024)
-  if(mobileLite){
+  if(directCabin){
    const uv=plate.attributes.uv
    for(let i=0;i<uv.count;i++)uv.setY(i,(1-cell+uv.getY(i))*.5)
   }
@@ -255356,7 +255363,7 @@ function turningFast(yaw,pitch,active){
 function walkFrame(yaw,pitch){
  const test=panel==='viewTune'?$('.viewTune'):null
  const source=test?.draft||save.cabinView
- if(!source?.adaptive){
+ if(directCabin||!source?.adaptive){
   walkBudget.last=0;walkBudget.turn=false;walkBudget.turnUntil=0
   return
  }
@@ -255387,7 +255394,7 @@ function cabinDisplay(){
  const maximum=clamp(source.walking??85,70,100)
  return {
   angle:free?clamp(source.angle??0,-12,12):0,
-  scale:mobileLite?1:moving?(source.adaptive?Math.min(maximum,budget.scale):maximum)*.01:1,
+  scale:directCabin?1:moving?(source.adaptive?Math.min(maximum,budget.scale):maximum)*.01:1,
   sharpness:clamp(source.sharpness??65,0,100)*.01,
   smooth:clamp(source.smooth??100,0,100)*.01,
   sway:free?clamp(source.sway??100,0,100)*.01:1,
@@ -255413,10 +255420,13 @@ function cabinViewPanel(){
   '</div></fieldset><p id="viewHint" aria-live="polite"></p><div class="viewButtons"><button class="sub" id="restoreView">Reset</button>'+
    button('close','Cancel')+'<button class="primary" id="keepView">Save</button></div>')
  const el=$('.viewTune'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
- // The direct touch renderer only uses the field of view and head movement.
+ // The direct renderer has no separate reflection or edge smoothing pass.
  // Keep the other preferences intact for the full renderer.
- if(mobileLite){
-  for(const option of el.querySelectorAll('#autoScale,.viewDial:has(#view-smooth),.walkFocus,.paneQuality'))option.style.display='none'
+ if(directCabin){
+  for(const option of el.querySelectorAll('#autoScale,.viewDial:has(#view-smooth),.walkFocus,.paneQuality')){
+   if(!mobileLite&&option.querySelector('[data-fur]'))continue
+   option.style.display='none'
+  }
  }
  el.draft=draft
  el.walk=false
@@ -255456,7 +255466,7 @@ function cabinViewPanel(){
   }
   $('#view-sharpness').disabled=!draft.adaptive&&draft.walking===100
   el.motion=el.walk&&!reduced&&draft.sway>0
-  el.samples=!mobileLite&&el.walk&&draft.adaptive?22:0
+  el.samples=!directCabin&&el.walk&&draft.adaptive?22:0
   el.animateStride=el.motion||el.samples>0
   $('#autoScale').setAttribute('aria-pressed',String(!!draft.adaptive))
   const slider=$('#view-walking')
@@ -255465,7 +255475,7 @@ function cabinViewPanel(){
   $('#stillTest').setAttribute('aria-pressed',String(!el.walk))
   $('#walkTest').setAttribute('aria-pressed',String(el.walk))
   const hint=$('#viewHint')
-  if(mobileLite){
+  if(directCabin){
    hint.textContent=reduced?'Reduced motion is on. Head movement stays off.':el.walk?'Previewing head movement while walking.':'Choose Walking to preview head movement.'
    redraw=true
    return
@@ -255511,7 +255521,7 @@ function cabinViewPanel(){
  $('#stillTest').onclick=()=>{el.walk=false;paint()}
  $('#walkTest').onclick=()=>{el.walk=true;paint()}
  $('#restoreView').onclick=()=>{
-  if(mobileLite){draft.angle=viewStock.angle;draft.sway=viewStock.sway}
+  if(directCabin){draft.angle=viewStock.angle;draft.sway=viewStock.sway}
   else{delete draft.adaptive;delete draft.quickTurns;Object.assign(draft,viewStock)}
   el.walk=false;paint()
  }
@@ -256170,7 +256180,7 @@ function* surfaceMapSteps(kind,split=false){
   }else p=finishPixels(kind)
  }
  const c=canvas(p.width,p.height)
- if(kind==='oak'&&mobileLite&&boarding)cabinPixels.set('oakCut',p)
+ if(kind==='oak'&&directCabin&&boarding)cabinPixels.set('oakCut',p)
  c.putImageData(p,0,0)
  const t=texture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4
  return t
@@ -256240,10 +256250,10 @@ function limitSunlight(shadow){
  }
 }
 function lightCabin(){
- if(!mobileLite)keepCabinLights()
+ if(!directCabin)keepCabinLights()
  reservePendant()
  reflectedCabin()
- renderer.shadowMap.enabled=!mobileLite
+ renderer.shadowMap.enabled=!directCabin
  // Interpolate the visibility footprint between shadow-map texels.
  // The wide discrete kernel left a staircase across the seat and coat.
  renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -256254,7 +256264,7 @@ function lightCabin(){
  sh.mapSize.set(1536,1536);sh.normalBias=.0035;sh.bias=-.00008
  Object.assign(sh.camera,{left:-5,right:5,top:5,bottom:-5,near:.2,far:21});sh.camera.updateProjectionMatrix()
  deck.add(roomCover.target)
- if(mobileLite)deck.add(liteFill,liteSun)
+ if(directCabin)deck.add(liteFill,liteSun)
  const skyFill=new T.DirectionalLight(0xc0dcff,.51);skyFill.position.set(1,2,-4);deck.add(skyFill);skyFill.userData.power=skyFill.intensity;bulbs.push(skyFill)
  nightLight.color.set(0xdeecff);nightLight.groundColor.set(0x996e56)
  mountRails()
@@ -256515,7 +256525,7 @@ const contactGLSL=`
 // independently scaled astronomical scene and the HUD outside the contact pass.
 function cabinPass(windowFill,skyFill){
  deskReturn=deskMirror();tableReturn=deskMirror(true);rinseReturn=deskMirror(false,true)
- if(mobileLite)return ()=>{syncMobileCommandLight();syncDeckPaws();renderer.setRenderTarget(null);renderer.clearDepth();drawThroughHatch()}
+ if(directCabin)return ()=>{syncMobileCommandLight();syncDeckPaws();renderer.setRenderTarget(null);renderer.clearDepth();drawThroughHatch()}
  const rt=new T.WebGLRenderTarget(1,1,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthTexture:new T.DepthTexture(1,1),samples:2,count:2})
  rt.texture.generateMipmaps=true
  rt.texture.minFilter=T.LinearMipmapLinearFilter
@@ -258608,7 +258618,7 @@ function patchUniforms(work,v){
 // pending span, in attribute components, across all those poses. The first
 // upload (also after context loss) always sends the full array.
 function clothSpan(a,first,end){
- if(mobileLite&&first<end){
+ if(directCabin&&first<end){
   const start=first*a.itemSize,stop=end*a.itemSize,range=a.updateRanges[0]
   if(range){
    const high=Math.max(stop,range.start+range.count)
@@ -258663,7 +258673,7 @@ function patella(work,thigh,shin){
  // them can also change its neighbours' normals. Derive that span from
  // the actual cut, without assuming the order of its vertices.
  let first=p.count,end=0
- if(mobileLite){
+ if(directCabin){
   const index=g.index.array
   for(let i=0;i<index.length;i+=3){
    const a=index[i],b=index[i+1],c=index[i+2]
@@ -258674,7 +258684,7 @@ function patella(work,thigh,shin){
   }
  }
  let pending=false
- if(mobileLite)mesh.fitCloth=fitKnee
+ if(directCabin)mesh.fitCloth=fitKnee
  return {mesh,flex}
  function flex(defer){
   pending=mesh.visible
@@ -259028,7 +259038,7 @@ function fieldTrousers(work,limbs,chest,lining){
  }
  // The two thigh panels share a seam. Fit the pair before the first
  // visible panel uploads, using the latest pose after any hidden frames.
- if(!mobileLite)return fit
+ if(!directCabin)return fit
  let pending=null
  function fitPair(){
   if(pending===null)return
@@ -259183,7 +259193,7 @@ function trouserRig(work,shin,boot,s){
  let oldEase,pending=false
  // Contact drives the deck shadow even when the cloth is off screen.
  // Only the vertex work can wait for the phone's visibility test.
- if(mobileLite)mesh.fitCloth=fitCalf
+ if(directCabin)mesh.fitCloth=fitCalf
  return defer=>{
   contact()
   pending=mesh.visible
@@ -260588,7 +260598,7 @@ function* makeExplorer(split){
   const trousers=trouserRig(work,shin,boot,s),knee=patella(work,thigh,shin)
   const limb={s,thigh,shin,boot,trousers,knee,upper,arm,hand,fingers,thumb,pad,gussets,seal,panels,bellows,ribs}
   limbs.push(limb)
-  if(mobileLite){
+  if(directCabin){
    // Each seam spans two meshes. Update both before either is uploaded.
    for(const {object} of panels)object.fitCloth=()=>{
     if(limb.sleeveBend){shapeSleeve(limb,limb.sleeveBend);limb.sleeveBend=null}
@@ -260896,7 +260906,7 @@ function poseExplorer(milling=null,dryer=null){
  if(hearthRest)easeHearthChest(e.chest,hearthRest)
  const base=hips.clone()
  const stance=(!job||windowWalk(job)&&job.walking)&&!seat&&!lounge&&!reading&&!fitting&&!operating&&!grooming&&e.settle>0?naturalStance(e,hips,right):null
- const deferCloth=mobileLite&&!seat&&!fitting&&!trying&&!fittingMark&&((!job&&freeView())||job?.kind==='sewingTray')
+ const deferCloth=directCabin&&!seat&&!fitting&&!trying&&!fittingMark&&((!job&&freeView())||job?.kind==='sewingTray')
  for(const l of e.limbs){
   const {s}=l
   const turning=(windowWalk(job)||job?.kind==='seat'&&['sit','readSeat','window'].includes(sitting))&&job.walking
@@ -263559,13 +263569,15 @@ function createMixer(){
  })
  // Slow filtered rustle and short impulses. Keep it separate from the
  // record player so silent music still allows the room sound.
- const fire=gain(master),filter=ac.createBiquadFilter(),crackles=gain(fire,.046)
+ const airPan=ac.createStereoPanner?.(),firePan=ac.createStereoPanner?.()
+ airPan?.connect(master);firePan?.connect(master)
+ const fire=gain(firePan||master),filter=ac.createBiquadFilter(),crackles=gain(fire,.046)
  filter.type='bandpass';filter.frequency.value=491;filter.Q.value=.81
  source.connect(filter);filter.connect(crackles)
- const air=gain(master),duct=ac.createBiquadFilter()
+ const air=gain(airPan||master),duct=ac.createBiquadFilter()
  duct.type='lowpass';duct.frequency.value=427
  source.connect(duct);duct.connect(air)
- return {master,air,radio,discs,meters,drive,rain,motors,winds,staticFilter,fire,wood:buf,nextPop:0}
+ return {master,airPan,firePan,air,radio,discs,meters,drive,rain,motors,winds,staticFilter,fire,wood:buf,nextPop:0}
 }
 function fade(bus,v){bus.gain.setTargetAtTime(v,ac.currentTime,.075)}
 function tone(bus,hz,volume,attack,life,wait=0){
@@ -263604,6 +263616,22 @@ function playPaper(ctx,bus,buffer,forward){
   src.start(start,offset);src.stop(start+duration)
  }
 }
+// Camera right projected onto the source direction. Keep the sound centred
+// close to a fixture and limit pan automation while the player is stationary.
+function cabinSoundDistance(source,node){
+ const eye=cabinEye.position,d=eye.distanceTo(source)
+ if(node&&d<7){
+  const q=cabinEye.quaternion
+  const dot=(source.x-eye.x)*(1-2*(q.y*q.y+q.z*q.z))+
+   2*((source.y-eye.y)*(q.x*q.y+q.z*q.w)+(source.z-eye.z)*(q.x*q.z-q.y*q.w))
+  const pan=.72*dot/Math.max(.7,d)
+  if(Math.abs(pan-(node.lastPan||0))>.02){
+   node.lastPan=pan
+   node.pan.setTargetAtTime(pan,ac.currentTime,.06)
+  }
+ }
+ return d
+}
 function playRecord(dt){
  if(!mixer)return
  const visit=emberVisit()
@@ -263613,12 +263641,12 @@ function playRecord(dt){
  fade(master,enabled&&!document.hidden?1:0)
  const lounge=save.rooms.indexOf('lounge')+1
  const level=hushDraft?.v.speed??life.hushWall?.speed??1
- const distance=inside&&lounge?cabinEye.position.distanceTo(deckPoint(lounge,0,1,.3)):9
+ const distance=inside&&lounge?cabinSoundDistance(deckPoint(lounge,0,1,.3),mixer.airPan):9
  fade(mixer.air,save.sound?[0,.012,.028,.052][level]*(1-T.MathUtils.smoothstep(distance,3,6)):0)
  if(!enabled){if(printingAudio?.receiver)spinRecord(null);return}
  if(typeof hearth!=='undefined'&&hearth){
   const d=kiln?.draft||life.hearth,i=save.rooms.indexOf('lounge')+1
-  const distance=inside&&i?cabinEye.position.distanceTo(deckPoint(i,1.846,.617,2.55)):10
+  const distance=inside&&i?cabinSoundDistance(deckPoint(i,1.846,.617,2.55),mixer.firePan):10
   const gain=d.volume*.01*d.heat*.01*(1-T.MathUtils.smoothstep(distance,2,7))
   fade(mixer.fire,gain)
   if(gain>.001&&now>mixer.nextPop){
@@ -264622,7 +264650,7 @@ let target=byId.get(save.target)||byId.get(699),mode='flight',panel='',active=nu
 // Keep the first view for boarding. After four seconds in flight, retire
 // side-room prints in small groups. Three can upload them from the same
 // canvases on demand. The registry never owns the canvas or its texture.
-const cabinTextureResidency=mobileLite&&typeof WeakRef==='function'?(()=>{
+const cabinTextureResidency=directCabin&&typeof WeakRef==='function'?(()=>{
  const pages=new Set()
  let timer=0
  function cancel(){clearTimeout(timer);timer=0}
@@ -266463,9 +266491,17 @@ function makeApproach(){
 const expedition=window.installExpedition({
  makeApproach,
  T,renderer,field,mobile:mobileLite,tell,saveState:commitField,canLand,lookSpeed:()=>clamp((Number(save.lookSpeed)||100)/100,.5,1.8),
- park(){speed=scan=0;sweep=false;clearTimeout(toastTimer);$('#toast').className='';closePanel()},
+ soundEnabled:()=>!!save.sound,
+ soundIcon:()=>icon(save.sound?'on':'off'),
+ setSound(value){save.sound=value;persist()},
+ soundContext(){
+  ac??=new AudioContext()
+  if(ac.state==='suspended'||ac.state==='interrupted')ac.resume().catch(()=>{})
+  return ac
+ },
+ park(){if(mixer)fade(mixer.master,0);speed=scan=0;sweep=false;clearTimeout(toastTimer);$('#toast').className='';closePanel()},
  dropInputs(){keys.clear();drag=null;stopThumb()},
- depart(){flight();persist()},
+ depart(){flight();persist();if(ac&&save.sound&&!mixer)audioReady()},
  refresh(){redraw=true;last=performance.now()},
  recover(){safeDisplay=true;resize();redraw=true;last=performance.now()}
 })
