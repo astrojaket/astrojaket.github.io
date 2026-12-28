@@ -1,49 +1,92 @@
-// Version 1 saves store Ember Ridge directly in expedition. Each extra
-// deposit has its own record. Cargo travels with the ship between sites.
+// Version 1 saves keep Ember Ridge in the expedition root. Other sites use
+// their own deposit record. Cargo stays separate for each resource.
 window.MarsSites=(()=>{
- const site=(id,name,seed,x,z)=>Object.freeze({id,name,seed,
-  deposit:Object.freeze({id:'mars:'+id+':clay-01',x,z,total:3})})
- const ridge=site('ember-ridge','Ember Ridge',760412,5.2,-5)
- const list=Object.freeze([ridge,site('cinder-vale','Cinder Vale',492817,-5.4,-10.2)])
+ const site=(id,name,body,resource,seed,x,z,prefix='mars')=>Object.freeze({
+  id,name,body,resource,...(seed===undefined?{}:{seed}),
+  deposit:Object.freeze({id:prefix+':'+id+':'+resource+'-01',x,z,total:3})
+ })
+ const ridge=site('ember-ridge','Ember Ridge',499,'clay',760412,5.2,-5)
+ const vale=site('cinder-vale','Cinder Vale',499,'clay',492817,-5.4,-10.2)
+ const mirror=site('mirror-fault','Mirror Fault',502,'ice',502,5.4,-6,'europa')
+ const nightfall=site('nightfall','Nightfall',111955,'carbon',111955,-5.4,-6,'bennu')
+ const list=Object.freeze([ridge,vale])
+ const all=Object.freeze([...list,mirror,nightfall])
+ const byId=new Map(all.map(s=>[s.id,s]))
+ const byBody=new Map()
+ for(const s of all){
+  const group=byBody.get(s.body)||[]
+  group.push(s)
+  byBody.set(s.body,group)
+ }
+ for(const [body,group] of byBody)byBody.set(body,Object.freeze(group))
  const empty=Object.freeze({mined:0,scanned:false})
- const find=id=>list.find(s=>s.id===id)
- const active=f=>find(f.site===undefined?ridge.id:f.site)
- const record=(f,s)=>s===ridge?f:f.deposits?.[s.deposit.id]??empty
+ const find=id=>byId.get(id)
+ const forBody=body=>byBody.get(body)||Object.freeze([])
+ const active=f=>find(f?.site===undefined?'ember-ridge':f.site)
+ const record=(f,s)=>!f||!s?empty:s===ridge?f:f.deposits?.[s.deposit.id]??empty
  function read(f,id){
-  const {mined,scanned}=record(f,find(id))
-  return {mined,scanned}
+  const s=typeof id==='string'?find(id):id
+  if(!s||byId.get(s.id)!==s)return empty
+  const value=record(f,s)
+  return {mined:value.mined,scanned:value.scanned}
  }
  const available=(f,s)=>record(f,s).mined<s.deposit.total
- function preferred(f){
+ function preferred(f,body=499){
+  const choices=forBody(body)
+  if(!choices.length)return undefined
   const here=active(f)
-  return (available(f,here)?here:list.find(s=>available(f,s))||here).id
+  const current=here?.body===body?here:undefined
+  if(current&&available(f,current))return current.id
+  return (choices.find(s=>available(f,s))||current||choices[0]).id
  }
- const exhausted=f=>!list.some(s=>available(f,s))
- const totalMined=f=>list.reduce((total,s)=>total+record(f,s).mined,0)
- const anyScan=f=>list.some(s=>record(f,s).scanned)
- const count=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max
+ const exhausted=(f,body=499)=>!forBody(body).some(s=>available(f,s))
+ const totalMined=(f,body=499)=>forBody(body).reduce((total,s)=>total+record(f,s).mined,0)
+ const anyScan=(f,body=499)=>forBody(body).some(s=>record(f,s).scanned)
+ const count=(n,max=3)=>Number.isInteger(n)&&n>=0&&n<=max
+ const cargo=(f,resource)=>f?.[resource]===undefined?0:f[resource]
+ const resourceMined=(f,resource)=>all.reduce((total,s)=>total+(s.resource===resource?record(f,s).mined:0),0)
  function valid(f){
-  if(!active(f)||!count(f.clay,3)||!count(f.mined,ridge.deposit.total)||typeof f.scanned!=='boolean')return false
-  if(f.deposits!==undefined){
-   if(!f.deposits||typeof f.deposits!=='object'||Array.isArray(f.deposits))return false
-   for(const [key,value] of Object.entries(f.deposits)){
-    const s=list.find(item=>item.deposit.id===key)
-    if(!s||s===ridge||!value||typeof value!=='object'||Array.isArray(value)||
-       !count(value.mined,s.deposit.total)||typeof value.scanned!=='boolean'||
-       (value.mined>0&&!value.scanned))return false
+  try{
+   if(!f||typeof f!=='object'||Array.isArray(f)||!active(f)||
+      !count(f.clay)||!count(f.mined,ridge.deposit.total)||typeof f.scanned!=='boolean')return false
+   for(const resource of ['ice','carbon']){
+    const amount=cargo(f,resource)
+    if(!count(amount)||amount>resourceMined(f,resource))return false
    }
+   if(f.clay>resourceMined(f,'clay'))return false
+   if(f.deposits!==undefined){
+    if(!f.deposits||typeof f.deposits!=='object'||Array.isArray(f.deposits))return false
+    for(const [key,value] of Object.entries(f.deposits)){
+     const s=all.find(item=>item.deposit.id===key)
+     if(!s||s===ridge||!value||typeof value!=='object'||Array.isArray(value)||
+        !count(value.mined,s.deposit.total)||typeof value.scanned!=='boolean'||
+        (value.mined>0&&!value.scanned))return false
+    }
+   }
+   return true
+  }catch{
+   return false
   }
-  return f.clay<=totalMined(f)
  }
- // Copy changed records so a failed write can restore the original object.
+ // Return a new patch and new deposit map. A failed save can then restore the
+ // original top-level field without changing any nested record.
  function patch(f,s,change){
-  if(s===ridge||!('mined' in change||'scanned' in change))return change
+  if(typeof s==='string')s=find(s)
+  if(!s||byId.get(s.id)!==s||!change||typeof change!=='object'||Array.isArray(change))return change
+  const next={...change}
+  if(s.resource!=='clay'&&Object.hasOwn(next,'clay')){
+   next[s.resource]=next.clay
+   delete next.clay
+  }
+  if(s===ridge)return next
+  if(!Object.hasOwn(next,'mined')&&!Object.hasOwn(next,'scanned'))return next
   const old=record(f,s)
-  const {mined=old.mined,scanned=old.scanned,...rest}=change
-  return {...rest,deposits:{...f.deposits,[s.deposit.id]:{...old,mined,scanned}}}
+  const {mined=old.mined,scanned=old.scanned,...rest}=next
+  return {...rest,deposits:{...(f?.deposits||{}),[s.deposit.id]:{...old,mined,scanned}}}
  }
- return Object.freeze({list,find,active,preferred,read,exhausted,totalMined,anyScan,valid,patch})
+ return Object.freeze({list,all,find,forBody,active,preferred,read,exhausted,totalMined,anyScan,valid,patch})
 })()
+
 
 // Coordinates local scenes with Aster's orbital simulation. The orbital pose
 // stays parked while the surface uses metres relative to the lander.
@@ -100,6 +143,11 @@ window.installExpedition = function installExpedition(api) {
   depart()
   // The focused flight button already shows the first planter action.
   // Announce the cargo without drawing a second label over that button.
+  const site=window.MarsSites.active(field)
+  if(!abort&&site.body!==499){
+   const ice=site.resource==='ice'
+   return tell(field[site.resource]?(ice?'Ice aboard · Open Cabin to make an ice light':'Carbon aboard · Open Cabin to make a charcoal stool'):'Back in orbit')
+  }
   const message=abort?'Descent cancelled · Back in orbit':field.clay?'Clay aboard · Open Cabin to make a planter':'Back in Mars orbit'
   if(!abort&&field.starter&&field.clay){
    const status=document.getElementById('toast')
@@ -128,9 +176,9 @@ window.installExpedition = function installExpedition(api) {
   }
  }
  function land(id=window.MarsSites.preferred(field)){
-  if(scene||paused||!api.canLand())return
+  if(scene||paused)return
   const site=window.MarsSites.find(id)
-  if(!site)return tell('Choose a landing site.')
+  if(!site||!api.canLand(site.body))return tell('Choose a landing site.')
   if(saveState({site:site.id,phase:'descent',x:0,z:0,yaw:Math.atan2(site.deposit.x,-site.deposit.z)}))enter('mars')
  }
  // Diagnostics use fixed state buckets and a rolling interval window.

@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "e59cb14753c46319a800efeed2316aa4f7ae17b8538c666bc8dbfec0887cfc5d",
+    "title": "Ice on Europa, carbon on Bennu",
+    "note": "Land on fractured ice at Mirror Fault or explore the boulders at Nightfall. Bring one sample back to make a Europa ice light or a Bennu charcoal stool. Each deposit has three samples. Your previous surveys, credits and cabin designs carry over.",
+    "tip": "Open the Star chart and choose Europa or Bennu. Cruise to the destination and scan it. Select Plan landing. On the surface, scan the deposit and hold Drill. Walk to the ship and board. Open Cabin and choose Rooms + to use your sample.",
+    "alt": "An astronaut drills into an ice deposit at Mirror Fault on Europa. The display shows drill progress and the distance back to the ship.",
+    "date": "2026-12-28",
+    "build": "e59cb14753c4",
+    "number": 412,
+    "mb": 15.7,
+    "image": "e59cb14753c4.jpg"
+  },
+  {
     "sha256": "2b15e0b07880e19ce32589a9e9e405a2a7c1475d011ddb9ed7aa8877703c9aa4",
     "title": "First steps on Mars",
     "note": "Land on Mars, scan a rocky outcrop and drill for clay. Bring it back to the Command cabin to make a planter. Track your next quest and earn separate levels for exploration and cabin building. You can also take the new corgi for a walk before you choose a companion.",

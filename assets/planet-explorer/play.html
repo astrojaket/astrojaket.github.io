@@ -83302,8 +83302,8 @@ boot.payload={branchTips,vectors,hyg,coast,motion,dataset,hygData,gaiaData,artDa
 })();
 document.getElementById('launch').stage('Preparing flight controls',83)
 </script>
-<script src="mars.js?v=dd367b7276d4"></script>
-<script src="expedition.js?v=a08af23d9721"></script>
+<script src="mars.js?v=509c18261047"></script>
+<script src="expedition.js?v=278ab230e470"></script>
 <script>
 (()=>{
 'use strict';
@@ -106507,7 +106507,7 @@ function roomMenu(){
  button('dressDoor','Dress entrance','sub')+'</div>':''
  const travel='<div class="journey" role="group" aria-label="Travel mode">'+button('journey','Quick visit','sub','data-mode="quick"')+button('journey','Walk','sub','data-mode="walk"')+'</div>'
  const arrive=button('editBearing',icon('focus')+'Set arrival<small>'+esc(bearingTitle(save.bearing))+'</small>','bearingLink')
- card('Rooms aboard Aster',cabinJourneyNote()+travel+built+arrive+button('wayOpen','Crossway display cases','sub')+welcome+(choices?'<p>'+(price?'Add a room for '+price+' CR':'First room free · choose a wing room')+'. Preview it before building.</p>'+choices:'<p>All 15 rooms open off the crossway.</p>'),'rooms')
+ card('Rooms aboard Aster',fieldCraftCatalogue()+cabinJourneyNote()+travel+built+arrive+button('wayOpen','Crossway display cases','sub')+welcome+(choices?'<p>'+(price?'Add a room for '+price+' CR':'First room free · choose a wing room')+'. Preview it before building.</p>'+choices:'<p>All 15 rooms open off the crossway.</p>'),'rooms')
  travelMode(!!save.walkRooms)
 }
 // The editor lives only on the preview card. A cancelled preview is
@@ -125788,7 +125788,7 @@ function walkFurniture(items,focus,cost,resume){
  if(spot&&spot.room===room&&spot.x===x&&spot.z===z&&walkable(spot.p.x,spot.p.z))returnTo(spot)
  displayFinishWalk(walkPreview)
 }
-function furnishInspector(o,price,commit,back,useClay=false){
+function furnishInspector(o,price,commit,back,useClay=false,sample=null){
  const trial={enabled:false,at:knitEnd,playing:false}
  function rememberTrial(){
   if(!draft.napTrial)return
@@ -126233,7 +126233,7 @@ function furnishInspector(o,price,commit,back,useClay=false){
   card(esc(pieceName(o))+views,'<div class="refitNav">'+(bench?cmd('cuttings','Pots')+cmd('irrigate','Water')+cmd('inlay','Inlay'):'')+(display?cmd('display',display.label):'')+(arcade?cmd('keycaps','Keys'):'')+(planter?cmd('stems','Stems')+cmd('blend','Blend')+cmd('pot','Pot'):'')+(pouf?cmd('stitches','Knit')+cmd('sew','Sew')+cmd('badge','Tag')+cmd('nap','Nap'):'')+(tea?cmd('service','Tabletop')+cmd('mat','Linen')+cmd('shelf','Shelf'):'')+cmd('finish','Finish')+(rest?cmd('tuft','Tufting')+cmd('backrest','Back')+(hasBookArm(o)?cmd('stowBook','Tray'):''):'')+cmd('move','Move')+(o.reader?cmd('outlook','Outlook'):'')+(bench||draft.stoolView||draft.potView||draft.relicView?cmd('workLamp','Light'):'')+(o.vessel?cmd('stand','Stand'):'')+(light?cmd('light','Light'):'')+(moon?cmd('dial','Dial'):'')+(light?.pull?cmd('pleat','Shade') +cmd('pull','Pull')+cmd('lathe','Stand'):'')+'</div>'+
    '<div class="refitBody">'+content()+'</div><div class="pieceWalk"><small id="pieceHint" role="status"></small>'+(page==='outlook'?cmd('readNow',price?'Confirm &amp; sit · '+price+' CR':'Confirm &amp; sit'):cmd('walkPreview','Room view')+(page==='move'?cmd('nearby','Fit nearby'):''))+'</div>'+
    '<div class="refitFoot">'+cmd('plan','Plan')+cmd('undo','Undo')+cmd('redo','Redo')+
-   '<button id="pieceSave" class="primary">Confirm'+(useClay?' · 1 clay':'')+(bench&&!life.furniture.some(p=>p.id===o.id)?' · 1 dye':'')+(price?' · '+price+' CR':'')+'</button></div>','bespoke piece')
+   '<button id="pieceSave" class="primary">Confirm'+(sample?' · 1 '+sample.resource:useClay?' · 1 clay':'')+(bench&&!life.furniture.some(p=>p.id===o.id)?' · 1 dye':'')+(price?' · '+price+' CR':'')+'</button></div>','bespoke piece')
   if(page==='pierce')pierce.wire()
   $('[data-piece='+(page==='pierce'?'pleat':page)+']').setAttribute('aria-pressed','true')
   if((pouf||rest)&&page!=='move'&&page!=='outlook'&&page!=='backrest'&&page!=='stowBook'&&page!=='badge')$('[data-piece='+(overhead?'inspectTop':'inspectSide')+']').setAttribute('aria-pressed','true')
@@ -129135,12 +129135,49 @@ function* refreshDecorSteps(split){
  if(split)yield
  syncRewardLandingCue()
 }
+// Use a field sample as an alternative to the catalogue price.
+const sampleRecipes=Object.freeze({
+ europa:Object.freeze({resource:'ice',output:'europa',label:'Europa ice light',tint:0,color:'#335867'}),
+ coal:Object.freeze({resource:'carbon',output:'coal',label:'Bennu charcoal stool',tint:4,color:'#303136'})
+})
+function sampleResourceCount(kind){
+ const recipe=sampleRecipes[kind]
+ if(!recipe)return null
+ const count=field[recipe.resource]
+ return Number.isInteger(count)&&count>=0&&count<=3?count:null
+}
+function sampleCraftAvailable(kind){
+ return !!sampleRecipes[kind]&&(sampleResourceCount(kind)||0)>0
+}
+function sampleCraftLabel(kind){
+ const recipe=sampleRecipes[kind]
+ if(!recipe)return 'Unknown field craft'
+ const count=sampleResourceCount(kind)
+ return recipe.label+' · 1 '+recipe.resource+' · '+(count===null?'cargo unavailable':count+' aboard')
+}
+function fieldCraftCatalogue(){
+ const available=Object.keys(sampleRecipes).filter(sampleCraftAvailable)
+ if(!available.length)return ''
+ return '<h3>Field samples</h3><p>Choose a sample to fit the matching piece. One sample is spent when you place it.</p>'+
+  row(...available.map(kind=>button('craftSample',sampleCraftLabel(kind),'sub','data-kind="'+kind+'"')))
+}
+function craftSample(kind){
+ const recipe=sampleRecipes[kind]
+ if(!recipe)return tell('Unknown field craft.')
+ if(draft||boarding||mode!=='cabin')return tell('Finish the current cabin action first.')
+ const amount=sampleResourceCount(kind)
+ if(amount===null)return tell('No valid '+recipe.resource+' cargo is available.')
+ if(!amount)return tell('Bring 1 '+recipe.resource+' back to the cabin.')
+ const o={id:life.next,kind:recipe.output,tint:recipe.tint,color:recipe.color,room:bayAt(cabinEye.position.z),angle:1}
+ return planner(o,false,false,kind)
+}
 function arrange(){
  if(!cloth)return cabinShortcut(()=>arrange(...arguments))
  if(mode!=='cabin')enterCabin()
  const items=life.furniture.map(o=>tap(esc(pieceName(o))+' · '+(o.room<0?'Stored':roomName(o.room)),()=>planner({...structuredClone(o),room:o.room<0?bayAt(cabinEye.position.z):o.room})))
  page('Home catalogue',row(tap('Arrange together',openRoomPair),tap('Sofa table',sofaTableVisit),...(readingSets().length?[tap('Move reading corner',()=>moveReadingSet())]:[]),tap('Folding rule',openRule),...(save.rooms.includes('bedroom')?[tap('Keepsake shelf',()=>openApp('memoryRail')),tap('Linen cabinet',placePress)]:[]),tap('Workshop',()=>backHome('custom')),tap('Hand loom',loom),tap('Textile locker',()=>{closePanel();lowerTextiles()}),tap('Keepsakes',()=>backHome('collection')),tap('Rooms +',()=>backHome('rooms')),tap('Prints',studio),...(save.rooms.includes('workshop')?[tap('Pottery studio',potteryShelf)]:[]))+
- (items.length?'<h3>Move or store</h3>'+row(...items):'')+'<h3>Make & place</h3>'+cabinDisclosure('Furniture',save.finds.length>0,'<small>Surveys unlock new designs here and matching palettes under Finishes.</small>'+grid(Object.entries(designs).filter(([kind])=>kind!=='stoneware'&&kind!=='linenPress').map(([kind,[name,cost,limit]],i)=>{
+ (items.length?'<h3>Move or store</h3>'+row(...items):'')+fieldCraftCatalogue()+
+  '<h3>Make & place</h3>'+cabinDisclosure('Furniture',save.finds.length>0,'<small>Surveys unlock new designs here and matching palettes under Finishes.</small>'+grid(Object.entries(designs).filter(([kind])=>kind!=='stoneware'&&kind!=='linenPress').map(([kind,[name,cost,limit]],i)=>{
   if(kind==='trolley')return tile(name,'35 CR · Tea service',()=>newTrolley(),'cabin',i)
   if(kind==='potBench')return tile(name,'Build · 1 dye',()=>planner(freshBench(bayAt(cabinEye.position.z)),true),'cabin',i)
   const need=unlockText(limit)
@@ -129166,10 +129203,14 @@ function clearDraft(){
  draft=null;refreshDecor()
  if(reset)lighting()
 }
-function acquireFurniture(o,price,useClay=false){
+function acquireFurniture(o,price,useClay=false,sampleKind=null){
+ if(sampleKind&&!sampleCraftAvailable(sampleKind))return false
  life.next++;life.furniture.push(o);save.credits-=price
  const reward=field.starter&&o.kind==='mars'
- if((reward||useClay)&&!commitField({clay:field.clay-Number(useClay),...(reward?{planted:true,starter:false}:{})})){
+ const sample=sampleKind&&sampleRecipes[sampleKind]
+ const resource=sample?.resource||(useClay?'clay':null)
+ const patch={...(resource?{[resource]:field[resource]-1}:{}),...(reward?{planted:true,starter:false}:{})}
+ if((reward||useClay||sample)&&!commitField(patch)){
   life.furniture.pop();life.next--;save.credits+=price
   $('#credits').textContent=num(save.credits)
   return false
@@ -129186,13 +129227,13 @@ function acquireFurniture(o,price,useClay=false){
   fittings.set(life.next+key.slice(key.indexOf('-')),g)
  }
 }
-function planner(o,direct=false,useClay=false){
+function planner(o,direct=false,useClay=false,sampleKind=null){
  if(isPress(o))return placePress()
  if(o.kind==='knit'&&reservedPouf()?.id===o.id){
   closePanel();summon()
   return tell('Calling '+companion().name+' down. Edit once the seat is clear.')
  }
- const old=life.furniture.find(q=>q.id===o.id),price=old||useClay?0:designs[o.kind][1]
+ const old=life.furniture.find(q=>q.id===o.id),sample=sampleKind&&sampleRecipes[sampleKind],price=old||useClay||sample?0:designs[o.kind][1]
  if(o.x===undefined){
   if(o.kind==='arcade'&&o.angle==null){
    if(!findPlace(o,pads(o.room),echoStation))findPlace(o)
@@ -129204,6 +129245,7 @@ function planner(o,direct=false,useClay=false){
   if(draft?.o===o&&o.kind==='table'&&teaIssue(o,draft.g.userData.tea))return
   if(!store&&(!validPlace(o)||price>save.credits))return
   if(!old&&(o.id!==life.next||store))return
+  if(sampleKind&&(old||!sample||o.kind!==sample.output||!sampleCraftAvailable(sampleKind)))return
   if(useClay&&(old||o.kind!=='mars'||field.clay<1))return
   if(!store&&sofaOccupied(o))return tell('Paws underfoot. Slide the table away from your companion or call them over before placing it.')
   if(!store&&o.kind==='potBench'&&benchCost(o))return tell(benchCost(o))
@@ -129215,7 +129257,7 @@ function planner(o,direct=false,useClay=false){
   const benchPrize=!store&&o.kind==='potBench'?benchReward(o,!old):''
   if(store)o.room=-1
   if(old)life.furniture[life.furniture.indexOf(old)]={...o}
-  else if(acquireFurniture(o,price,useClay)===false){
+  else if(acquireFurniture(o,price,useClay,sampleKind)===false){
    if(sowBefore){o.sow=sowBefore;life.bowerSeed=seedBefore}
    return
   }
@@ -129247,7 +129289,7 @@ function planner(o,direct=false,useClay=false){
   for(const [id,m] of fittings)if(id.startsWith(o.id+'-'))m.visible=false
   draft={g,before,o,sofa:direct==='sofa'};locate(g,o);g.visible=true
   closePanel()
-  furnishInspector(o,price,commit,()=>{clearDraft();cabinMenu();planner(o,false,useClay)},useClay)
+  furnishInspector(o,price,commit,()=>{clearDraft();cabinMenu();planner(o,false,useClay,sampleKind)},useClay,sample)
   if(useClay&&o.kind==='mars')$('#pieceSave')?.focus({preventScroll:true})
  }
  if(direct)return inspect()
@@ -129258,7 +129300,7 @@ function planner(o,direct=false,useClay=false){
   const p=nearbyFits(o)[0]
   if(!p)return tell('No clear fit here. Try a smaller size or Find space.')
   o.x=p.x;o.z=p.z;paint()
- },'sub','id="planNearby"'),tap('Find space',()=>{findPlace(o);paint()}),o.kind==='arcade'?tap('Set up for play',()=>{if(fitForDuet(o))paint()}):'',tap('Preview in 3D',inspect,'sub','id="inspect"'),tap('Place'+(useClay?' · 1 clay':o.kind==='potBench'&&!old?' · 1 dye':'')+(price?' · '+price+' CR':''),()=>commit(),'primary','id="place"'),old?tap('Store',()=>commit(true)):'',tap('Cancel',arrange)),arrange)
+ },'sub','id="planNearby"'),tap('Find space',()=>{findPlace(o);paint()}),o.kind==='arcade'?tap('Set up for play',()=>{if(fitForDuet(o))paint()}):'',tap('Preview in 3D',inspect,'sub','id="inspect"'),tap('Place'+(sample?' · 1 '+sample.resource:useClay?' · 1 clay':o.kind==='potBench'&&!old?' · 1 dye':'')+(price?' · '+price+' CR':''),()=>commit(),'primary','id="place"'),old?tap('Store',()=>commit(true)):'',tap('Cancel',arrange)),arrange)
  const el=$('#layout'),c=el.getContext('2d'),start=o.room?0:-4.1,end=o.room?6.6:2.8
  const X=z=>25+610*(z-start)/(end-start),Y=x=>160-x*47
  function paint(){
@@ -129302,7 +129344,7 @@ function planner(o,direct=false,useClay=false){
  $('#pieceColour').oninput=e=>{o.color=e.target.value;paint()}
  if($('#pieceSize'))$('#pieceSize').oninput=e=>{o.size=+e.target.value/100;snapMount(o);paint()}
  $('#surface').onchange=e=>{chooseStock(o,+e.target.value);$('#pieceColour').value=o.color||filled(stains[o.tint]);paint()}
- $('#floor').onchange=e=>planner({...o,angle:relocatedAngle(o),room:+e.target.value,x:undefined})
+ $('#floor').onchange=e=>planner({...o,angle:relocatedAngle(o),room:+e.target.value,x:undefined},false,useClay,sampleKind)
  paint()
 }
 function windowSeat(){closePanel();restAt('window')}
@@ -262916,6 +262958,20 @@ function refreshQuestHud(){
  const link=$('#brief').parentElement.parentElement
  link.classList.toggle('expeditionLink',route)
  link.dataset.a=route?'expedition':'missions'
+ const sample=mode==='flight'&&voyage.pin==null&&voyage.trackMars!==true&&surfacePlans[target.id]
+ if(sample){
+  const site=window.MarsSites.forBody(target.id)[0],count=field[site.resource]||0
+  const label=travel?'In transit':!inRange()?'Cruise to '+sample.name:!found(target)?'Survey from orbit':
+   count?'Cabin → Rooms +':window.MarsSites.exhausted(field,target.id)?'Revisit '+site.name:'Land at '+site.name
+  const title=sample.name+' · '+sample.recipe
+  link.classList.add('expeditionLink')
+  link.dataset.a=count&&!travel?'cabin':'samplePlan'
+  link.dataset.id=String(target.id)
+  if($('#questTitle').textContent!==title)$('#questTitle').textContent=title
+  if($('#brief').textContent!==label)$('#brief').textContent=label
+  return
+ }
+ delete link.dataset.id
  const [title,hint]=questSummary(job)
  const brief=route?(field.clay&&field.starter||!mars?expeditionLabel():travel?'In transit':target.id!==499||!inRange()?'Mars flight plan':hint):hint
  const set=(node,text)=>{if(node&&node.textContent!==text)node.textContent=text}
@@ -263019,7 +263075,7 @@ function chapters(){
 function surveyRate(){return (fittedTech("sensor")?1.08:.54)*(careerLevel(0)>=5?1.25:careerLevel(0)>=2?1.15:1)}
 function careerStats(){
  const count=list=>new Set(list).size
- const exploration=10*count(save.finds)+5*count(save.solved)+15*Object.keys(voyage.papers).length+5*Number(save.expedition.scanned)
+ const exploration=10*count(save.finds)+5*count(save.solved)+15*Object.keys(voyage.papers).length+5*(Number(save.expedition.scanned)+Number(window.MarsSites.anyScan(save.expedition,502))+Number(window.MarsSites.anyScan(save.expedition,111955)))
  const claimed=i=>count(voyage.claims.filter(id=>treeIndex(id)===i))*10
  const cabin=claimed(1)+10*count(life.furniture.map(o=>o.kind))+10*count(life.jobs)+20*count(save.rooms)+5*count(save.owned)
  return [exploration+claimed(0),cabin].map(xp=>{
@@ -264882,15 +264938,15 @@ function facts(o){
 }
 function record(o,t='Discovery atlas'){
  active=o
- const land=o.id===499&&canLand()
- const guide=land&&marsPinned()&&!field.clay&&!window.MarsSites.exhausted(field)
+ const land=canLand(o.id)
+ const guide=land&&o.id===499&&marsPinned()&&!field.clay&&!window.MarsSites.exhausted(field)
  const plan=guide?'<div class="landingPlan"><div class="objective">'+icon('seedling')+'<span><strong>Mars planter</strong>Collect 1 clay on Mars</span></div>'+
   button('expedition','Plan landing'+icon('chev'),'primary','aria-label="Plan landing on Mars to collect 1 clay"')+'</div>':''
  const choices=[button('yes',o.yes),button('no',o.no)]
  if(Math.random()<.5)choices.reverse()
  openPanel('record',esc(o.name),t,'<div class="type">'+esc(o.kind)+' · '+originOf(o)+'</div>'+plan+facts(o)+modeledReadout(o)+'<p>'+o.lesson+'</p>'+
  (solved(o)?'<p class="reward">'+iconWrap('check')+' Quiz complete · 60 CR earned</p>':'<div class="quiz"><div class="tiny">Quiz bonus · 60 CR</div><h3>'+o.question+'</h3><div class="row">'+choices.join('')+'</div><div id="feedback" role="status"></div></div>')+
- row(land&&!guide?button('expedition','Choose landing site','primary'):'',button('research',voyage.papers[o.id]?'Read paper':'Research · '+paperFee()+' CR',land?'sub':'primary','data-id="'+o.id+'"'),found(o)&&(o.id===299||o.star&&o.kind.startsWith('D'))?button('relic',o.id===299?'Design cloud screen':'Design remnant crystal','sub','data-id="'+o.id+'"'):'',found(o)?button('printFind','Frame print','sub','data-id="'+o.id+'"'):'',found(o)?button('miniature','Display in cabin','sub','data-id="'+o.id+'"'):'',canMine(o)?button('extract','Extract water','sub','data-id="'+o.id+'"'):'',o.exo||o.planets?button('system','System','sub','data-id="'+o.id+'"'):'',button('missions','Quests'))+
+ row(land&&!guide?o.id===499?button('expedition','Choose landing site','primary'):button('samplePlan','Plan landing on '+esc(o.name),'primary','data-id="'+o.id+'"'):'',button('research',voyage.papers[o.id]?'Read paper':'Research · '+paperFee()+' CR',land?'sub':'primary','data-id="'+o.id+'"'),found(o)&&(o.id===299||o.star&&o.kind.startsWith('D'))?button('relic',o.id===299?'Design cloud screen':'Design remnant crystal','sub','data-id="'+o.id+'"'):'',found(o)?button('printFind','Frame print','sub','data-id="'+o.id+'"'):'',found(o)?button('miniature','Display in cabin','sub','data-id="'+o.id+'"'):'',canMine(o)?button('extract','Extract water','sub','data-id="'+o.id+'"'):'',o.exo||o.planets?button('system','System','sub','data-id="'+o.id+'"'):'',button('missions','Quests'))+
  starHomeButton(o)+orbitReadout(o)+(motion[o.id]?'':button('flyAgain','Cruise to '+esc(o.name),'sub','data-id="'+o.id+'"')));modelState();if($('#state'))refreshState()
 }
 function iconWrap(n){return '<i>'+icon(n)+'</i>'}
@@ -264900,7 +264956,7 @@ function line(o,a,detail){
 let selected,local=false,marks=[],limit=70
 function chart(){
  selected=known(target)?target:byId.get(10);local=!!selected.label;limit=70
- openPanel('chart','Star chart','Navigation · '+when(save.t).slice(0,10),'<div class="chartgrid"><div class="catalog"><div class="row tabs">'+button('solar','Solar System','sub')+button('stars','Stars · 25 pc','sub')+'</div>'+row(button('zones','Survey zones'),button('systems','Exoplanets'))+'<input id="query"  type="search" aria-label="Find destination" placeholder="Search all destinations…" autocomplete="off"><div class="scroll" id="results"></div></div><div class="plot"><canvas id="map"></canvas><div id="route"></div></div></div>')
+ openPanel('chart','Star chart','Navigation · '+when(save.t).slice(0,10),'<div class="chartgrid"><div class="catalog"><div class="row tabs">'+button('solar','Solar System','sub')+button('stars','Stars · 25 pc','sub')+'</div>'+row(button('zones','Survey zones'),button('systems','Exoplanets'))+row(button('expedition','Mars'),button('samplePlan','Europa','sub','data-id="502"'),button('samplePlan','Bennu','sub','data-id="111955"'))+'<input id="query"  type="search" aria-label="Find destination" placeholder="Search all destinations…" autocomplete="off"><div class="scroll" id="results"></div></div><div class="plot"><canvas id="map"></canvas><div id="route"></div></div></div>')
  $('#query').oninput=()=>{limit=70;list()}
  $('#map').onclick=e=>{
    let r=e.currentTarget.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top
@@ -264960,7 +265016,7 @@ function guide(){
  openPanel('help','Flight guide','Aster · Expedition manual',`<div class="scroll guide">
  ${freeView()?'<div class="viewLink">'+button('viewTune','Cabin view','primary')+button('cabinTones','Light &amp; colour')+'<small>Adjust motion, detail and the day and evening views.</small></div>':''}
  <h3>Your expedition</h3><p>Open Quests (J) to track your next action or claim a reward. Open the quest map (T) to choose Exploration or Cabin building. Each path has its own levels and upgrades. Select More activities for the Shipyard, Supplies and field contracts. Supplies shows the crew’s needs. Each trip and active play use water and energy. Cook for the crew and extract water from surveyed asteroids and comets. Use Cabin → Computer → Radio for music and flight audio levels.</p>
- <h3>Earn your first fitting</h3><p>Press F to scan within six target radii. Each new survey pays 120 CR. Use the evidence to answer a question for another 60 CR. Research opens a visual question. Look for features such as cloud bands or repeating dips in starlight. Publish once per object for 150–200 CR. Revisit the Atlas at any time. Every new discovery brings a miniature for your shelf and a seed. Play patterns with your companions to earn more seeds, grow flowers for credits and decorate your cabin.</p>
+ <h3>Land and collect samples</h3><p>Open the star chart. Choose Mars for clay, Europa for ice or Bennu for carbon. Cruise to the destination. Scan it from orbit, then open its landing plan. Land, scan a deposit and hold the drill. Walk back to your ship and board. Open Cabin, then Rooms + to use ice or carbon.</p><h3>Earn your first fitting</h3><p>Press F to scan within six target radii. Each new survey pays 120 CR. Use the evidence to answer a question for another 60 CR. Research opens a visual question. Look for features such as cloud bands or repeating dips in starlight. Publish once per object for 150–200 CR. Revisit the Atlas at any time. Every new discovery brings a miniature for your shelf and a seed. Play patterns with your companions to earn more seeds, grow flowers for credits and decorate your cabin.</p>
  <h3>Fly the ship</h3><p>Hold W or S to accelerate forward or reverse. Release to coast. Hold Shift with thrust to boost. Space brakes. Q/E roll and Z/X strafe. Pilot (R) controls damping, centring and a cinematic orbit around a nearby target. Steering cancels the orbit. Drag to point the nose, or use A/D and ↑/↓. C centres your target. The radar shows directions to Solar System bodies and your target. The centre is straight ahead, the rim is behind you.</p>
  <p>Open the star chart with M. Lock a destination for manual flight or engage cruise to cross large distances. F starts or interrupts cruise. The cruise drive, rapid brakes and omnidirectional scanner are fictional. Menus pause piloting while the simulation clock runs. Use Signals to track unknown objects and Survey zones to find more. Align, intercept and identify them to add their live coordinates to the Atlas. Use Esc to return.</p>
  <h3>Make the cabin yours</h3><p>Open Cabin → Decorate. Tap a surface or select it from the list. Use the crosshair to see it up close. Set the colour, turn the grain, adjust the sheen or drag items along their mounts. Save design keeps your edits. Escape discards the preview. Choose Furniture to make and position individual pieces. In Preview in 3D, use Move to drag a piece around its mount, switch rooms or nudge it with the arrow keys. Try your own cloth on a shade and adjust the bulb under Light. Click a placed furnishing to edit it. Tables and arcade cabinets keep their usual actions. Confirm saves, and Escape cancels. Use Outfitter to buy fittings and colour sets.</p>
@@ -264979,6 +265035,9 @@ function dispatch(a,el){
  if(a==='startDeckWalk')return startDeckWalk()
  if(a==='holdDog'||a==='endWalk'||a==='findDog'||a==='recallDog')return controlDeckWalk(a)
  if(expedition.active||expedition.paused)return
+ if(a==='samplePlan')return samplePlan(Number(el.dataset.id))
+ if(a==='flySample'&&mode==='flight'&&!travel&&!scan&&surfacePlans[Number(el.dataset.id)])return cruise(byId.get(Number(el.dataset.id)))
+ if(a==='surveySample'&&target.id===Number(el.dataset.id)&&surfacePlans[target.id]&&inRange()){closePanel();return action()}
  if(a==='expedition')return marsRoute()
  if(a==='flyMars'&&!travel)return cruise(byId.get(499))
  if(a==='surveyMars'&&target.id===499){closePanel();return action()}
@@ -265117,6 +265176,7 @@ function dispatch(a,el){
  case 'cruise':
   if(travel)finishTravel(true)
   cruise(selected);break
+ case 'craftSample':craftSample(el?.dataset?.kind);break
  case 'buy':buy();break
  default:if(el)homeAction(a,el)
 
@@ -266244,8 +266304,42 @@ function cabinReward(){
  const fits=validPlace(pot)||findPlace(pot,pads(0,pot).slice().reverse())
  planner(pot,fits,true)
 }
-function canLand(){
- return mode==='flight'&&!travel&&!scan&&!boarding&&target.id===499&&inRange()&&found(target)
+// These are catalogue IDs, including the offset used by our minor-body list.
+// The images illustrate observed geology. The sites and their yields are fictional.
+const surfacePlans=Object.freeze({
+ 502:{image:'europa-pia18413.jpg',credit:'Galileo · NASA/JPL-Caltech/SETI Institute',
+  ref:'https://science.nasa.gov/science-research/reddish-bands-on-europa/',
+  alt:'Galileo colour view of reddish bands across Europa’s ice',
+  feature:'Fractured water ice',note:'Galileo saw reddish bands across the ice. The descent uses this enhanced image at a simulated scale.',
+  recipe:'ice light',name:'Europa',kind:'europa'},
+ 111955:{image:'bennu-boulders.jpg',credit:'OSIRIS-REx · NASA/Goddard/University of Arizona',
+  ref:'https://science.nasa.gov/solar-system/asteroids/101955-bennu/',
+  alt:'Boulders on the southern hemisphere of Bennu photographed by OSIRIS-REx',
+  feature:'Carbon-rich rubble',note:'OSIRIS-REx photographed this boulder field. The game simulates anchored boots for walking in low gravity.',
+  recipe:'charcoal stool',name:'Bennu',kind:'coal'}
+})
+function samplePlan(id){
+ const plan=surfacePlans[id],o=byId.get(id),api=window.MarsSites
+ if(!plan||mode!=='flight'||!o)return
+ if(travel||scan)return tell('Finish the cruise or scan first.')
+ const site=api.forBody(id)[0],sample=site.resource,amount=field[sample]||0
+ const ready=canLand(id),near=target.id===id&&inRange(),state=api.read(field,site.id)
+ const left=site.deposit.total-state.mined
+ const primary=ready?button('descend',(left?'Land at ':'Revisit ')+site.name,'primary','data-site="'+site.id+'"'):
+  button(near?'surveySample':'flySample',(near?'Survey ':'Cruise to ')+plan.name,'primary','data-id="'+id+'"')
+ const hint=amount?'Use Cabin → Rooms +. Spend 1 '+sample+' for a '+plan.recipe+'.':
+  !left?'This deposit is empty. You can still explore the site.':
+  !near?'Cruise to '+plan.name+' and survey it from orbit.':!ready?'Survey '+plan.name+' to unlock the landing site.':
+  (state.scanned?'Approach the marker':'Scan the marked outcrop')+' and drill for 1 '+sample+'.'
+ openPanel('marsRoute',site.name,plan.name+' / Surface expedition',
+  '<figure class="marsStudy"><img src="'+plan.image+'" width="520" height="510" style="object-fit:cover" alt="'+plan.alt+'"><figcaption><a href="'+plan.ref+'" target="_blank" rel="noopener">'+plan.credit+'</a></figcaption></figure>'+
+  '<p>'+plan.note+'</p><div class="type">'+plan.feature+' · Simulated site and samples</div>'+
+  '<p><strong>'+left+' of '+site.deposit.total+' '+sample+' samples left</strong> · '+amount+' aboard · 1 per '+plan.recipe+'</p>'+
+  '<p class="marsRouteHint">'+hint+'</p>'+row(primary,amount?button('cabin','Open Cabin','sub'):'',button('chart','Star chart','sub')))
+}
+
+function canLand(id=499){
+ return mode==='flight'&&!travel&&!scan&&!boarding&&target.id===id&&window.MarsSites.forBody(id).length>0&&inRange()&&found(target)
 }
 function expeditionLabel(){
  if(firstFlightGuide&&target.id===699&&!travel)return 'Mars flight plan'
@@ -266322,7 +266416,7 @@ function marsRoute(){
 // Camera-only transfer. Keep the saved orbit fixed. Use the measured
 // Sun vector and choose a simulated daylight site with the field's sun elevation.
 function makeApproach(){
- const mars=byId.get(499),radial=pos.clone().sub(mars.p)
+ const mars=target,radial=pos.clone().sub(mars.p)
  const altitude=Math.max(.001,radial.length()-mars.r)
  radial.normalize()
  const light=(mars.host?.p||V()).clone().sub(mars.p).normalize()
@@ -266345,7 +266439,7 @@ function makeApproach(){
   }
   // At handover the camera sits 15 m above the lander at 880 m.
   // Keep its optical axis, solar bearing and apparent field continuous.
-  const f=t*t*(3-2*t), eyeKm=altitude*Math.pow(Math.min(1,.895/altitude),f*f)
+  const f=t*t*(3-2*t), eyeKm=altitude*Math.pow(Math.min(1,(mars.id===111955?.211:.895)/altitude),f*f)
   const km=eyeKm-.015*f
   // Once the local sky is fully opaque, there is no visible flight
   // layer. Keep the same trajectory without drawing the two hidden passes.
@@ -266428,7 +266522,7 @@ launchScreen.loaded=true
 requestAnimationFrame(frame)
 // The website links share the same save and download. Only the starting
 // view changes. Let boarding own the loading screen until its first paint.
-if(field.phase!=='orbit'&&canLand()){
+if(field.phase!=='orbit'&&canLand(window.MarsSites.active(field).body)){
  expedition.resume()
  requestAnimationFrame(()=>{
   launchScreen.ready()
