@@ -24,6 +24,7 @@ window.MarsSites=(()=>{
  for(const [body,group] of byBody)byBody.set(body,Object.freeze(group))
  const surfaceByBody=new Map()
  const registeredCatalogues=new WeakSet()
+ const minedHistory=new WeakMap()
  const noSites=Object.freeze([])
  const empty=Object.freeze({mined:0,scanned:false})
  const find=id=>byId.get(id)
@@ -53,6 +54,20 @@ window.MarsSites=(()=>{
  const exhausted=(f,body=499)=>!forBody(body).some(s=>available(f,s))
  const totalMined=(f,body=499)=>forBody(body).reduce((total,s)=>total+record(f,s).mined,0)
  const anyScan=(f,body=499)=>forBody(body).some(s=>record(f,s).scanned)
+ function anyMined(f){
+  if(!f||typeof f!=='object')return false
+  if(Number(f.mined)>0)return true
+  const deposits=f.deposits
+  if(!deposits||typeof deposits!=='object')return false
+  if(minedHistory.has(deposits))return minedHistory.get(deposits)
+  let mined=false
+  for(const key of Object.keys(deposits)){
+   const site=byDepositId.get(key)
+   if(site&&Number(deposits[key]?.mined)>0){mined=true;break}
+  }
+  minedHistory.set(deposits,mined)
+  return mined
+ }
  const count=(n,max=3)=>Number.isInteger(n)&&n>=0&&n<=max
  const cargo=(f,resource)=>f?.[resource]===undefined?0:f[resource]
  function resourceMined(f,resource){
@@ -117,6 +132,7 @@ window.MarsSites=(()=>{
  }
  function valid(f){
   try{
+   if(f?.oxygen!==undefined&&(!Number.isFinite(f.oxygen)||f.oxygen<0||f.oxygen>100))return false
    if(!f||typeof f!=='object'||Array.isArray(f)||!active(f)||
       !count(f.clay)||!count(f.mined,ridge.deposit.total)||typeof f.scanned!=='boolean')return false
    for(const resource of ['ice','carbon']){
@@ -177,7 +193,7 @@ window.MarsSites=(()=>{
   const {mined=old.mined,scanned=old.scanned,...rest}=next
   return {...rest,deposits:{...(f?.deposits||{}),[s.deposit.id]:{...old,mined,scanned}}}
  }
- return Object.freeze({list,all,find,forBody,active,preferred,read,exhausted,totalMined,anyScan,valid,patch,registerSurfaces})
+ return Object.freeze({list,all,find,forBody,active,preferred,read,exhausted,totalMined,anyScan,anyMined,valid,patch,registerSurfaces})
 })()
 
 
@@ -483,6 +499,35 @@ const createSuitSound = (function () {
       envelope.gain.linearRampToValueAtTime(profile.stepGain * impact, now + profile.stepAttack);
       envelope.gain.exponentialRampToValueAtTime(0.00001, now + tail);
 
+      startVoice(source, envelope, nodes, now, tail);
+    }
+
+    // Short filtered noise in the suit headset. Only a committed result
+    // produces the return pulse. Reuse the step buffer and voice limit.
+    function scan(confirmed, pan) {
+      if (!running() || voices.size >= 4) return;
+      var now = Number(context.currentTime) || 0;
+      var tail = confirmed ? 0.19 : 0.13;
+      var source = context.createBufferSource();
+      var filter = context.createBiquadFilter();
+      var envelope = context.createGain();
+      var panner = makePanner(pan, now);
+      source.buffer = noise();
+      filter.type = 'bandpass';
+      setAt(filter.Q, 13, now);
+      setAt(filter.frequency, confirmed ? 2800 : 590, now);
+      filter.frequency.exponentialRampToValueAtTime(confirmed ? 810 : 2200, now + tail * .75);
+      source.connect(filter);
+      filter.connect(envelope);
+      envelope.connect(panner);
+      setAt(envelope.gain, 0.00001, now);
+      envelope.gain.linearRampToValueAtTime(confirmed ? .104 : .082, now + .012);
+      envelope.gain.linearRampToValueAtTime(.062, now + tail * .55);
+      envelope.gain.exponentialRampToValueAtTime(.00001, now + tail);
+      startVoice(source, envelope, [source, filter, envelope, panner], now, tail);
+    }
+
+    function startVoice(source, envelope, nodes, now, tail) {
       var voice = {
         source: source,
         envelope: envelope,
@@ -557,7 +602,7 @@ const createSuitSound = (function () {
       noiseBuffer = null;
     }
 
-    return { step: step, drill: drill, stop: stop, dispose: dispose };
+    return { step: step, drill: drill, scan: scan, stop: stop, dispose: dispose };
   }
 
   return createSuitSound;
@@ -610,6 +655,7 @@ const createSuitSound = (function () {
     if(navigator.userActivation?.isActive)unlock()
    },
    step(side,impact){if(!interrupted&&!document.hidden)engine?.step(side,impact)},
+   scan(confirmed,pan){if(!interrupted&&!document.hidden)engine?.scan(confirmed,pan)},
    drill(load,pan){if(!interrupted&&!document.hidden)engine?.drill(load,pan)},
    interrupt(){interrupted=true;engine?.stop()},
    stop(){engine?.stop()},
@@ -644,15 +690,17 @@ const createSuitSound = (function () {
   if(returnFocus)returnFocus.focus({preventScroll:true})
  }
  function leave(abort){
+  const fitting=api.pendingLens?.()
   if(!saveState({phase:'orbit',x:0,z:0,yaw:0}))return false
   depart()
+  if(fitting)return tell('Scanner fitted · Wider aim · 1.10 s per scan')
   // The focused flight button already shows the first planter action.
   // Announce the cargo without drawing a second label over that button.
   const site=window.MarsSites.active(field)
   if(!abort&&site.body!==499){
    const messages={
     ice:'Ice aboard · Quests → Make ice light',
-    carbon:'Carbon aboard · Quests → Make charcoal stool',
+    carbon:site.body===111955&&api.carbonReady?.()?'Carbon aboard · Quests → Carbon Return':'Carbon aboard · Quests → Make charcoal stool',
     core:'Core aboard · Quests → Sample display'
    }
    const aboard=site.resource==='core'?field.coreSources?.includes(site.body):field[site.resource]
@@ -677,7 +725,7 @@ const createSuitSound = (function () {
    const sites=window.MarsSites,site=sites.active(field),seam=sites.read(field,site.id)
    const checkpoint=patch=>saveState(sites.patch(field,site,patch))
    const suit=surfaceAudio(site.body)
-   scene=window.createMars({suit,T,renderer,host,field,site,seam,saveState:checkpoint,leave,tell,mobile,lookSpeed:api.lookSpeed(),approach:api.makeApproach()})
+   scene=window.createMars({suit,T,renderer,host,field,site,seam,scaleJob:api.scaleJob,steadyScan:api.steadyScan?.(),report:data=>api.report(site,data),saveState:checkpoint,leave,tell,mobile,lookSpeed:api.lookSpeed(),approach:api.makeApproach()})
    const controls=host.querySelector('.px-mars')
    if(controls){controls.focus({preventScroll:true});suit.attach(controls)}
   }catch(error){

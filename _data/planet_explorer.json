@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "0b277e9828717fc5c351bf2a0535be2c844d12e7b13267909887291e5d7fa35c",
+    "title": "Missions from Earth",
+    "note": "Ana Vale needs a sample from Mars or Europa. Recommend a rover or a sealed shelter. Then help Dr Imani Cole choose a planet for a telescope observation, or join Dr Leila Park’s study of Bennu.",
+    "tip": "Open Quests and read Far Shore. After your report, open Carbon Return. Keep your carbon and send data for 60 credits, or give the lab one unit for 150 credits.",
+    "alt": "An astronaut braces a drill beside a carbon deposit at Nightfall on Bennu.",
+    "date": "2026-12-30",
+    "build": "0b277e982871",
+    "number": 415,
+    "mb": 16.1,
+    "image": "0b277e982871.jpg"
+  },
+  {
     "sha256": "771988a18af653ea46218b093f2dc00c1a457bbe014747b076c971a7ddb0baf1",
     "title": "Build your cabin from discoveries",
     "note": "New pilots start with a bare Command cabin. Survey a world to unlock your first free room. Learn recipes with credits, fit a loom in the workshop and bring back rock cores from the Moon and other worlds. Existing cabins keep their furnishings.",

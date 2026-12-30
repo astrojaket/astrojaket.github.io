@@ -373,11 +373,28 @@
     };
   }
 
+  // Approximate gravity in m/s². JPL planetary values and GM / mean radius²
+  // for moons. https://ssd.jpl.nasa.gov/{planets/phys_par.html,sats/phys_par/}
+  // Ceres and Vesta use DE440 GM and catalogue radii. Bennu uses OSIRIS-REx
+  // GM 4.892 m³/s² and volume 6.16e7 m³ (Scheeres et al., PMC7323631).
+  // The local model omits rotation, topography and atmospheric drag.
+  const surfaceGravity = Object.freeze({
+    199:3.70,299:8.87,399:9.80,499:3.71,999:.62,
+    301:1.6242,401:.0057728,402:.0025026,
+    501:1.7963,502:1.3147,503:1.4282,504:1.2358,
+    601:.063729,602:.11345,603:.14611,604:.23199,605:.26408,606:1.3543,608:.22351,
+    701:.24916,702:.24892,703:.36458,704:.35413,705:.077336,801:.7808,901:.28892,
+    10001:62628.90/(469.7*469.7),10004:17288.245/(261.4*261.4),111955:.0000815
+  });
+
   function* assembleMars(options) {
     const T = options.T;
     const renderer = options.renderer;
     const host = options.host;
     const field = options.field;
+    // The first descent HUD uses these limits before terrain assembly yields.
+    const scanSeconds = options.steadyScan ? 1.10 : 1.55;
+    const scanLimit = options.steadyScan ? 0.60 : 0.48;
     const saveState = options.saveState;
     const leave = options.leave;
     const suit = options.suit;
@@ -389,11 +406,30 @@
     const body=requestedSite?.body||499;
     const remote=body!==499, icy=body===502;
     const coreWorld=remote&&requestedSite?.resource==='core';
+    // JPL mean semi-major axes (km). Site coordinates and viewing longitudes
+    // are illustrative. Each local sky is fixed relative to the terrain.
+    const joveSite = {
+      501:[421800,-1.12,.194,.548],
+      502:[671100,.22,.138,.508],
+      503:[1070400,-.79,.134,.538],
+      504:[1882700,-1.21,.133,.492]
+    }[body];
+    let optics = null;
     const validCoreTerrains=['rock','ice','volcanic','earth','venus','titan'];
     const coreTerrain=coreWorld&&validCoreTerrains.includes(requestedSite.terrain)?requestedSite.terrain:'rock';
     const radiusValue=Number(requestedSite?.radius);
     const coreRadiusKm=coreWorld&&Number.isFinite(radiusValue)&&radiusValue>0?Math.min(radiusValue,100000000):2439.7;
     const radiusMetres=Math.max(1,coreRadiusKm*1000);
+    // Other minor bodies have no mass in this catalogue. These two densities
+    // are game assumptions in kg/m³. Identify the estimate in the report.
+    const gravityKnown=Object.hasOwn(surfaceGravity,body);
+    const gravity=gravityKnown ? surfaceGravity[body] :
+      4*Math.PI/3*6.67430e-11*radiusMetres*(coreTerrain==='ice'?1200:2300);
+    // Solve for launch speed to land the large chips in the authored sockets.
+    // On tiny bodies aim them down to limit the local animation to five seconds.
+    const flightScale=Math.min(7.95,Math.sqrt(surfaceGravity[499]/gravity));
+    const breakSeconds=.64*Math.min(1,flightScale);
+    let settleSeconds=breakSeconds;
     const rawSeed=Number(requestedSite?.seed);
     const coreSeed=Number.isSafeInteger(rawSeed)&&rawSeed>0?rawSeed:Math.max(1,Number(body)||1);
     const coreVisualProfiles={
@@ -470,7 +506,11 @@
         <section class="px-mars-card px-mars-pack" aria-live="polite">
           <div class="px-mars-eyebrow">FIELD CARGO</div>
           <strong><span class="px-mars-clay">0</span><small> / 3 <span>${resource.toUpperCase()}</span></small></strong>
-          <span class="px-mars-pack-note">1 ${resource} per ${recipe}</span>
+          <span class="px-mars-pack-note">${icy?'1 ice → light or 2 L water':'1 '+resource+' per '+recipe}</span>
+          <button class="px-field-open" type="button" aria-label="Field report. Oxygen 100 percent. Press R." aria-haspopup="dialog" aria-keyshortcuts="R">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3.75h7l4 4v12.5H7z"/><path d="M14 3.75v4h4M10 12h5M10 15.5h5"/><circle cx="16.8" cy="16.9" r="3.1"/><path d="m19 19.1 2 2"/></svg>
+            <span class="px-field-oxygen">O₂ 100%</span>
+          </button>
         </section>
       </div>
       <section class="px-mars-readout px-mars-card">
@@ -497,6 +537,20 @@
         <button type="button" data-mars-hold="back" aria-label="Walk backward">▼</button>
         <button type="button" data-mars-hold="right" aria-label="Turn right">▶</button>
       </div>
+      <dialog class="px-field-report" aria-label="Field report">
+        <div class="px-field-report-panel">
+          <div class="px-field-report-head">
+            <div><span class="px-field-report-kicker">LUNA FIELD SYSTEMS</span><h2>Field report</h2></div>
+            <button class="px-field-view" type="button" data-field-view="route" hidden aria-controls="fieldMap" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18H16a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8.5"/></svg><span>Route</span>
+            </button>
+            <button class="px-field-close" type="button" aria-label="Close field report">×</button>
+          </div>
+          <div class="px-field-report-body" tabindex="0" role="region" aria-label="Surface observations"></div>
+          <div class="px-field-report-foot"><span>Simulated site and yields</span>
+            <button class="px-field-route" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20 20 4M6 4h14v14"/></svg><span>Walk to ship</span></button></div>
+        </div>
+      </dialog>
     `;
     host.appendChild(root);
 
@@ -599,10 +653,14 @@
       phase: $('.px-mars-phase'), clay: $('.px-mars-clay'), targetName: $('.px-mars-target-name'),
       questIcon: $('.px-mars-quest-icon'), questTitle: $('.px-mars-quest-title'), questNote: $('.px-mars-quest-note'),
       range: $('.px-mars-range'), aim: $('.px-mars-aim'), meter: $('.px-mars-meter i'),
+      readoutLabel: $('.px-mars-readout .px-mars-eyebrow'),
       targetCopy: $('.px-mars-target-copy'), reticle: $('.px-mars-reticle'), direction: $('.px-mars-direction'),
       directionArrow: $('.px-mars-direction b'), directionRange: $('.px-mars-direction strong'),
       message: $('.px-mars-message'), help: $('.px-mars-help'), scan: $('.px-mars-scan'),
-      drill: $('.px-mars-drill'), board: $('.px-mars-board')
+      drill: $('.px-mars-drill'), board: $('.px-mars-board'),
+      reportButton: $('.px-field-open'), oxygen: $('.px-field-oxygen'),
+      fieldDialog: $('.px-field-report'), reportBody: $('.px-field-report-body'),
+      reportClose: $('.px-field-close')
     };
 
     const scene = new T.Scene();
@@ -646,6 +704,7 @@
     let walkWorldX = 0;
     let walkWorldZ = -1;
     let drillPoseWeight = 0;
+    let scanPoseWeight = 0;
     let drillDeployWeight = 0;
     let poseYawSample = 0;
     let poseYawReady = false;
@@ -655,10 +714,11 @@
     let turnLoad = 0;
     let messageTime = 0;
     let checkpointTime = 0;
+    let savedPoseKey = null;
     let checkpointX = Number(field.x) || 0;
     let checkpointZ = Number(field.z) || 0;
     let checkpointYaw = Number(field.yaw) || 0;
-    let viewPitch = 0.16;
+    let viewPitch = joveSite ? -.25 : .16;
     let lastPointer = null;
     // A guided walk is only an input source. Never resume it from a save.
     let shipWalk = null, boardPress = null, boardKey = null;
@@ -671,6 +731,12 @@
     let localCargo = coreWorld ? !!field.coreSources?.includes(body) : clay > 0;
     let mined = clamp(Math.floor(Number(startingMined) || 0), 0, siteDeposit.total);
     let scanned = !!startingScanned;
+    const savedOxygen = field.oxygen === undefined || field.oxygen === null || field.oxygen === ''
+      ? NaN : Number(field.oxygen);
+    let oxygen = Number.isFinite(savedOxygen) ? clamp(savedOxygen, 0, 100) : 100;
+    let oxygenDisplay = -1;
+    let oxygenReserveActive = oxygen <= 10;
+    let oxygenReturnStarted = false;
     let questCode = 0, questClay = -1, questMined = -1;
     const player = {
       x: clamp(Number(field.x) || 0, -48, 48),
@@ -723,6 +789,37 @@
       target.addEventListener(name, callback, capture || false);
       listeners.push([target, name, callback, capture || false]);
     }
+    addListener(ui.reportButton, 'click', openFieldReport);
+    addListener(ui.reportClose, 'click', closeFieldReport);
+    const reportView = $('.px-field-view');
+    function setReportView(showRoute) {
+      const summary = ui.reportBody.querySelector('.siteReport');
+      const map = ui.reportBody.querySelector('#fieldMap');
+      reportView.hidden = !(summary && map);
+      if (reportView.hidden) showRoute = false;
+      if (summary) summary.hidden = showRoute;
+      if (map) map.hidden = !showRoute;
+      reportView.setAttribute('aria-pressed', String(showRoute));
+      reportView.querySelector('span').textContent = showRoute ? 'Report' : 'Route';
+      ui.fieldDialog.querySelector('h2').textContent = showRoute ? 'Ship route' : 'Field report';
+      ui.reportBody.setAttribute('aria-label', showRoute ? 'Return to ship' : 'Surface observations');
+      ui.reportBody.scrollTop = 0;
+    }
+    addListener(reportView, 'click', function () {
+      setReportView(reportView.getAttribute('aria-pressed') !== 'true');
+    });
+    const reportRoute = $('.px-field-route');
+    addListener(reportRoute, 'click', function () {
+      if (!ui.fieldDialog.open || disposed || leaving || phase !== 'surface') return;
+      closeFieldReport();
+      // Resume a paused walk, or start one. Boarding always needs a separate action.
+      if (!shipWalk && distanceToShip() > 2.9) useBoardButton();
+    });
+    addListener(ui.fieldDialog, 'cancel', event => event.stopPropagation());
+    addListener(ui.fieldDialog, 'close', function () {
+      releaseAll(true);
+      if (!disposed && phase === 'surface') ui.reportButton.focus({ preventScroll: true });
+    });
     const lookPad = $('.px-mars-look');
     addListener(lookPad, 'pointerdown', function (event) {
       if (phase !== 'surface' || (event.button !== undefined && event.button !== 0)) return;
@@ -738,7 +835,7 @@
       const dy = event.clientY - lastPointer.y;
       const sensitivity = (mobile ? 0.0052 : 0.0042) * (options.lookSpeed || 1);
       player.yaw = wrapAngle(player.yaw + dx * sensitivity);
-      viewPitch = clamp(viewPitch + dy * sensitivity, -0.08, 0.7);
+      viewPitch = clamp(viewPitch + dy * sensitivity, joveSite ? -.65 : -.08, 0.7);
       lastPointer.x = event.clientX;
       lastPointer.y = event.clientY;
     });
@@ -783,9 +880,20 @@
 
     const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE']);
     addListener(window, 'keydown', function (event) {
+      if (ui.fieldDialog.open) {
+        event.stopImmediatePropagation();
+        if (event.repeat && (event.code === 'Space' || event.code === 'Enter')) event.preventDefault();
+        // Allow native keyboard scrolling inside the report. Field controls stay suspended.
+        return;
+      }
       if (disposed || leaving || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target;
       if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName || '')) return;
+      if (event.code === 'KeyR' && phase === 'surface') {
+        event.preventDefault();
+        if (!event.repeat) openFieldReport();
+        return;
+      }
       if (shipWalk && (event.code === 'Escape' || event.code === 'Tab')) {
         cancelShipWalk();
         if (event.code === 'Escape') { event.preventDefault(); return; }
@@ -841,6 +949,10 @@
       }
     }, true);
     addListener(window, 'keyup', function (event) {
+      if (ui.fieldDialog.open) {
+        event.stopImmediatePropagation();
+        return;
+      }
       keys.delete(event.code);
       if (event.code === drillOwner) stopDrill();
     }, true);
@@ -1857,9 +1969,47 @@
         normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(relief),dFdy(relief))*1.05,faceDirection);
       `);
     }
-    for(const finish of rockMaterials){
-      finish.onBeforeCompile=stoneFinish;
+    // Only the bedrock and the three clasts use these materials. The
+    // surrounding instanced rocks keep the unmodified stone shader.
+    const scanOrigin = new T.Vector2(deposit.x, deposit.z);
+    const scanPlane = new T.Vector4(1, 0, 0, 0);
+    const quietScan = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    function surveyFinish(shader) {
+      stoneFinish(shader);
+      shader.uniforms.surveyOrigin = { value: scanOrigin };
+      shader.uniforms.surveyPlane = { value: scanPlane };
+      shader.vertexShader = `
+        uniform vec2 surveyOrigin;
+        varying vec3 surveyLocal;
+      ` + shader.vertexShader.replace('#include <project_vertex>', `
+        #include <project_vertex>
+        surveyLocal = (modelMatrix * vec4(transformed, 1.)).xyz;
+        surveyLocal.xz -= surveyOrigin;
+      `);
+      shader.fragmentShader = `
+        uniform vec4 surveyPlane;
+        varying vec3 surveyLocal;
+      ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+        if (surveyPlane.w > 0.) {
+          // A narrow leading edge crosses the real facets. Height contours
+          // and progress lines stay fixed to the rock as the observer turns.
+          float across = dot(surveyLocal.xz, surveyPlane.xy);
+          float behind = surveyPlane.z - across;
+          vec2 ticks = vec2(across * 4., surveyLocal.y * 7.);
+          vec2 pixel = max(fwidth(ticks), vec2(.015));
+          vec2 grid = 1. - smoothstep(vec2(0.), pixel, abs(fract(ticks+.5)-.5));
+          grid *= 1. - smoothstep(vec2(.23), vec2(.54), pixel);
+          float width = clamp(pixel.x * .36, .013, .06);
+          float line = 1. - smoothstep(.002, width, abs(behind));
+          float halo = 1. - smoothstep(0., .16, abs(behind));
+          float trail = smoothstep(-.025,.015,behind) * (1. - .68*smoothstep(.05,1.48,behind));
+          vec3 signal = vec3(.08,.91,.83) * (.23*halo + trail*(.11+.44*max(grid.y,.68*grid.x)));
+          outgoingLight += surveyPlane.w * (signal + vec3(1.35,3.,2.7)*line);
+        }
+        #include <opaque_fragment>
+      `);
     }
+    for (const finish of rockMaterials) finish.onBeforeCompile = surveyFinish;
     // These fixed boulders share the weather map. Move the mineral tint
     // into the instance colour to draw each shape once. Keep the close
     // ore and bedrock materials independent.
@@ -2474,22 +2624,8 @@ void main(){
  vec3 sky=vec3(.005,.009,.018)+vec3(.22,.205,.18)*exp(-sun*55.);
  sky+=vec3(1.,.985,.96)*(1.-smoothstep(SUN_RAD-aa,SUN_RAD+aa,sun));
  #ifdef EUROPA
- // A simulated sub-Jovian view. Use the angular radius at the mean orbit.
- vec3 axis=normalize(vec3(.244,.142,-.96));
- vec3 east=normalize(cross(axis,vec3(0.,1.,0.)));
- vec3 north=cross(east,axis);
- vec2 uv=vec2(dot(d,east),dot(d,north))/.104;
- float rr=dot(uv,uv);
- float edge=max(fwidth(rr),.0001);
- if(dot(d,axis)>0.&&rr<1.+edge){
-   float z=sqrt(max(0.,1.-rr));
-   float lat=uv.y+.02*sin(uv.x*9.+uv.y*8.)+.009*sin(uv.x*28.+uv.y*30.);
-   float cloud=.48+.26*cos(15.*lat)+.14*sin(26.*lat)+.06*cos(82.*lat)+.04*cos(123.*lat);
-   vec3 bands=mix(vec3(.55,.36,.26),vec3(.94,.876,.75),cloud);
-   vec3 n=uv.x*east+uv.y*north-z*axis;
-   float lit=sqrt(max(0.,dot(n,solar)));
-   sky=mix(sky,bands*(.09+.94*lit)*(.72+.28*z),1.-smoothstep(1.-edge,1.+edge,rr));
- }
+ sky=jovianDisc(sky,d);
+ if(inspectJupiter){gl_FragColor=vec4(sky,1.);return;}
  #endif
  #ifdef EUROPA
  gl_FragColor=vec4(distantSite(d,h,solar,sky),skyOpacity);
@@ -2527,11 +2663,438 @@ void main(){
   float sunDistance=length(d-solar);
   float aa=max(.0002,.7*fwidth(sunDistance));
   sky+=coreHorizon*exp(-sunDistance*22.)*.18;
-  sky+=vec3(1.,.985,.96)*(1.-smoothstep(.0046-aa,.0046+aa,sunDistance));
+  sky+=vec3(1.,.985,.96)*(1.-smoothstep(${joveSite?'.0009':'.0046'}-aa,${joveSite?'.0009':'.0046'}+aa,sunDistance));
+  ${joveSite?'sky=jovianDisc(sky,d);':''}
   gl_FragColor=vec4(sky,skyOpacity);
 }`;
     }
+    if(joveSite){
+      const [distance,bearing,altitude,longitude]=joveSite;
+      // JPL PCK 00011 reference spheroid. Keep the catalogue's mean radius
+      // for all other uses. The shader solves for the visible near surface.
+      const equator=71492, polar=66854;
+      const angle=Math.asin(equator/distance);
+      const axis=new T.Vector3(Math.sin(bearing)*Math.cos(altitude),
+        Math.sin(altitude),-Math.cos(bearing)*Math.cos(altitude));
+      const east=new T.Vector3(Math.cos(bearing),0,Math.sin(bearing));
+      const north=new T.Vector3().crossVectors(east,axis);
+      const lamp=new T.Vector3(solar.dot(east),solar.dot(north),-solar.dot(axis));
+      const ready={value:0},inspect={value:false};
+      const map=texture(new T.TextureLoader().load('jupiter-opal.jpg',()=>{
+        if(disposed)return;
+        ready.value=1;
+        if(optics)optics.dirty=true;
+      },undefined,()=>{
+        if(disposed)return;
+        ready.value=-1;
+        if(optics)optics.dirty=true;
+      }));
+      // This shader emits display RGB. The source JPEG is in display space.
+      map.wrapS=T.RepeatWrapping;
+      Object.assign(skyMat.uniforms,{
+        jovianMap:{value:map},jovianReady:ready,inspectJupiter:inspect,
+        jovianBasis:{value:new T.Matrix3().set(east.x,east.y,east.z,
+          north.x,north.y,north.z,axis.x,axis.y,axis.z)},
+        jovianLight:{value:lamp},
+        jovianSize:{value:new T.Vector4(distance/equator,polar/equator,
+          1/Math.tan(angle),longitude)}
+      });
+      optics={angle,distance,axis,ready,inspect,dirty:false,open:false};
+      skyMat.fragmentShader=`
+uniform sampler2D jovianMap;
+uniform mat3 jovianBasis;
+uniform vec4 jovianSize;
+uniform vec3 jovianLight;
+uniform float jovianReady;
+uniform bool inspectJupiter;
+vec3 jovianDisc(vec3 background, vec3 ray){
+  vec3 dir=jovianBasis*ray;
+  vec2 q=dir.xy/max(.5,dir.z);
+  float ratio=jovianSize.y;
+  vec2 p=q*vec2(1.,1./ratio);
+  float a=dot(p,p);
+  float rr=a*jovianSize.z*jovianSize.z;
+  float edge=max(.00001,.54*fwidth(rr));
+  float pixel=max(length(dFdx(q)),length(dFdy(q)));
+  if(dir.z<.5 || rr>=1.+edge)return background;
+  float z=sqrt(max(0.,1.-rr));
+  float t=(jovianSize.x-z)/(1.+a);
+  vec3 point=vec3(q*t,jovianSize.x-t);
+  vec3 n=normalize(point*vec3(1.,1./(ratio*ratio),1.));
+  float incidence=dot(n,jovianLight);
+  float mu=max(0.,dot(n,vec3(-dir.xy,dir.z)));
+  // North is up. The OPAL map ends near +/-80 degrees. Filter into
+  // the last measured latitudes without sampling the black polar margins.
+  float lon=atan(point.x,point.z)*.15915494;
+  float lat=asin(clamp(n.y,-1.,1.))*.31830989;
+  vec2 uv=vec2(jovianSize.w+lon,.5+clamp(lat,-.423,.423));
+  float lod=clamp(log2(max(1.,pixel*t*161./max(.18,mu))),0.,3.);
+  vec3 cloud;
+  if(jovianReady>0.){
+    cloud=textureLod(jovianMap,uv,lod).rgb;
+  }else{
+    float band=.5+.26*cos(48.*lat)+.16*sin(87.*lat)+.07*sin(173.*lat);
+    cloud=mix(vec3(.52,.36,.27),vec3(.94,.86,.76),band);
+  }
+  float day=smoothstep(-.023,.055,incidence);
+  float diffuse=sqrt(max(0.,incidence))*(.83+.17*mu);
+  float limb=pow(1.-mu,3.);
+  vec3 colour=cloud*(.065+day*(.17+1.03*diffuse));
+  colour+=vec3(.34,.42,.52)*limb*day*(.26+.28*diffuse);
+  return mix(background,colour,1.-smoothstep(1.-edge,1.+edge,rr));
+}
+`+skyMat.fragmentShader;
+    }
     const skyDome = mesh(scene, skyGeo, skyMat);
+    // Open a centred sight through the existing surface renderer. The report
+    // suspends time, oxygen, drilling and steering. No second WebGL context.
+    function mountJovianViewer(view){
+      const dialog=ui.fieldDialog;
+      dialog.insertAdjacentHTML('beforeend',`
+        <section class="px-orbital-sight" hidden>
+          <div class="px-orbital-head"><button type="button" data-jovian-back aria-label="Back to field report">‹ <span>Report</span></button>
+            <div><small>${escapeHtml(world.toUpperCase())} · SIMULATION</small><h2>Jupiter</h2></div>
+            <button type="button" data-jovian-close aria-label="Close viewer and field report">×</button></div>
+          <div class="px-orbital-glass" role="img" aria-label="Jupiter as seen from ${escapeHtml(world)}. Simulated view."></div>
+          <div class="px-orbital-foot">
+            <div class="px-orbital-reading"><span>Apparent width</span>
+              <strong>${(view.angle*360/Math.PI).toFixed(2)}°</strong>
+              <span data-jovian-image role="status"></span>
+            </div>
+            <div class="px-orbital-dial">
+              <button type="button" data-zoom-step="-1" aria-label="Zoom out">−</button>
+              <input type="range" aria-label="Magnification" min="1" step=".1" value="1">
+              <button type="button" data-zoom-step="1" aria-label="Zoom in">+</button>
+              <output aria-hidden="true"></output>
+            </div>
+          </div>
+        </section>`);
+      const sight=$('.px-orbital-sight'), glass=$('.px-orbital-glass');
+      const dial=sight.querySelector('input'), readout=sight.querySelector('output');
+      const zoomButtons=sight.querySelectorAll('[data-zoom-step]');
+      const back=$('[data-jovian-back]'),close=$('[data-jovian-close]');
+      const source=$('[data-jovian-image]');
+      let lens,sky,priorScroll=0;
+      // Build the calipers only when a mission needs a measurement here.
+      const offer=options.scaleJob?.();
+      const gauge=offer&&!offer.done&&!offer.readings.includes(body)?mountScale():null;
+      function mountScale(){
+      const scaleEntry = document.createElement('div');
+      scaleEntry.className = 'px-scale-entry';
+      scaleEntry.hidden = true;
+      scaleEntry.innerHTML = `
+        <button type="button" data-scale-start>Measure</button>
+        <span class="px-scale-progress" data-scale-progress></span>`;
+      const scalePanel = document.createElement('section');
+      scalePanel.className = 'px-scale-panel';
+      scalePanel.dataset.scalePanel = '';
+      scalePanel.setAttribute('aria-label', 'True Scale caliper');
+      scalePanel.hidden = true;
+      scalePanel.innerHTML = `
+        <p class="px-scale-prompt">Match the markers to Jupiter’s edges.</p>
+        <div class="px-scale-live">
+          <div class="px-scale-control">
+            <button type="button" data-scale-step="-1" aria-label="Move markers closer">−</button>
+            <input type="range" data-scale-range min="1" max="300" step="1" value="100"
+              aria-label="Caliper width" aria-describedby="px-scale-status">
+            <button type="button" data-scale-step="1" aria-label="Move markers apart">+</button>
+            <output data-scale-output aria-hidden="true">—</output>
+          </div>
+          <p class="px-scale-status" data-scale-status id="px-scale-status" role="status" aria-live="polite">Move the markers to Jupiter’s edge.</p>
+          <div class="px-scale-actions">
+            <button type="button" data-scale-back>Zoom</button>
+            <button type="button" data-scale-send disabled>Send to Earth</button>
+          </div>
+        </div>
+        <div class="px-scale-result" data-scale-result hidden>
+          <p data-scale-result-text role="status" aria-live="polite"></p>
+          <button type="button" data-scale-back>Zoom</button>
+        </div>`;
+      const scaleFoot = sight.querySelector('.px-orbital-foot');
+      const scaleHead = sight.querySelector('.px-orbital-head');
+      scaleHead.appendChild(scaleEntry);
+      scaleFoot.appendChild(scalePanel);
+      const scaleStart = scaleEntry.querySelector('[data-scale-start]');
+      const scaleProgress = scaleEntry.querySelector('[data-scale-progress]');
+      const scaleRange = scalePanel.querySelector('[data-scale-range]');
+      const scaleOutput = scalePanel.querySelector('[data-scale-output]');
+      const scaleStatus = scalePanel.querySelector('[data-scale-status]');
+      const scaleLive = scalePanel.querySelector('.px-scale-live');
+      const scaleResult = scalePanel.querySelector('[data-scale-result]');
+      const scaleResultText = scalePanel.querySelector('[data-scale-result-text]');
+      const scaleSend = scalePanel.querySelector('[data-scale-send]');
+      const scaleBackButtons = scalePanel.querySelectorAll('[data-scale-back]');
+      const scaleSteps = scalePanel.querySelectorAll('[data-scale-step]');
+      const scaleGuides = document.createElement('div');
+      scaleGuides.className = 'px-scale-guides';
+      scaleGuides.setAttribute('aria-hidden', 'true');
+      scaleGuides.hidden = true;
+      scaleGuides.innerHTML = `
+        <i class="px-scale-edge" data-scale-edge="left"></i>
+        <i class="px-scale-edge" data-scale-edge="right"></i>
+        <i class="px-scale-bridge"></i>`;
+      glass.appendChild(scaleGuides);
+
+      const scaleGauge = { mode: 'idle', target: 0, width: 0, priorZoom: null };
+      function refreshScaleOffer(job) {
+        const state = job;
+        if (!state || state.done) {
+          scaleEntry.hidden = true;
+          return state;
+        }
+        const alreadyRead = state.readings.includes(Number(body));
+        scaleEntry.hidden = alreadyRead;
+        if (alreadyRead) return state;
+        scaleProgress.textContent = (state.readings.length + 1) + ' of 2';
+        scaleStart.setAttribute('aria-label', 'Measure Jupiter from ' + world + '. Reading ' + (state.readings.length + 1) + ' of 2.');
+        return state;
+      }
+
+      function updateScaleFeedback() {
+        const width = Math.round(Number(scaleRange.value) || 0);
+        scaleGauge.width = width;
+        // Convert the screen span back to an unmagnified angular diameter.
+        const angle=360/Math.PI*Math.atan(width*Math.tan(29*Math.PI/180)/(view.h*Number(dial.value)));
+        scaleOutput.textContent = angle.toFixed(2)+'°';
+        const tolerance = Math.max(2.5, scaleGauge.target * 0.0125);
+        const difference = width - scaleGauge.target;
+        const aligned = scaleGauge.target > 0 && Math.abs(difference) <= tolerance;
+        const feedback = !scaleGauge.target ? 'Move the markers to Jupiter’s edge.'
+          : aligned ? 'Aligned. Send your reading.'
+            : difference < 0 ? 'Move the markers apart.' : 'Move the markers closer.';
+        if(scaleStatus.textContent!==feedback)scaleStatus.textContent=feedback;
+        scaleRange.setAttribute('aria-valuetext', angle.toFixed(2) + ' degrees. ' + feedback);
+        scaleSend.disabled = !aligned;
+        for (const button of scaleSteps) {
+          const step = Number(button.dataset.scaleStep);
+          button.disabled = step < 0 ? width <= Number(scaleRange.min) : width >= Number(scaleRange.max);
+        }
+        return aligned;
+      }
+
+      function fitGauge() {
+        if (scaleGauge.mode !== 'active') {
+          scaleGuides.hidden = true;
+          return;
+        }
+        const bounds = glass.getBoundingClientRect();
+        const height = Number(view.h);
+        if (!(height > 0) || !(bounds.width > 0) || !(view.angle > 0)) return;
+        if (Number(dial.value) !== Number(dial.max)) {
+          dial.value = dial.max;
+          const label = Number(dial.value).toFixed(1) + '×';
+          readout.textContent = label;
+          dial.setAttribute('aria-valuetext', label);
+          view.dirty = true;
+        }
+        const zoom = Number(dial.value) || Number(dial.max) || 1;
+        const target = height * Math.tan(view.angle) * zoom / Math.tan(29 * Math.PI / 180);
+        if (!Number.isFinite(target) || target <= 0) return;
+        const ratio = scaleGauge.target > 0 ? scaleGauge.width / scaleGauge.target : body%2 ? 1.13 : 0.72;
+        scaleGauge.target = target;
+        scaleRange.max = String(Math.max(12, Math.ceil(Math.min(bounds.width-10, target * (body%2 ? 1.22 : 1.38)))));
+        scaleRange.min = '1';
+        scaleGauge.width = Math.max(1, Math.min(Number(scaleRange.max), Math.round(target * ratio)));
+        scaleRange.value = String(scaleGauge.width);
+        scaleGuides.style.setProperty('--scale-span', scaleGauge.width + 'px');
+        scaleGuides.hidden = false;
+        updateScaleFeedback();
+      }
+
+      function resetGauge() {
+        scaleGauge.mode = 'idle';
+        scaleGauge.target = 0;
+        scaleGauge.width = 0;
+        scaleGauge.priorZoom = null;
+        sight.classList.remove('px-scale-active');
+        scalePanel.hidden = true;
+        scaleLive.hidden = false;
+        scaleResult.hidden = true;
+        scaleSend.hidden = false;
+        scaleGuides.hidden = true;
+        dial.disabled = false;
+        for (const button of zoomButtons) button.disabled = false;
+        refreshScaleOffer(options.scaleJob());
+      }
+
+      function finishGauge() {
+        scaleGauge.mode = 'idle';
+        scaleGauge.target = 0;
+        scaleGauge.width = 0;
+        scaleGuides.hidden = true;
+        scalePanel.hidden = true;
+        scaleLive.hidden = false;
+        scaleResult.hidden = true;
+        scaleSend.hidden = false;
+        sight.classList.remove('px-scale-active');
+        dial.disabled = false;
+        dial.value = String(1+scaleGauge.priorZoom*(Number(dial.max)-1));
+        refreshScaleOffer(options.scaleJob());
+        fit();
+        dial.focus({ preventScroll: true });
+      }
+
+      function startGauge() {
+        const job = options.scaleJob();
+        const state = refreshScaleOffer(job);
+        if (!state || state.done || state.readings.includes(Number(body))) return;
+        scaleGauge.mode = 'active';
+        scaleGauge.target = 0;
+        scaleGauge.width = 0;
+        scaleGauge.priorZoom=(Number(dial.value)-1)/Math.max(.1,Number(dial.max)-1);
+        dial.value = dial.max;
+        dial.disabled = true;
+        for (const button of zoomButtons) button.disabled = true;
+        sight.classList.add('px-scale-active');
+        scalePanel.hidden = false;
+        scaleLive.hidden = false;
+        scaleResult.hidden = true;
+        scaleSend.hidden = false;
+        scaleStatus.textContent = 'Move the markers to Jupiter’s edge.';
+        fit();
+        scaleRange.focus({ preventScroll: true });
+      }
+
+      function submitGauge() {
+        if (scaleGauge.mode !== 'active' || !updateScaleFeedback()) return;
+        if (typeof options.scaleJob !== 'function') {
+          scaleStatus.textContent = 'Reading not saved. Try again.';
+          scaleSend.disabled = false;
+          return;
+        }
+        let saved;
+        try { saved = options.scaleJob(body); }
+        catch (_) { saved = null; }
+        if (!saved) {
+          scaleStatus.textContent = 'Reading not saved. Try again.';
+          scaleSend.disabled = false;
+          return;
+        }
+        scaleGauge.mode = 'confirm';
+        scaleGuides.hidden = true;
+        scaleLive.hidden = true;
+        scaleResult.hidden = false;
+        scaleSend.hidden = true;
+        if (saved.done) {
+          scaleResultText.textContent = 'Sol Reyes · Both views received. I’ll fit your 1.10 s scanner in orbit.';
+        } else {
+          scaleResultText.textContent = 'Dr Cole · 1 of 2 received. Return to orbit and measure from a different moon.';
+        }
+        fit();
+        scaleBackButtons[1].focus({ preventScroll: true });
+      }
+
+      addListener(scaleStart, 'click', startGauge);
+      addListener(scaleRange, 'input', () => {
+        scaleGauge.width = Number(scaleRange.value) || 0;
+        scaleGuides.style.setProperty('--scale-span', scaleGauge.width + 'px');
+        updateScaleFeedback();
+      });
+      for (const button of scaleSteps) addListener(button, 'click', () => {
+        const next = Number(scaleRange.value) + Number(button.dataset.scaleStep);
+        scaleRange.value = String(Math.max(Number(scaleRange.min), Math.min(Number(scaleRange.max), next)));
+        scaleGauge.width = Number(scaleRange.value);
+        scaleGuides.style.setProperty('--scale-span', scaleGauge.width + 'px');
+        updateScaleFeedback();
+      });
+      addListener(scaleSend, 'click', submitGauge);
+      for (const button of scaleBackButtons) addListener(button, 'click', finishGauge);
+
+      return {resetGauge,fitGauge};
+      }
+
+      function adjust(){
+        const label=Number(dial.value).toFixed(1)+'×';
+        readout.textContent=label;
+        dial.setAttribute('aria-valuetext',label);
+        zoomButtons[0].disabled=Number(dial.value)<=1;
+        zoomButtons[1].disabled=Number(dial.value)>=Number(dial.max);
+        view.dirty=true;
+        gauge?.fitGauge();
+      }
+      function fit(){
+        // Use one focal length for both axes. The maximum zoom leaves
+        // space around the equatorial limb even on a short wide phone.
+        const box=glass.getBoundingClientRect();
+        const width=renderer.domElement.clientWidth,height=renderer.domElement.clientHeight;
+        if(!box.width||!box.height||!width||!height)return;
+        const fill=Math.min(box.width,box.height)*.82;
+        const normal=height/Math.tan(29*Math.PI/180);
+        const max=Math.max(1,Math.floor(10*fill/(normal*Math.tan(view.angle)))/10);
+        const fraction=view.fitted?(Number(dial.value)-1)/Math.max(.1,Number(dial.max)-1):1;
+        dial.max=String(max);
+        dial.value=String(1+(max-1)*fraction);
+        view.fitted=true;
+        view.cx=box.x+box.width*.5;
+        view.cy=box.y+box.height*.5;
+        view.w=width;view.h=height;
+        adjust();
+      }
+      function leave(restore){
+        if(!view.open)return;
+        view.open=false;
+        root.classList.remove('jovianSight');
+        sight.hidden=true;
+        dialog.setAttribute('aria-label','Field report');
+        if(!restore||disposed||!dialog.open)return;
+        drawSurface();
+        const button=ui.reportBody.querySelector('[data-jovian-view]');
+        ui.reportBody.scrollTop=priorScroll;
+        button?.focus({preventScroll:true});
+      }
+      addListener(ui.reportBody,'click',e=>{
+        if(!e.target.closest('[data-jovian-view]')||!dialog.open||disposed||view.open)return;
+        if(!lens){
+          lens=new T.PerspectiveCamera(58,1,.06,310);
+          lens.lookAt(view.axis);
+          sky=new T.Scene();
+          sky.add(new T.Mesh(skyGeo,skyMat));
+        }
+        priorScroll=ui.reportBody.scrollTop;
+        view.open=true;
+        view.fitted=false;
+        root.classList.add('jovianSight');
+        sight.hidden=false;
+        gauge?.resetGauge();
+        dialog.setAttribute('aria-label','Jupiter viewer');
+        fit();
+        dial.focus({preventScroll:true});
+      });
+      addListener(back,'click',()=>leave(true));
+      addListener(close,'click',closeFieldReport);
+      addListener(dialog,'cancel',e=>{
+        if(view.open){e.preventDefault();leave(true);}
+      });
+      addListener(dialog,'close',()=>leave(false));
+      addListener(dial,'input',adjust);
+      for(const button of zoomButtons)addListener(button,'click',()=>{
+        dial.value=String(Number(dial.value)+Number(button.dataset.zoomStep));
+        adjust();
+        if(button.disabled)dial.focus({preventScroll:true});
+      });
+      function resized(){if(view.open){view.refit=true;view.dirty=true;}}
+      addListener(window,'resize',resized);
+      addListener(document,'visibilitychange',resized);
+      view.draw=()=>{
+        const canvas=renderer.domElement;
+        if(view.refit||view.bw!==canvas.width||view.bh!==canvas.height){
+          view.refit=false;
+          view.bw=canvas.width;view.bh=canvas.height;
+          fit();
+        }
+        if(!view.dirty||!view.w||!view.h)return;
+        view.dirty=false;
+        source.textContent=view.ready.value>0?'Hubble · 2015':view.ready.value<0?'Model only':'Loading map';
+        lens.zoom=Number(dial.value);
+        lens.setViewOffset(view.w,view.h,view.w/2-view.cx,view.h/2-view.cy,view.w,view.h);
+        view.inspect.value=true;
+        try{
+          renderer.clear(true,true,true);
+          renderer.render(sky,lens);
+        }finally{view.inspect.value=false;}
+      };
+    }
+    if(optics)mountJovianViewer(optics);
     // Draw the dome after opaque objects so only the open sky is shaded.
     skyDome.renderOrder=2;
     skyDome.frustumCulled = false;
@@ -4891,6 +5454,9 @@ void main(){
     const ledgeChanges=ledgeShadows();
     const debrisGeo = pebbleGeo;
     const debris = new T.InstancedMesh(debrisGeo, pebbleMat, 30);
+    // The first render sees zero pieces. An empty cached sphere can hide
+    // all later cuts. Bound every arc relative to the ledge, including spin.
+    debris.boundingSphere=new T.Sphere(new T.Vector3(0,.48,0),1.65);
     const debrisTransform = new T.Object3D();
     const debrisTargetX = new Float32Array(30), debrisTargetY = new Float32Array(30), debrisTargetZ = new Float32Array(30);
     const debrisTargetRx = new Float32Array(30), debrisTargetRy = new Float32Array(30), debrisTargetRz = new Float32Array(30);
@@ -4923,7 +5489,8 @@ void main(){
         debrisStartX[index] = p[0] + Math.cos(angle) * (p[2] * 0.46 + 0.025);
         debrisStartY[index] = 0.174 + p[3] * 0.77 + 0.035 + (j % 2) * 0.025;
         debrisStartZ[index] = p[1] + Math.sin(angle) * (p[4] * 0.46 + 0.025);
-        debrisFlightTime[index] = 0.55 + (j % 4) * 0.026;
+        debrisFlightTime[index] = (0.55 + (j % 4) * 0.026) * flightScale;
+        settleSeconds=Math.max(settleSeconds,debrisFlightTime[index]);
         debrisSpin[index] = (j % 3 - 1) * (4.2 + (j % 2) * 2.1);
         debrisTransform.updateMatrix();
         debris.setMatrixAt(index, debrisTransform.matrix);
@@ -4934,7 +5501,7 @@ void main(){
     debris.instanceMatrix.needsUpdate = true;
     if (debris.instanceColor) debris.instanceColor.needsUpdate = true;
     depositRoot.add(debris);
-    const fractureAge = new Float32Array(clastLayout.length);
+    const fractureAge = new Float64Array(clastLayout.length);
     fractureAge.fill(-1);
     let visualMined = mined;
     function putDebrisPiece(clastIndex, pieceIndex, progress) {
@@ -4945,13 +5512,12 @@ void main(){
       const ease = progress * progress * (3 - 2 * progress);
       const flight = debrisFlightTime[index];
       const elapsed = progress * flight;
-      const gravity = 3.71;
       const launchY = (debrisTargetY[index] - startY + 0.5 * gravity * flight * flight) / flight;
       debrisTransform.position.set(
         startX + (debrisTargetX[index] - startX) * progress,
         startY + launchY * elapsed - 0.5 * gravity * elapsed * elapsed,
         startZ + (debrisTargetZ[index] - startZ) * progress);
-      const spin = debrisSpin[index] * (elapsed - flight);
+      const spin = debrisSpin[index] * (elapsed - flight) / flightScale;
       debrisTransform.rotation.set(
         debrisTargetRx[index] + spin,
         debrisTargetRy[index] + spin * 0.73,
@@ -5000,13 +5566,19 @@ void main(){
       for (let i = 0; i < visualMined; i++) {
         const age = fractureAge[i];
         if (age < 0) continue;
-        const nextAge = Math.min(0.64, age + dt);
-        const progress = nextAge / 0.64;
-        const ease = progress * progress * (3 - 2 * progress);
-        cutSurface(i,ease);
-        for (let j = 0; j < 10; j++) putDebrisPiece(i, j, Math.min(1,nextAge/debrisFlightTime[i*10+j]));
-        movedPieces = true;
-        if (nextAge >= 0.64) {
+        const nextAge = Math.min(settleSeconds, age + dt);
+        // The rock stops changing while the last chips are still moving.
+        if (age < breakSeconds) {
+          const progress = Math.min(1, nextAge / breakSeconds);
+          cutSurface(i,progress * progress * (3 - 2 * progress));
+        }
+        for (let j = 0; j < 10; j++) {
+          const flight=debrisFlightTime[i*10+j];
+          if(age>=flight)continue;
+          putDebrisPiece(i,j,Math.min(1,nextAge/flight));
+          movedPieces=true;
+        }
+        if (nextAge >= settleSeconds) {
           fractureAge[i] = -1;
         } else fractureAge[i] = nextAge;
       }
@@ -5039,6 +5611,7 @@ void main(){
       }
       visualMined = mined;
       debris.count = mined * 10;
+      debris.visible = debris.count > 0;
       debris.instanceMatrix.needsUpdate = true;
       scanRing.material.opacity = scanned ? 0.58 : 0;
       marker.traverse(function (item) {
@@ -5339,6 +5912,36 @@ void main(){
         c[i+3]=255;
       }
     }
+    // A 256 by 128 site panorama supplies the visor, helmet and hull.
+    // Bake a low frequency phase match into it once. Jupiter is only
+    // 3 to 14 texels wide here, so avoid a JPEG readback and extra sampler.
+    if(optics){
+      const [distance,bearing,altitude]=joveSite;
+      const centreX=128+(bearing-Math.PI/2)*128/Math.PI;
+      const centreY=64-altitude*128/Math.PI;
+      const span=Math.ceil(optics.angle*128/Math.PI)+2;
+      const ratio=66854/71492;
+      const limit=Math.tan(optics.angle);
+      const light=skyMat.uniforms.jovianLight.value;
+      const basis=skyMat.uniforms.jovianBasis.value;
+      const ray=new T.Vector3();
+      const c=reflectionSky.data;
+      for(let y=Math.floor(centreY-span);y<=centreY+span&&y<64;y++){
+        const el=(63.5-y)*Math.PI/128;
+        for(let x=Math.floor(centreX-span);x<=centreX+span;x++){
+          ray.set(alongX[x]*Math.cos(el),Math.sin(el),alongZ[x]*Math.cos(el)).applyMatrix3(basis);
+          const u=ray.x/ray.z,v=ray.y/ray.z,a=u*u+v*v/(ratio*ratio);
+          const rr=a/(limit*limit);
+          if(rr>=1)continue;
+          const t=(distance/71492-Math.sqrt(1-rr))/(1+a);
+          const n=ray.set(t*u,t*v/(ratio*ratio),distance/71492-t).normalize();
+          const day=Math.sqrt(Math.max(0,n.dot(light)));
+          const value=10+212*day*(.9+.1*Math.cos(18*n.y));
+          const at=(256*y+x)*4;
+          c[at]=value;c[at+1]=value*.91;c[at+2]=value*.8;
+        }
+      }
+    }
     reflectionContext.putImageData(reflectionSky,0,0);
     reflectionContext.fillStyle=coreVisual?'#'+coreVisual.fog.toString(16).padStart(6,'0'):icy?'#acc5cf':remote?'#484951':'#a57f68';
     for(let x=0;x<256;x++){
@@ -5496,7 +6099,7 @@ void main(){
           float sunChord=length(ray-sunward);
           // The gold film and clear outer coat soften the small solar source.
           // Use the current pixel footprint to keep the highlight stable at distance.
-          float sourceRadius=.00305;
+          float sourceRadius=${joveSite?'.0009':'.00305'};
           float filmRoughness=.018;
           float cone=sqrt(sourceRadius*sourceRadius+filmRoughness*filmRoughness+.30*width*width);
           float solarLobe=exp(-sunChord*sunChord/(cone*cone));
@@ -8354,7 +8957,7 @@ void main(){
     const drillLine=mesh(scene,lineGeo,material(new T.MeshStandardMaterial({vertexColors:true,roughness:.69})));
     drillLine.visible=drillLine.frustumCulled=false;
     // A single draw per frame for the fragments kicked up at the drill face.
-    const sparks = Array.from({length:13},()=>({mesh:new T.Object3D(),life:0,vx:0,vy:0,vz:0}));
+    const sparks = Array.from({length:13},()=>({mesh:new T.Object3D(),life:0,size:0,vx:0,vy:0,vz:0}));
     const fragments=new T.InstancedMesh(darkGeo,pebbleMat,sparks.length);
     fragments.frustumCulled=false;
     scene.add(fragments);
@@ -8470,11 +9073,176 @@ void main(){
 
     function commit(patch) {
       if (disposed || typeof saveState !== 'function') return false;
-      try { return saveState(patch) === true; }
-      catch (error) { return false; }
+      try {
+        const saved = saveState(patch) === true;
+        if (saved) noteSavedPose(patch);
+        return saved;
+      } catch (error) { return false; }
     }
     function positionPatch() {
-      return { x: Number(player.x.toFixed(3)), z: Number(player.z.toFixed(3)), yaw: Number(player.yaw.toFixed(4)) };
+      return {
+        x: Number(player.x.toFixed(3)), z: Number(player.z.toFixed(3)),
+        yaw: Number(player.yaw.toFixed(4)), oxygen: Number(oxygen.toFixed(3))
+      };
+    }
+    function poseKey(patch) {
+      return [patch.x, patch.z, patch.yaw, patch.oxygen].join('|');
+    }
+    function hasPose(patch) {
+      return patch && ['x', 'z', 'yaw', 'oxygen'].every(key => Number.isFinite(patch[key]));
+    }
+    function noteSavedPose(patch) {
+      if (hasPose(patch)) savedPoseKey = poseKey(patch);
+    }
+    savedPoseKey = poseKey(positionPatch());
+    function saveSurfacePose() {
+      if (disposed || leaving || phase !== 'surface') return false;
+      const patch = positionPatch();
+      if (poseKey(patch) === savedPoseKey) return true;
+      if (!commit(patch)) {
+        showMessage('Position save failed. The local route is still active.');
+        return false;
+      }
+      checkpointTime = 0;
+      checkpointX = player.x;
+      checkpointZ = player.z;
+      checkpointYaw = player.yaw;
+      return true;
+    }
+    function oxygenPercent() {
+      // Show the next lower integer only when its threshold is reached.
+      return Math.max(0, Math.min(100, Math.ceil(oxygen - 1e-9)));
+    }
+    function updateOxygenDisplay() {
+      const percent = oxygenPercent();
+      if (percent === oxygenDisplay) return;
+      oxygenDisplay = percent;
+      ui.oxygen.textContent = 'O₂ ' + percent + '%';
+      ui.reportButton.setAttribute('aria-label', 'Field report. Oxygen ' + percent + ' percent. Press R.');
+      ui.reportButton.dataset.oxygen = oxygen <= 10 ? 'reserve' : oxygen <= 25 ? 'low' : 'normal';
+    }
+    function startOxygenReturn() {
+      if (oxygen > 10 || phase !== 'surface' || oxygenReturnStarted) return;
+      oxygenReturnStarted = true;
+      if (shipWalk) {
+        showMessage('Oxygen reserve. Guided return is active.');
+        return;
+      }
+      if (distanceToShip() > 2.9) {
+        useBoardButton();
+        if (shipWalk) showMessage('Oxygen reserve. Guided return to the ship started.');
+        else showMessage('Oxygen reserve. Continue to the ship by the clear route.');
+      } else {
+        showMessage('Oxygen reserve. Board at the ship when ready.');
+      }
+    }
+    function enterOxygenReserve() {
+      if (oxygenReserveActive) return;
+      oxygenReserveActive = true;
+      scanActive = false;
+      scanTime = 0;
+      stopDrill(false);
+      showMessage('Oxygen reserve. Return to the ship now.');
+      checkpoint(0, true);
+      startOxygenReturn();
+    }
+    function drainOxygen(amount) {
+      if (!(amount > 0) || phase !== 'surface' || oxygen <= 10) return false;
+      const previous = oxygen;
+      oxygen = Math.max(10, oxygen - amount);
+      updateOxygenDisplay();
+      if (previous > 25 && oxygen <= 25) showMessage('Oxygen at 25%. Return to the ship soon.');
+      if (oxygen <= 10) {
+        enterOxygenReserve();
+        return false;
+      }
+      return true;
+    }
+    function reportReturnPlan() {
+      const start = { x: player.x, z: player.z };
+      const ship = { x: shipAt.x, z: shipAt.z };
+      const currentOxygen = oxygen;
+      const blocked = () => ({ state: 'blocked', points: [start], ship, metres: 0, seconds: 0, cost: 0, oxygen: currentOxygen });
+      if (Math.hypot(start.x - ship.x, start.z - ship.z) <= 2.9) {
+        return { state: 'board', points: [start], ship, metres: 0, seconds: 0, cost: 0, oxygen: currentOxygen };
+      }
+
+      const walking = !!shipWalk;
+      const route = walking ? shipWalk.route : planShipReturn(start.x, start.z);
+      const first = walking ? shipWalk.index : 0;
+      if (!Array.isArray(route) || !Number.isInteger(first) || first < 0 || first >= route.length) return blocked();
+
+      const points = [start], stopRadius = 2.899;
+      let previous = start, yaw = Number.isFinite(player.yaw) ? player.yaw : 0;
+      let metres = 0, turnSeconds = 0, reachedBoardZone = false;
+      for (let i = first; i < route.length; i++) {
+        const target = route[i];
+        if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.z)) return blocked();
+        let x = target.x, z = target.z;
+        const sx = previous.x - ship.x, sz = previous.z - ship.z;
+        const vx = x - previous.x, vz = z - previous.z;
+        const qa = vx * vx + vz * vz;
+        const qb = 2 * (sx * vx + sz * vz);
+        const qc = sx * sx + sz * sz - stopRadius * stopRadius;
+        let t = null;
+        if (qc <= 0) t = 0;
+        else if (qa > 1e-14) {
+          const discriminant = qb * qb - 4 * qa * qc;
+          if (discriminant >= 0) {
+            const entry = (-qb - Math.sqrt(discriminant)) / (2 * qa);
+            if (entry >= 0 && entry <= 1) t = entry;
+          }
+        }
+        if (t !== null) {
+          x = previous.x + vx * t;
+          z = previous.z + vz * t;
+          reachedBoardZone = true;
+        }
+        const dx = x - previous.x, dz = z - previous.z;
+        const length = Math.hypot(dx, dz);
+        if (length > 1e-9) {
+          const heading = Math.atan2(dx, -dz);
+          turnSeconds += Math.abs(wrapAngle(heading - yaw)) / 1.8;
+          metres += length;
+          yaw = heading;
+          points.push({ x, z });
+        }
+        if (reachedBoardZone) break;
+        previous = { x, z };
+      }
+      if (!reachedBoardZone) return blocked();
+
+      const walkSeconds = metres / surfacePace;
+      const stowSeconds = drawSeconds * Math.max(0, drillDeployWeight);
+      const seconds = walkSeconds + turnSeconds + stowSeconds;
+      const cost = Math.min(.4 * (walkSeconds + turnSeconds), Math.max(0, currentOxygen - 10));
+      return { state: walking ? 'walking' : 'ready', points, ship, metres, seconds, cost, oxygen: currentOxygen };
+    }
+
+    function openFieldReport() {
+      if (disposed || leaving || phase !== 'surface' || ui.fieldDialog.open) return;
+      releaseAll(true, false);
+      saveSurfacePose();
+      suit?.interrupt();
+      let html = null;
+      if (typeof options.report === 'function') {
+        try {
+          html = options.report({ gravity, gravityKnown, distance: distanceToShip(), scanned: !!scanned, mined, clay, oxygen: oxygenPercent(), returnPlan: reportReturnPlan() });
+        } catch (error) {
+          html = null;
+        }
+      }
+      if (typeof html === 'string') ui.reportBody.innerHTML = html;
+      else ui.reportBody.textContent = 'Field report is unavailable.';
+      reportRoute.querySelector('span').textContent = shipWalk ? 'Resume walk'
+        : distanceToShip() <= 2.9 ? 'Back to ship controls' : 'Walk to ship';
+      setReportView(false);
+      ui.fieldDialog.showModal();
+      ui.reportBody.scrollTop = 0;
+      ui.reportClose.focus({ preventScroll: true });
+    }
+    function closeFieldReport() {
+      if (ui.fieldDialog.open) ui.fieldDialog.close();
     }
     function showMessage(message) {
       ui.message.textContent = message;
@@ -8503,6 +9271,7 @@ void main(){
         showMessage('Touchdown at ' + siteName + '.' + (clay>=3 ? ' Cargo full.'
           : mined>=deposit.total ? ' This seam is empty.'
           : scanned ? ` Follow the ${resource} marker.` : ' Survey the ' + depositNoun + '.'));
+        if (oxygen <= 10) startOxygenReturn();
         return true;
       }
       descentRetry = 1.4;
@@ -8532,11 +9301,13 @@ void main(){
           'Follow the ship marker. Move within 2.9 m to board.');
         return;
       }
-      releaseAll();
+      releaseAll(false, false);
       if (!commit(Object.assign({ phase: 'ascent' }, positionPatch()))) {
         showMessage('Lift-off save failed. Stay on the surface and try again.');
         return;
       }
+      // A pilot can board during a scan at the edge of the ramp.
+      updateSurveySight(false, false);
       phase = 'ascent';
       requestBasin();
       phaseTime = 0;
@@ -8545,8 +9316,12 @@ void main(){
     }
 
     function beginScan() {
+      if (phase !== 'surface' || disposed || leaving || scanActive || ui.fieldDialog.open) return;
+      if (oxygen <= 10) {
+        showMessage('Oxygen reserve. Return to the ship before scanning.');
+        return;
+      }
       cancelShipWalk();
-      if (phase !== 'surface' || leaving) return;
       if (scanned) {
         showMessage(`${capitalResource} scan complete. Hold the drill on the target.`);
         return;
@@ -8556,23 +9331,32 @@ void main(){
         showMessage('Move within 15 m of the ' + depositNoun + ' to scan.');
         return;
       }
-      if (target.angle > 0.48) {
+      if (target.angle > scanLimit) {
         showMessage('Turn toward the ' + depositNoun + ', then scan.');
         return;
       }
       scanTime = 0;
       scanActive = true;
+      scanPlane.set(Math.cos(player.yaw), Math.sin(player.yaw), -1.47, 0);
       stopDrill();
-      showMessage(isCinder ? 'Scanning the ' + depositNoun + '. Keep it aligned.'
-        : (remote?'Scanning the '+depositNoun+'. Keep it aligned.':`Scanning ${resource}-bearing rock. Keep the outcrop aligned.`));
+      suit?.scan?.(false, -.22);
+      // The tracker and target are enough. Keep any low oxygen warning.
+      if (oxygen > 25) {
+        messageTime = 0;
+        ui.message.classList.remove('is-visible');
+      }
     }
 
     // Only the initiating finger or key can release a hold. Interruptions still stop all input.
     const cutFailed = `Save failed. No ${resource} removed. Free space and retry.`;
     function beginDrill(owner = 'script') {
-      cancelShipWalk();
-      if (drillActive) return;
       if (disposed || leaving || phase !== 'surface') return;
+      if (oxygen <= 10) {
+        showMessage('Oxygen reserve. Return to the ship before drilling.');
+        return;
+      }
+      if (drillActive || scanActive) return;
+      cancelShipWalk();
       if (!scanned) {
         showMessage('Scan the ' + depositNoun + ' before drilling.');
         return;
@@ -8606,22 +9390,25 @@ void main(){
       ui.drill.classList.add('is-held');
     }
 
-    function stopDrill() {
-      if(drillActive)suit?.drill(0,0);
+    function stopDrill(savePose = true) {
+      const wasActive = drillActive;
+      if(wasActive)suit?.drill(0,0);
       drillOwner = null;
       drillActive = false;
       drillTime = 0;
       ui.drill.classList.remove('is-held');
+      if (wasActive && savePose && phase === 'surface') saveSurfacePose();
     }
 
-    function releaseAll() {
+    function releaseAll(keepRoute = false, saveDrill = true) {
       suit?.stop();
-      cancelShipWalk();
+      if (keepRoute !== true) cancelShipWalk();
       keys.clear();
       heldButtons.clear();
       lastPointer = null;
       scanActive = false;
-      stopDrill();
+      scanTime = 0;
+      stopDrill(saveDrill);
     }
 
     function boardAction() {
@@ -9012,7 +9799,7 @@ void main(){
       walkRight = walkWorldX * moveRightX + walkWorldZ * moveRightZ;
       if (moving || Math.abs(player.yaw - beforeYaw) > 0.001) {
         const target = facingDeposit();
-        if (scanActive && (target.distance > 15 || target.angle > 0.48)) {
+        if (scanActive && (target.distance > 15 || target.angle > scanLimit)) {
           scanActive = false;
           scanTime = 0;
           showMessage(isCinder ? 'Scan cancelled. Keep the ' + depositNoun + ' in range and aim.'
@@ -9023,20 +9810,29 @@ void main(){
           showMessage('Drilling stopped. Move into range and aim at the seam.');
         }
       }
+      if (moving || Math.abs(player.yaw - beforeYaw) > 0.001) drainOxygen(0.4 * dt);
     }
 
     const sparkOffset = new T.Vector3();
     function createSparks() {
       const point = targetContact();
+      // Eject fines out of the drilled face, towards the operator.
+      const dx=player.x-point.x,dz=player.z-point.z;
+      const norm=1/Math.max(.001,Math.hypot(dx,dz));
+      const nx=dx*norm,nz=dz*norm;
       for (let i = 0; i < 3; i++) {
         const item = sparks.find(function (spark) { return spark.life <= 0; });
         if (!item) return;
-        item.life = 0.20 + random() * 0.24;
-        item.vx = (random() - 0.5) * 0.58;
+        item.life = (0.20 + random() * 0.24) * Math.min(3,flightScale);
+        const side=(random()-.5)*.58;
         item.vy = 0.18 + random() * 0.62;
-        item.vz = (random() - 0.5) * 0.58;
-        item.mesh.position.copy(point).add(sparkOffset.set((random() - 0.5) * 0.12, random() * 0.075, (random() - 0.5) * 0.12));
-        item.mesh.scale.setScalar(.004 + random() * .009);
+        const speed=.16+random()*.22;
+        item.vx=nx*speed-nz*side;
+        item.vz=nz*speed+nx*side;
+        const spread=(random()-.5)*.044;
+        const rise=random()*.035,offset=.018+random()*.024;
+        item.mesh.position.copy(point).add(sparkOffset.set(nx*offset-nz*spread,rise,nz*offset+nx*spread));
+        item.size=.004+random()*.009;
         item.mesh.visible = true;
       }
     }
@@ -9047,10 +9843,11 @@ void main(){
         if (item.life <= 0) continue;
         item.life -= dt;
         item.mesh.position.x += item.vx * dt;
-        item.mesh.position.y += item.vy * dt;
+        item.mesh.position.y += (item.vy - .5 * gravity * dt) * dt;
         item.mesh.position.z += item.vz * dt;
-        item.vy -= 3.71 * dt;
+        item.vy -= gravity * dt;
         if(item.life>0) {
+          item.mesh.scale.setScalar(item.size*Math.min(1,item.life/.085));
           item.mesh.updateMatrix();
           fragments.setMatrixAt(count++,item.mesh.matrix);
         }
@@ -9183,30 +9980,101 @@ void main(){
     // Footprints belong to the ground. A step moves only the unloaded
     // sole. This also applies while pivoting and widening the drill stance.
     const bootSoleLocal = new T.Vector3(0, -.164, -.058);
-    const ankle = new T.Vector3(), sole = new T.Vector3();
+    const sole = new T.Vector3();
+    let slopeDrop=0,previousFloor;
+    for(const leg of legs){
+      leg.ankle=new T.Vector3();
+      leg.contactRotation=new T.Quaternion();
+    }
     const bootNormal = new T.Vector3(), bootRight = new T.Vector3(), bootBack = new T.Vector3();
     const footPitch = new T.Quaternion(), bootHinge = new T.Vector3(1,0,0);
-    const bootBasis = new T.Matrix4(), bootWorldRotation = new T.Quaternion();
+    const bootBasis = new T.Matrix4();
     const parentInverse = new T.Quaternion();
     const avatarInverse = new T.Matrix4(), waistInverse = new T.Matrix4();
     const hipTarget = new T.Vector3(), hipBase = new T.Vector3();
-    const hipToTarget = new T.Vector3(), hipProbe = new T.Vector3();
+    const hipToTarget = new T.Vector3(), hipProbe = new T.Vector3(), hipOrigin = new T.Vector3();
     let lastFootX, lastFootZ, lastFootYaw, stepping = null, lastFoot = 1;
+    // Compare the centre with the chord between the toe and heel.
+    // A high ridge or a hollow leaves the sole balanced on an edge.
+    function roughness(x,z,dx,dz){
+      const h=meshHeight(x,z);
+      const chord=Math.abs(meshHeight(x+dx,z+dz)+meshHeight(x-dx,z-dz)-2*h);
+      if(!remote||!steepFace)return chord;
+      const ax=dx-.66*dz,az=dz+.66*dx,bx=dx+.66*dz,bz=dz-.66*dx;
+      const ridge=Math.max(Math.abs(meshHeight(x+ax,z+az)+meshHeight(x-ax,z-az)-2*h),
+        Math.abs(meshHeight(x+bx,z+bz)+meshHeight(x-bx,z-bz)-2*h));
+      return Math.max(chord,.76*ridge)+Math.max(0,avatar.position.y-h-.13);
+    }
+    function chooseFooting(out,leg){
+      if(phase!=='surface'||rampWalk)return;
+      const {x,z,yaw}=out;
+      if(x===leg.planX&&z===leg.planZ&&yaw===leg.planYaw){
+        out.x=leg.stepX;out.z=leg.stepZ;
+        return;
+      }
+      leg.planX=x;leg.planZ=z;leg.planYaw=yaw;
+      const ahead=Math.sin(yaw),across=-Math.cos(yaw);
+      const hx=.16*ahead,hz=.16*across;
+      if(Math.abs(x-shipAt.x)>5||Math.abs(z-shipAt.z)>2){
+        const initial=roughness(x,z,hx,hz);
+        if(initial>.035){
+          const dx=.109*ahead,dz=.109*across;
+          const plus=roughness(x+dx,z+dz,hx,hz);
+          const minus=roughness(x-dx,z-dz,hx,hz);
+          const gain=initial-Math.min(plus,minus);
+          const offset=smoothRamp((gain-.008)/.024)*smoothRamp((initial-.035)/.033)
+            *clamp((minus-plus)/.018,-1,1);
+          out.x+=dx*offset;out.z+=dz*offset;
+          // At a strong crease across the width, test a small sideways
+          // adjustment as well. Keep the same side of the stance.
+          if(initial>.085&&steepFace&&leg===stepping&&leg.footprint.onGrade&&walkForward>0){
+            const r=roughness(out.x,out.z,hx,hz);
+            const ax=-.055*across,az=.055*ahead;
+            const right=roughness(out.x+ax,out.z+az,hx,hz);
+            const left=roughness(out.x-ax,out.z-az,hx,hz);
+            const side=smoothRamp(walkForward/.65)*smoothRamp((r-Math.min(right,left)-.01)/.04)
+              *clamp((left-right)/.035,-1,1)*smoothRamp((initial-.085)/.04);
+            out.x+=ax*side;out.z+=az*side;
+          }
+        }
+      }
+      leg.stepX=out.x;leg.stepZ=out.z;
+    }
+    // On a steep face keep the ankles below the hips. The boot's
+    // ankle is above its sole along the normal, which points downhill.
+    let uphillX=0,uphillZ=0,steepFace=0;
     function footprint(out, leg, x, z, yaw, braced) {
       const side = leg.side * (hipWidth + (braced ? .145 : 0));
       const ahead = -bootSoleLocal.z + (braced ? .045 : 0);
       const c = Math.cos(yaw), s = Math.sin(yaw);
-      out.x = x + c * side + s * ahead;
-      out.z = z + s * side - c * ahead;
+      out.x = x + c * side + s * ahead + uphillX;
+      out.z = z + s * side - c * ahead + uphillZ;
       out.yaw = yaw;
     }
     function placeFeet(dt, braced) {
       const {x,z,yaw} = player;
+      if(x!==lastFootX||z!==lastFootZ){
+        uphillX=uphillZ=steepFace=0;
+        if(phase==='surface'&&remote&&!rampWalk&&
+           (Math.abs(x-shipAt.x)>5||Math.abs(z-shipAt.z)>2)){
+          const gx=(floorAt(x+.21,z)-floorAt(x-.21,z))/.42;
+          const gz=(floorAt(x,z+.21)-floorAt(x,z-.21))/.42;
+          const grade=Math.sqrt(gx*gx+gz*gz);
+          steepFace=smoothRamp((grade-.38)/.55);
+          const offset=.19*steepFace/Math.sqrt(1+grade*grade);
+          uphillX=gx*offset;uphillZ=gz*offset;
+        }
+      }
       if (lastFootX === undefined || Math.hypot(x-lastFootX,z-lastFootZ) > .65) {
+        previousFloor=undefined;
+        slopeDrop=0;
         stepping = null;
         for (const leg of legs) {
           leg.footprint = {goal:{}, lift:0};
           footprint(leg.footprint, leg, x, z, yaw, false);
+          leg.bendReady=false;
+          leg.planX=undefined;
+          chooseFooting(leg.footprint,leg);
         }
         lastFootX=x; lastFootZ=z; lastFootYaw=yaw;
       }
@@ -9222,7 +10090,13 @@ void main(){
       const surface=phase==='surface';
       const cruise=shuffle?sidePace:surface?surfacePace:1.47;
       const straight=1-smoothRamp((Math.abs(turn)*rate-.35)/1.1);
-      const stride=shuffle?.161:surface?lerp(.47,.76,straight):lerp(.294,.48,straight);
+      // A fixed long stride outruns the trailing shin on a steep face.
+      // Use the existing terrain probes. Shorten the step along the grade.
+      const gx=((legs[0].slopeX||0)+(legs[1].slopeX||0))*.5;
+      const gz=((legs[0].slopeZ||0)+(legs[1].slopeZ||0))*.5;
+      const grade=surface&&moving?Math.abs(gx*dx+gz*dz)/moved:0;
+      const steep=smoothRamp((grade-.12)/.29);
+      const stride=shuffle?.161:surface?lerp(.47,.76,straight)*(1-.32*steep-.21*steepFace):lerp(.294,.48,straight);
       const interval=stride/cruise;
       if(!stepping){
         let best=0;
@@ -9231,6 +10105,7 @@ void main(){
         for(const leg of legs){
           const f=leg.footprint, goal=f.goal;
           footprint(goal,leg,x,z,yaw,braced&&!moving);
+          if(!braced&&!moving)chooseFooting(goal,leg);
           const gap=Math.hypot(goal.x-f.x,goal.z-f.z);
           const angle=Math.abs(wrapAngle(goal.yaw-f.yaw));
           const error=gap+.14*angle;
@@ -9253,6 +10128,20 @@ void main(){
           // first step shorter than a stride at cruising speed.
           f.duration=shuffle?interval:moving?clamp((stride*.57+lead)/cruise,.082,interval):braced?.126:turning?.29:.19;
           f.height=shuffle?.068:moving?.115:braced?.054:.066;
+          // A short recovery step must not lift as high as a full stride.
+          f.toeOff=0;
+          if(surface&&moving){
+            f.height=Math.min(f.height,.48*f.duration);
+            // On rough ground the tread support already carries the boot
+            // over the ridge. Set the extra clearance once at toe-off.
+            if(remote&&!braced&&!shuffle){
+              const grade=Math.max(steep,steepFace);
+              f.height*=1-.45*grade;
+              // Let a short step clear the lip early. Ease out the
+              // extra lift before the knee starts to extend again.
+              f.toeOff=.675*grade*smoothRamp((.24-f.duration)/.08);
+            }
+          }
           lastFoot=stepping.side;
         }
       }
@@ -9264,8 +10153,12 @@ void main(){
       const anchor=support.footprint;
       footprint(anchor.goal,support,x,z,yaw,false);
       const span=Math.hypot(anchor.x-anchor.goal.x,anchor.z-anchor.goal.z);
-      const catchUp=moving?smoothRamp((span-.33)/.15):0;
-      f.t=Math.min(f.t+dt*(1+2*catchUp),f.duration);
+      const catchUp=moving?smoothRamp((span-.33+.115*steep)/.15):0;
+      // A short recovery step at 30 Hz could start and finish on the
+      // same update. Keep at least two airborne poses before touchdown.
+      const firstPose=f.t===0;
+      const stepTime=Math.min(dt*(1+2*catchUp),f.duration*.45);
+      f.t=Math.min(f.t+stepTime,f.duration);
       const u=f.t/f.duration;
       // Predict half a stride past touchdown. Set the target early and
       // fade out corrections near contact so braking cannot drag the toe.
@@ -9286,7 +10179,12 @@ void main(){
       goal.x=tx;goal.z=tz;
       if(surface&&moving)walkRocks.resolve(goal,x,z);
       footprint(goal,stepping,goal.x,goal.z,angle,braced&&!moving);
-      const steer=f.t<=dt*(1+2*catchUp)?1:1-Math.exp(-dt*32*(1-smoothRamp((u-.35)/.59)));
+      // On steep ground, select a foothold after limiting leg reach.
+      // Keep that choice through the swing, even if the grade changes.
+      if(firstPose)f.onGrade=phase==='surface'&&remote&&steepFace>0&&!braced&&moving;
+      if(firstPose)f.edgeStep=phase==='surface'&&remote&&steepFace>0&&!braced&&(moving||turning);
+      if(!braced&&u<.94&&!f.onGrade)chooseFooting(goal,stepping);
+      const steer=firstPose?1:1-Math.exp(-dt*32*(1-smoothRamp((u-.35)/.59)));
       f.endX=lerp(f.endX??goal.x,goal.x,steer);
       f.endZ=lerp(f.endZ??goal.z,goal.z,steer);
       f.endYaw=(f.endYaw??angle)+wrapAngle(angle-(f.endYaw??angle))*steer;
@@ -9296,30 +10194,103 @@ void main(){
       footprint(home,stepping,x,z,yaw,false);
       const ox=f.endX-home.x, oz=f.endZ-home.z;
       const extent=Math.hypot(ox,oz);
-      const reach=.455+forecast*(f.duration-f.t);
+      // During a sidestep the previous forward prediction can carry the
+      // unloaded foot beyond the next support position on a cross-slope.
+      const reach=(surface&&shuffle?.255:.455)-steepFace*(shuffle?.065:.222)+forecast*(f.duration-f.t);
       if(extent>reach){
         f.endX=home.x+ox*reach/extent;
         f.endZ=home.z+oz*reach/extent;
       }
-      const blend=smoothRamp((u-.018)/.964);
+      // A downhill foot must stay in reach through the turn.
+      if(steepFace&&moving&&!braced){
+        const ground=meshHeight(f.endX,f.endZ);
+        const adjust=.52*steepFace*smoothRamp((avatar.position.y-ground-.105)/.17);
+        if(adjust>0){
+          f.endX=lerp(f.endX,home.x,adjust);
+          f.endZ=lerp(f.endZ,home.z,adjust);
+        }
+      }
+      // On a steep face use more of the swing to cross the lip.
+      // Keep the same cadence if the slope changes under the player.
+      if(firstPose)f.slopeBlend=f.onGrade?.6*steepFace:0;
+      const blend=lerp(smoothRamp((u-.018)/.964),u,f.slopeBlend);
       // Braking and reversing can move the predicted landing point
       // abruptly. Limit the airborne boot, never the planted one.
-      const dxStep=lerp(f.startX,f.endX,blend)-f.x;
-      const dzStep=lerp(f.startZ,f.endZ,blend)-f.z;
+      let txFoot=f.endX,tzFoot=f.endZ;
+      if(f.onGrade){
+        // Stop retargeting before contact. This also avoids repeating
+        // the ground probes in the last part of each swing.
+        if(u<.88){
+          const landing=f.goal;
+          landing.x=f.endX;landing.z=f.endZ;landing.yaw=f.endYaw;
+          chooseFooting(landing,stepping);
+          const amount=firstPose?1:1-Math.exp(-dt*42*(1-smoothRamp((u-.46)/.42)));
+          f.footDX=lerp(firstPose?0:f.footDX,landing.x-f.endX,amount);
+          f.footDZ=lerp(firstPose?0:f.footDZ,landing.z-f.endZ,amount);
+        }
+        txFoot+=f.footDX;tzFoot+=f.footDZ;
+      }
+      // A flat sole cannot wrap around a sharp ridge. Estimate the
+      // height change along both terrain axes, then move the target
+      // a few centimetres onto one face while the boot is in the air.
+      if(f.edgeStep){
+        if(u<.94){
+          const h=.165,center=meshHeight(txFoot,tzFoot);
+          const rx=2*center-meshHeight(txFoot+h,tzFoot)-meshHeight(txFoot-h,tzFoot);
+          const rz=2*center-meshHeight(txFoot,tzFoot+h)-meshHeight(txFoot,tzFoot-h);
+          const step=1/cellsPerMetre;
+          const px=txFoot-step*Math.round(txFoot*cellsPerMetre);
+          const pz=tzFoot-step*Math.round(tzFoot*cellsPerMetre);
+          // Select one face and keep it through the landing. A small
+          // turn must not make the target jump across the ridge.
+          if(firstPose||!f.onGrade){f.faceX=0;f.faceZ=0;}
+          if(rx>.13&&!f.faceX)f.faceX=Math.sign(px);
+          if(rz>.13&&!f.faceZ)f.faceZ=Math.sign(pz);
+          const side=.076*smoothRamp((rx-.13)/.075)*f.faceX;
+          const front=.076*smoothRamp((rz-.13)/.075)*f.faceZ;
+          const gain=firstPose?1:1-Math.exp(-dt*46*(1-smoothRamp((u-.68)/.26)));
+          f.edgeX=lerp(firstPose?0:f.edgeX,side,gain);
+          f.edgeZ=lerp(firstPose?0:f.edgeZ,front,gain);
+        }
+        txFoot+=f.edgeX;tzFoot+=f.edgeZ;
+      }
+      let dxStep=lerp(f.startX,txFoot,blend)-f.x;
+      let dzStep=lerp(f.startZ,tzFoot,blend)-f.z;
+      const nextYaw=f.startYaw+wrapAngle(f.endYaw-f.startYaw)*blend;
+      // Guide the free boot past the support foot before limiting its
+      // speed. The bisector keeps the toes apart through a change of yaw.
+      if(surface){
+        const toeAngle=wrapAngle(nextYaw-anchor.yaw);
+        const mid=anchor.yaw+.5*toeAngle;
+        const c=Math.cos(mid),s=Math.sin(mid);
+        const vx=f.x+dxStep-anchor.x,vz=f.z+dzStep-anchor.z;
+        const forward=Math.abs(vz*c-vx*s);
+        const width=stepping.side*(vx*c+vz*s);
+        // Leave room for both tilted outer shells through the pivot.
+        const spread=(remote?.257:.25)+.117*Math.min(.78,Math.abs(toeAngle))+.065*Math.min(.55,Math.abs(gx*c+gz*s));
+        const clearance=spread*(1-smoothRamp((forward-.335)/.19));
+        if(width<clearance&&forward<.525){
+          const adjust=stepping.side*(clearance-width);
+          dxStep+=c*adjust;
+          dzStep+=s*adjust;
+        }
+      }
       const limit=(surface?8.8:5.2)*dt;
       const distance=Math.hypot(dxStep,dzStep);
       const scale=distance>limit?limit/distance:1;
       f.x+=dxStep*scale;
       f.z+=dzStep*scale;
-      f.yaw=f.startYaw+wrapAngle(f.endYaw-f.startYaw)*blend;
+      f.yaw=nextYaw;
       // Ease vertical speed to zero at toe-off and touchdown on a
       // straight walking step. Other motions keep their original arc.
       f.lift=f.height*Math.sin(Math.PI*(f.ordinary?smoothRamp(u):u));
+      if(f.toeOff)f.lift*=1+f.toeOff*(1-smoothRamp((u-.25)/.35));
       if(u>=1){
         f.lift=0;
         // Use the planted footprint. Turning in place can also move a boot.
         const span=Math.hypot(f.x-f.startX,f.z-f.startZ);
         if(surface&&!braced&&span>.045)suit?.step(stepping.side,Math.min(1,.24+.68*span));
+        if(bootTrail&&surface&&!braced&&moving&&span>.12)f.imprint=span;
         stepping=null;
       }
     }
@@ -9336,6 +10307,273 @@ void main(){
       }
     }
     const cellsPerMetre=terrainSegments/terrainSize;
+    function makeTreadSurface(capacity) {
+      if (!Number.isInteger(capacity) || capacity < 1) {
+        throw new RangeError('tread capacity must be a positive integer');
+      }
+
+      const treadWidth = 0.224;
+      const treadLength = 0.40;
+      const surfaceLift = 0.001;
+      // A projected tread spans less than one terrain cell in either axis.
+      // It can cross four cells. Each of the eight terrain triangles can
+      // clip to at most seven corners, which needs five output triangles.
+      const trianglesPerSlot = 40;
+      const verticesPerSlot = trianglesPerSlot * 3;
+      const totalVertices = capacity * verticesPerSlot;
+      const geo = geometry(new T.BufferGeometry());
+      const position = new T.BufferAttribute(new Float32Array(totalVertices * 3), 3);
+      const uv = new T.BufferAttribute(new Float32Array(totalVertices * 2), 2);
+      const pressureAttr = new T.BufferAttribute(new Float32Array(totalVertices), 1);
+      position.setUsage(T.DynamicDrawUsage);
+      uv.setUsage(T.DynamicDrawUsage);
+      pressureAttr.setUsage(T.DynamicDrawUsage);
+      geo.setAttribute('position', position);
+      geo.setAttribute('uv', uv);
+      geo.setAttribute('pressure', pressureAttr);
+      // Calls append slots in order, so the draw range need only grow as
+      // far as the latest visible vertex.
+      let drawEnd = 0;
+      geo.setDrawRange(0, drawEnd);
+
+      // A clipped polygon vertex stores boot UV and terrain height.
+      const clipA = new Float64Array(21);
+      const clipB = new Float64Array(21);
+      const samePointEpsilon = 1e-12;
+
+      function appendClipPoint(dst, count, u, v, y) {
+        if (count) {
+          const last = (count - 1) * 3;
+          if (Math.abs(dst[last] - u) <= samePointEpsilon
+            && Math.abs(dst[last + 1] - v) <= samePointEpsilon) return count;
+        }
+        const at = count * 3;
+        dst[at] = u;
+        dst[at + 1] = v;
+        dst[at + 2] = y;
+        return count + 1;
+      }
+
+      function clipPolygon(src, count, dst, axis, bound, keepGreater) {
+        let out = 0;
+        for (let i = 0, prev = count - 1; i < count; prev = i++) {
+          const a = prev * 3, b = i * 3;
+          const au = src[a], av = src[a + 1], ay = src[a + 2];
+          const bu = src[b], bv = src[b + 1], by = src[b + 2];
+          const ca = src[a + axis], cb = src[b + axis];
+          const aInside = keepGreater ? ca >= bound : ca <= bound;
+          const bInside = keepGreater ? cb >= bound : cb <= bound;
+          if (aInside !== bInside) {
+            const t = (bound - ca) / (cb - ca);
+            // Endpoint intersections are also emitted as the in-bound
+            // endpoint below. Skip them here to avoid duplicate corners.
+            if (t > samePointEpsilon && t < 1 - samePointEpsilon) {
+              out = appendClipPoint(dst, out,
+                au + (bu - au) * t,
+                av + (bv - av) * t,
+                ay + (by - ay) * t);
+            }
+          }
+          if (bInside) out = appendClipPoint(dst, out, bu, bv, by);
+        }
+        if (out > 1) {
+          const first = 0, last = (out - 1) * 3;
+          if (Math.abs(dst[first] - dst[last]) <= samePointEpsilon
+            && Math.abs(dst[first + 1] - dst[last + 1]) <= samePointEpsilon) out--;
+        }
+        return out;
+      }
+
+      function stamp(slot, x, z, right, back, pressure) {
+        if (!Number.isInteger(slot) || slot < 0 || slot >= capacity) {
+          throw new RangeError('tread slot is outside its capacity');
+        }
+        if (!Number.isFinite(x) || !Number.isFinite(z)) {
+          throw new RangeError('tread centre must use finite metre values');
+        }
+
+        const firstVertex = slot * verticesPerSlot;
+        const firstPosition = firstVertex * 3;
+        const firstUv = firstVertex * 2;
+        position.array.fill(0, firstPosition, firstPosition + verticesPerSlot * 3);
+        uv.array.fill(0, firstUv, firstUv + verticesPerSlot * 2);
+        pressureAttr.array.fill(0, firstVertex, firstVertex + verticesPerSlot);
+
+        // right and back are unit tangent vectors. Their x/z components
+        // define the slope-corrected horizontal tread rectangle.
+        const rx = right.x, rz = right.z, bx = back.x, bz = back.z;
+        const det = rx * bz - bx * rz;
+        if (!Number.isFinite(det) || Math.abs(det) < 1e-8) {
+          throw new RangeError('tread tangent axes have no stable horizontal projection');
+        }
+        const pressureValue = pressure;
+        const halfWidth = treadWidth * 0.5, halfLength = treadLength * 0.5;
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (let sw = -1; sw <= 1; sw += 2) {
+          for (let sl = -1; sl <= 1; sl += 2) {
+            const cornerX = x + rx * halfWidth * sw + bx * halfLength * sl;
+            const cornerZ = z + rz * halfWidth * sw + bz * halfLength * sl;
+            minX = Math.min(minX, cornerX); maxX = Math.max(maxX, cornerX);
+            minZ = Math.min(minZ, cornerZ); maxZ = Math.max(maxZ, cornerZ);
+          }
+        }
+
+        let written = 0;
+        const halfTerrain = terrainSize * 0.5;
+        if (maxX >= -halfTerrain && minX <= halfTerrain
+          && maxZ >= -halfTerrain && minZ <= halfTerrain) {
+          const ix0 = Math.max(0, Math.floor((minX + halfTerrain) * cellsPerMetre));
+          const ix1 = Math.min(terrainSegments - 1, Math.floor((maxX + halfTerrain) * cellsPerMetre));
+          const iz0 = Math.max(0, Math.floor((minZ + halfTerrain) * cellsPerMetre));
+          const iz1 = Math.min(terrainSegments - 1, Math.floor((maxZ + halfTerrain) * cellsPerMetre));
+
+          function emitTerrainTriangle(i0, i1, i2) {
+            let count = 3;
+            const p0 = i0 * 3, p1 = i1 * 3, p2 = i2 * 3;
+            for (let i = 0; i < 3; i++) {
+              const p = i === 0 ? p0 : i === 1 ? p1 : p2;
+              const dx = terrainPos[p] - x, dz = terrainPos[p + 2] - z;
+              const alongRight = (dx * bz - bx * dz) / det;
+              const alongBack = (rx * dz - dx * rz) / det;
+              const at = i * 3;
+              clipA[at] = alongRight / treadWidth + 0.5;
+              clipA[at + 1] = alongBack / treadLength + 0.5;
+              clipA[at + 2] = terrainPos[p + 1];
+            }
+
+            let src = clipA, dst = clipB, swap;
+            count = clipPolygon(src, count, dst, 0, 0, true); swap = src; src = dst; dst = swap;
+            if (count < 3) return;
+            count = clipPolygon(src, count, dst, 0, 1, false); swap = src; src = dst; dst = swap;
+            if (count < 3) return;
+            count = clipPolygon(src, count, dst, 1, 0, true); swap = src; src = dst; dst = swap;
+            if (count < 3) return;
+            count = clipPolygon(src, count, dst, 1, 1, false); swap = src; src = dst; dst = swap;
+            if (count < 3) return;
+
+            let twiceArea = 0;
+            for (let i = 0; i < count; i++) {
+              const a = i * 3, b = ((i + 1) % count) * 3;
+              twiceArea += src[a] * src[b + 1] - src[b] * src[a + 1];
+            }
+            if (twiceArea === 0) return;
+
+            for (let i = 1; i < count - 1; i++) {
+              if (written + 3 > verticesPerSlot) {
+                throw new RangeError('tread clipping exceeded its fixed slot budget');
+              }
+              for (let j = 0; j < 3; j++) {
+                const q = j === 0 ? 0 : j === 1 ? i * 3 : (i + 1) * 3;
+                const u = Math.max(0, Math.min(1, src[q]));
+                const v = Math.max(0, Math.min(1, src[q + 1]));
+                const outVertex = firstVertex + written++;
+                const outPosition = outVertex * 3;
+                position.array[outPosition] = x + rx * ((u - 0.5) * treadWidth)
+                  + bx * ((v - 0.5) * treadLength);
+                position.array[outPosition + 1] = src[q + 2] + surfaceLift;
+                position.array[outPosition + 2] = z + rz * ((u - 0.5) * treadWidth)
+                  + bz * ((v - 0.5) * treadLength);
+                const outUv = outVertex * 2;
+                uv.array[outUv] = u;
+                uv.array[outUv + 1] = v;
+                pressureAttr.array[outVertex] = pressureValue;
+              }
+            }
+          }
+
+          if (ix0 <= ix1 && iz0 <= iz1) {
+            for (let iz = iz0; iz <= iz1; iz++) {
+              for (let ix = ix0; ix <= ix1; ix++) {
+                const a = iz * stride + ix, b = a + 1, c = a + stride, d = c + 1;
+                // Keep the exact (a,c,b) / (b,c,d) terrain diagonal and
+                // upward winding used to build terrainIndices.
+                emitTerrainTriangle(a, c, b);
+                emitTerrainTriangle(b, c, d);
+              }
+            }
+          }
+        }
+
+        // Keep pending ranges from other slots stamped before the next draw.
+        position.addUpdateRange(firstPosition, verticesPerSlot * 3);
+        uv.addUpdateRange(firstUv, verticesPerSlot * 2);
+        pressureAttr.addUpdateRange(firstVertex, verticesPerSlot);
+        position.needsUpdate = true;
+        uv.needsUpdate = true;
+        pressureAttr.needsUpdate = true;
+        drawEnd = Math.max(drawEnd, firstVertex + written);
+        geo.setDrawRange(0, drawEnd);
+        return written / 3;
+      }
+
+      return { geo, stamp };
+    }
+    // Temporary impressions in the dust at the two Mars sites. These are
+    // visual clues only. The ship bearing remains valid beyond the trail.
+    function makeBootTrail(){
+      const capacity=40;
+      const surface=makeTreadSurface(capacity);
+      const centre=new Float32Array(capacity*2);
+      const latest={value:0};
+      const ink=material(new T.ShaderMaterial({
+        transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+        uniforms:{latest,capacity:{value:capacity}},
+        vertexShader:`attribute float pressure;
+          uniform float latest,capacity;
+          varying vec2 sole;
+          varying float weight;
+          void main(){
+            vec4 view=modelViewMatrix*vec4(position,1.);
+            float age=mod(latest-floor(pressure)+capacity,capacity);
+            weight=fract(pressure)*(1.-smoothstep(capacity-9.,capacity,age))*(1.-smoothstep(12.,23.,-view.z));
+            sole=uv;
+            gl_Position=projectionMatrix*view;
+          }`,
+        fragmentShader:`varying vec2 sole;
+          varying float weight;
+          void main(){
+            // Rounded forefoot and heel, recessed arch, split chevron lugs.
+            vec2 p=(sole-.5)*vec2(1.12,2.);
+            float x=abs(p.x);
+            float aa=clamp(.6*fwidth(p.y)+.32*fwidth(p.x),.012,.22);
+            float arch=smoothstep(.02,.43,p.y)*(1.-smoothstep(.45,.74,p.y));
+            float w=.477-.113*arch-.057*smoothstep(.42,.8,p.y);
+            vec2 d=abs(vec2(p.x,p.y-.023))-vec2(w-.265,.93-.265);
+            float edge=length(max(d,0.))+min(max(d.x,d.y),0.)-.265;
+            float body=1.-smoothstep(-aa,aa,edge);
+            float teeth=abs(fract((p.y-.37*x)*4.15)-.5);
+            float tread=(1.-smoothstep(.21-aa,.23+aa,teeth))*smoothstep(.005,.05+aa,x);
+            float compression=body*(.24+.28*tread)*(1.-.54*arch);
+            float lip=(1.-smoothstep(.015,.054+aa,abs(edge-.034)))*.19;
+            float alpha=compression+lip;
+            vec3 tint=mix(vec3(.105,.052,.034),vec3(.97,.72,.47),lip/max(alpha,.001));
+            gl_FragColor=vec4(tint,alpha*weight);
+          }`
+      }));
+      const marks=mesh(scene,surface.geo,ink);
+      marks.frustumCulled=false;
+      marks.visible=false;
+      marks.renderOrder=-2;
+      let cursor=0,count=0;
+      function plant(x,z,right,back,span){
+        const run=x-shipAt.x;
+        if(run>.48&&run<4.56&&Math.abs(z-shipAt.z)<1.04)return;
+        // Do not darken one spot each time the player turns or shuffles.
+        for(let i=0;i<count;i++){
+          const dx=x-centre[i*2],dz=z-centre[i*2+1];
+          if(dx*dx+dz*dz<.0225)return;
+        }
+        const load=.58+.37*Math.min(1,span/1.15);
+        surface.stamp(cursor,x,z,right,back,cursor+load);
+        centre[cursor*2]=x;centre[cursor*2+1]=z;
+        latest.value=cursor;
+        cursor=(cursor+1)%capacity;
+        count=Math.min(count+1,capacity);
+        marks.visible=true;
+      }
+      return {plant,marks};
+    }
+    const bootTrail=remote?null:makeBootTrail();
     function crossingHeight(a,b,u,v,top){
       // The edge is shorter than one cell in all three grid directions.
       const line=Math.floor(Math.min(u,v))+1;
@@ -9401,13 +10639,12 @@ void main(){
       }
       return top;
     }
-    function updateBootContact(dt,braced,pose,feed,transfer,duck,hipRise) {
-      avatar.updateMatrixWorld(true);
-      avatarInverse.copy(avatar.matrixWorld).invert();
-      waistInverse.copy(waistSeal.matrixWorld).invert();
-      const hipX=hipWidth*Math.cos(pelvisYaw),hipZ=-hipWidth*Math.sin(pelvisYaw);
+    // Resolve both contacts before the pelvis, jacket and tool take
+    // their poses. Each foot keeps its own world-space target.
+    function sampleBootContacts(braced){
       for(const leg of legs){
-        const boot=leg.boot, f=leg.footprint, x=f.x, z=f.z;
+        const f=leg.footprint, x=f.x, z=f.z;
+        const ankle=leg.ankle,bootWorldRotation=leg.contactRotation;
         const h=.14;
         // A planted foot stays on the same immutable terrain triangles.
         // Read the slope and height again only when the footprint moves.
@@ -9417,7 +10654,24 @@ void main(){
           leg.slopeZ=(floorAt(x,z+h)-floorAt(x,z-h))/(2*h);
           leg.groundY=floorAt(x,z);
         }
-        const sx=leg.slopeX,sz=leg.slopeZ;
+        let sx=leg.slopeX,sz=leg.slopeZ;
+        // On broken slopes, compare the heights at opposite edges of
+        // the tread. The support test below still covers every triangle.
+        if(remote&&phase==='surface'&&!rampWalk&&(Math.abs(x-shipAt.x)>5||Math.abs(z-shipAt.z)>2)){
+          if(f.soleX!==x||f.soleZ!==z||f.soleYaw!==f.yaw){
+            const c=Math.cos(f.yaw),s=Math.sin(f.yaw);
+            const side=sx*c+sz*s,back=-sx*s+sz*c;
+            const w=.092/Math.sqrt(1+side*side),l=.164/Math.sqrt(1+back*back);
+            const ax=w*c-l*s,az=w*s+l*c,bx=w*c+l*s,bz=w*s-l*c;
+            const a=meshHeight(x+ax,z+az)-meshHeight(x-ax,z-az);
+            const b=meshHeight(x+bx,z+bz)-meshHeight(x-bx,z-bz);
+            const cross=(a+b)/(4*w),along=(a-b)/(4*l);
+            f.fitX=lerp(sx,cross*c-along*s,.77);
+            f.fitZ=lerp(sz,cross*s+along*c,.77);
+            f.soleX=x;f.soleZ=z;f.soleYaw=f.yaw;
+          }
+          sx=f.fitX;sz=f.fitZ;
+        }
         bootNormal.set(-sx,1,-sz).normalize();
         bootRight.set(Math.cos(f.yaw),0,Math.sin(f.yaw));
         bootRight.addScaledVector(bootNormal,-bootRight.dot(bootNormal)).normalize();
@@ -9442,11 +10696,67 @@ void main(){
         const rampContact=rampWalk&&Math.abs(z-shipAt.z)<.77&&Math.abs(run-2.07)<.22 ? .004 : .006;
         const soleY=leg.groundY+rampContact-.0055*strip;
         const support=groundUnderBoot(f,x,z,bootWorldRotation,soleY);
+        if(f.imprint){
+          bootTrail.plant(x,z,bootRight,bootBack,f.imprint);
+          f.imprint=0;
+        }
         // Fade the swing allowance out at contact and let the actual
         // heel or toe set the minimum height, even on a sharp ridge.
         const swing=rampWalk?soleY:lerp(support,soleY,smoothRamp(leg.lift/.035));
         sole.set(x,leg.lift===0?support:Math.max(swing+leg.lift,support),z);
         ankle.copy(bootSoleLocal).applyQuaternion(bootWorldRotation).negate().add(sole);
+      }
+    }
+    // The lower ankle limits how high the waist can travel. Reserve
+    // room for the hip in the seal and recover gradually after a ledge.
+    function followSlope(dt,rise,pose,feed,transfer){
+      if(phase!=='surface'){slopeDrop=0;return 0;}
+      const c=Math.cos(player.yaw),s=Math.sin(player.yaw);
+      // Stand a little taller over a high foot. Relax the crouch
+      // gradually, without extending the lower leg out of reach.
+      const high=Math.max(legs[0].ankle.y,legs[1].ankle.y)-avatar.position.y;
+      const recover=steepFace*smoothRamp((high-.50)/.16);
+      const lift=.042*recover;
+      let drop=Math.min(.062*(steepFace-recover)-lift,slopeDrop+dt*.20);
+      for(const leg of legs){
+        const x=leg.ankle.x-player.x,z=leg.ankle.z-player.z;
+        const y=leg.ankle.y-avatar.position.y;
+        const side=leg.side*hipWidth+waistSeal.position.x;
+        const lateral=x*c+z*s-side,forward=x*s-z*c;
+        const load=pose*(.026+.016*feed+leg.side*.009*transfer);
+        const height=hipHeight+clamp(y-.17-leg.lift,-.031,.031)+rise-load;
+        const reach=-leg.joint.position.y-leg.boot.userData.restY+.119;
+        const room=reach*reach-lateral*lateral-forward*forward;
+        drop=Math.max(drop,height-y-Math.sqrt(Math.max(.09,room)));
+      }
+      // Ease the body down before the lower foot takes the load.
+      // Check the final target once the turning foot is clear of the ground.
+      const rising=previousFloor===undefined?0:avatar.position.y-previousFloor;
+      const uphill=smoothRamp(rising/Math.max(.0001,dt*1.4));
+      previousFloor=avatar.position.y;
+      if(uphill&&stepping?.footprint.onGrade){
+        const f=stepping.footprint;
+        const u=f.t/f.duration;
+        if(u>.18){
+          const h=meshHeight(f.endX+f.footDX+f.edgeX,f.endZ+f.footDZ+f.edgeZ);
+          // Include the uphill travel left in the swing. Lower the
+          // pelvis before the downhill ankle runs out of reach.
+          const rate=clamp(rising/Math.max(.0001,dt),0,2.4);
+          const riseAhead=rate*Math.min(.08,f.duration-f.t);
+          const fall=clamp(avatar.position.y+riseAhead-h-.028,0,.24);
+          drop=Math.max(drop,Math.min(slopeDrop+dt*1.86,uphill*fall*smoothRamp((u-.18)/.42)));
+        }
+      }
+      slopeDrop=Math.max(drop,(slopeDrop+lift)*Math.exp(-dt*6)-lift);
+      return slopeDrop;
+    }
+    function updateBootContact(dt,braced,pose,feed,transfer,duck,hipRise) {
+      avatar.updateMatrixWorld(true);
+      avatarInverse.copy(avatar.matrixWorld).invert();
+      waistInverse.copy(waistSeal.matrixWorld).invert();
+      const hipX=hipWidth*Math.cos(pelvisYaw),hipZ=-hipWidth*Math.sin(pelvisYaw);
+      for(const leg of legs){
+        const boot=leg.boot,ankle=leg.ankle,bootWorldRotation=leg.contactRotation;
         // Keep the hip near its normal point. If the ankle exceeds the
         // fixed leg reach, move the hip toward that foot inside the waist seal.
         const kneeLoad=pose*(.026+.016*feed+leg.side*.009*transfer)+.052*duck;
@@ -9461,20 +10771,53 @@ void main(){
         hipBase.copy(leg.root.position);
         hipToTarget.subVectors(hipTarget,hipBase);
         const targetDistance=hipToTarget.length();
-        if(targetDistance>maxReach){
+        // Approach full extension gradually. A hard clamp near a straight
+        // knee turns a few millimetres of ankle motion into a visible snap.
+        const active=phase==='surface'&&!braced;
+        const flexKnee=active&&remote&&!rampWalk;
+        // Keep more bend in reserve while walking. Fade back to the
+        // original standing pose as the last step settles.
+        const ease=active?(flexKnee?.132+(.11+.09*steepFace)*walkWeight:.035):0;
+        const excess=targetDistance-maxReach;
+        let shift=excess>=ease?excess:excess>-ease?(excess+ease)*(excess+ease)/(4*ease):0;
+        // Smooth the change in hip-to-ankle distance while keeping the
+        // ankle fixed. The seal below limits the available hip travel.
+        if(flexKnee&&leg.bendReady){
+          const prior=leg.priorReach;
+          // Start bending at toe-off on a high step. Waiting until the
+          // ankle is above the rock can exhaust the hip travel in one frame.
+          // Fade this out on an already folded knee or a planted foot.
+          const riseSpeed=leg.lift>0?(ankle.y-leg.lastAnkleY)/Math.max(dt,.0001):0;
+          const highStep=smoothRamp((riseSpeed-2.2)/3)*smoothRamp((1.75+leg.joint.rotation.x)/.55);
+          shift+=clamp((targetDistance-shift-prior)*Math.exp(-dt*27),-.024,.073)+.035*highStep;
+          // Limit angular speed while there is room inside the seal.
+          // The joint still holds the previous solved angle. Only the
+          // limit in the direction of travel needs a cosine.
+          const flexing=targetDistance-shift<prior;
+          // Let the shin extend as the unloaded foot descends. This
+          // spreads the change across the approach to the ground.
+          const rate=5.2+(flexing?3*highStep:3*smoothRamp((-riseSpeed-2)/3));
+          const limit=clamp(-leg.joint.rotation.x+(flexing?rate:-rate)*dt,0,Math.PI);
+          const bound=targetDistance-Math.sqrt(a*a+b*b+2*a*b*Math.cos(limit));
+          shift=Math.max(excess,flexing?Math.min(shift,bound):Math.max(shift,bound));
+        }
+        leg.lastAnkleY=ankle.y;
+        leg.bendReady=flexKnee;
+        if(shift!==0&&targetDistance>1e-6){
           hipToTarget.multiplyScalar(1/targetDistance);
-          let shift=targetDistance-maxReach;
           hipProbe.copy(hipBase).addScaledVector(hipToTarget,shift)
             .applyMatrix4(avatar.matrixWorld).applyMatrix4(waistInverse);
-          if(hipProbe.length()>.985){
-            let low=0,high=shift;
-            for(let i=0;i<12;i++){
-              const mid=(low+high)*.5;
-              hipProbe.copy(hipBase).addScaledVector(hipToTarget,mid)
-                .applyMatrix4(avatar.matrixWorld).applyMatrix4(waistInverse);
-              if(hipProbe.length()<=.985)low=mid;else high=mid;
-            }
-            shift=low;
+          const radius2=.985*.985;
+          if(hipProbe.lengthSq()>radius2){
+            // In seal coordinates the boundary is a sphere. Intersect
+            // the travel segment with it once, even for a negative shift.
+            hipOrigin.copy(hipBase).applyMatrix4(avatar.matrixWorld).applyMatrix4(waistInverse);
+            hipProbe.sub(hipOrigin);
+            const a2=hipProbe.lengthSq(),halfB=hipOrigin.dot(hipProbe);
+            const c=hipOrigin.lengthSq()-radius2;
+            const disc=halfB*halfB-a2*c;
+            const fraction=disc>=0&&a2>1e-16?(Math.sqrt(disc)-halfB)/a2:0;
+            shift*=clamp(fraction,0,1)*.9999999;
           }
           leg.root.position.copy(hipBase).addScaledVector(hipToTarget,shift);
         }
@@ -9482,6 +10825,7 @@ void main(){
         const forward=leg.root.position.z-hipTarget.z;
         const drop=leg.root.position.y-hipTarget.y;
         const reach=clamp(Math.hypot(drop,sideways,forward),minReach,maxReach);
+        leg.priorReach=reach;
         const hip=Math.acos(clamp((a*a+reach*reach-b*b)/(2*a*reach),-1,1));
         leg.root.rotation.set(hip+Math.atan2(forward,Math.hypot(drop,sideways)),0,Math.atan2(sideways,drop),'ZXY');
         leg.joint.rotation.x=-Math.acos(clamp((reach*reach-a*a-b*b)/(2*a*b),-1,1));
@@ -9737,6 +11081,7 @@ void main(){
 
     function updateDrill(dt) {
       if (!avatar.visible) {
+        slopeDrop=0;
         lastFootX=undefined;
         supportShift=armSwing=stepRise=waistSeal.position.x=0;
         suitMotionTime = 0;
@@ -9747,6 +11092,7 @@ void main(){
         drillTip.visible = false;
         drillLine.visible=false;
         drillPoseWeight = 0;
+        scanPoseWeight = 0;
         if (drillDeployWeight) for(const arm of arms)arm.hand.quaternion.identity();
         drillDeployWeight = 0;
         poseYawSample = player.yaw;
@@ -9766,7 +11112,13 @@ void main(){
       const target = facingDeposit();
       const canContact = scanned && target.distance <= 4.35 && target.angle <= 0.3 && mined < deposit.total && clay < 3;
       if (drillActive && !canContact) stopDrill();
-      const using = drillActive && canContact;
+      let using = drillActive && canContact;
+      if (using && !drainOxygen(1.8 * dt)) using = false;
+      if (scanActive || scanPoseWeight) {
+        const scanRate = scanActive ? 7 : drillActive ? 12 : 8;
+        scanPoseWeight += (Number(scanActive) - scanPoseWeight) * (1 - Math.exp(-dt * scanRate));
+        if (!scanActive && scanPoseWeight < .001) scanPoseWeight = 0;
+      }
       const blend = 1 - Math.exp(-dt * (using ? 8 : 7));
       // Keep the shoulders forward until the tool has cleared the upper arm.
       const hold = smoothRamp(clamp((drillDeployWeight - .18) / .24, 0, 1));
@@ -9832,7 +11184,7 @@ void main(){
       // between the hip pivots and belt instead of moving the jacket alone.
       const travelLoad=phase==='surface'?gait*(1-Math.max(pose,drillDeployWeight)):0;
       const gaitSway=supportShift*(1+.34*travelLoad);
-      const hipRise=(.235*stepRise-.012)*travelLoad;
+
       if (!poseYawReady) {
         poseYawSample = player.yaw;
         poseYawReady = true;
@@ -9841,6 +11193,7 @@ void main(){
       poseYawSample = player.yaw;
       const turnRate = dt > 0.0001 ? clamp(yawDelta / dt, -1.8, 1.8) : 0;
       const drillFocus = Math.max(pose, drillDeployWeight);
+      const scanPose = scanPoseWeight * (1 - smoothRamp(clamp(drillDeployWeight / .46, 0, 1)));
       const atHatch=rampWalk?smoothRamp((3.14-(player.x-shipAt.x))/.75):0;
       const braceLoad=Math.max(drillFocus,using ? .18 : 0);
       const supportEnvelope=(1-.65*atHatch)*(1-.88*braceLoad);
@@ -9853,22 +11206,38 @@ void main(){
       const supportGrade=leftGrade*(1-rightSupport)+rightGrade*rightSupport;
       const groundPitch=clamp(-Math.atan(supportGrade)*.18,-.08,.08)*gait;
       const rampFlex=Math.abs(groundPitch);
+      const flex=travelLoad*.064*smoothRamp((Math.abs(supportGrade)-.11)/.28);
+      const levelRise=(.235*stepRise-.012)*travelLoad-flex;
       pelvisYaw+=(clamp(-stepTwist*.12+turnRate*.022,-.14,.14)-pelvisYaw)*(1-Math.exp(-dt*18));
       pelvisPitch+=(groundPitch*.72-pelvisPitch)*(1-Math.exp(-dt*8));
       waistSeal.position.x=.022*gaitSway*supportEnvelope+.032*restLoad*idleBlend;
       waistSeal.rotation.set(pelvisPitch,pelvisYaw,-supportShift*.018*supportEnvelope-.025*restLoad*idleBlend);
-      const targetYaw = drillFocus > 0.001
+      sampleBootContacts(using);
+      const lowerBy=followSlope(dt,levelRise,pose,feed,transfer);
+      const hipRise=levelRise-lowerBy;
+      const targetYaw = drillFocus > 0.001 || scanPose > 0.001
         ? wrapAngle(Math.atan2(deposit.x - player.x, player.z - deposit.z) - player.yaw)
         : 0;
       const stepYaw = clamp(Math.atan2(walkRight, Math.max(.45, Math.abs(walkForward))), -.55, .55) * gait;
       const torsoYawTarget = clamp(-turnRate * .045 - stepYaw * .18 + .04 * armMotion * gait
-        - targetYaw * drillFocus * .19, -.20, .20);
-      const helmetYawTarget = clamp(-turnRate * .055 - stepYaw * .34 - targetYaw * drillFocus * .49
-        - stepTwist*.045 - .07 * armMotion * gait + idleGazeYaw*idleBlend, -.32, .32);
+        - targetYaw * (drillFocus * .19 + scanPose * .13), -.20, .20);
+      const helmetYawLimit = .32 + .11 * scanPose;
+      const helmetYawTarget = clamp(-turnRate * .055 - stepYaw * .34
+        - targetYaw * (drillFocus * .49 + scanPose * .90)
+        - stepTwist*.045 - .07 * armMotion * gait + idleGazeYaw*idleBlend,
+        -helmetYawLimit, helmetYawLimit);
       torsoPoseYaw += (torsoYawTarget - torsoPoseYaw) * (1 - Math.exp(-dt * 7.5));
       helmetPoseYaw += (helmetYawTarget - helmetPoseYaw) * (1 - Math.exp(-dt * 12));
-      const helmetPitchTarget = -drillFocus * (.155 + .020 * feed) - gaitSway * gait * .012
+      let helmetPitchTarget = -drillFocus * (.155 + .020 * feed) - gaitSway * gait * .012
         + walkForward * .040 * gait - groundPitch*.62 + idleGazePitch*idleBlend;
+      if (scanPose > 0) {
+        // Aim at the middle of the exposed rock face, allowing for slope.
+        const eyeHeight = waistHeight - lowerBy + trunkScale * (helmetBase + (1.09 - collarPivot) * helmet.scale.y);
+        const drop = eyeHeight + avatar.position.y - depositRoot.position.y - .38;
+        const pitch = -clamp(Math.atan2(drop, Math.max(1.2, target.distance)), -.16, .49);
+        const bodyPitch = -walkForward * .055 * gait + groundPitch - .012 * breathing * idleBlend;
+        helmetPitchTarget = lerp(helmetPitchTarget, pitch - bodyPitch, scanPose);
+      }
       helmetPosePitch += (helmetPitchTarget - helmetPosePitch) * (1 - Math.exp(-dt * 10));
 
       // The head leads a turn. Transfer the load gradually between stances.
@@ -9882,7 +11251,7 @@ void main(){
       // against the deck, so the knees take up the change in height.
       const duck=rampWalk?smoothRamp((2.73-(player.x-shipAt.x))/.57):0;
       waistSeal.position.y=waistHeight-.015-.052*duck+supportLift+hipRise;
-      const baseTorsoY = waistHeight + (.22 * stepRise - .014) * gait - .06*duck + .006*breathing*idleBlend + supportLift;
+      const baseTorsoY = waistHeight + (.22 * stepRise - .014) * gait - .06*duck + .006*breathing*idleBlend + supportLift-flex;
       const baseTorsoZ = -.006 * walkForward * gait - .004*breathing*idleBlend;
       const baseRotX = -walkForward * 0.055 * gait - .085*duck + groundPitch - .012*breathing*idleBlend;
       const baseRotZ = -walkRight * 0.06 * gait + gaitSway * (.010+.018*travelLoad) * supportEnvelope - .028*restLoad*idleBlend;
@@ -9892,7 +11261,7 @@ void main(){
       const braceDepth = .022 + .014 * feed + .006 * deployLoad;
       torso.position.set(
         lerp(baseTorsoX, .024 + .036 * transfer + toolTransfer + turnTransfer * .45, pose),
-        lerp(baseTorsoY, waistHeight - braceDepth - .006 * stroke, pose),
+        lerp(baseTorsoY, waistHeight - braceDepth - .006 * stroke, pose)-lowerBy,
         lerp(baseTorsoZ, -.035 - .035 * feed - .02 * stroke - .010 * deployLoad, pose)
       );
       torso.rotation.x = lerp(baseRotX, -.205 - .07 * feed - .025 * stroke + (using ? Math.sin(drillTime * 90) * .003 : 0), pose)
@@ -9927,6 +11296,13 @@ void main(){
       leftArm.root.rotation.z = lerp(-.106+.04*atHatch - .008*restLoad*idleBlend - .022*pivotCounter, 0.07 + .012 * feed, pose);
       leftArm.joint.rotation.x = lerp(.38 + .08 * gait + rampFlex + .085 * Math.max(0,-armMotion) * gait - .018*restLoad*idleBlend,
         .31 + .09 * feed + .025 * transfer, pose);
+      if (scanPose > 0) {
+        // Flare the elbow clear of the pack as the forearm rises.
+        const shoulderX = .52 + .025 * breathing + .035 * walkForward * gait;
+        leftArm.root.rotation.x = lerp(leftArm.root.rotation.x, shoulderX, scanPose);
+        leftArm.root.rotation.z = lerp(leftArm.root.rotation.z, -.63 - .018 * gaitSway, scanPose);
+        leftArm.joint.rotation.x = lerp(leftArm.joint.rotation.x, 1.48 + .035 * breathing, scanPose);
+      }
 
       // The two hands arrive separately. Unclench in reverse order
       // so the carry hand stays on the tool all the way to the rack.
@@ -10093,7 +11469,7 @@ void main(){
                 : `One ${resource} secured. Hold to drill for more.`);
             }
           } else {
-            stopDrill();
+            stopDrill(false);
             showMessage(cutFailed);
           }
         }
@@ -10123,9 +11499,9 @@ void main(){
     const seamCentre=new T.Vector3(), heldOffset=new T.Vector3();
     const egressEyeOffset=new T.Vector3(1,2.1,-2.9);
     const aim = new T.Vector3(), right = new T.Vector3(), focusPoint = new T.Vector3();
-    // Fit after the hull can shorten the boom. Wide views include all
-    // three rocks. In portrait follow the bit instead of snapping the
-    // lens to the next rock as soon as the previous cut is complete.
+    // Fit after the hull can shorten the boom. Frame the whole seam
+    // through each cut. In portrait also keep both ends of the tool
+    // in view as it retracts and the fragments fall.
     function fitDrillView(blend,compact=0) {
       if(blend<=0){
         if(camera.view && camera.view.enabled){
@@ -10139,14 +11515,14 @@ void main(){
       const fy=1/Math.tan(camera.fov*Math.PI/360),fx=fy/camera.aspect;
       let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
       const close=camera.aspect<.92;
-      const n=close?2:clastLayout.length;
-      for(let k=-2;k<n;k++){
-        const part=k<0?avatar.position:close?(k===0?drillTipWorld:drillAssembly.position):null;
+      for(let k=-2;k<clastLayout.length+(close?2:0);k++){
+        const part=k<0?avatar.position:k<clastLayout.length?null:
+          k===clastLayout.length?drillTipWorld:drillAssembly.position;
         const rock=part?null:clastLayout[k];
         const x=part?part.x:deposit.x+rock[0];
         const y=part?part.y+(k===-2?1.72:k===-1?.23:0):depositRoot.position.y+.28;
         const z=part?part.z:deposit.z+rock[1];
-        const w=rock?Math.max(rock[2],rock[4])+.07:k<0?.46:k===0?.42:.34;
+        const w=rock?Math.max(rock[2],rock[4])+.07:k<0?.46:k===clastLayout.length?.42:.34;
         const h=rock?.55:k<0?.38:.31;
         const dx=m[0]*x+m[4]*y+m[8]*z+m[12];
         const dy=m[1]*x+m[5]*y+m[9]*z+m[13];
@@ -10170,6 +11546,45 @@ void main(){
       camera.zoom=lerp(1,zoom,strength);
       camera.setViewOffset(camera.aspect,1,sx*strength*camera.aspect*.5,-sy*strength*.5,camera.aspect,1);
     }
+    // Near the ramp the boom swings clear of the lander. Fit the target
+    // and the pilot from that safe eye point, without moving through a rail.
+    const surveyLook = new T.Vector3(), surveyPilot = new T.Vector3();
+    const surveyRotation = new T.Quaternion();
+    let framingSurvey = 0;
+    function frameSurvey(dt, distanceToLander, orbit) {
+      const target = facingDeposit();
+      const ready = !shipWalk && oxygen > 10 && !clay && !mined && phase === 'surface';
+      const desired = ready ? smoothRamp((6.3-distanceToLander)/1.65)
+        * smoothRamp((.89-target.angle)/.40) * smoothRamp((16-target.distance)/1.5) : 0;
+      if (!desired && !framingSurvey) return;
+      const step = dt * 3.2;
+      framingSurvey += clamp(desired-framingSurvey, -step, step);
+      const weight = smoothRamp(framingSurvey) * (1 - smoothRamp(orbit/.45));
+      if (!weight) return;
+
+      const point = surveyLook.set(deposit.x,depositRoot.position.y+.45,deposit.z);
+      camera.updateMatrixWorld();
+      point.project(camera);
+      const amount = weight * smoothRamp(Math.max((Math.abs(point.x)-.48)/.37, (Math.abs(point.y)-.28)/.36));
+      if (!amount) return;
+      surveyRotation.copy(camera.quaternion);
+      const eye = camera.position;
+      surveyPilot.copy(avatar.position);
+      surveyPilot.y += .94;
+      surveyPilot.sub(eye).normalize();
+      point.set(deposit.x,depositRoot.position.y+.45,deposit.z).sub(eye).normalize();
+      point.add(surveyPilot).add(eye);
+      camera.lookAt(point);
+      camera.quaternion.slerp(surveyRotation,1-amount);
+      camera.updateMatrixWorld();
+      point.set(deposit.x,depositRoot.position.y+.48,deposit.z).project(camera);
+      surveyPilot.copy(avatar.position).project(camera);
+      const edge = Math.max(Math.abs(point.x),Math.abs(surveyPilot.x));
+      const zoom = Math.min(1, .64/Math.max(.01,edge), .51/Math.max(.01,Math.abs(point.y),Math.abs(surveyPilot.y)));
+      camera.zoom = lerp(1,zoom,amount);
+      camera.setViewOffset(camera.aspect,1,0,0,camera.aspect,1);
+    }
+
     function updateCamera(dt) {
       const w = Math.max(1, host.clientWidth || window.innerWidth || 1);
       const h = Math.max(1, host.clientHeight || window.innerHeight || 1);
@@ -10231,7 +11646,7 @@ void main(){
       // drives the HUD and the landscape camera.
       const orbitBlend=portraitDrill?smoothRamp(focus):blend;
       const tight=blend>.1;
-      marker.visible=scanRing.visible=scanned&&!tight;
+      marker.visible=scanRing.visible=scanned&&!tight&&oxygen>10;
       ui.reticle.style.visibility=tight?'hidden':'';
       // On a wide display the HUD leaves less room above the boots.
       // Move the follow camera forward and down together. Return to the
@@ -10411,7 +11826,39 @@ void main(){
       }else {
         camera.lookAt(aim);
         fitDrillView(orbitBlend,compact);
+        frameSurvey(dt, d, orbitBlend);
       }
+    }
+
+    // Project a single aiming mark onto the outcrop. The camera follows
+    // over one shoulder, so screen centre rarely points at the deposit.
+    const sight = new T.Vector3();
+    let sightX = -1, sightY = -1;
+    function updateSurveySight(enabled, aligned) {
+      if (!enabled && sightX === -1 && !scanActive && !scanPlane.w) return;
+      scanPlane.w = 0;
+      if (scanActive) {
+        const t = Math.min(1, scanTime / scanSeconds);
+        scanPlane.z = quietScan?.matches ? 2.1 : (t * 2 - 1) * 1.47;
+        scanPlane.w = smoothRamp(t * 9) * smoothRamp((1 - t) * 8);
+      }
+      if (enabled) {
+        camera.updateMatrixWorld();
+        sight.set(deposit.x, depositRoot.position.y + .86, deposit.z).project(camera);
+        enabled = Math.abs(sight.x) < .87 && Math.abs(sight.y) < .75 && Math.abs(sight.z) < 1;
+      }
+      if (enabled) {
+        const x = Math.round((1 + sight.x) * 5000), y = Math.round((1 - sight.y) * 5000);
+        if (sightX !== x) ui.reticle.style.left = x / 100 + '%';
+        if (sightY !== y) ui.reticle.style.top = y / 100 + '%';
+        sightX = x;
+        sightY = y;
+      } else if (sightX !== -1) {
+        ui.reticle.style.left = ui.reticle.style.top = '';
+        sightX = sightY = -1;
+      }
+      ui.reticle.classList.toggle('survey-lock', enabled);
+      ui.reticle.classList.toggle('survey-aimed', enabled && aligned);
     }
 
     function setHudText(node, value) {
@@ -10425,13 +11872,14 @@ void main(){
       else if (phase === 'ascent' && phaseTime < rampWalk.duration) code = 4;
       else if (phase === 'ascent') code = 5;
       else if (shipWalk) code = 33;
+      else if (oxygen <= 10) code = shipD <= 2.9 ? 32 : 35;
+      else if (scanActive) code = 22;
       else if (shipD <= 2.9 && !clay && mined >= deposit.total) code = 34;
       else if (isCinder && shipD <= 2.9 && !clay) code = 32;
       else if (drillActive) code = 23;
       // Cargo from the other site must not hide the scan on a fresh seam.
       else if (clay > 0 && ((localCargo && mined) || !available || shipD <= 2.9)) code = shipD <= 2.9 ? 32 : clay >= 3 || mined >= deposit.total ? 31 : 30;
-      else if (scanActive) code = 22;
-      else if (!scanned) code = target.distance > 15 ? 10 : target.angle > 0.48 ? 11 : 12;
+      else if (!scanned) code = target.distance > 15 ? 10 : target.angle > scanLimit ? 11 : 12;
       else if (!available) code = 31;
       else if (!inRange) code = 20;
       else if (!inAim) code = 21;
@@ -10447,13 +11895,14 @@ void main(){
       else if (code === 4) { icon = '⇧'; title = 'BOARDING THE SHIP'; detail = 'Lift-off starts when the ramp closes.'; }
       else if (code === 5) { icon = '⇧'; title = 'LIFTING OFF'; detail = 'Cargo is secured for the return.'; }
       else if (code === 10) { icon = '⌖'; title = 'MOVE TO THE ' + targetShortName; detail = 'Get within 15 m to scan.'; }
-      else if (code === 11) { icon = '⌖'; title = 'AIM AT THE ' + targetShortName; detail = 'Face the ' + markerNoun + ' marker to scan.'; }
-      else if (code === 12) { icon = '◎'; title = 'SCAN THE ' + targetShortName; detail = 'Select Scan.'; }
+      else if (code === 11) { icon = '⌖'; title = 'AIM AT THE ' + targetShortName; detail = 'Turn towards the target.'; }
+      else if (code === 12) { icon = '◎'; title = 'SCAN THE ' + targetShortName; detail = options.steadyScan ? 'Wide aim · 1.10 s' : 'Select Scan.'; }
       else if (code === 20) { icon = '⌖'; title = `MOVE TO THE ${cargoLabel} SEAM`; detail = 'Move within 4.35 m to drill.'; }
       else if (code === 21) { icon = '⌖'; title = `AIM AT THE ${cargoLabel} SEAM`; detail = 'Center the marker before drilling.'; }
-      else if (code === 22) { icon = '◎'; title = 'HOLD THE SCAN'; detail = isCinder ? 'Keep the ' + depositNoun + ' aligned.' : 'Keep the outcrop aligned.'; }
+      else if (code === 22) { icon = '◎'; title = 'SCANNING'; detail = 'Keep the target in view.'; }
       else if (code === 23) { icon = '⛏'; title = 'KEEP HOLDING'; detail = 'Maintain drill contact with the seam.'; }
       else if (code === 24) { icon = '⛏'; title = 'HOLD TO DRILL'; detail = 'Keep the marker in sight.'; }
+      else if (code === 35) { icon = '↗'; title = 'RETURN TO THE SHIP'; detail = 'Oxygen reserve. Select Walk to ship.'; }
       else if (code === 34) { icon = '⇧'; title = 'BOARD AND LIFT OFF'; detail = `This ${resource} seam is empty.`; }
       else if (code === 33) { icon = '↗'; title = 'WALKING TO SHIP'; detail = 'You will stop before boarding.'; }
       else if (code === 32) { icon = '⇧'; title = 'BOARD AND LIFT OFF'; detail = clay ? `Take the ${resource} to your cabin.` : 'Return to orbit when ready.'; }
@@ -10466,13 +11915,15 @@ void main(){
       }
       // A guided walk always stops before boarding. Highlight the next
       // control on a quest change, without moving focus or starting it.
-      ui.board.classList.toggle('is-next', code === 30 || code === 31 || code === 32 || code === 34);
+      ui.board.classList.toggle('is-next', code === 30 || code === 31 || code === 32 || code === 34 || code === 35);
       setHudText(ui.questIcon, icon);
       setHudText(ui.questTitle, title);
       setHudText(ui.questNote, detail);
     }
 
     function updateHud(dt) {
+      updateOxygenDisplay();
+      ui.reportButton.disabled = phase !== 'surface';
       const target = facingDeposit();
       const shipD = distanceToShip();
       const inAim = target.angle <= 0.3;
@@ -10482,18 +11933,25 @@ void main(){
         messageTime = Math.max(0, messageTime - dt);
         if (!messageTime) ui.message.classList.remove('is-visible');
       }
-      const returning = phase === 'surface' && (!!shipWalk || (shipD <= 2.9 && (isCinder || clay > 0 || mined >= deposit.total)));
+      // A cancelled guided walk must not send the player back to the
+      // deposit when the suit is already using its protected reserve.
+      const manualReturn = oxygen <= 10 && !shipWalk && shipD > 2.9;
+      const returning = phase === 'surface' && (oxygen <= 10 || !!shipWalk || (shipD <= 2.9 && (isCinder || clay > 0 || mined >= deposit.total)));
       if (phase === 'surface') setHudText(ui.range, returning ? 'SHIP ' + shipD.toFixed(1) + ' m' : 'RANGE ' + target.distance.toFixed(1) + ' m');
       const inReach = scanned ? inRange : target.distance <= 15;
-      const aligned = scanned ? inAim : target.angle <= .48;
+      const aligned = scanned ? inAim : target.angle <= scanLimit;
       const available = mined < deposit.total && clay < 3;
       const ready = available && aligned && inReach;
       updateQuest(target, inRange, inAim, available, shipD);
       ui.aim.classList.toggle('is-good', phase === 'surface' && !returning && ready);
       ui.reticle.classList.toggle('is-good', ready && scanned);
+      // The inbound scene is built over several frames. Its materials
+      // and outcrop are only available after touchdown.
+      if (phase === 'surface') updateSurveySight(!returning && !scanned && oxygen > 10, aligned && inReach);
       const shipAngle = Math.atan2(shipAt.x - player.x, -(shipAt.z - player.z));
       ui.directionArrow.style.transform = 'rotate(' + (shipAngle - player.yaw) + 'rad)';
       root.classList.toggle('walkingHome', returning);
+      setHudText(ui.readoutLabel, returning ? 'RETURN ROUTE' : phase === 'surface' ? 'SURVEY TARGET' : 'FLIGHT');
       setHudText(ui.directionRange, shipD.toFixed(1) + ' m');
       root.classList.toggle('transit',phase!=='surface');
       setHudText(boardIcon, shipWalk ? '■' : phase === 'surface' && shipD <= 2.9 ? '⇧' : '↗');
@@ -10545,48 +12003,60 @@ void main(){
         setHudText(ui.phase, `${worldLabel} · SURFACE`);
         if (returning) {
           setHudText(ui.targetName, 'LANDER');
-          setHudText(ui.aim, shipWalk ? (drillDeployWeight > 0 ? 'STOWING' : 'GUIDED') : 'READY');
-          setHudText(ui.targetCopy, shipWalk ? 'Move or look to take control.'
-            : clay ? `${capitalResource} secured. Board to return to orbit.`
-              : mined >= deposit.total ? 'Seam depleted. Board to return to orbit.' : 'Return to orbit when ready.');
-          setHudText(ui.help, shipWalk ? 'Use movement keys or Escape to stop walking.' : 'Press Enter to board and lift off.');
-          setHudText(boardLabel, shipWalk ? 'STOP WALKING' : 'BOARD & LIFT OFF');
+          setHudText(ui.aim, manualReturn ? 'RETURN' : shipWalk ? (drillDeployWeight > 0 ? 'STOWING' : 'GUIDED') : 'READY');
+          setHudText(ui.targetCopy, manualReturn ? 'Follow the ship arrow or select Walk to ship.'
+            : oxygen <= 10 ? (shipWalk ? 'Oxygen reserve. Returning to the ship.' : 'Oxygen reserve. Board when ready.')
+            : oxygen <= 25 ? 'Oxygen low. Continue to the ship soon.'
+              : shipWalk ? 'Move or look to take control.'
+                : clay ? `${capitalResource} secured. Board to return to orbit.`
+                  : mined >= deposit.total ? 'Seam depleted. Board to return to orbit.' : 'Return to orbit when ready.');
+          setHudText(ui.help, manualReturn ? 'Press Enter to resume the guided walk.'
+            : oxygen <= 10
+            ? shipWalk ? 'Reserve protected. Use movement keys or Escape to stop walking.' : 'Reserve protected. Board at the ramp when ready.'
+            : shipWalk ? 'Use movement keys or Escape to stop walking.' : 'Press Enter to board and lift off.');
+          setHudText(boardLabel, manualReturn ? 'WALK TO SHIP' : shipWalk ? 'STOP WALKING' : 'BOARD & LIFT OFF');
           ui.scan.disabled = ui.drill.disabled = true;
           ui.board.disabled = false;
-          const fill = shipWalk ? Math.floor(100 * shipWalk.progress / shipWalk.total) + '%' : '100%';
+          const fill = manualReturn ? '0%' : shipWalk ? Math.floor(100 * shipWalk.progress / shipWalk.total) + '%' : '100%';
           if (ui.meter.style.width !== fill) ui.meter.style.width = fill;
           return;
         }
         setHudText(ui.targetName, scanned
           ? (mined >= deposit.total ? `${cargoLabel} SEAM · DEPLETED` : isCinder ? `OCHRE ${cargoLabel} SEAM` : (remote?cargoLabel+' SEAM':`${cargoLabel}-BEARING OUTCROP`))
-          : 'UNSCANNED ' + targetShortName);
+          : scanActive ? 'SURFACE SCAN' : 'UNSCANNED ' + targetShortName);
         // Keep distance, aim and the enabled action in agreement. Only
         // contact time fills the drill meter. Raising the tool earns no clay.
         const left = deposit.total - mined;
         const progress = Math.min(100, Math.floor(drillTime / contactSeconds * 100));
-        const action = !left ? 'DEPLETED' : clay >= 3 ? 'FULL' : !aligned ? 'ALIGN'
-          : !inReach ? 'CLOSER' : scanActive ? 'SCANNING' : !drillActive ? 'AIM ✓'
+        const action = scanActive ? Math.floor(100 * scanTime / scanSeconds) + '%' : !left ? 'DEPLETED' : clay >= 3 ? 'FULL' : !aligned ? 'ALIGN'
+          : !inReach ? 'CLOSER' : !drillActive ? 'AIM ✓'
           : !drillTime ? 'BRACING' : progress + '%';
-        const instruction = !left ? 'Seam depleted. Return to the ship.'
+        const instruction = oxygen <= 25 ? 'Oxygen low. Return to the ship soon.'
+          : scanActive ? 'Reading the mineral layers…'
+          : !left ? 'Seam depleted. Return to the ship.'
           : clay >= 3 ? 'Cargo full. Return to the ship.'
-          : !scanned ? (remote||isCinder ? 'Face the ' + depositNoun + ' within 15 m.' : 'Face the amber rock. Scan within 15 m.')
+          : !scanned && !aligned ? ((deposit.x-player.x)*Math.cos(player.yaw)+(deposit.z-player.z)*Math.sin(player.yaw) < 0
+            ? '← Turn left to face the target.' : 'Turn right to face the target. →')
+          : !scanned ? !inReach ? 'Move within 15 m to scan.' : 'Target aligned. Scan once.'
           : localCargo && mined && !drillActive ? left + ` recoverable · extra ${resource} is optional`
           : left + ' recoverable · ' +
             (!inRange ? 'move within 4.35 m' : !inAim ? 'face the marker'
               : drillActive ? 'keep holding' : 'hold to drill');
         setHudText(ui.aim, action);
         if (!orbitRetry) setHudText(ui.targetCopy, instruction);
-        const fill = scanActive ? Math.min(100, Math.floor(scanTime / 1.55 * 100)) : (drillActive ? progress : 0);
+        const fill = scanActive ? Math.min(100, Math.floor(scanTime / scanSeconds * 100)) : (drillActive ? progress : 0);
         if (ui.meter.style.width !== fill + '%') ui.meter.style.width = fill + '%';
-        ui.scan.disabled = scanned || target.distance > 15 || target.angle > 0.48;
-        ui.drill.disabled = !scanned || !ready;
+        ui.scan.disabled = oxygen <= 10 || scanActive || scanned || target.distance > 15 || target.angle > scanLimit;
+        ui.drill.disabled = oxygen <= 10 || !scanned || !ready;
         ui.board.disabled = false;
         setHudText(boardLabel, shipD <= 2.9 ? 'BOARD & LIFT OFF' : 'WALK TO SHIP');
-        setHudText(ui.help, clay >= 3 || mined >= deposit.total
-          ? 'Select Walk to ship for a guided return. At the ramp, select Board & lift off.'
-          : scanned
-          ? 'W/S move · A/D strafe · Q/E or ←/→ turn · drag to aim · hold Space to drill. Return to ship when ready.'
-            : 'Walk to the ' + depositNoun + ' · turn to aim · scan with F · drag to look.');
+        setHudText(ui.help, oxygen <= 25 ? 'Oxygen low · return to the ship soon.'
+          : clay >= 3 || mined >= deposit.total
+            ? 'Select Walk to ship for a guided return. At the ramp, select Board & lift off.'
+            : scanned
+              ? 'W/S move · A/D strafe · Q/E or ←/→ turn · drag to aim · hold Space to drill. Return to ship when ready.'
+                : scanActive ? 'Keep facing the target · R opens the field report.'
+                  : 'Walk to the ' + depositNoun + ' · turn to aim · scan with F · drag to look.');
       }
       if (orbitRetry) {
         setHudText(ui.targetCopy, 'Cannot save orbit. Free storage and retry. Cargo is safe.');
@@ -10621,9 +12091,17 @@ void main(){
       if (phase !== 'surface') return;
       checkpointTime += dt;
       const moved = Math.hypot(player.x - checkpointX, player.z - checkpointZ) > 0.45 || Math.abs(wrapAngle(player.yaw - checkpointYaw)) > 0.22;
-      if (!force && (!moved || checkpointTime < 0.7)) return;
+      const reserve = oxygen <= 10 && (field.oxygen ?? 100) > 10;
+      if (!force && (!moved && !reserve || checkpointTime < 0.7)) return;
       checkpointTime = 0;
-      if (commit(positionPatch())) {
+      const patch = positionPatch();
+      if (poseKey(patch) === savedPoseKey) {
+        checkpointX = player.x;
+        checkpointZ = player.z;
+        checkpointYaw = player.yaw;
+        return;
+      }
+      if (commit(patch)) {
         checkpointX = player.x;
         checkpointZ = player.z;
         checkpointYaw = player.yaw;
@@ -10762,6 +12240,12 @@ void main(){
         descentRetry-=dt;
         if(descentRetry<=0){
           if(commit({phase:'egress'})){
+            const landingOxygen = field.oxygen === undefined || field.oxygen === null || field.oxygen === ''
+              ? NaN : Number(field.oxygen);
+            oxygen = Number.isFinite(landingOxygen) ? clamp(landingOxygen, 0, 100) : 100;
+            oxygenReserveActive = oxygen <= 10;
+            oxygenReturnStarted = false;
+            updateOxygenDisplay();
             releaseBasin();
             phase='egress';
             phaseTime=0;
@@ -10890,6 +12374,10 @@ void main(){
 
     function frame(dt) {
       if (disposed || leaving) return;
+      if (ui.fieldDialog.open) {
+        if(optics?.open)optics.draw();
+        return;
+      }
       dt = clamp(Number(dt) || 0, 0, 0.06);
       // A failed build must never advance the saved landing. The player
       // can retry Abort even if the first write was refused.
@@ -10908,14 +12396,16 @@ void main(){
         updatePebbles(player.x,player.z);
         if (scanActive) {
           const target = facingDeposit();
-          if (target.distance <= 15 && target.angle <= 0.48) {
+          if (target.distance <= 15 && target.angle <= scanLimit) {
             scanTime += dt;
-            if (scanTime >= 1.55) {
+            if (scanTime >= scanSeconds) {
               const ok = commit(Object.assign({ scanned: true }, positionPatch()));
               scanActive = false;
               if (ok) {
                 scanned = true;
                 updateDepositVisual();
+                const bearing = Math.atan2(deposit.x - player.x, player.z - deposit.z) - player.yaw;
+                suit?.scan?.(true, clamp(Math.sin(bearing), -.5, .5));
                 showMessage((remote?'Scan complete. '+capitalResource+' detected at ':`Scan complete. Hydrated ${resource} detected at `) + siteName + '.');
               } else {
                 scanTime = 0;
@@ -10945,6 +12435,7 @@ void main(){
       altitudeLabel=lift.toFixed(0)+' m';
       if(phase!=='surface')setHaze();
       if(phase==='ascent')prepareAscentBasin();
+      if(bootTrail&&phase==='ascent'&&lift>12)bootTrail.marks.visible=false;
       updateAvatarAndShadows();
       updateDrill(dt);
       updateDepositBreakup(dt);
@@ -10956,6 +12447,10 @@ void main(){
       skyMat.uniforms.galeMix.value=basin&&lift>24?smoothRamp((camera.position.y-45)/295):0;
       skyDome.position.copy(camera.position);
       updateHud(dt);
+      drawSurface();
+    }
+
+    function drawSurface(){
       // The expedition shares the parent renderer. Clear its color and depth buffers
       // because the parent keeps autoClear disabled during this scene.
       renderer.clear(true, true, true);
@@ -10972,7 +12467,11 @@ void main(){
       }
     }
 
-    function resetInput() { releaseAll(); suit?.interrupt(); }
+    function resetInput() {
+      releaseAll(false, false);
+      saveSurfacePose();
+      suit?.interrupt();
+    }
 
     function dispose() {
       if (disposed) return;
@@ -10980,6 +12479,7 @@ void main(){
       landingWork=null;
       releaseBasin();
       releaseAll();
+      if (ui.fieldDialog.open) ui.fieldDialog.close();
       suit?.dispose();
       for (const entry of listeners) entry[0].removeEventListener(entry[1], entry[2], entry[3]);
       listeners.length = 0;
@@ -11028,6 +12528,7 @@ void main(){
     updateCargoVisual();
     if(phase==='descent'&&options.approach)landingWork=prepareLanding();
     updateHud(0);
+    if (phase === 'surface' && oxygen <= 10) startOxygenReturn();
     if (phase === 'surface' && !scanned) showMessage('Touchdown at ' + siteName + '. Survey the ' + depositNoun + '.');
     if (phase === 'ascent') showMessage('Continuing lift-off from ' + siteName + '.');
 
