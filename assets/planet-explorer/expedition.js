@@ -10,8 +10,11 @@ window.MarsSites=(()=>{
  const mirror=site('mirror-fault','Mirror Fault',502,'ice',502,5.4,-6,'europa')
  const nightfall=site('nightfall','Nightfall',111955,'carbon',111955,-5.4,-6,'bennu')
  const list=Object.freeze([ridge,vale])
+ // Keep the authored API lists fixed. New catalogue sites use their own
+ // registry so old callers keep the same list and lookup cost.
  const all=Object.freeze([...list,mirror,nightfall])
  const byId=new Map(all.map(s=>[s.id,s]))
+ const byDepositId=new Map(all.map(s=>[s.deposit.id,s]))
  const byBody=new Map()
  for(const s of all){
   const group=byBody.get(s.body)||[]
@@ -19,11 +22,19 @@ window.MarsSites=(()=>{
   byBody.set(s.body,group)
  }
  for(const [body,group] of byBody)byBody.set(body,Object.freeze(group))
+ const surfaceByBody=new Map()
+ const registeredCatalogues=new WeakSet()
+ const noSites=Object.freeze([])
  const empty=Object.freeze({mined:0,scanned:false})
  const find=id=>byId.get(id)
- const forBody=body=>byBody.get(body)||Object.freeze([])
+ const forBody=body=>byBody.get(body)||noSites
  const active=f=>find(f?.site===undefined?'ember-ridge':f.site)
- const record=(f,s)=>!f||!s?empty:s===ridge?f:f.deposits?.[s.deposit.id]??empty
+ const record=(f,s)=>{
+  if(!f||!s)return empty
+  if(s===ridge)return f
+  const deposits=f.deposits
+  return deposits&&typeof deposits==='object'&&Object.hasOwn(deposits,s.deposit.id)?deposits[s.deposit.id]:empty
+ }
  function read(f,id){
   const s=typeof id==='string'?find(id):id
   if(!s||byId.get(s.id)!==s)return empty
@@ -44,7 +55,66 @@ window.MarsSites=(()=>{
  const anyScan=(f,body=499)=>forBody(body).some(s=>record(f,s).scanned)
  const count=(n,max=3)=>Number.isInteger(n)&&n>=0&&n<=max
  const cargo=(f,resource)=>f?.[resource]===undefined?0:f[resource]
- const resourceMined=(f,resource)=>all.reduce((total,s)=>total+(s.resource===resource?record(f,s).mined:0),0)
+ function resourceMined(f,resource){
+  let total=0
+  for(const s of all)if(s.resource===resource)total+=record(f,s).mined
+  // Core deposits can span a large catalogue. Walk only saved deposit rows.
+  if(resource==='core'&&f?.deposits&&typeof f.deposits==='object'){
+   for(const key of Object.keys(f.deposits)){
+    const s=byDepositId.get(key)
+    if(s?.resource==='core')total+=f.deposits[key]?.mined||0
+   }
+  }
+  return total
+ }
+ const bodyName=body=>typeof body?.name==='string'?body.name.trim():''
+ // An unrecognised host cannot turn an extrasolar satellite into a
+ // landing site. Names match the parent field in this Solar System list.
+ const moonParents=new Set(['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune','Pluto'])
+ function eligible(body){
+  if(!body||typeof body!=='object'||body.label!==undefined||body.star||body.bd||body.exo||body.host||
+     !Number.isSafeInteger(body.id)||body.id<=0||!Number.isFinite(body.r)||body.r<=0)return false
+  const name=bodyName(body),kind=typeof body.kind==='string'?body.kind:''
+  if(!name||/unknown/i.test(name+' '+kind)||/giant/i.test(kind))return false
+  if(body.moon===true?!moonParents.has(body.parent):body.parent!=='Sol')return false
+  if(body.comet===true){
+   const number=typeof body.number==='string'?body.number:''
+   return !/lost\s+comet/i.test(kind)&&!number.endsWith('D')&&/periodic\s+comet/i.test(kind)
+  }
+  return /^(rocky\s+planet|(?:rocky|icy|volcanic)\s+moon|dwarf\s+planet|trans-neptunian\s+object|asteroid|centaur|jupiter\s+trojan)(?:\b|\s|·)/i.test(kind)
+ }
+ function terrainFor(body){
+  const name=bodyName(body).toLowerCase(),kind=String(body.kind||'').toLowerCase()
+  if(name==='earth')return 'earth'
+  if(name==='venus')return 'venus'
+  if(name==='titan')return 'titan'
+  if(/volcanic/.test(kind)||name==='io')return 'volcanic'
+  if(body.comet||body.far||/icy|trans-neptunian/.test(kind))return 'ice'
+  return 'rock'
+ }
+ function registerSurfaces(solar){
+  if(!Array.isArray(solar))return 0
+  if(registeredCatalogues.has(solar))return 0
+  registeredCatalogues.add(solar)
+  let added=0
+  for(const body of solar){
+   if(!eligible(body)||byBody.has(body.id))continue
+   const id='surface-'+body.id
+   if(byId.has(id))continue
+   const name=bodyName(body)
+   const surface=Object.freeze({
+    id,name:'Survey ridge',body:body.id,resource:'core',world:name,radius:body.r,
+    terrain:terrainFor(body),seed:body.id,
+    deposit:Object.freeze({id:'surface:'+body.id+':core-01',x:-5.4,z:-6,total:3})
+   })
+   byId.set(surface.id,surface)
+   byDepositId.set(surface.deposit.id,surface)
+   byBody.set(surface.body,Object.freeze([surface]))
+   surfaceByBody.set(surface.body,surface)
+   added++
+  }
+  return added
+ }
  function valid(f){
   try{
    if(!f||typeof f!=='object'||Array.isArray(f)||!active(f)||
@@ -54,10 +124,22 @@ window.MarsSites=(()=>{
     if(!count(amount)||amount>resourceMined(f,resource))return false
    }
    if(f.clay>resourceMined(f,'clay'))return false
+   const core=cargo(f,'core')
+   if(!count(core)||core>resourceMined(f,'core'))return false
+   if(f.coreSources!==undefined){
+    if(!Array.isArray(f.coreSources)||f.coreSources.length!==core)return false
+    const sourced=new Map()
+    for(const body of f.coreSources){
+     if(!Number.isSafeInteger(body)||body<=0||!surfaceByBody.has(body))return false
+     const amount=(sourced.get(body)||0)+1
+     if(amount>record(f,surfaceByBody.get(body)).mined)return false
+     sourced.set(body,amount)
+    }
+   }else if(core!==0)return false
    if(f.deposits!==undefined){
     if(!f.deposits||typeof f.deposits!=='object'||Array.isArray(f.deposits))return false
     for(const [key,value] of Object.entries(f.deposits)){
-     const s=all.find(item=>item.deposit.id===key)
+     const s=byDepositId.get(key)
      if(!s||s===ridge||!value||typeof value!=='object'||Array.isArray(value)||
         !count(value.mined,s.deposit.total)||typeof value.scanned!=='boolean'||
         (value.mined>0&&!value.scanned))return false
@@ -74,9 +156,20 @@ window.MarsSites=(()=>{
   if(typeof s==='string')s=find(s)
   if(!s||byId.get(s.id)!==s||!change||typeof change!=='object'||Array.isArray(change))return change
   const next={...change}
+  if(Array.isArray(next.coreSources))next.coreSources=next.coreSources.slice()
   if(s.resource!=='clay'&&Object.hasOwn(next,'clay')){
    next[s.resource]=next.clay
    delete next.clay
+  }
+  if(s.resource==='core'&&Object.hasOwn(next,'core')&&!Object.hasOwn(next,'coreSources')){
+   const sources=Array.isArray(f?.coreSources)?f.coreSources:[]
+   const prior=cargo(f,'core')
+   if(count(next.core)&&count(prior)){
+    const delta=next.core-prior
+    if(delta>0)next.coreSources=[...sources,...Array(delta).fill(s.body)]
+    else if(delta<0)next.coreSources=sources.slice(Math.min(sources.length,-delta))
+    else if(f?.coreSources!==undefined)next.coreSources=sources.slice()
+   }else if(f?.coreSources!==undefined)next.coreSources=sources.slice()
   }
   if(s===ridge)return next
   if(!Object.hasOwn(next,'mined')&&!Object.hasOwn(next,'scanned'))return next
@@ -84,7 +177,7 @@ window.MarsSites=(()=>{
   const {mined=old.mined,scanned=old.scanned,...rest}=next
   return {...rest,deposits:{...(f?.deposits||{}),[s.deposit.id]:{...old,mined,scanned}}}
  }
- return Object.freeze({list,all,find,forBody,active,preferred,read,exhausted,totalMined,anyScan,valid,patch})
+ return Object.freeze({list,all,find,forBody,active,preferred,read,exhausted,totalMined,anyScan,valid,patch,registerSurfaces})
 })()
 
 
@@ -557,8 +650,13 @@ const createSuitSound = (function () {
   // Announce the cargo without drawing a second label over that button.
   const site=window.MarsSites.active(field)
   if(!abort&&site.body!==499){
-   const ice=site.resource==='ice'
-   return tell(field[site.resource]?(ice?'Ice aboard · Open Cabin to make an ice light':'Carbon aboard · Open Cabin to make a charcoal stool'):'Back in orbit')
+   const messages={
+    ice:'Ice aboard · Quests → Make ice light',
+    carbon:'Carbon aboard · Quests → Make charcoal stool',
+    core:'Core aboard · Quests → Sample display'
+   }
+   const aboard=site.resource==='core'?field.coreSources?.includes(site.body):field[site.resource]
+   return tell(aboard?(messages[site.resource]||'Resource aboard'):'Back in orbit')
   }
   const message=abort?'Descent cancelled · Back in orbit':field.clay?'Clay aboard · Open Cabin to make a planter':'Back in Mars orbit'
   if(!abort&&field.starter&&field.clay){

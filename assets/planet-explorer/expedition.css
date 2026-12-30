@@ -793,3 +793,1356 @@ body:has(#levelNote:not([hidden])) .brand{visibility:hidden}
  #expedition .px-mars-pack:has(.px-mars-sound)>strong{font-size:16px;margin:0}
  #expedition .px-mars-pack:has(.px-mars-sound)>strong small{font-size:12px;letter-spacing:.03em}
 }
+
+/* The trip and the recipe use separate buttons. Keep both targets full size. */
+#overlay .fieldRoutes{grid-column:1/-1;display:grid;gap:8px;min-width:0;margin:6px 0 0}
+#overlay .rackTitle{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+#overlay .rackTitle button{display:flex;align-items:center;gap:6px;min-height:44px;font-size:13px;color:var(--mint)}
+#overlay .rackTitle button svg{width:16px;height:16px}
+#overlay .fieldRoutes h3{margin:0;font:650 18px/1.2 var(--face);color:#f0f7ff}
+#overlay .fieldRoutes p{margin:-3px 0 3px;color:var(--soft);font-size:13px;line-height:1.4}
+#overlay .fieldWorld{display:grid;grid-template-columns:minmax(0,1fr) minmax(114px,37%);align-items:center;gap:6px;padding:5px 8px 5px 5px;border-radius:16px;border:1px solid var(--edge);background:linear-gradient(100deg,#1a3446,#0c1d30);min-width:0}
+#overlay .fieldTrip,#overlay .fieldBuild,#overlay .fieldDesign{white-space:normal;min-width:0;line-height:1.3}
+#overlay .fieldTrip{display:grid;grid-template-columns:60px minmax(0,1fr);gap:4px 10px;align-items:center;padding:2px;background:none;border:0;text-align:left;border-radius:11px}
+#overlay .fieldTrip img{grid-row:1/3;width:60px;height:58px;object-fit:cover;border-radius:10px;background:#091624}
+#overlay .fieldTrip>span{display:flex;align-items:center;gap:3px 7px;flex-wrap:wrap;align-self:end}
+#overlay .fieldTrip b{overflow-wrap:anywhere;font-size:16px;color:#fff}
+#overlay .fieldTrip span span{display:inline-flex;align-items:center;gap:2px;font-size:13px;font-weight:550;color:var(--mint)}
+#overlay .fieldTrip svg{width:14px;height:14px}
+#overlay .fieldTrip small{align-self:start;font:500 12px/1.3 var(--face);color:#bed1e3;white-space:normal}
+#overlay .fieldBuild,#overlay .fieldDesign{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px;min-height:44px;border-radius:11px;font-size:13px;font-weight:600}
+#overlay .fieldDesign{color:#d5e2f2;text-align:left}
+#overlay .fieldDesign svg{color:var(--soft)}
+#overlay .fieldBuild{border:1px solid #8aebd874;color:var(--mint);background:#174043}
+#overlay .fieldWorld button:hover{background-color:#84dfdc1e}
+#overlay .fieldWorld button:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+@media(max-width:500px){
+ #overlay .fieldWorld{grid-template-columns:minmax(0,1fr);padding:6px;gap:4px}
+ #overlay .fieldWorld .fieldDesign{min-height:0;justify-content:flex-start;font-size:12px;padding:0 3px 4px 72px}
+ #overlay .fieldDesign svg{width:15px;height:15px}
+}
+
+/* Luna • guided exploration */
+:root{
+ --mint:#cfbbff;--gold:#ffcd98;--panel:#171327;--edge:#d7ceff38;--face:"Avenir Next",system-ui,sans-serif;
+ --luna-title:Futura,"Century Gothic",sans-serif;--soft:#cec6e2;--wash:#d6c3ff10;--sky:#c7beff;--deck:#1d1931;
+ --selection:linear-gradient(115deg,#ece5ff,#d6c3ff);--luna-glass:linear-gradient(125deg,#292442f7,#130e29f5);
+ --luna-top:max(24px,env(safe-area-inset-top));--luna-left:max(5.3vw,env(safe-area-inset-left));--luna-right:max(5.3vw,env(safe-area-inset-right));
+ --luna-bottom:max(24px,env(safe-area-inset-bottom))
+}
+body header nav{background:#16132bec;border:1px solid var(--edge);box-shadow:0 4px 20px #05021759;border-radius:32px}
+body header nav button{border-radius:24px}
+body header nav button.active{background:#413462;color:#f4eeff}
+#lunaTools,#lunaTracker{display:contents}
+.lunaFlight:not(.lunaOpen) #lunaTools>[data-a=missions]{display:none}
+#flight #lunaTracker #lunaQuest{max-width:none;width:100%;height:auto;padding:0;white-space:normal}
+#flight #lunaTracker #lunaQuest svg{display:block}
+#flight #lunaTracker #lunaQuest span{display:inline;max-width:none;white-space:normal}
+#flight #lunaTracker #lunaQuest:hover{color:#fff}
+#lunaMenu,#lunaTools #stores,#lunaTools #clock,.lunaFlight header .brand,.lunaFlight:not(.lunaOpen) #utility,.lunaFlight:not(.lunaOpen) #clock,.lunaFlight:not(.lunaOpen) #stores{display:none}
+.lunaFlight #shade{background:linear-gradient(#080819a8,transparent 26%,transparent 65%,#100c24e0)}
+.lunaFlight #lunaTools nav{display:contents}
+.lunaFlight #lunaTools nav button{display:none}
+.lunaFlight #lunaMenu,.lunaFlight #lunaTools nav button:is([data-a=chart],[data-a=cabin]){
+ position:fixed;top:var(--luna-top);right:var(--luna-right);display:flex;width:48px;height:48px;padding:0;
+ background:#1c1731bf;border:1px solid #ded6ff55;border-radius:50%;color:#faf7ff
+}
+.lunaFlight #lunaTools nav button[data-a=chart]{left:var(--luna-left);right:auto}
+.lunaFlight #lunaTools nav button[data-a=cabin]{right:calc(var(--luna-right) + 58px)}
+.lunaFlight #lunaTools nav button:is([data-a=chart],[data-a=cabin]) span{display:none}
+.lunaFlight #lunaTools nav button svg,.lunaFlight #lunaMenu svg{display:block;width:22px;height:22px;stroke-width:1.55}
+.lunaFlight #lunaTools nav button:hover,.lunaFlight #lunaMenu:is(:hover,[aria-expanded=true]){background:#433960}
+.lunaOpen #lunaTools{display:grid;position:fixed;right:var(--luna-right);top:calc(var(--luna-top) + 58px);width:min(310px,90vw);grid-template-columns:1fr 1fr;gap:6px;padding:12px;background:#19152c;border:1px solid var(--edge);border-radius:25px;box-shadow:0 10px 44px #0006;pointer-events:auto}
+.lunaOpen #lunaTools button:is([data-a=journal],[data-a=missions]){display:flex;height:44px;background:#302943;color:#eee9ff;border-radius:16px}
+.lunaOpen #lunaTools button:is([data-a=journal],[data-a=missions]) span{display:inline;font-size:14px}
+.lunaOpen #lunaTools #utility{display:flex;position:static;grid-column:1/-1;justify-content:space-between;gap:0;width:auto}
+.lunaOpen #lunaTools #utility button{display:flex;width:44px;min-width:44px;height:44px;flex-shrink:0}
+.lunaOpen #lunaTools #purse{font-size:10px;gap:3px;margin:0}
+.lunaOpen #lunaTools #purse strong{font-size:13px}
+.lunaOpen #lunaTools :is(#clock,#stores){position:static;display:flex;grid-column:1/-1;min-height:44px;width:100%;font-size:12px;color:var(--soft);border-top:1px solid var(--edge)}
+.lunaOpen #lunaTools #stores.warn{color:var(--gold)}
+.lunaFlight:has(#stores.warn) #lunaMenu:after{content:"";position:absolute;right:0;top:2px;width:10px;height:10px;background:var(--gold);border-radius:50%}
+#lunaGuide{position:absolute;left:var(--luna-left);width:clamp(320px,30vw,420px);top:49%;transform:translateY(-50%);display:flex;flex-direction:column-reverse;gap:21px;text-align:center}
+#flight #lunaGuide #target,#flight #lunaGuide #missionRibbon{position:static;inset:auto;width:100%;transform:none;max-width:none}
+#flight #lunaGuide #target h1{display:block;font:400 clamp(46px,4.2vw,76px)/1.13 var(--luna-title);letter-spacing:-.045em;margin:0;color:#fffaff}
+#flight #lunaGuide #target h1.long{font-size:clamp(28px,3vw,40px)}
+#lunaKind{color:#e5dcff;font-size:14px;letter-spacing:.08em;white-space:pre-wrap;margin-top:7px}
+#lunaGuide #target>.eyebrow,#lunaGuide #kind,#lunaGuide #questTitle{display:none}
+#flight #lunaGuide #distance{display:flex;justify-content:center;font:13px var(--face);color:#d6cde8;margin:7px 0 0}
+#distance i svg{width:16px}
+#flight #lunaGuide #verbs{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:15px}
+#flight #lunaGuide #verbs button,#flight #radar #signals,#flight #pad button{
+ color:#f6f0ff;background:#1a152bea;box-shadow:none;border:1px solid #ded6ff44;border-radius:24px;
+ font:600 14px var(--face);height:44px;min-height:44px;padding:0 14px;gap:8px
+}
+#flight #lunaGuide #verbs button:hover,#flight #radar #signals:hover,#flight #pad button:active{background:#493c6b}
+#flight #lunaGuide #verbs button svg{width:19px;height:19px}
+#flight #lunaGuide #verbs kbd{margin:0;color:#eae0ff;border-color:var(--edge)}
+#flight #lunaGuide #missionRibbon{display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:12px 21px 21px;gap:0;border:1px solid var(--edge);border-radius:30px;background:var(--luna-glass);box-shadow:0 12px 32px #07041750}
+#flight #missionRibbon #lunaQuest{order:-2;justify-content:flex-start;min-height:44px;color:#d7c7ff;gap:10px;text-align:left;font:600 14px var(--face);text-shadow:none}
+#lunaQuest svg{width:21px;height:21px;flex-shrink:0}
+#lunaProgress{gap:5px;margin-left:auto}
+#lunaProgress b{width:14px;height:5px;background:#ffffff26;border-radius:4px}
+#lunaProgress b.done{background:#a587e5}
+#lunaProgress b.now{background:#e5d8ff;box-shadow:0 0 9px #be96ff45}
+#lunaHint{order:-1;color:#f0ecff;font:400 16px/1.4 var(--face);margin:0 0 16px;text-wrap:pretty}
+#flight #lunaGuide #missionRibbon>button:first-child{
+ display:flex;justify-content:flex-start;width:100%;max-width:none;padding:8px 17px;min-height:56px;height:auto;border:none;border-radius:17px;
+ color:#26183e;background:#e3d9ff;gap:12px;box-shadow:none;text-align:left;font:600 18px var(--face)
+}
+#flight #lunaGuide #missionRibbon>button:first-child:hover{background:#f3eeff}
+#flight #lunaGuide #missionRibbon>button:first-child :is(span,b,i){color:inherit;max-width:none;white-space:normal;font:inherit;letter-spacing:-.02em}
+#flight #lunaGuide #missionRibbon>button:first-child svg{width:23px;height:23px;flex-shrink:0}
+#flight #lunaGuide #missionRibbon>button:first-child>svg{margin-left:auto}
+#flight #speed .eyebrow,#flight #region,#flight .hints{color:var(--soft);font-family:var(--face)}
+#flight #meter{background:linear-gradient(90deg,var(--mint) var(--v,2%),#e5d9ff38 0);height:4px;border-radius:5px}
+#flight #pad button{padding:0;width:44px}
+@media(max-width:1110px),(max-height:650px){
+ :root{--luna-left:max(18px,env(safe-area-inset-left));--luna-right:max(18px,env(safe-area-inset-right));--luna-top:max(14px,env(safe-area-inset-top));--luna-bottom:max(12px,env(safe-area-inset-bottom))}
+ #flight .hints{display:none}
+ #lunaGuide{gap:12px;width:308px}
+ #flight #lunaGuide #target h1{font-size:40px}
+ #flight #lunaGuide #missionRibbon{padding:4px 15px 14px;border-radius:24px}
+ #flight #lunaGuide #missionRibbon>button:first-child{min-height:47px;font-size:16px}
+ #lunaHint{font-size:14px;margin-bottom:10px}
+}
+@media(max-aspect-ratio:1/1),(max-width:560px) and (orientation:portrait){
+ :root{--luna-left:max(5.3vw,env(safe-area-inset-left));--luna-right:max(5.3vw,env(safe-area-inset-right));--luna-top:max(24px,env(safe-area-inset-top));--luna-bottom:max(20px,env(safe-area-inset-bottom))}
+ #lunaGuide{top:auto;left:0;right:0;margin-inline:auto;transform:none;bottom:calc(var(--luna-bottom) + 56px);width:min(432px,89.4vw);gap:15px}
+ #flight #lunaGuide #target h1{font-size:clamp(40px,14vw,60px)}
+ #flight #lunaGuide #distance,#flight #radar #scope,#flight #region,#flight .hints,#flight #meter,#flight #speed .eyebrow{display:none}
+ #flight #lunaGuide #verbs{margin-top:10px}
+ #flight #lunaGuide #verbs button{padding:0 13px;font-size:13px}
+ #flight #lunaGuide #verbs kbd{display:none}
+ #flight #lunaGuide #missionRibbon{padding:8px 20px 19px;border-radius:29px}
+ #flight #lunaGuide #missionRibbon>button:first-child{min-height:54px;font-size:18px}
+ #lunaHint{font-size:15px;margin-bottom:14px}
+ #flight #pad,#flight #radar,#flight #speed{bottom:var(--luna-bottom);height:44px}
+ #flight #speed{left:var(--luna-left);display:flex;align-items:center;max-width:calc(50% - 93px);overflow-wrap:anywhere}
+ #flight #value{font-size:14px;margin:0}#flight #value small{font-size:11px}
+ #flight #radar{right:var(--luna-right);width:auto}
+ #flight #radar #signals{margin:0;padding:0 10px;font-size:12px;gap:4px}
+ #flight #radar #signals svg{display:none}
+ #flight #pad{left:50%;gap:4px}
+}
+@media(orientation:portrait) and (max-height:730px),(orientation:portrait) and (max-width:355px){
+ :root{--luna-top:max(12px,env(safe-area-inset-top));--luna-bottom:max(8px,env(safe-area-inset-bottom))}
+ #lunaGuide{gap:8px;bottom:calc(var(--luna-bottom) + 51px)}
+ #flight #lunaGuide #target h1{font-size:34px}
+ #lunaKind{font-size:12px;margin:3px 0}
+ #flight #lunaGuide #verbs{margin-top:5px;gap:4px}
+ #flight #lunaGuide #verbs button{font-size:12px;padding:0 9px;min-width:44px}
+ #flight #lunaGuide #missionRibbon{padding:0 13px 12px;border-radius:22px}
+ #flight #lunaGuide #missionRibbon>button:first-child{min-height:44px;font-size:16px}
+ #lunaHint{font-size:14px;margin-bottom:8px}
+ #lunaProgress b{width:10px}
+ #flight #radar #signals{padding:0 7px;font-size:11px}
+}
+@media(orientation:landscape) and (max-height:560px){
+ :root{--luna-top:max(7px,env(safe-area-inset-top));--luna-bottom:max(7px,env(safe-area-inset-bottom))}
+ #lunaGuide{top:auto;transform:none;bottom:var(--luna-bottom);width:clamp(244px,40vw,310px);gap:6px}
+ #flight #lunaGuide #target h1{font-size:30px}
+ #flight #lunaGuide #target h1.long{font-size:23px}
+ #flight #lunaGuide #distance,#flight #speed,#flight #region,#flight #radar #scope,#flight #lunaGuide #verbs kbd{display:none}
+ #lunaKind{font-size:12px;margin-top:2px}
+ #flight #lunaGuide #verbs{margin-top:6px;gap:4px}
+ #flight #lunaGuide #verbs button{font-size:12px;padding:0 9px;min-width:44px}
+ #flight #lunaGuide #missionRibbon{padding:0 13px 10px;border-radius:21px}
+ #flight #lunaGuide #missionRibbon>button:first-child{min-height:44px;font-size:15px;padding:4px 12px}
+ #lunaHint{font-size:13px;margin-bottom:6px}
+ #lunaProgress b{width:9px}
+ #flight #radar{right:var(--luna-right);bottom:calc(var(--luna-bottom) + 54px);width:auto}
+ #flight #radar #signals{margin:0}
+ #flight #pad{left:auto;transform:none;right:var(--luna-right);bottom:var(--luna-bottom)}
+}
+
+/* At Mars, the plan leads to a survey. Keep the scan shortcut and pilot together
+   beside the chart on tall screens, clear of both the world and the quest. */
+@media(orientation:portrait) and (min-height:731px) and (min-width:360px){
+ #flight #lunaGuide:has(#lunaProgress[data-step="1/5"]) #verbs{position:fixed;left:calc(var(--luna-left) + 56px);top:var(--luna-top);margin:0;gap:8px}
+ #flight #lunaGuide:has(#lunaProgress[data-step="1/5"]) #verbs button{height:48px;padding:0 12px}
+ #flight #lunaGuide:has(#lunaProgress[data-step="1/5"]) #action{width:48px;font-size:0;gap:0}
+}
+@media(orientation:landscape) and (max-height:355px){
+ .lunaOpen #lunaTools{padding:7px 10px;gap:2px;top:calc(var(--luna-top) + 52px)}
+}
+
+@media(orientation:portrait){
+ #flight #lunaGuide #target.showRange #distance{display:flex;margin:4px 0}
+ #flight #value{white-space:normal}
+}
+@media(orientation:landscape) and (max-height:560px){
+ #flight #lunaGuide #target.showRange #distance{display:flex;position:fixed;right:var(--luna-right);bottom:calc(106px + var(--luna-bottom));margin:0}
+ #flight #speed{display:flex;position:fixed;align-items:center;left:calc(var(--luna-left) + 62px);top:var(--luna-top);height:48px}
+ #flight #speed .eyebrow,#flight #meter{display:none}
+ #flight #value{font-size:14px;margin:0}
+}
+@media(orientation:landscape) and (max-height:375px){
+ #flight #lunaGuide #lunaHint{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ #flight #lunaGuide #verbs:has(#extract:not([hidden])) #extract{position:fixed;right:var(--luna-right);top:calc(var(--luna-top) + 53px)}
+}
+
+/* Luna cabin HUD. Keep this sheet inside #home so menus and flight UI stay unchanged. */
+#home #location{
+ gap:8px;
+ align-items:center;
+ flex-wrap:wrap;
+ max-width:calc(100vw - 32px);
+}
+#home #location .tiny#roomName{
+ padding:8px 12px;
+ border:1px solid #ded3ff45;
+ border-radius:999px;
+ background:linear-gradient(120deg,#211b37ed,#120f25ed);
+ box-shadow:0 8px 25px #08051155;
+ color:#f2edff;
+ font:500 11px/1.1 var(--face);
+ letter-spacing:.075em;
+}
+#home #location #labelBtn,
+#home #location #pickFinish,
+#home #location #finishTools{
+ min-height:44px;
+ border:1px solid #d9ccff50;
+ border-radius:16px;
+ background:linear-gradient(125deg,#211b37ee,#151128f2);
+ box-shadow:0 7px 23px #0705104d;
+ color:#eee9ff;
+ font:550 12px/1.2 var(--face);
+}
+#home #location #labelBtn,
+#home #location #pickFinish{padding:0 13px}
+#home #location #labelBtn:hover,
+#home #location #pickFinish:hover,
+#home #location #finishTools button:hover{
+ background:#33294e;
+ border-color:#cfbbffb8;
+}
+#home #location #pickFinish svg{color:var(--mint)}
+#home #location #pickFinish[aria-pressed=true],
+#home #location[data-pick] #pickFinish{
+ color:#fff;
+ border-color:var(--mint);
+ box-shadow:0 0 0 2px #cfbbff22,0 8px 25px #07051055;
+}
+#home #location #finishTools{padding:4px;gap:4px}
+#home #location #finishTools button{
+ min-height:44px;
+ padding:0 11px;
+ border:1px solid transparent;
+ border-radius:12px;
+ color:#f0ebff;
+ background:#ffffff0b;
+}
+#home #location #finishTools [aria-pressed=true]{
+ color:#261643;
+ border-color:transparent;
+ background:var(--mint);
+}
+#home #location #cabinTrack:not([hidden]){
+ display:flex;
+ flex:0 1 320px;
+ align-items:center;
+ justify-content:flex-start;
+ gap:9px;
+ min-height:48px;
+ max-width:min(350px,calc(100vw - 36px));
+ padding:9px 14px;
+ border:1px solid #e4d7ff62;
+ border-radius:18px;
+ background:linear-gradient(125deg,#302848f2,#17122bf4);
+ box-shadow:0 12px 34px #07041070,inset 0 1px #fff1;
+ color:#f7f2ff;
+ text-align:left;
+ white-space:normal;
+ font:550 13px/1.3 var(--face);
+}
+#home #location #cabinTrack svg{flex:none;width:19px;height:19px;color:var(--mint)}
+#home #location #cabinTrack span{
+ min-width:0;
+ max-width:275px;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+#home #location #cabinTrack:not([hidden]):hover{
+ border-color:#cfbbffb8;
+ background:linear-gradient(125deg,#3a3058f5,#1c1634f8);
+}
+#home #location #clayRecipe{
+ border-color:#ffcd9875;
+ background:linear-gradient(125deg,#372a34f2,#21172bf5);
+ color:var(--gold);
+ box-shadow:0 10px 28px #08051055;
+}
+#home #hotspots button{
+ border:1px solid #d9ccff80;
+ border-radius:17px;
+ background:linear-gradient(125deg,#28213fef,#141027f2);
+ color:#f2edff;
+ box-shadow:0 10px 28px #06040d72;
+ font:550 12px/1.25 var(--face);
+}
+#home #hotspots button:hover{border-color:var(--mint);background:#33294e}
+#home #sight{
+ width:8px;
+ height:8px;
+ background:var(--mint);
+ border:1px solid #fff8;
+ box-shadow:0 0 0 4px #cfbbff20,0 0 15px #cfbbffb3,0 2px 5px #080511a8;
+}
+#home #useLabel{
+ border:1px solid #d9ccff82;
+ border-radius:18px;
+ background:linear-gradient(125deg,#2b2445f5,#151129f7);
+ color:#f2edff;
+ box-shadow:0 12px 32px #07041070;
+ font:550 13px/1.3 var(--face);
+}
+#home #cabinBar:not(.thumbTray):not([hidden]){
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ justify-content:center;
+ gap:5px;
+ width:max-content;
+ max-width:min(1050px,calc(100vw - 2*var(--pad)));
+ padding:9px 11px;
+ border:1px solid #e4d7ff62;
+ border-radius:25px;
+ background:linear-gradient(125deg,#292341f5,#151127f7);
+ box-shadow:0 17px 48px #07040f80,inset 0 1px #fff1;
+ color:#f5f1ff;
+ white-space:normal;
+}
+#home #cabinBar:not(.thumbTray)>div{
+ min-width:116px;
+ margin:0 7px 0 3px;
+ padding:3px 10px 3px 5px;
+ border-right:1px solid #e4d7ff36;
+}
+#home #cabinBar:not(.thumbTray)>div .tiny{
+ color:#e8ddff;
+ font:500 11px/1.2 var(--luna-title);
+ letter-spacing:.04em;
+}
+#home #cabinBar:not(.thumbTray)>div small{
+ display:block;
+ margin-top:3px;
+ color:#c9c0e3;
+ font:500 10px/1.25 var(--face);
+}
+#home #cabinBar:not(.thumbTray) button{
+ min-width:0;
+ min-height:48px;
+ padding:5px 12px;
+ border:1px solid transparent;
+ border-radius:16px;
+ color:#eee9ff;
+ background:transparent;
+ font:550 12px/1.2 var(--face);
+ transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease;
+}
+#home #cabinBar:not(.thumbTray) button svg{color:var(--mint)}
+#home #cabinBar:not(.thumbTray) button.sub:hover,
+#home #cabinBar:not(.thumbTray) button.chosen,
+#home #cabinBar:not(.thumbTray) button[aria-pressed=true]{
+ border-color:#d9ccff45;
+ background:#ffffff10;
+ color:#fff;
+}
+#home #cabinBar:not(.thumbTray) button.primary{
+ border-color:transparent;
+ background:var(--mint);
+ color:#261643;
+ box-shadow:0 5px 18px #c6b2ff20;
+ font-weight:650;
+}
+#home #cabinBar:not(.thumbTray) button.primary svg{color:#261643}
+#home #cabinBar:not(.thumbTray) button:disabled{opacity:.72;cursor:default}
+#home #cabinBar:not(.thumbTray) button:focus-visible,
+#home #location button:focus-visible,
+#home #hotspots button:focus-visible,
+#home #thumbMenu:focus-visible,
+#home #thumbUse:focus-visible{
+ outline:2px solid var(--mint);
+ outline-offset:3px;
+}
+#home #catTools button{
+ min-width:44px;
+ min-height:44px;
+ border:1px solid #d9ccff55;
+ border-radius:15px;
+ background:linear-gradient(125deg,#241d3aee,#131025f2);
+ color:#f2edff;
+ box-shadow:0 8px 22px #08051155;
+}
+#home #catTools button svg{color:var(--mint)}
+#home #moveStick{
+ border-color:#d9ccff80;
+ background:radial-gradient(circle,#251e3c5c 35%,#120e25e6);
+ box-shadow:0 10px 28px #07041070,inset 0 0 0 5px #ffffff08;
+}
+#home #moveStick i{
+ border-color:#fff9;
+ background:linear-gradient(145deg,#eee7ff,#aa97dc);
+ box-shadow:0 3px 12px #100b22a8;
+}
+#home #moveStick:before,#home #moveStick:after{color:#f3ecff}
+#home #thumbMenu{
+ border-color:#d9ccff80;
+ background:linear-gradient(125deg,#292341f5,#151127f7);
+ color:#f3eeff;
+ box-shadow:0 9px 25px #07041070;
+}
+#home #thumbMenu svg{color:var(--mint)}
+#home #thumbUse{
+ border-color:transparent;
+ background:var(--mint);
+ color:#261643;
+ box-shadow:0 8px 25px #100b2266;
+ font-weight:650;
+}
+#home #thumbUse:disabled{
+ border:1px dashed #d9ccff65;
+ background:#19152ccf;
+ color:#ddd5f1;
+ box-shadow:none;
+}
+#home #walk button{
+ min-width:44px;
+ min-height:44px;
+ border:1px solid #d9ccff70;
+ border-radius:15px;
+ background:linear-gradient(125deg,#292341f5,#151127f7);
+ color:#f3eeff;
+ box-shadow:0 8px 22px #07041070;
+}
+#home #cabinBar.thumbTray.expanded{
+ border:1px solid #e4d7ff62;
+ border-radius:24px;
+ background:linear-gradient(125deg,#292341f8,#151127f9);
+ box-shadow:0 20px 52px #07040f99,inset 0 1px #fff1;
+}
+#home #cabinBar.thumbTray button{
+ border:1px solid #d9ccff28;
+ border-radius:15px;
+ background:#ffffff0a;
+ color:#eee9ff;
+ font:550 12px/1.25 var(--face);
+}
+#home #cabinBar.thumbTray button.primary{
+ border-color:transparent;
+ background:var(--mint);
+ color:#261643;
+ font-weight:650;
+}
+#home #cabinBar.thumbTray label{color:#eee9ff}
+#home #cabinBar.thumbTray output{color:var(--mint);font:600 12px/1 var(--digits)}
+#home #cabinBar.thumbTray input{accent-color:var(--mint)}
+
+@media(max-width:760px){
+ #home #location{
+  right:max(14px,env(safe-area-inset-right));
+  max-width:calc(100vw - max(28px,env(safe-area-inset-left) + env(safe-area-inset-right)));
+  gap:6px;
+ }
+ #home #location #cabinTrack:not([hidden]){flex-basis:260px;max-width:min(310px,calc(100vw - 28px))}
+ #home #location #cabinTrack span{max-width:none}
+ #home #cabinBar:not(.thumbTray){
+  width:min(94vw,690px);
+  max-height:min(42dvh,260px);
+  overflow:auto;
+  overscroll-behavior:contain;
+ }
+ #home #cabinBar:not(.thumbTray)>div{display:none}
+ #home #cabinBar:not(.thumbTray) button{min-height:48px;padding:5px 8px}
+ #home #thumbMenu,#home #thumbUse,#home #moveStick{border-radius:999px}
+}
+@media(max-width:520px){
+ #home #location #cabinTrack:not([hidden]){flex-basis:100%;max-width:min(330px,calc(100vw - 28px))}
+ #home #cabinBar:not(.thumbTray){
+  bottom:max(12px,env(safe-area-inset-bottom));
+  width:94vw;
+  max-height:min(40dvh,250px);
+  padding:7px;
+  border-radius:21px;
+ }
+ #home #cabinBar:not(.thumbTray) button{min-height:44px;padding:4px 6px;font-size:11px}
+ #home #walk button{min-width:44px;min-height:44px}
+}
+@media(orientation:landscape) and (max-height:520px){
+ #home #location{
+  top:max(58px,calc(env(safe-area-inset-top) + 38px));
+  max-width:calc(100vw - 2*var(--pad));
+ }
+ #home #location #cabinTrack:not([hidden]){flex-basis:240px;max-width:min(280px,38vw)}
+ #home #cabinBar:not(.thumbTray){max-height:38dvh;padding:6px 8px;gap:3px}
+ #home #cabinBar:not(.thumbTray) button{min-height:42px;padding:3px 8px}
+}
+@media(prefers-reduced-motion:reduce){
+ #home #cabinBar:not(.thumbTray) button{transition:none}
+}
+
+/* Luna C menu and reward skin. Append this file after expedition.css. */
+
+#overlay,
+#home #shop,
+#finder,
+#launch {
+  color: #f5f0ff;
+  font-family: var(--face, "Avenir Next", system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep the game view visible through a quiet violet scrim. */
+#overlay:not(:has(.viewTune)) {
+  background: rgba(10, 7, 23, .78);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+}
+
+#overlay .dialog {
+  box-sizing: border-box;
+  max-width: calc(100vw - max(20px, env(safe-area-inset-left)) - max(20px, env(safe-area-inset-right)));
+  color: #f5f0ff;
+  background:
+    radial-gradient(ellipse 86% 240px at 100% 0%, rgba(147, 119, 205, .17), transparent 72%),
+    linear-gradient(145deg, #211b37 0%, #171329 58%, #100d1e 100%);
+  border: 1px solid rgba(220, 207, 255, .24);
+  border-radius: 27px;
+  box-shadow: 0 18px 54px rgba(5, 3, 14, .58), inset 0 1px rgba(255, 255, 255, .035);
+  scrollbar-color: #776693 transparent;
+}
+
+#overlay .dialog .heading {
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+}
+
+#overlay .dialog .heading .tiny {
+  color: var(--mint, #cfbbff);
+  font: 600 11px/1.3 var(--face, "Avenir Next", system-ui, sans-serif);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+#overlay .dialog .heading h2,
+#overlay .dialog :is(.questHero h3, .nextQuest h3, .marsRoute h2),
+#home #shop > .row h3 {
+  color: #fffaff;
+  font-family: var(--luna-title, Futura, "Century Gothic", sans-serif);
+  font-weight: 500;
+  letter-spacing: -.035em;
+  line-height: 1.12;
+}
+
+#overlay .dialog .heading h2 {
+  font-size: clamp(25px, 3vw, 35px);
+}
+
+#overlay .dialog :is(p, small, .type),
+#home #shop :is(p, small),
+#finder :is(small, label) {
+  color: #d4cde5;
+}
+
+#overlay .dialog a,
+#home #shop a,
+#finder a {
+  color: var(--mint, #cfbbff);
+  text-decoration-color: rgba(207, 187, 255, .55);
+  text-underline-offset: 3px;
+}
+
+#overlay .dialog .close,
+#home #shop > .row .close {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex: none;
+  color: #eee7ff;
+  background: rgba(213, 197, 255, .07);
+  border: 1px solid rgba(220, 207, 255, .24);
+  border-radius: 50%;
+}
+
+#overlay .dialog .close:hover,
+#home #shop > .row .close:hover {
+  color: #fff;
+  background: rgba(207, 187, 255, .16);
+  border-color: rgba(226, 216, 255, .55);
+}
+
+#overlay .dialog .close:focus-visible,
+#home #shop > .row .close:focus-visible {
+  outline: 2px solid #f2eaff;
+  outline-offset: 3px;
+}
+
+#overlay .dialog :is(button.primary, button.sub),
+#home #shop :is(button.primary, button.sub),
+#finder :is(button.primary, button.sub) {
+  border-radius: 15px;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+#overlay .dialog :is(button.primary, button.sub):focus-visible,
+#home #shop :is(button.primary, button.sub):focus-visible,
+#finder :is(button.primary, button.sub):focus-visible,
+#overlay .dialog a:focus-visible,
+#home #shop a:focus-visible,
+#finder a:focus-visible {
+  outline: 2px solid #f2eaff;
+  outline-offset: 3px;
+}
+
+#overlay .dialog button.primary,
+#home #shop button.primary,
+#finder button.primary {
+  color: #241b38;
+  background: linear-gradient(110deg, #e4dcff, var(--mint, #cfbbff));
+  border: 1px solid rgba(245, 239, 255, .76);
+  box-shadow: 0 5px 18px rgba(173, 146, 238, .15);
+  font-weight: 650;
+}
+
+#overlay .dialog button.primary:not(:disabled):hover,
+#home #shop button.primary:not(:disabled):hover,
+#finder button.primary:not(:disabled):hover {
+  color: #1b142d;
+  background: #eee8ff;
+  border-color: #fff;
+  box-shadow: 0 6px 20px rgba(207, 187, 255, .2);
+}
+
+#overlay .dialog button.sub,
+#home #shop button.sub,
+#finder button.sub {
+  color: #eee8ff;
+  background: rgba(207, 187, 255, .075);
+  border: 1px solid rgba(220, 207, 255, .2);
+}
+
+#overlay .dialog button.sub:not(:disabled):hover,
+#home #shop button.sub:not(:disabled):hover,
+#finder button.sub:not(:disabled):hover {
+  color: #fff;
+  background: rgba(207, 187, 255, .15);
+  border-color: rgba(220, 207, 255, .48);
+}
+
+#overlay .dialog :is(input:not([type="range"]), select, textarea),
+#home #shop :is(input:not([type="range"]), select, textarea),
+#finder :is(input:not([type="range"]), select, textarea) {
+  color: #f7f2ff;
+  background: #100d20;
+  border-color: rgba(220, 207, 255, .25);
+  border-radius: 12px;
+}
+
+#overlay .dialog :is(input, select, textarea):focus-visible,
+#home #shop :is(input, select, textarea):focus-visible,
+#finder :is(input, select, textarea):focus-visible {
+  border-color: var(--mint, #cfbbff);
+  outline: 2px solid rgba(207, 187, 255, .68);
+  outline-offset: 2px;
+}
+
+#overlay .dialog :is(.line, .jobItem, .questRow, .questNode, .questTabs button, .questExtra summary, .questTools .controls button, .questActivities .launch),
+#home #shop :is(.line, .jobItem),
+#finder .controls > button {
+  color: #eee9f8;
+  background: linear-gradient(110deg, rgba(207, 187, 255, .075), rgba(207, 187, 255, .035));
+  border-color: rgba(220, 207, 255, .17);
+}
+
+#overlay .dialog :is(.line, .jobItem, .questRow, .questNode, .questTabs button, .questExtra summary, .questTools .controls button, .questActivities .launch):is(:hover, .selected, [aria-pressed="true"]),
+#home #shop :is(.line, .jobItem):is(:hover, .selected),
+#finder .controls > button:hover {
+  color: #fff;
+  background: rgba(207, 187, 255, .14);
+  border-color: rgba(220, 207, 255, .46);
+}
+
+#overlay .dialog :is(.line, .jobItem, .questRow, .questNode, .questTabs button, .questExtra summary, .questTools .controls button, .questActivities .launch):focus-visible,
+#home #shop :is(.line, .jobItem):focus-visible,
+#finder .controls > button:focus-visible {
+  outline: 2px solid var(--mint, #cfbbff);
+  outline-offset: 2px;
+}
+
+/* The two quest trees use lavender and peach as clear path colors. */
+#overlay .questHub {
+  --tone: var(--mint, #cfbbff);
+  color: #f4efff;
+}
+
+#overlay .questHub.tree1 {
+  --tone: var(--gold, #ffcd98);
+}
+
+#overlay .questHub .levelChip {
+  color: var(--tone);
+  background: linear-gradient(145deg, rgba(207, 187, 255, .105), rgba(21, 17, 39, .9));
+  border-color: rgba(220, 207, 255, .22);
+  border-radius: 19px;
+}
+
+#overlay .questHub .levelChip:hover,
+#overlay .questHub .levelChip:focus-visible {
+  border-color: var(--tone);
+  box-shadow: inset 0 0 0 1px rgba(220, 207, 255, .2), 0 0 12px rgba(207, 187, 255, .09);
+}
+
+#overlay .questHub .levelChip span,
+#overlay .questHub .levelChip b {
+  color: var(--tone);
+}
+
+#overlay .questHub progress {
+  accent-color: var(--tone);
+  background: rgba(220, 207, 255, .17);
+}
+
+#overlay .questHub progress::-webkit-progress-bar {
+  background: rgba(220, 207, 255, .17);
+}
+
+#overlay .questHub progress::-webkit-progress-value {
+  background: var(--tone);
+}
+
+#overlay .questHub progress::-moz-progress-bar {
+  background: var(--tone);
+}
+
+#overlay .questHub .questHero,
+#overlay .dialog .nextQuest {
+  background: radial-gradient(ellipse at 105% -10%, rgba(207, 187, 255, .19), transparent 58%),
+    linear-gradient(130deg, #29213f, #171329 78%);
+  border: 1px solid rgba(220, 207, 255, .25);
+  border-radius: 22px;
+}
+
+#overlay .questHub .questHero.marsQuest {
+  background: radial-gradient(ellipse at 108% -12%, rgba(255, 205, 152, .17), transparent 58%),
+    linear-gradient(130deg, #2a2039, #171329 80%) !important;
+}
+
+#overlay .questHub .questHero.cabinQuest {
+  --tone: var(--gold, #ffcd98);
+  background: radial-gradient(ellipse at 108% -12%, rgba(255, 205, 152, .15), transparent 58%),
+    linear-gradient(130deg, #29213f, #171329 78%) !important;
+}
+
+#overlay .questHub .questLine,
+#overlay .questHub .questLine b,
+#overlay .questHub .questPerk,
+#overlay .questHub .questPerk svg,
+#overlay .questHub .siteInfo {
+  color: var(--tone, var(--mint, #cfbbff));
+}
+
+#overlay .questHub .questHero h3,
+#overlay .questHub .nextQuest h3 {
+  font-size: clamp(21px, 2.5vw, 27px);
+}
+
+#overlay .questHub .questHero p,
+#overlay .questHub .nextQuest p {
+  color: #ded7ed;
+}
+
+#overlay .questHub .questSteps {
+  color: #c9c1da;
+}
+
+#overlay .questHub .questSteps li.earned,
+#overlay .questHub .questSteps li.now {
+  color: var(--tone);
+}
+
+#overlay .questHub .questSteps li.now svg {
+  color: #211a34;
+  background: var(--tone);
+  box-shadow: 0 0 0 4px rgba(220, 207, 255, .12);
+}
+
+#overlay .questHub .nextPath {
+  color: #f2edfc;
+  background: linear-gradient(125deg, rgba(207, 187, 255, .13), rgba(21, 17, 39, .96));
+  border-color: rgba(220, 207, 255, .24);
+  border-radius: 18px;
+}
+
+#overlay .questHub .nextPath + .nextPath {
+  --tone: var(--gold, #ffcd98);
+  background: linear-gradient(125deg, rgba(255, 205, 152, .11), rgba(21, 17, 39, .96));
+  border-color: rgba(255, 205, 152, .26);
+}
+
+#overlay .questHub .nextPath :is(span:first-child, b, small),
+#overlay .questHub .questNode.ready small,
+#overlay .questHub .questNode.ready svg,
+#overlay .questHub .questNode.earned small,
+#overlay .questHub .questNode.earned svg {
+  color: var(--tone);
+}
+
+#overlay .questHub .questPath h3,
+#overlay .questHub .questActivities h3,
+#overlay .questHub .levelPerks b {
+  color: #f7f2ff;
+}
+
+#overlay .questHub .questNode.locked,
+#overlay .questHub .questNode.locked svg,
+#overlay .questHub .questRow span,
+#overlay .questHub .questPath small {
+  color: #b8aecb;
+}
+
+#overlay .questHub .questExtra summary {
+  color: #eee8fb;
+  background: rgba(207, 187, 255, .075);
+}
+
+#overlay .questHub .levelPerks li {
+  border-color: rgba(220, 207, 255, .14);
+}
+
+#overlay .questHub .levelPerks li.active,
+#overlay .questHub .levelPerks li.active b {
+  color: var(--tone);
+}
+
+#overlay #questFeedback {
+  color: #e9e0ff;
+  background: rgba(207, 187, 255, .085);
+  border-color: rgba(220, 207, 255, .24);
+}
+
+#overlay .marsRoute .marsStudy img,
+#overlay .marsSiteCard {
+  border-color: rgba(220, 207, 255, .26);
+  border-radius: 17px;
+}
+
+#overlay .marsSiteCard {
+  color: #f5f0ff;
+  background: linear-gradient(145deg, #29213f, #151127);
+}
+
+#overlay .marsSiteChoice input:checked + .marsSiteCard {
+  background: linear-gradient(145deg, #392c53, #1c1730);
+  border-color: var(--mint, #cfbbff);
+  box-shadow: inset 0 0 0 1px rgba(207, 187, 255, .23), 0 5px 16px rgba(5, 3, 14, .34);
+}
+
+#overlay .marsSiteChoice input:focus-visible + .marsSiteCard {
+  outline: 2px solid #f3ecff;
+}
+
+#overlay .marsSiteRelief,
+#overlay .marsSiteDetails b,
+#overlay .marsSiteSurvey,
+#overlay .marsRoute .siteInfo {
+  color: var(--gold, #ffcd98);
+  stroke: var(--gold, #ffcd98);
+}
+
+#overlay .marsSiteRadio {
+  background: #100d20;
+  border-color: #d5c9ee;
+}
+
+#overlay .marsSiteChoice input:checked + .marsSiteCard .marsSiteRadio {
+  background: var(--mint, #cfbbff);
+  border-color: var(--mint, #cfbbff);
+}
+
+#overlay .landingPlan {
+  background: linear-gradient(130deg, rgba(207, 187, 255, .12), #171329);
+  border-color: rgba(220, 207, 255, .24);
+}
+
+/* Cabin panels keep their existing control layouts and use the Luna palette. */
+#home #shop {
+  color: #f5f0ff;
+  background: radial-gradient(ellipse 86% 210px at 100% 0%, rgba(147, 119, 205, .16), transparent 72%),
+    linear-gradient(145deg, #211b37, #151127 74%, #100d1e);
+  border: 1px solid rgba(220, 207, 255, .22);
+  border-radius: 24px;
+  box-shadow: 0 16px 48px rgba(5, 3, 14, .54), inset 0 1px rgba(255, 255, 255, .03);
+  max-width: calc(100vw - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right)));
+  scrollbar-color: #776693 transparent;
+}
+
+#home #shop > .row.between {
+  color: #fffaff;
+}
+
+#home #shop > .row.between h3 {
+  font-size: clamp(18px, 2.2vw, 22px);
+}
+
+#home #shop :is(.refitNav, .refitFoot, .controls, .tabs) {
+  gap: 7px;
+}
+
+#home #shop :is(.on, .chosen, [aria-pressed="true"]) {
+  color: #f5efff;
+  background: rgba(207, 187, 255, .16);
+  border-color: rgba(220, 207, 255, .52);
+}
+
+#home #shop :is(output, .journeyNote i, #fitNote, .siteInfo) {
+  color: var(--mint, #cfbbff);
+}
+
+#home #shop :is(input[type="range"], progress) {
+  accent-color: var(--mint, #cfbbff);
+}
+
+#home #shop :is(input[type="color"]) {
+  border-color: rgba(220, 207, 255, .28);
+  border-radius: 9px;
+}
+
+#home #shop .scroll,
+#home #shop .refitBody,
+#home #shop .fieldBook {
+  scrollbar-color: #776693 transparent;
+}
+
+/* Finder panels stay in their current positions and remain easy to reach. */
+#finder {
+  color: #f5f0ff;
+  background: linear-gradient(145deg, rgba(35, 28, 58, .98), rgba(15, 12, 29, .98));
+  border: 1px solid rgba(220, 207, 255, .27);
+  border-radius: 20px;
+  box-shadow: 0 14px 38px rgba(5, 3, 14, .5);
+  max-width: calc(100vw - max(14px, env(safe-area-inset-left)) - max(14px, env(safe-area-inset-right)));
+  scrollbar-color: #776693 transparent;
+}
+
+#finder .controls {
+  color: #f3edff;
+}
+
+#finder :is(label, .crewTitle) {
+  color: #e9e2f6;
+}
+
+#finder :is(output, #crewControls output) {
+  color: var(--gold, #ffcd98);
+}
+
+/* Launch, boarding notes and reward messages share a quiet violet finish. */
+#launch {
+  background: radial-gradient(ellipse at 50% 37%, #34274c 0%, #1c1630 42%, #0c0a19 100%);
+  color: #f8f4ff;
+}
+
+#launch > svg g[fill="#a4ccdb"] {
+  fill: #d9cdff;
+}
+
+#launch > svg #dawnGlow stop:first-child {
+  stop-color: #e7dcff;
+}
+
+#launch > svg #dawnGlow stop:nth-child(2) {
+  stop-color: #b59bdc;
+}
+
+#launch > svg #dawnGlow stop:nth-child(3) {
+  stop-color: #66547f;
+}
+
+#launch > svg ellipse[stroke="#80cfcd"] {
+  stroke: var(--mint, #cfbbff);
+}
+
+#launch > svg circle[stroke="#ffd595"] {
+  stroke: var(--gold, #ffcd98);
+}
+
+#launch strong {
+  color: #fbf8ff;
+  font-family: var(--luna-title, Futura, "Century Gothic", sans-serif);
+  font-weight: 500;
+  letter-spacing: .16em;
+}
+
+#launch :is(#launchNote, noscript) {
+  color: #ded5ef;
+}
+
+#launch progress {
+  background: rgba(220, 207, 255, .2);
+  color: var(--mint, #cfbbff);
+  accent-color: var(--mint, #cfbbff);
+}
+
+#launch progress::-webkit-progress-bar {
+  background: rgba(220, 207, 255, .2);
+}
+
+#launch progress::-webkit-progress-value,
+#launch progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #eee8ff, var(--mint, #cfbbff));
+}
+
+#launch #launchSize {
+  color: #cfc5e5;
+}
+
+#launchCraft {
+  color: #e6dff2;
+  border-color: rgba(220, 207, 255, .25);
+}
+
+#launchCraft b {
+  color: #fffaff;
+  font-family: var(--luna-title, Futura, "Century Gothic", sans-serif);
+  font-weight: 500;
+}
+
+#launchCraft.boardingQuest {
+  background: radial-gradient(ellipse at 100% 0%, rgba(207, 187, 255, .17), transparent 62%),
+    linear-gradient(130deg, #29213f, #151127);
+  border-color: rgba(220, 207, 255, .29);
+  border-radius: 23px;
+}
+
+#launchCraft.boardingQuest svg,
+#launchCraft.boardingQuest small {
+  color: var(--mint, #cfbbff);
+  stroke: currentColor;
+}
+
+#launchCraft.boardingQuest .briefMark {
+  color: var(--mint, #cfbbff);
+  background: rgba(207, 187, 255, .1);
+  border-color: rgba(220, 207, 255, .25);
+  border-radius: 15px;
+}
+
+#arrivalMars {
+  border-color: rgba(220, 207, 255, .3);
+  border-radius: 21px;
+}
+
+#arrivalMars figcaption {
+  background: linear-gradient(transparent, rgba(20, 14, 37, .96));
+  color: #eee7ff;
+}
+
+#launchRetry {
+  border-radius: 15px;
+}
+
+body #toast,
+body #levelNote {
+  color: #f1eaff;
+  background: linear-gradient(135deg, rgba(37, 29, 61, .98), rgba(15, 12, 29, .98));
+  border: 1px solid rgba(220, 207, 255, .3);
+  border-radius: 17px;
+  box-shadow: 0 8px 28px rgba(5, 3, 14, .38);
+}
+
+body #toast {
+  color: var(--mint, #cfbbff);
+}
+
+body #levelNote {
+  color: #fff8ee;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #overlay .dialog :is(button, .line, .jobItem, .questRow, .questNode),
+  #home #shop :is(button, .line, .jobItem),
+  #finder button {
+    transition: none;
+  }
+}
+
+/* Luna surface and descent HUD. Keep the scene and its live controls in place. */
+#expedition .px-mars{
+ --luna-panel:#1d1730;
+ --luna-panel-soft:#29213f;
+ --luna-edge:rgba(228,215,255,.34);
+ --luna-copy:#f3efff;
+ --luna-muted:#d1cbe2;
+ color:var(--luna-copy);
+ font-family:var(--face,"Avenir Next",system-ui,sans-serif)
+}
+#expedition .px-mars .px-mars-card{
+ background:linear-gradient(125deg,rgba(43,36,67,.96),rgba(20,16,38,.97));
+ border:1px solid var(--luna-edge);
+ border-radius:19px;
+ box-shadow:0 12px 30px rgba(8,5,18,.34);
+ backdrop-filter:none!important;
+ -webkit-backdrop-filter:none!important
+}
+#expedition .px-mars .px-mars-head{gap:clamp(6px,1.6vw,12px)}
+#expedition .px-mars .px-mars-mission{padding:12px 15px 13px}
+#expedition .px-mars .px-mars-eyebrow{color:var(--mint);font-weight:600;letter-spacing:.12em}
+#expedition .px-mars .px-mars-signal{background:var(--mint);box-shadow:none}
+#expedition .px-mars .px-mars-mission>strong{
+ color:var(--luna-copy);
+ font-family:var(--luna-title,Futura,"Century Gothic",sans-serif);
+ font-size:18px;
+ font-weight:400;
+ letter-spacing:.045em
+}
+#expedition .px-mars .px-mars-phase{color:var(--luna-muted);letter-spacing:.07em}
+#expedition .px-mars .px-mars-quest{
+ border-top-color:rgba(207,187,255,.28);
+ border-radius:12px;
+ background:rgba(227,217,255,.055);
+ padding:8px 9px;
+ margin-top:9px
+}
+#expedition .px-mars .px-mars-quest-icon{
+ color:var(--mint);
+ border:1px solid rgba(207,187,255,.48);
+ background:rgba(207,187,255,.12);
+ border-radius:9px
+}
+#expedition .px-mars .px-mars-quest-label{color:var(--mint);letter-spacing:.1em}
+#expedition .px-mars .px-mars-quest-title{color:var(--luna-copy);font-size:11px;font-weight:600;letter-spacing:.015em}
+#expedition .px-mars .px-mars-quest-note{color:#ded8ec;font-size:10px;line-height:1.35}
+#expedition .px-mars .px-mars-pack{text-align:right;padding:10px 13px 9px}
+#expedition .px-mars .px-mars-pack .px-mars-eyebrow{justify-content:flex-end;color:var(--mint)}
+#expedition .px-mars .px-mars-pack>strong{color:var(--gold);font-family:var(--luna-title,Futura,"Century Gothic",sans-serif);font-weight:400}
+#expedition .px-mars .px-mars-pack>strong small{color:#eee8fa;font-family:var(--face,"Avenir Next",system-ui,sans-serif);font-weight:500}
+#expedition .px-mars .px-mars-pack-note{color:var(--luna-muted);letter-spacing:.01em}
+
+#expedition .px-mars .px-mars-readout{padding:13px 15px;border-radius:19px}
+#expedition .px-mars .px-mars-target-name{
+ color:var(--luna-copy);
+ font-family:var(--luna-title,Futura,"Century Gothic",sans-serif);
+ font-size:14px;
+ font-weight:400;
+ letter-spacing:.025em
+}
+#expedition .px-mars .px-mars-target-line{color:#e8e0f6;letter-spacing:.035em}
+#expedition .px-mars .px-mars-aim{color:var(--gold)}
+#expedition .px-mars .px-mars-aim.is-good{color:var(--mint)}
+#expedition .px-mars .px-mars-meter{background:rgba(228,215,255,.18);border-radius:5px}
+#expedition .px-mars .px-mars-meter i{background:linear-gradient(90deg,var(--mint),var(--gold))}
+#expedition .px-mars .px-mars-target-copy{color:#e0d9ed;font-size:11px;line-height:1.4}
+#expedition .px-mars .px-mars-reticle{border-color:rgba(235,226,255,.78);box-shadow:0 0 0 4px rgba(207,187,255,.09)}
+#expedition .px-mars .px-mars-reticle:before,
+#expedition .px-mars .px-mars-reticle:after{background:rgba(235,226,255,.72)}
+#expedition .px-mars .px-mars-reticle i{background:var(--gold)}
+#expedition .px-mars .px-mars-reticle.is-good{border-color:var(--mint);box-shadow:0 0 0 4px rgba(207,187,255,.14)}
+#expedition .px-mars .px-mars-reticle.is-good i{background:var(--mint)}
+#expedition .px-mars .px-mars-direction{color:#eee8fa;text-shadow:0 1px 5px rgba(10,6,22,.72)}
+#expedition .px-mars .px-mars-direction b{border-color:rgba(207,187,255,.62)}
+#expedition .px-mars .px-mars-direction b:after{border-bottom-color:var(--gold)}
+#expedition .px-mars .px-mars-direction strong{color:var(--luna-copy)}
+#expedition .px-mars .px-mars-message{
+ border-color:rgba(228,215,255,.48);
+ border-radius:17px;
+ background:rgba(29,23,48,.97);
+ color:var(--luna-copy);
+ box-shadow:0 8px 24px rgba(8,5,18,.32)
+}
+
+#expedition .px-mars .px-mars-help{
+ border-left-color:var(--mint);
+ background:linear-gradient(90deg,rgba(29,23,48,.93),rgba(29,23,48,.2));
+ color:#eee8fa;
+ text-shadow:none
+}
+#expedition .px-mars .px-mars-action{
+ min-height:44px;
+ border:1px solid rgba(228,215,255,.35);
+ border-radius:16px;
+ background:linear-gradient(135deg,rgba(43,36,67,.98),rgba(25,19,43,.98));
+ color:var(--luna-copy);
+ font-family:var(--face,"Avenir Next",system-ui,sans-serif);
+ font-weight:600;
+ letter-spacing:.015em;
+ box-shadow:0 5px 16px rgba(8,5,18,.28);
+ transition:background-color .15s,border-color .15s,color .15s
+}
+#expedition .px-mars .px-mars-action:hover:not(:disabled),
+#expedition .px-mars .px-mars-action:focus-visible{border-color:var(--mint);background:#34294f}
+#expedition .px-mars .px-mars-action:focus-visible,
+#expedition .px-mars .px-mars-pad button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#expedition .px-mars .px-mars-action:disabled{opacity:.5}
+#expedition .px-mars .px-mars-button-icon{color:var(--mint)}
+#expedition .px-mars .px-mars-action kbd{background:rgba(207,187,255,.12);color:#eee8fa;border-radius:6px}
+#expedition .px-mars .px-mars-scan:not(:disabled),
+#expedition .px-mars .px-mars-board:not(:disabled){background:var(--mint);border-color:transparent;color:#261a3d}
+#expedition .px-mars .px-mars-scan:not(:disabled) .px-mars-button-icon,
+#expedition .px-mars .px-mars-board:not(:disabled) .px-mars-button-icon{color:#382850}
+#expedition .px-mars .px-mars-drill.is-held{border-color:var(--gold);background:var(--gold);color:#281a37;box-shadow:0 0 0 3px rgba(255,205,152,.2)}
+#expedition .px-mars .px-mars-drill.is-held .px-mars-button-icon{color:#382447}
+#expedition .px-mars .px-mars-pack:has(.px-mars-sound){border-color:rgba(228,215,255,.42)}
+#expedition .px-mars .px-mars-sound{color:var(--mint)}
+#expedition .px-mars .px-mars-sound[aria-pressed=true]{color:var(--gold)}
+#expedition .px-mars .px-mars-sound:focus-visible{outline-color:var(--gold)}
+
+/* The descent keeps its live objective and cargo visible while input controls
+   remain governed by the existing transit state. */
+#expedition .px-mars.transit .px-mars-mission{border-color:rgba(207,187,255,.48)}
+#expedition .px-mars.transit .px-mars-quest-icon{color:var(--gold);border-color:rgba(255,205,152,.52);background:rgba(255,205,152,.12)}
+#expedition .px-mars.transit .px-mars-quest-title{color:#fff7ee}
+#expedition .px-mars.walkingHome .px-mars-quest-icon{color:var(--gold)}
+
+@media(max-width:760px){
+ #expedition .px-mars .px-mars-head{left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));gap:7px}
+ #expedition .px-mars .px-mars-mission{min-width:0;width:auto;max-width:calc(100vw - 131px);flex:1 1 0;padding:9px 10px 10px}
+ #expedition .px-mars .px-mars-pack{min-width:102px;max-width:min(132px,36vw);flex:0 1 auto;padding:8px 9px}
+ #expedition .px-mars .px-mars-quest{padding:7px 8px;margin-top:7px}
+ #expedition .px-mars .px-mars-quest-title{font-size:10px;line-height:1.28}
+ #expedition .px-mars .px-mars-action{min-height:44px;padding-inline:8px;border-radius:14px;font-size:10px;white-space:normal;line-height:1.15;justify-content:center;text-align:center}
+ #expedition .px-mars .px-mars-pad{grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:4px}
+ #expedition .px-mars .px-mars-pad button{width:44px;height:44px;min-width:44px;min-height:44px;border:1px solid rgba(228,215,255,.38);border-radius:14px;background:rgba(29,23,48,.96);color:var(--mint);box-shadow:0 4px 12px rgba(8,5,18,.3)}
+ #expedition .px-mars .px-mars-pad button:active{background:#382b55;border-color:var(--gold)}
+}
+@media(max-width:390px){
+ #expedition .px-mars .px-mars-head{gap:6px}
+ #expedition .px-mars .px-mars-mission{max-width:calc(100vw - 124px);padding-inline:8px}
+ #expedition .px-mars .px-mars-pack{min-width:98px;padding-inline:7px}
+ #expedition .px-mars .px-mars-mission>strong{font-size:15px}
+ #expedition .px-mars .px-mars-quest-title{font-size:10px}
+ #expedition .px-mars .px-mars-target-name{font-size:12px}
+}
+@media(orientation:landscape) and (max-height:530px){
+ #expedition .px-mars .px-mars-card{box-shadow:0 5px 16px rgba(8,5,18,.3)}
+ #expedition .px-mars .px-mars-mission{padding:8px 10px}
+ #expedition .px-mars .px-mars-quest{padding:5px 7px;margin-top:5px}
+ #expedition .px-mars .px-mars-action{min-height:44px}
+ #expedition .px-mars .px-mars-pad button{min-height:44px}
+}
+@media(min-width:501px) and (max-width:700px) and (max-height:530px){
+ #expedition .px-mars .px-mars-mission{flex:0 1 29vw;width:29vw;max-width:29vw}
+}
+@media(prefers-reduced-motion:reduce){
+ #expedition .px-mars .px-mars-action{transition:none}
+}
+
+/* Luna reward row for the first planter's desk shelf unlock. */
+#overlay .questHub .questRow[data-planter-shelf]{
+ display:grid;
+ grid-template-columns:20px minmax(0,1fr) 16px;
+ align-items:center;
+ gap:9px;
+ box-sizing:border-box;
+ min-width:0;
+ min-height:56px;
+ padding:9px 12px;
+ color:#f4efff;
+ text-align:left;
+ white-space:normal;
+ overflow-wrap:anywhere;
+ background:linear-gradient(120deg,rgba(255,205,152,.105),rgba(21,17,39,.96));
+ border-color:rgba(255,205,152,.27);
+}
+#overlay .questHub .questRow[data-planter-shelf] svg:first-child{
+ width:20px;
+ height:20px;
+ color:var(--gold,#ffcd98);
+}
+#overlay .questHub .questRow[data-planter-shelf] span{
+ display:flex;
+ flex-direction:column;
+ gap:3px;
+ min-width:0;
+ margin:0;
+ color:#f4efff;
+ font-size:14px;
+ line-height:1.2;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+#overlay .questHub .questRow[data-planter-shelf] strong{
+ color:#fff7ee;
+ font-size:14px;
+ font-weight:650;
+ line-height:1.2;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+#overlay .questHub .questRow[data-planter-shelf] small{
+ color:#d1cbe2;
+ font-size:12px;
+ line-height:1.25;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+#overlay .questHub .questRow[data-planter-shelf] small em{font:inherit;color:inherit;display:inline}
+#overlay .questHub .questRow[data-planter-shelf] svg:last-child{
+ width:16px;
+ height:16px;
+ margin-left:0;
+ color:var(--mint,#cfbbff);
+}
+#overlay .questHub .questRow[data-planter-shelf]:is(:hover,.selected,[aria-pressed="true"]){
+ color:#fff;
+ background:linear-gradient(120deg,rgba(255,205,152,.17),rgba(21,17,39,.98));
+ border-color:rgba(255,205,152,.5);
+}
+#overlay .questHub .questRow[data-planter-shelf]:focus-visible{
+ outline:2px solid var(--mint,#cfbbff);
+ outline-offset:2px;
+}
+#overlay .nextQuest > [data-planter-shelf]{margin-top:9px}
+@media(max-width:370px),(max-height:520px){
+ #overlay .questHub .nextQuest > [data-planter-shelf]{min-height:44px;padding:4px 9px;margin-top:5px}
+ #overlay .questHub .nextQuest > [data-planter-shelf] span{gap:1px}
+ #overlay .questHub .nextQuest > [data-planter-shelf] small em{display:none}
+}
+@media(orientation:landscape) and (min-width:548px) and (max-height:520px){
+ #overlay .questHub .nextQuest:has(> [data-planter-shelf]) > :is(h3,.questLine){grid-column:1}
+ #overlay .questHub .nextQuest:has(> [data-planter-shelf]) h3{font-size:18px;margin:0}
+ #overlay .questHub .nextQuest > [data-planter-shelf]{grid-column:2;grid-row:1/3;margin:0}
+}
+
+/* Keep the brush guide and its controls clear of the coat. */
+#shop.grooming:has(#brushStep){
+ bottom:max(12px,env(safe-area-inset-bottom));
+ padding:10px 14px;
+}
+#shop.grooming #slowBrush{min-height:44px;margin:0}
+#shop.grooming:has(#brushStep) small{display:block;margin:3px 0 0;font-size:13px;line-height:1.3}
+#shop.grooming:has(#brushStep) h3{overflow-wrap:anywhere}
+@media(orientation:landscape) and (min-width:510px) and (max-height:600px){
+ #shop.grooming:has(#brushStep){
+  width:min(480px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  bottom:max(5px,env(safe-area-inset-bottom));
+  display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto 44px;
+  column-gap:10px;row-gap:0;padding:6px 10px;border-radius:19px;
+ }
+ #shop.grooming:has(#brushStep)>.row:first-child{display:contents}
+ #shop.grooming:has(#brushStep) h3{font-size:17px;line-height:1.1;margin:0;grid-area:1/1}
+ #shop.grooming:has(#brushStep) .close{grid-area:1/4/3}
+ #shop.grooming:has(#brushStep) #brushStep{grid-area:1/2;margin:0;font-size:13px}
+ #shop.grooming:has(#brushStep) small{grid-area:2/1/3/3;margin:0;font-size:12px}
+ #shop.grooming #slowBrush{grid-area:1/3/3}
+}
+
+#overlay .fieldDisc{display:block;grid-row:1/3;width:48px;height:48px;margin:auto;border-radius:50%;background:radial-gradient(circle at 28% 28%,#fff7,transparent 29%,#07131c77 56%,#07131c 75%),var(--world);box-shadow:inset 1px 1px 2px #f5ffff88,0 0 15px #8ecedf21}
+#overlay .marsRoute>.fieldDisc{float:right;margin:6px 0 6px 14px}
+#overlay .fieldWorld button{overflow-wrap:anywhere}
+
+#shop.piece.sampleView{height:auto}
+#shop.piece.sampleView .refitBody{flex:0 1 auto}
+#shop.piece.sampleView .refitNav button[aria-pressed=true]{color:#bbf3e9;border-color:#a7e9da7a;background:#355353}
+#shop.piece.sampleView .refitNav button{min-height:40px}
+#shop .sampleFacts{display:grid;grid-template-columns:1fr auto;gap:5px;padding:9px 2px;font-size:14px}
+#shop .sampleFacts small{grid-column:1/-1;font-size:13px;color:#b7b5d4}
+#shop .sampleFacts b{font-variant-numeric:tabular-nums}
+@media(max-height:440px){#shop .sampleFacts{padding:2px;gap:2px}}

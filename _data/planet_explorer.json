@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "771988a18af653ea46218b093f2dc00c1a457bbe014747b076c971a7ddb0baf1",
+    "title": "Build your cabin from discoveries",
+    "note": "New pilots start with a bare Command cabin. Survey a world to unlock your first free room. Learn recipes with credits, fit a loom in the workshop and bring back rock cores from the Moon and other worlds. Existing cabins keep their furnishings.",
+    "tip": "Open Recipes and pin the hand loom. Follow the steps in Quests. Use Build to move furniture between rooms or choose a core to display.",
+    "alt": "An explorer drills a rock core on the Moon beside the landing craft.",
+    "date": "2026-12-30",
+    "build": "771988a18af6",
+    "number": 414,
+    "mb": 15.9,
+    "image": "771988a18af6.jpg"
+  },
+  {
     "sha256": "d6c8c8aeac8c0e711a4b9aeabd1ca8d9cf07b3ed3d2912503443261bfeea6b0a",
     "title": "Faster cabin turns in Safari",
     "note": "Desktop on Mac Safari now uses simpler shadows and reflections in the cabin. It keeps keyboard and mouse controls, desktop resolution and detailed pet fur. Bennu also has a new horizon based on OSIRIS-REx measurements.",

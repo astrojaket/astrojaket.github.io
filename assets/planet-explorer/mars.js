@@ -3,15 +3,26 @@
 
   if (typeof module === 'object' && module.exports) module.exports = makeSurfaceGeology;
   if (root) root.surfaceGeology = makeSurfaceGeology;
-})(typeof window !== 'undefined' ? window : globalThis, function surfaceGeology(bodyId) {
+})(typeof window !== 'undefined' ? window : globalThis, function surfaceGeology(bodyId, terrain, seed) {
   'use strict';
 
   const id = Number(bodyId);
-  if (id !== 502 && id !== 111955) {
-    throw new RangeError('surfaceGeology supports Europa (502) and Bennu (111955)');
+  const coreTypes = ['rock', 'ice', 'volcanic', 'earth', 'venus', 'titan'];
+  const isCore = coreTypes.includes(terrain);
+  if (!Number.isFinite(id) || (id !== 502 && id !== 111955 && !isCore)) {
+    throw new RangeError('surfaceGeology needs an existing body or a core terrain type');
   }
 
-  const isEuropa = id === 502;
+  const isEuropa = !isCore && id === 502;
+  const coreSeed = Math.max(1, Math.floor(Math.abs(Number(seed))) || id || 1) >>> 0;
+  const coreColors = {
+    rock: [0x383a3b, 0x8a8580, 0x55504c],
+    ice: [0x48616d, 0xd3e4e4, 0x9cbec8],
+    volcanic: [0x1f2427, 0x68645c, 0x997052],
+    earth: [0x4c493e, 0xb2a789, 0x6f7b68],
+    venus: [0x46372a, 0xc19555, 0x8f6040],
+    titan: [0x382a26, 0xb17950, 0x6b4740]
+  };
   const targetX = isEuropa ? 5.4 : -5.4;
   const targetZ = -6;
   const pathDX = targetX;
@@ -51,6 +62,93 @@
     const c = hash01(ix, iz + 1, seed) * 2 - 1;
     const d = hash01(ix + 1, iz + 1, seed) * 2 - 1;
     return mix(mix(a, b, tx), mix(c, d, tx), tz);
+  }
+
+  function coreNoise(x, z, scale, salt) {
+    return valueNoise(x, z, scale, (coreSeed + salt) | 0);
+  }
+
+  function craterRelief(x, z) {
+    const cell = 12.5;
+    const bx = Math.floor(x / cell), bz = Math.floor(z / cell);
+    let relief = 0;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = bx + dx, cz = bz + dz;
+        const px = (cx + .18 + .64 * hash01(cx, cz, coreSeed + 11)) * cell;
+        const pz = (cz + .18 + .64 * hash01(cx, cz, coreSeed + 17)) * cell;
+        const radius = 2.3 + 3.1 * hash01(cx, cz, coreSeed + 23);
+        const q = Math.hypot((x - px) * (.9 + .2 * hash01(cx, cz, coreSeed + 29)), z - pz) / radius;
+        const bowl = -Math.pow(1 - smoothstep(.12, 1.02, q), 1.25);
+        const rim = .36 * Math.exp(-Math.pow((q - 1.03) / .17, 2));
+        relief += (.21 + .22 * hash01(cx, cz, coreSeed + 31)) * bowl + rim;
+      }
+    }
+    return Math.max(-.72, Math.min(.32, relief));
+  }
+
+  function coreHeight(x, z, detail) {
+    const lod = Number.isFinite(detail) ? Math.max(.015, Math.min(1, detail)) : 1;
+    const lod2 = lod * lod, lod3 = lod2 * lod;
+    const broad = coreNoise(x, z, .034, 101) * .34 * lod;
+    const middle = coreNoise(x, z, .105, 107) * .15 * lod2;
+    const fine = coreNoise(x, z, .34, 113) * .047 * lod3;
+    const craters = craterRelief(x, z) * lod2;
+    const flow = coreNoise(x + 1.7 * coreNoise(x, z, .045, 127), z, .071, 131) * lod;
+    if (terrain === 'ice') {
+      const fracture = Math.exp(-Math.pow(Math.sin(.16 * x + .13 * z + 1.8 * coreNoise(x, z, .05, 137)) / .14, 2));
+      return broad * .72 + middle * .58 + fine * .42 + .17 * coreNoise(x, z, .018, 139) * lod
+        + .045 * Math.sin(.42 * x + .26 * z + flow) * lod - .052 * fracture * lod2;
+    }
+    if (terrain === 'volcanic') {
+      const cone = Math.max(0, flow - .22);
+      return broad * 1.42 + middle + fine * 1.35 + craters * .62 + .46 * cone * cone;
+    }
+    if (terrain === 'earth') {
+      return broad * .56 + middle * .48 + fine * .30 + .13 * coreNoise(x, z, .019, 149) * lod
+        + .045 * Math.sin(.07 * x + .09 * z + flow * 1.4) * lod;
+    }
+    if (terrain === 'venus') {
+      return broad * 1.18 + middle * .86 + fine * .62 + craters * .34 + .23 * Math.max(0, flow - .26);
+    }
+    if (terrain === 'titan') {
+      const dunes = Math.sin(.29 * x + .11 * z + 2.2 * coreNoise(x, z, .04, 151));
+      return broad * .52 + middle * .48 + fine * .32 + .13 * dunes * lod + .07 * craters;
+    }
+    return broad + middle + fine + craters * .72;
+  }
+
+  function coreTone(x, z, detail) {
+    const lod = Number.isFinite(detail) ? Math.max(.015, Math.min(1, detail)) : 1;
+    const lod2 = lod * lod;
+    const palette = coreColors[terrain];
+    const broad = coreNoise(x, z, .042, 211) * lod;
+    const fine = coreNoise(x, z, .48, 223) * lod2;
+    let tone = blendTone(palette[0], palette[1], .46 + .24 * broad + .11 * fine);
+    const seam = Math.pow(Math.max(0, .5 + .5 * Math.sin(.83 * x + .39 * z + 2.4 * coreNoise(x, z, .055, 227))), 7);
+    const patch = smoothstep(-.25, .65, coreNoise(x, z, .095, 229));
+    if (terrain === 'ice') {
+      const crack = Math.exp(-Math.pow(Math.sin(.16 * x + .13 * z + 1.8 * coreNoise(x, z, .05, 137)) / .10, 2));
+      tone = blendTone(tone, 0x253941, crack * .72 * lod);
+      tone = blendTone(tone, palette[2], patch * .16 * lod);
+    } else if (terrain === 'volcanic') {
+      tone = blendTone(tone, 0x171b1d, seam * .62 * lod);
+      tone = blendTone(tone, palette[2], patch * .22 * lod);
+    } else if (terrain === 'earth') {
+      tone = blendTone(tone, palette[2], patch * .37 * lod);
+      tone = blendTone(tone, 0x777269, seam * .14 * lod);
+    } else if (terrain === 'venus') {
+      tone = blendTone(tone, palette[2], patch * .27 * lod);
+      tone = blendTone(tone, 0x46372c, seam * .19 * lod);
+    } else if (terrain === 'titan') {
+      const dune = .5 + .5 * Math.sin(.31 * x + .12 * z + coreNoise(x, z, .035, 233));
+      tone = blendTone(tone, palette[2], patch * .22 * lod);
+      tone = blendTone(tone, 0xd09a60, Math.pow(dune, 4) * .13 * lod);
+    } else {
+      tone = blendTone(tone, palette[2], patch * .20 * lod);
+      tone = blendTone(tone, 0x26282a, seam * .23 * lod);
+    }
+    return channel(tone, broad * 10 + fine * 4, 1);
   }
 
   function plateSample(x, z) {
@@ -231,14 +329,16 @@
     return tone;
   }
 
-  function heightAt(x, z) {
+  function heightAt(x, z, detail) {
     checkedCoordinate(x, z);
+    if (isCore) return coreHeight(x, z, detail);
     if (Math.hypot(x, z) <= 4) return 0;
     return isEuropa ? europaHeight(x, z) : bennuHeight(x, z);
   }
 
-  function toneAt(x, z) {
+  function toneAt(x, z, detail) {
     checkedCoordinate(x, z);
+    if (isCore) return coreTone(x, z, detail);
     return isEuropa ? europaTone(x, z) : bennuTone(x, z);
   }
 
@@ -288,18 +388,36 @@
     const requestedSite = options.site && typeof options.site === 'object' ? options.site : null;
     const body=requestedSite?.body||499;
     const remote=body!==499, icy=body===502;
-    const geology=remote?window.surfaceGeology(body):null;
-    const world=icy?'Europa':remote?'Bennu':'Mars';
+    const coreWorld=remote&&requestedSite?.resource==='core';
+    const validCoreTerrains=['rock','ice','volcanic','earth','venus','titan'];
+    const coreTerrain=coreWorld&&validCoreTerrains.includes(requestedSite.terrain)?requestedSite.terrain:'rock';
+    const radiusValue=Number(requestedSite?.radius);
+    const coreRadiusKm=coreWorld&&Number.isFinite(radiusValue)&&radiusValue>0?Math.min(radiusValue,100000000):2439.7;
+    const radiusMetres=Math.max(1,coreRadiusKm*1000);
+    const rawSeed=Number(requestedSite?.seed);
+    const coreSeed=Number.isSafeInteger(rawSeed)&&rawSeed>0?rawSeed:Math.max(1,Number(body)||1);
+    const coreVisualProfiles={
+      rock:{skyTop:0x05080e,skyHorizon:0x19232c,fog:0x272b30,ground:0x565655,shades:[0x8a8580,0x424447,0x66615d,0xa49c8f],seam:0xc39a67,atmosphere:0},
+      ice:{skyTop:0x050a12,skyHorizon:0x1c3440,fog:0x34434a,ground:0x92adb6,shades:[0xd3e4e4,0x526973,0x86a8b2,0xb9d3d8],seam:0x8bd4e8,atmosphere:0},
+      volcanic:{skyTop:0x080808,skyHorizon:0x241d1a,fog:0x29211c,ground:0x4a4641,shades:[0x5a5752,0x272a2b,0x3a3c3d,0x797064],seam:0xc87347,atmosphere:0},
+      earth:{skyTop:0x205b9b,skyHorizon:0x93c7dc,fog:0x8eb5cb,ground:0x797d6c,shades:[0x8d8d81,0x4d514c,0x656b5c,0xa7a18c],seam:0x9fa985,atmosphere:1},
+      venus:{skyTop:0x9a6837,skyHorizon:0xe1ae69,fog:0xb58756,ground:0x94714d,shades:[0xb49668,0x514638,0x756046,0xd0ab70],seam:0xd59a54,atmosphere:1.8},
+      titan:{skyTop:0x5c3d2c,skyHorizon:0xc98d58,fog:0xa9744b,ground:0x785343,shades:[0x9b6e4c,0x49332d,0x715043,0xc18a5b],seam:0xd19b5d,atmosphere:1.45}
+    };
+    const coreVisual=coreWorld?coreVisualProfiles[coreTerrain]:null;
+    const geology=remote?(coreWorld?window.surfaceGeology(body,coreTerrain,coreSeed):window.surfaceGeology(body)):null;
+    const world=coreWorld&&typeof requestedSite.world==='string'&&requestedSite.world.trim()
+      ?requestedSite.world.trim():coreWorld?'Unnamed body':icy?'Europa':remote?'Bennu':'Mars';
     const resource=remote?requestedSite.resource:'clay';
-    const recipe=icy?'ice light':remote?'stool':'planter';
+    const recipe=coreWorld?'sample display':icy?'ice light':remote?'stool':'planter';
     const isCinder = !!requestedSite && requestedSite.id === 'cinder-vale';
     const siteId = remote ? requestedSite.id : isCinder ? 'cinder-vale' : 'ember-ridge';
     const siteName = requestedSite && requestedSite.id === siteId && typeof requestedSite.name === 'string'
-      ? requestedSite.name : isCinder ? 'Cinder Vale' : 'Ember Ridge';
-    const depositNoun = remote ? resource+' seam' : isCinder ? 'ochre clay seam' : 'amber outcrop';
+      ? requestedSite.name : coreWorld ? world : isCinder ? 'Cinder Vale' : 'Ember Ridge';
+    const depositNoun = coreWorld ? 'core seam' : remote ? resource+' seam' : isCinder ? 'ochre clay seam' : 'amber outcrop';
     const markerNoun = remote?'survey':isCinder ? 'ochre' : 'amber';
     const targetShortName = remote ? resource.toUpperCase()+' SEAM' : isCinder ? 'SEAM' : 'OUTCROP';
-    const scannerIntro = remote ? 'Scan the marked outcrop.' : isCinder ? 'Ochre clay seam · scanner readout required' : 'Clay deposit · scanner readout required';
+    const scannerIntro = coreWorld ? 'Scan the marked core seam.' : remote ? 'Scan the marked outcrop.' : isCinder ? 'Ochre clay seam · scanner readout required' : 'Clay deposit · scanner readout required';
     const fallbackDeposit = isCinder
       ? { id: 'mars:' + siteId + ':clay-01', x: -5.4, z: -10.2, total: 3 }
       : { id: 'mars:' + siteId + ':clay-01', x: 5.2, z: -5.0, total: 3 };
@@ -310,6 +428,13 @@
       z: suppliedDeposit && Number.isFinite(Number(suppliedDeposit.z)) ? Number(suppliedDeposit.z) : fallbackDeposit.z,
       total: fallbackDeposit.total
     };
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, function (character) {
+        return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[character];
+      });
+    }
+    const worldHtml=escapeHtml(world.toUpperCase());
+    const siteNameHtml=escapeHtml(siteName.toUpperCase());
     function seedNumber(value) {
       if (value === undefined || value === null || value === '') return 0;
       if (Number.isFinite(Number(value))) return Number(value) >>> 0;
@@ -319,7 +444,7 @@
       return hash >>> 0;
     }
     // Keep the original Ember sequence and noise fields unchanged.
-    const siteSeedSalt = isCinder ? seedNumber(requestedSite.seed) : 0;
+    const siteSeedSalt = coreWorld ? seedNumber(coreSeed) : isCinder ? seedNumber(requestedSite.seed) : 0;
     const seamState = options.seam && typeof options.seam === 'object' ? options.seam : field;
     const startingMined = seamState.mined === undefined ? field.mined : seamState.mined;
     const startingScanned = seamState.scanned === undefined ? field.scanned : seamState.scanned;
@@ -333,13 +458,13 @@
       <div class="px-mars-head">
         <section class="px-mars-card px-mars-mission">
           <div class="px-mars-eyebrow"><span class="px-mars-signal"></span> ASTER FIELD SYSTEMS</div>
-          <strong>${siteName.toUpperCase()}</strong>
-          <span class="px-mars-phase">${world.toUpperCase()} · FIELD EXPEDITION</span>
+          <strong>${siteNameHtml}</strong>
+          <span class="px-mars-phase">${worldHtml} · FIELD EXPEDITION</span>
           <div class="px-mars-quest" role="status" aria-live="polite" aria-atomic="true" aria-label="Next action">
             <span class="px-mars-quest-icon" aria-hidden="true">◌</span>
             <div class="px-mars-quest-copy"><span class="px-mars-quest-label">NEXT ACTION</span>
               <strong class="px-mars-quest-title">LANDING IN PROGRESS</strong>
-              <span class="px-mars-quest-note">Touchdown at ${siteName} is underway.</span></div>
+              <span class="px-mars-quest-note">Touchdown at ${siteNameHtml} is underway.</span></div>
           </div>
         </section>
         <section class="px-mars-card px-mars-pack" aria-live="polite">
@@ -481,11 +606,12 @@
     };
 
     const scene = new T.Scene();
-    scene.background = new T.Color(0x986b5d);
+    scene.background = new T.Color(coreVisual?coreVisual.skyTop:0x986b5d);
     // Keep the outer ridge visible in a surface view. The approach
     // resumes its original extinction distance before the 24 m handoff.
-    const groundVisibility=209;
-    scene.fog = new T.Fog(isCinder ? 0x968b7b : 0xd5a786, 21, groundVisibility);
+    const groundVisibility=coreWorld&&coreVisual.atmosphere>0
+      ?Math.max(150,Math.min(280,190-22*coreVisual.atmosphere)):209;
+    scene.fog = new T.Fog(coreVisual?coreVisual.fog:isCinder ? 0x968b7b : 0xd5a786, 21, groundVisibility);
     const camera = new T.PerspectiveCamera(58, 1, 0.06, 310);
     const geometries = new Set();
     const materials = new Set();
@@ -541,6 +667,8 @@
     const capitalResource=resource[0].toUpperCase()+resource.slice(1);
     const worldLabel=world.toUpperCase();
     let clay = clamp(Math.floor(Number(field[resource]) || 0), 0, 3);
+    // Capacity is shared. Only this world's core completes its collection step.
+    let localCargo = coreWorld ? !!field.coreSources?.includes(body) : clay > 0;
     let mined = clamp(Math.floor(Number(startingMined) || 0), 0, siteDeposit.total);
     let scanned = !!startingScanned;
     let questCode = 0, questClay = -1, questMined = -1;
@@ -554,7 +682,7 @@
     const defaultSiteYaw = remote || isCinder ? Math.atan2(deposit.x, -deposit.z) : 0.72;
     const shipAt = { x: -3.1, z: 1.62 };
     const random = seeded(remote?requestedSite.seed:760412);
-    let basin=null, approachRequest=null, mappedFor=0;
+    let basin=null, approachRequest=null, mappedFor=0, basinPreparation=0;
     const facingDepositState = { angle: 0, dot: 0, distance: 0 };
     const boardLabel = ui.board.querySelector('span:nth-child(2)');
     const boardIcon = ui.board.querySelector('.px-mars-button-icon');
@@ -788,7 +916,7 @@
       redRock: material(new T.MeshStandardMaterial({ color: 0x76564a, vertexColors: true, roughness: 0.98, flatShading: true })),
       darkRock: material(new T.MeshStandardMaterial({ color: 0x4b4e4c, vertexColors: true, roughness: 0.97, flatShading: true })),
       basalt: material(new T.MeshStandardMaterial({ color: 0x625c56, vertexColors: true, roughness: 0.95, flatShading: true })),
-      seam: material(new T.MeshStandardMaterial({ color: isCinder ? 0xd39843 : 0xf3a260, roughness: 0.44, metalness: 0.12, emissive: isCinder ? 0x291606 : 0x6c2b0e, emissiveIntensity: isCinder ? 0.08 : 0.2 })),
+      seam: material(new T.MeshStandardMaterial({ color: coreVisual?coreVisual.seam:isCinder ? 0xd39843 : 0xf3a260, roughness: 0.44, metalness: 0.12, emissive: coreVisual?0:isCinder ? 0x291606 : 0x6c2b0e, emissiveIntensity: coreVisual?0:isCinder ? 0.08 : 0.2 })),
       suit: material(new T.MeshStandardMaterial({ color: 0xe8e1d6, roughness: 0.72, metalness: 0.08 })),
       suitLight: material(new T.MeshStandardMaterial({ color: 0xf9f4e9, roughness: 0.55, metalness: 0.09 })),
       undersuit: material(new T.MeshStandardMaterial({ color: 0x293139, roughness: 0.82 })),
@@ -807,12 +935,13 @@
     };
 
     if(remote){
-      const shades=icy?[0xb6dcf0,0x829fae,0xa0bac4,0xd4e9ee]:[0x656469,0x46474b,0x515359,0x777579];
+      const shades=coreWorld?coreVisual.shades:icy?[0xb6dcf0,0x829fae,0xa0bac4,0xd4e9ee]:[0x656469,0x46474b,0x515359,0x777579];
       [palette.redRock,palette.darkRock,palette.basalt,palette.soil].forEach((m,i)=>m.color.setHex(shades[i]));
-      palette.clay.color.setHex(icy?0x86d6f5:0x525863);
+      palette.clay.color.setHex(coreWorld?coreVisual.seam:icy?0x86d6f5:0x525863);
       palette.clay.emissive.setHex(0x000000);
-      scene.fog.color.setHex(icy?0x94afc0:0x272932);
-      scene.fog.near=145;scene.fog.far=245;
+      scene.fog.color.setHex(coreVisual?coreVisual.fog:icy?0x94afc0:0x272932);
+      scene.fog.near=coreWorld&&coreVisual.atmosphere>0?55+20*coreVisual.atmosphere:145;
+      scene.fog.far=coreWorld&&coreVisual.atmosphere>0?groundVisibility:245;
     }
     // Gale Crater, HiRISE DTEEC_001488_1750_001752_1750_U02.
     // NASA/JPL-Caltech/UArizona. Reproduce with _dev/extract-gale.py.
@@ -863,7 +992,7 @@
     // OSIRIS-REx Altimetry Working Group, global 3.25 m DSK v021a.
     // See _dev/bennu-topography.py. +X east, +Z south, +Y radial at
     // 55 N, 300 E in kernel frame 10106. Nightfall is a fictional site.
-    const bennu=body===111955;
+    const bennu=body===111955&&!coreWorld;
     const bennuField=bennu?atob('TVVbb36EfIGHjJCVnKCorq62ydrd287Ix8bIzMLCvLezq6mrqrKgoKGUioWCend1bW1sZWNgWVdUUldbYnSBfYKHjJGWnqGntK+2297m283Ly8nJy8TCvLaxqqeooa2gpKOZjoeHh3VzcXJubG1nYF1ZVVldYG12foeHjJKYnaCmubO41N3g2M/MzMvNzsjBu7exqKanoqilpKOZkoqKi3d4dHVxdXZsZGFeVlpeY2x0f4mGjpObnaGotba6xM7f187MzcvN0NHPxL6yp6WnpqWjo6WdmI6Nhnx8eXd4endzamZlWF1iaW51fIiIkZadn6Kqt7q7vcXf08zMzczN0szc3MO1raioqqOgoaKgm5OOh4F/fXl6e3V0cGpoWmJobXN4foWOlJifo6WtvL6+ucHT0MzLzczMzsTc3cSysK6ssqOgoJuenp2YioOHgn59fnl1c29lX2VtcHZ+gIaPlpugpKeot7/EwsPKzs3Nzs/Mx8LV0LWwrqyuvKWhoZyeoJ+dlouSh4OEgn57eHBlYmduc3qDgo2Ol5ufoqqrsrzDx9Hd0tDR0NHOyMHDwbGsqqivt6iho6KjoZ2Tl5WPiY2Pg35+em9rYGlzd3uEhZiTmJufo6yzusHEx9Da2NTV0tPSy8O/t7atp6asrailo6KmopqNkpGMjZKPhIF/em95bXR5gIKEiJaXm56hprC9v8rMxc7O0NTX1NTTysXEurixqaWioqarqqapoZeRkY2Ii5CLhIR9eHJ1dIqMjYqKjJSbm5+krK7DwMPLxcjJys7T1NXWy8bBu7WuqqSgnJyhqLCuopqWkY6HhouKhIN7fHhobYWWmpeUkJWbnJ6kra7Dw8DDw8bKzc3P0NLUz8nCubOuqqegn5uZm6Spp5+cmJCHhoeLiYZ+fHhpZ3uXmZefj5WaoKGmq7THxcLBxsjJ0M7Ozs/QzczIvLSwraqkop2al5edp6GelZKLh4eJiYx+eG9raG6Ek4yTj5Wco6Wnq7nEwsPBx9DL0tTSz8/Pzs7Nwbq0sa2npKGdmJaapZmYjZCQh4aAfYh+f3JtaWdqfoaJj5aeo6aprrjFwMLAxtTS09bi593R0t3RxL25tbGqpqWhm5iYnJGOiJCVhoF7gYSCgIByZmNzeYaQkJqfpqqrsrzFwMG/xMzLz9DY6/fY1u/hx724t7ezqaemoJ2dmZOPioyOhn1+iYOBfntxYWJ2goiSkaeqq66vtcHBvL/FzMfCydHQ3OTZ3u/qysG6uLa3r6yqp6SjopuSjIiIj4mDjYt+fnNtYGNzgomRmaixsLCyucG9u77CzMfOytLW2dXS2OPywsG/vbi1sa+tqaqoq6GYjoiEi5eZkJJ9f3N5YmJwgIeOnKKmqa60ub66ur/AyM7Yz8/U1tHRzc3dvLi7wLu0s7CurLCysqSakYqDgYuTjIR9goWIbWhwe46OmJuhoaa6t7y8u8DCx9XWzsvP19HSzsfHvra4uraysbOvsK+2saSakYuFgYSHiIF/hpGYb3J1e5WQmJmgp6e8tre8vr++ydTRzcvP1dLSz8fEvrm6trKwsLWysa6trKOYko2Jg4WCgYqKjZSZZnB2f4+TmJyhqayxr7a4u7u3v8nMy8nPz83PzMTEv7i2s7OysLCvsbCuqKKYlJSPiYJ+eYKQk5aLYnB2g52Ylp2hpaiuscG2t7i7ubvAxMbKzMjIysPFurWxr6+1s66trq6voaCYm5mViX57d4KSjZNcYXBylq6nmJ2hpqu1tL+1tbe9ube3vMLHycbGyMC9t7GvramssK2rqqqtpZ2bn5mShX59fIaQioFgYmxxo6OonZ6iqLS1uLa2tbi5tbO0uMDExsjFwsi9t7Ourqupq6iqpq6xsaWcl5GMg39+doGMi3t2Ymlzk5mZmp6kqLW3t7e3tbW2sbCztb/CxcnExNXa0sGurqyrqaSpp667vqWdnpKLkIR/dn18e3BpYmp6f5KTm6KoqLW7trW3trO1rbCys7m+xsrG0OHk5+LOrqeop6Smp626taOfo5qOlJKJfHZyYlxdYWqBeY+Tnp2mpqy2sa6xtbOyrbGusbi2vcrN0+Pp6+bkuamnpaOkp6muqZqipqCViIiMin5rX1tZY2qJgY6RmZmgoqSrqairsLW0sLGusru0uMW+x+Hs5uLWt6yqpqOipaehnZWnsKmWhoOFg39nYmJaaG6Ji46Sk5WZnZ+ioqSmqrS2r7WurbW1tb+4ucfa2c3AuqyqqKSlpaqkmJeksKqJhH9+fHRmYWFcbXODkJOSkJGTmZ6cnp+jpauutLqprbC3uru4ubu8wb63tq2rqqioqKmlo6GhqJSIgH96eXFmYmFec3p6kZaTjI2QlJqYmpugoqaqt7mqsLG3vr25uLu9v7m2urCurq2pqKinqp6ino6PhIB6dW9oYmBfe357goqRiYmMkJOUlpecn6KorrKurK+2vLy6ub7Cx765u7aysbCsqqmppZKZlZKPiIaBcm5uY19deoB7fICHiYeJjJCSkpOYnKGnqKipq62xt727v8HIzcW9u7m2s7GtraaomJOTkI+Oh4OAdXZuZ2FYcHp+eHyChYWFiIyQkJCTmqSlqKirrrSvs7y+w8XHz8rBvry5trGrpqSmm5SQjo+JgH97cHdmZGFXfn9/dXd8f4GHhIeMjY+RmaWlqauusrWxtLu/xMbFxsTEwsC6uLCnoKSon5uei4+Jf353cHFqY1tVfId9dXV5fH6JgYSJipCRlqGlq66vs7Kztrq+wsPDxMXFwcG7tK6koaSnp5+ehIaIf3p1eXRqcHBXZW1ydHd5en2Af4OHiY+Rl5+lrK+vr6+ytrm8v8DBwsTBwL+8ta2mo6SlqpmXi4SGg3t6fG1seHtXX2JpcHR4en6AfoGFiY2TmaCmrK6urq6vs7i6vb6+v7+9vsHAtrCqpKisqpGSjYaFg354d2toc3teWGJlbnB1eX+Df4KHi5CWnKOnqqusra2usbe3u7u8vby7u77As7CqoqOqo5GNh4OEhYN2c3BoaGlbUFpha21yeH2Af4SLj5OboaOnqqqqrKysr7Gyt7q6urq5uLi9rq6noqCVlI6EgH+BhYF1Z2tqXVlbSlNbY2hvdnqAfoWNkpaboqKlqamorKuqq6yssba3t7a3t7WzqqikoJuUko2Dfnl0fXpwZWdoXFNWRk1WXWRqcneAgYaNkpaboqGip6enq6inqKiorbGxsLW0trGpq6ihnZiUkIuIf3p2d3tzZWNiYE9NQ0pSWGBob3Z9f4eMkZWZnp6foaSlp6alpqalqK6qq7a1sq2pqaSfnJmRi4eKg3t4dHV1ZWViY1NNQUhOVV5mbHR4fYSJjpKWmpucnp+lqaSjoqOhoqmlp6uuq6qqpp+ZmJmKioWDgHp3dXF3Z2tlYFRUPkdPVFxkaW91fIGGi4+VmJaYmpukpaGfn6CdnKOjpKSlpKWmpZmWkpCIiYmFf3lzc2xnZG9tZFZJO0VNUlhhZmxxd3yChouOkpKTlJeem5yanJuamaGioaGgoJ2ZpJWVjoqFg4OCgoVxcWtjX2ZrbW9UOkFJUFddY2hucnZ9gYeIjY2PkpOalZaVlZaXl5uen6Gkn5uWnZCNiYWBgH59eoFxc21kXWBmbVZUNz1GS1RXXGJqbnF4fYKDh4uMkZGUkJCQkJGSk5WZnKGnoJmVko+LiIR/fnt9dXNub21nX1pZYUs7MzhBRE5SVVxjZ21yeHyAhImMjo6OjIyMi4qMkJGVm56gmpWSj4yLiIR/fnl4cW9samxsYltLT05BLjY7QUtPT1hcYWhtc3uAgoeKi4yKiImHhoeKj5CSmZuclpKQjIyMhYSAgnt0cG5qZGJlZFxMQDw5LTI2PkdMT1NXWmNqcHp8gIWDiIqJhYWCgISIi42Pl5aYlI+Ni4iIhIGDg3p0cXFqZ2FbW1tSQjs3Jy0yNz1ESlBSVl1la3N1eXt5f4WEgX99fICFiImNk46NjYqKiYiFg4ODfXhzcXVlY2NoZ19ZQzs4JCwuMzk+QUZMUVdeZWxuc3V3fH98gn16fH+ChoiKioyLiYWFi4aDgoJ7d3NxbW1lX1leYF5GQjs2IioqLjU5PEFGTFNZYWRocXV0eH55fXt6enyAhYiDg4mNhoGCiX97e3dzcnNwaWZkZF1QS1BEPzk1Gx4kKS4zODxCSU5UWl9iam5vbXR0dXZ3d3p9goOAgIWUhXt9gHlzc3JvcXR0amJgXldRR0ZBOzg1FhkfJSkuMzk/RUpRV11iY2RlZmxxdHZ2d3l6fX97eXd5eHN1enVtbm5vb3JvY2ZmVFRYSkI/Ozc4VVVWVlZXWFpcXVxdXl9hYF5eXl5eX19fX2FhYmNjZGRmZmdpaWhnZmVlZWZnaGdmZWVkZGNjZGNhX19fXl5eXlxdXVtaWllYWFdXV1dWVFRUVVVVVVVUVFRVVVZXV1hYV1dXV1dXVlZVVFRTU1NTU1JRUFBPT1BQTk1OUFBQUVNTTElMTk9QUVJOSUdHR0ZGRkdISEdGR0hJSEdHSEhIR0hJSUlHRkdISUhJSktIR0dHR0hJSUtNTkxNT1BSUlJPTU9PTU1OT1BPTk5NTU9PUE9PUFBQUFBPTk1NTUxNTUxMTExNTU1NTk9RUE9PT09OT09PT09NTEtLTUtLS0xLTExMS0tMS0pJSUlISEdHRkZGRUVFRURERUVGRkZGRkZGRUVFREVFRERDRUdIRkVERERERERERkdISEhLUFJRTk1OTkxKSkpKSklISEdISEhISUlJSUlJSUlJSUlJSktLTE1OT09PT1BRUVJTU1JSUlNTVFNUVFRUVFRUVVZXV1dYWVpaXF1hZGViYF9fX2BgYGBgYWJjZGRkZGVmZmZnZmZmZWVmZ2hoZ2ZmZmZmZWVjYWBfX19gXl1eXV1dW1lZWFhXVlVVVVVVVVVVVVRUVFVWVldYWFhYWFdXV1dWVlZWVlVUU1NSUlNTUlFQUFBQT09OT1BQTk1OT01LSkxOUFBOS0hHSEhISElIRkdJS0tLSUdISUlKSEZISkhGR0dHR0dHSEhISElKSklKS0tLS0tMTUxMTE1NTExMTU5OTk5PUFBPT09QUFFRUVFRUVFPTk9OTk5OTk1OTU5OTk5OTk5PT05OTk5PTk5OTk1NTEtLTE1NTU1MTE1NTk1NS0pJSElISEhHRkZGRkVFRUVFRkZHSEhHR0dHR0dGRkZGRkVFRURER0hHRkVFRUZGRkZGRkZHR0hISEhJSkpKSkpJSUlJSklJSUlISElJSUlJSUlJSElLS0tLTE1PT05PUVFRUlJSVFRTVFRUVFRVVVRUU1NTVFVWVlZXWFlaXF1dXV1fY2NhYWFhYWFhYmJjY2NkZGVlZWZnZ2ZmZ2doaGhoaGhnZmZlZWRjY2JiYWBfX19eXFxdW1paWVlYV1dXV1hXVlhXVlhZWFdXWVpaWVlaWllYV1dXWFpZV1VUVFRUU1NSUlJSUlFQUFFRUE9PTk5OTUtMTU1NTEtLTE1NTk1LSUlJSEhISUpLS0pHRkVGR0hJSEdGRklLTEtLS0lISUtMS0pKS0pKS0xNTExNTU5OUVJVV1RRT1FSU1NRT1BRUVFRUlJRUVJRUVFQUFFSUVBQUVFQUE9PT09PT09PT09PT09PT05OTU5NTUxNTUxOT01NUVBNTElJSUlIR0dHRkZFRkZGR0dISEhISkpKSUlISEhISEhJSUhHRkVFRUVFRkZGRUZHR0dGRkZHR0ZGRkZGRkdJSkpJSUlJSkpJSEhJSUpKSUlJSUhISktLTk9NTE1OUFRVU1RUVFRWWFdVVFVUU1NSUlNTUlJTVFRVVVZWV1lZWlpbW1tcXV5fYGFiY2NiY2RkZGRlZWZnZ2dnaGhoaGhoaWppaGdoZ2ZmY2JiYmJhYF9fYGBdXF1cXF5cXFxbWllZWllZWlpaW1pZWVpcW1taWltZV1dVVVVUVVZWVVRUVFRUVVNSUVFRUFBPT1BQUE9OTk1NTk1MTExNTU1MTEtKSklLTUxJSEdHSElKS0tJSUtKSUlJSEhISEhJSUlISElJSk1KSElKTExMS0tLTExOTk9PUE5MTU9UV1hXVlNTWFdTUlJTU1NSUVFRUlJRUVJSUVFRUlJTUlJSUVFRUVFSUlFRUFBQUE9PT09PT05NTk1MTExMTExLSklJSUlIR0dHR0dISUlJSkpJSUlKSkpKSkpKSUlISUlKSEhIR0dHRkZEREVGRkZGRkdHR0ZGRkZHR0dHR0ZGRkdHR0dIR0dHR0dISUpKSktMTE1OTk5LTE5PT09PTk9OTlBRUlRXV1ZRUFBQUFBRUlFQUFBRUlNUVFRVVlZXWFlaWlpbXFxcXV5fYGFjZGVkZWZoZ2dnZ2hpaWlqamlqamlpaWlnZ2hmZWNjYWJhYWBgYGBgX2VoZ2JfXV1cW1xcXF1dXV5eXl5dXFxbWlhYV1ZXV1ZUU1JTVFVUUlBQUFBQUFFRU1NSUU9OTU1NTU1NTUxNTUxMTExLS0tLTEtLS0tKSklIR0hHR0dHSUpJSUlJSk1OTk5NTEtJS01MSkhISUhISUpLTE1PTk1OTk9PUFFRUVBQT09OTk1PTUxPUE9RVFRTU1VUU1NUVVRSUVJUU1NSUlJTVFVVVFNSUlFRUVFSUlJQUVJTUVVbYVtRT05OTk5OTU1NTEtKSklJSUlJSUpKS0xMTExMTExMTExLS0tKSUlJSUhISUlHR0dGR0ZERERFR0ZGRkZGR0dGRkZGRkdISUdIR0dHR0dJSUlISEhFRklKSElJSkxLSUlVWVlYWVdST05PT05PT05OTk5NTU1OT09OT09PUFJSU1NSUlNTVFVVVlZXWFpbXV1cXV1eX2BhYWJjZWZnaGlpaGptbWtsbGtsa2ppaWloaGdpamxsa2hmZ2NiYmRiZWhmYmFfX19fXl9fX19fX19eXV5dXFpYV1dXV1ZWVVRTUlJRUVBQT09OTU1MTExMTUxLS0xMSUlKSktLS0tLS0tKSklJSEhJSktKSkpKSktLSkhHRkVISUZFRkdISUpJSUlISElKS0pJS0xMTEtKSktMTE5PT09PT1BQUFFSUVJSUlJSUlBPTk9QUVFRUlJTVFRVVlhWVVVWVVNSUlJTUlNTVFVXV1dWVVRTVFRTU1RUU1NTVFRUV1paVE5PT1BUVlVSTUxMS0pKSkpKSktLS0pMTUxNTk1NT05NTUxMS0tLSkpMSUdGR0ZFRUVFRUVFRUZIR0dIR0pHR0dHR0dIS01LS0pIR0dHR0hISEdISUhISEhJSUxKSU1OU1haV1NOTUxLS0tLSkpJSkpKS0xMTU1NTU5PT1BSU1NTUFFSUlNUVFRVVldYWVlZW1xdXl5fYWJjZGVmZmhpaWlqamtsbW1tbWxsa2trampqa2tqbmpoaGdnZmVlZWRkZGRmZGNjY2JhYF9eXVxbWllYV1ZYWFhXVlZWVlRTU1ZTUE9OTU1MTEtMS0tKSUlJSEhHR0dHSEhJSUpKSkpJSUlISUlHR0dIR0hJSUlKSEhISEdHS01PTUtJSUlJSkpKSklJS09NS0tLS0tNTExOTk1NTU1OTk9QUVJTU1NVVFRTU1RTU1JSU1RUVVdWVFVXWltaWVlXVVVVVVVVVVRVVVVWV1lZWVlYWFhWVlVYWFdWVlhYVFRTUlNSUFBPUFBTUE1MS0tLS0tLTExMTE1NTU1NTExOT01NTk5NTUtLSkpJSEhGR0ZGRkRDQ0RDQ0ZKR0hHR0ZFR0lJRkhHR0dHSEpISUhISEhJSUlJSElJSUlKSkhIR0dHR0lLSklJSUlLS0hGRkZHR0dIS0pJSUtLTE1NUFFQUFBQUFNVU1JSU1RVVVZWVldZWlpaWltcXl9gYWJlamxpaGlpampra2xubm5ubm5ubmxsbW9xcW1ra2pqaWlpaWpqaGhnZ2ZnZ2RiYV9dXVxcWFVWWVpaWFdVVVVUVFZVUlBOTUxMS0pKSkpLTU1LSklIR0ZGRkZHSEhHR0ZGRkdISUlJSk1LR0ZHRkZHR0hKS0tLS0pKSkpNT05LSkpKS0tKSkpKS0xOUVFPUE9PT1BOTU5OT1BQUlRVU1VWVVZWVlVVV1dXWFhWVlZXV1hZWVlZV1ZYWVpaWFdZWVlbWl9hXltbW1xbW1tbW1tcW1pYWVlZWFZWWVhUVFNSUlFRUFBQT09PTk5OTk5NTk5NTU1NTk9PUFBPT09QUVNPTUtKS0pKSUdHRkVERERDQ0NCQkJCQkREREVFRUhJSEhISElKS0lISUpISUpJS0pKSkpJSUlJSklJSUlKSkpJSUhGRkRDQkFCQ0NDQ0RFRkdISElJSktNTU1OT09PT1FOTlJVVFJUVlZWVlZXWFhYWFlZWltdX19fYGFhYmNkZWZna25tcW1ubm5tbW1tbGxtbm5ubWxsbG1ubWxsbm5sbGxqZmRjYmBeXFpZWFdWVVVVVVVVVVRUUVFRT05OTUxMS0tLSklIR0hJTVFRTElIRkZGR0dHR0hKS0lJSUhJS0pJSUhFREZHTlJOS0pLSkpLS0xMTExNTExMTExNTU1NTlBRVFdVVldUUlNTUVFSU1NTVFVVVldXV1hYWVlaWlhYWVlZW1taWVpcXFxcW1xdXV1dXFtaWltbXF1cXV1dXl1dXl9fX19gX15dXVtbW1paXlpWVFNUU1JRUVFSUlJRUFFSUlJTVlFSUlFSU1NSUlJSUlJRUVJTUlNWU05MS0pJR0hHRkVDQkJCQUFBQkFBQkJCQ0RFR0dHR0dISUlJSUlJSUlJSUpKSUlJSUpKSktLS0tNTEpJSUhHRENEQkA/P0FCQkNDREVGR0dISUpKS0xMTU5OTk5OTU1NTk9RUlFSUlNTVFRVVVZWV1hYWFlaXF1fYGFiYmNlZmdoaGlsbWtsbW5ubm5ucHBvcG9yb29vcW9ubm5ubW1uamtqZ2ZlYFxbWVlZWVlYWVxfYl1YVFFRUU9MS0pKSkpJSEZERUVGR0hNUVJPTkxJR0VFRkdGR0lHR0hISElJTE5NTElFRUlIRkZISkpLSktOTkxNT1RWVlFQUVFTVFJTVFVWWVhZV1dXV1dXWVdXV1dYWFhYWVlaW1xcW1tbW1tbW1taWVlaWltdX2NkY11cXF5gYGJiXmBgYWFhYmJhYWFiZmNiY2NiY2FfYF5dW1lcWVdWV1dXVlVWVlZVVVVVVVRVVlVUVFVVVFRWVFNVVVVWVVJTVFNSUVFRUVBPTk1MS0lJR0ZEQkJDQ0NDQ0NDRERFSEpJSUpKS05PTkpJSUlJSEhISEhIR0dJSkpKSklKSEhIR0dGRUREQkE/Pj4+QEFDREVGR0dISElKS0xNTExNTU1NTUtLS0tMTE1OTk9PUFFSVFRTU1NUVVVVV1hZW15eXF1fYWJjZWVmaGpra21ub29ydnRycG9wb29vb3Bvbm5tbGxtbGxpaGhoaWdjXl1eX2BhaGhnZ2VhW1RPTUtKSUlJSUhISEdGRERFRUNEREVGRkdIR0dHRkZGRkRERkVFREZGRUNDQ0JCRkhJR0VESElJSktLS0xOTlBSUVFSUlJTU1RUVldZWVlZWFlZWlpaWltbXV5dW1tbXFxcXF1dXV1dXVxcW1xcXF1dXV9eXl5fYmNfX2BiYWJgYGFhYWFjZWZnaWlqaWppZ2hoZmZlZWRjYV5eXl9fYF1cXFtbW1tZWVpZWVhXVldWWFhYWVlYWFhZWllYVlZVU1NTUlBPTk5PT1BRUE9NTUxLSUhKTUpFRERERUZGRkZHR0dHR0ZGR0dHR0dHSEhIR0ZGRkZGRkdHR0dGRUZIR0ZJSEZEREZCQUBBQ0NERUVFRkdHR0ZHSElLS0tMTU5NTEtLTlJTUE1MTE1MTEtMTE1OTk5OT1FRUlNTVFZYXmFcXFxeYGJjZWdoaWprbXByd29vb3BxcG9vb29ubm1sbWtqaGhnZmdnZGFgX15fXl5eXlxXUk9OTUxKSUlISEZFRUZFRERHRUVEQkFDQ0NDRERCRUtLSURDRkZIRENFQkNFQkJBQkJCQURDQkdMRENFSU1RUVBQUlNUVFRTU1RUVVZWV1dXWFlaW1tcXFxdXl1eXl5dXl5eXl9eXl9fX19fXl1eXl5eXV5eX2FgYGFiYmNkY2RoaGZlZ2VlZ2hqbG9sbWxtbGxsbW1ramtsbW5paGZnZ2ZlY2JiYV9fYGFgX19fXl5dXV5fYGBeW19eXVxeXlxaWFhXVVNSUlJSUVJTUlJQUFBQUVJRT05MTE1MS0pJSEhJSUlJR0ZHR0dHR0dGRUVFREVFRUdGRURFRUVFR0ZDRUNDQ0JEQ0JAQkBDQEFBQURGR0dIRUVFRkZHSElJSUlJSkpKSktLSEpJSElJS01OTUxMSUhISEhJSktMTlBPT1JTUlFSVVhbXF9hYWJkZWZmZ2hqa2xubnBwcHBwcHFwb29ta2loZ2ZlY2JhYGBgX1xaWFhXVVRUUExKSEhGREVERENDRUVDRERCQUBBQUBAQEA/QEA/QD4+QEBAQz9AQURCPz5AQEFBQEA/P0BAQEBDQ0NEREVGR0lQTU5RU1VWVldXV1dYWFlZWltbXFxdXl9eXl1eXl1dXV1dXl9hYmNnZWNhYGBgYGBfX2BhYmNhYWJjY2VoaWhpaWpqamxtbG1wbmxsbG1vcHJyc3JxcXJ3dXJ1cW5ua2lra2dlY2RlZGJhYmJkY2VlZGRpYmVnZ2pnYF5hX15cW1taW1lZWVlbXVtaWFhXV1RTUlNTU1JQTk1NTUxLS0tKSEhIR0dIR0dGRkhJSEVDQ0NDQkFBQkJCRERBQUFAPz9AQT9ITkI9SEdCPT08QUFAQEJDREZGR0dHR0dHSEhISEdHRkdKSEFBQUNFRkZFREJCQkNDQ0REREVHSEhJSUlKSkpLTFFYXF9hYmBhYmVlZ2pvbG1vcHJ0cnJycnJycnNubGtpZmRjY2ZqamVaWFZVU1FPT09OT05NTUtJSEhIRkVERERBQEJCPj0+Pz49PT0/Pj0+PkI/PT48PT4+P0FDRT4/QUFAQEBAPj08P0BCRERERERFRkdJSUtNT1FYWVlaWltbW1xhX2FeXl9gYmJhYF9fXl1dXV1dXl9gYmFhYmRkZGRkY2FhYmFiYmNjZGVmZ2doamxsb2tsb3FycXNzc3Jxc3J3fXt9fHh3eXt6d3d3dnV3dXRxbW5vaWlpbGZmaGRkZWVlaW5wdWViYmFhYmFhYGBfX19fXl1eXV1eXVxcXFxbWlhWVFJRUVFRUE9PT05NTExMSkpLSkpKSUpKR0VDQkJBQD8/QEFHRUFAPj89PT09PTw8PTxAREA6Ojg5OTo9PD4/P0BDQ0ZGR0VFRUVGR0dGRkVEQ0NCQUE9PDw9PTw9Pj4+Pj8/Pz4+Pz9AQUJDREVGRkZHSElLTlBRVVhbXWBiZGZpbW9yfn56dnRzcnR1dHZxcG5saWZjYWBfXltZV1VST05MSkpKSktJSUhHRURDQT4/QD49Ozw8PT4+PTs7Ojs7PD08Pjw6Ozw+PDk5O0BAPkBAQUFBQkNDQEBBQkNDREVFR0lMT0pLS01QUVNWWVpcXF1hYF9gYWJiYmNkZGVmZmVlY2JjY2NlZmdmZmZnZ2doZ2ZlZWVkZGRkZGVmZmdoaGhqa2xtbm5ydHZ0dHh4d3h7ent9gYaDfn18fH19fn18fXt/fn18enVzcW9wbW5wbm1sa2xtbm9xcG9wbGlqa2ZmZmdoZGJiYmNhYGBiY2NhYF9fXl5cWldUUlBQT1BQTk1NTExNS0pISEpKSUlHR0dEQUFAQD8/Pj4+PT09PT4+PDs6OTg3NzY3ODg4ODk4ODo6PDw/Pj9BQEBAQEBCQUJCQ0NCQ0JCQUFBQD8/PDs7Ojo5OTk4ODk6Ozw8PDw7Ozw9Pj8/QEFBQUNFSEpMUFNVV1lbXWBjZmlweXZ5goJ6dXV0cnFwbmpnZmRiYF9dXFtaWFZTUlBPTktLSklIRUVGRkRERkhJRkNAOzg4OTk5OTs+ODg5ODo9PTo5ODs+Pzk7OTc7PDs7QT1AQ0I+QT4/QUNEREVFRkhLTE1OUFFUV1hbXl9gYWBhY2RlZWZnZ2hoaGlqamttbW1tbW1tbWxsbG1ra2trbGtra2loaGhpaWdnaGhpaWtsbm9wcXNzdnh4enl4eXl6ent9f4WGhoeHhISGhoWDhIWGiYaIioV/fnp2dXJycnVzdXZ3eHJxcnJwcHFwbnBwbm5ubW1wbmtrb2tpaGpqamhnZWRjYmJfWFZUUlJRUFBRUU9NS0pJSkpJSUlIRkVEQj89PDw9PT0/Pz4+PT09RD5AOzk3Njc4ODc3OTk4Ojo6Ozw8PDs+Pj9AQD9AQEBAQEFBQEA/P0BAPz48PDg4Nzg4ODY1NzY1NjY4OTs7Ozs7PDs8PT4/Pj4+P0BBS01OT1FTVVdbZGRnaW5ydnd1dnZ1dHNvcGdiX15dW1taV1hbVlBOTUxKSkxKRkI+PT89PDw6OTg3NTQ0MjExMzQ1ODk4Nzc3NzY2NTU1Njc2NTU1NDQzNzg3OTs5OTs+PT0+QkdEQ0RFSElLS1BRVFNXWFxfYWNlZmhqamtrbGxtbm9vcHBxcXFycnJzcnJzc3Rzc3RycnNzcnJyc3Fwb25tbW1tbGxsa2ttbm5ydXV0dnh8gH+Cfn58fX+Cg4aNkpKSkZCQkZKPjoyNkZGRkZCOjI2Ih4OCfIB/fX98hHyNhIKEgHl5d3d4dXZ1dnh3d3l2dXd7dHJxcnJvc3h3dGxka3FzbmFcW1hVU1JSU1JQTk1SUk1LSUdGRkVDQT89PT48Ozs+Pj07OTs7PTw6NzU0MzI1NDY3ODc6Ojw7PDw8PDs7PDw9PT4+QD49PT8/Pj07OTg4Nzo6OTk3NjQyMzQ2NjY3Nzk6Ozo6Ojo5Ojs+Pj0+QEFAQkNGR01MTlJWWl5hZWlsbnV0c3NzdXVvbG5nXltZV1tXUE1LSURCQkE/Pj08Ojo6Ojk4NjU0MzEwLy4uLS0uLS0tLi8xMzU1NDU2NTU0MzIxMTEyMjQyMzU0NTc7QEVCQUQ/RUFFSEpKUE1NT09RUllbWVxfY2ZnaWtsbXBycXJ0dnZ3d3Z2dXd4eXt8ent7e3t7fHt7e3x8fH18e3p5d3VzcnJxcXBwcXFwcHF0c3V4fH6AhIaGg4WMioiIi42QlZiWmZucnqCjpaeonZ2cnJuZl5KQkIyLjI2Njo+KiYiFhIaGg4WDg4SFhISGh4eGhYWFh4iHhYODhYiJhH97eHZzb2tnZGJgXl1dXFxYV1dWU1JRT05MSklHSEdGRUZEQUFBQ0E9Pz46OTk5ODk6ODY1NTExMjQ2Njc5Nzc4OTk5OkFFRUA+PTw7Ojo8Ozs7Ojo6Ozo5OTo8ODk3Njc4NzY2NjY2Njc4OTo7PDw8PD0+QEJERkZGRkVGSUlLTlFUV1tfZGhrbnBvbXFwbWpoZWJfXVpXVVNPS0hFQkE9PDo5OTk4NjQzMzIxMDAzNjUwLSwqLCkoJiQkJScoKiwtLi8xMjMyMjExMDEwLy8xLzE0Njc5Ojs9RkhHSERHSUZLS01OUFRVVldcXmBkaWlrcHFzc3R1d3l6e3x8fX+AgIGCgoOBgICBgoOEhISFhoiHiIiGhIWFhYSCf317enl3d3Z3dnd4eHt9foSFiYmNjpKUk5SWmJmYmpudnqCmo6anqKqop6mnpaSioZ2Zl5aQj5CVlZSVlZOQj4+Tk5GVlZyZm5qbmpmZmJmXlpeWk5acm5WTk5GNiIaCgH57d3VybmttZ2FlZGFcWVtZVFFQTk1MSklKR0dFREI/PTs5OTg3ODc2NjY2NTc3Njo3NzU0NDQzMjI0NTMzNTk4OjxMSEQ9Ozs6Ojw8Ozo5ODg4Nzo8OzY1NDQ2Nzc3Nzc3ODg5OTo7PD09Pz9ERkZFR0dHSElKS0xPUlVXWV5hZWhsbm9vbGttbWpnZmBfXV1XWFZQTEhEQD87ODY0MzIyMC8vLSspKCgnJycmJSUkIiAfHh0cHR8fICEjJSgqLC4tLzAxMTAvLy4uLy8vMDI0OEBHRERGRUdHSUtMTlBTVFRXWFpeYmRmZ2tvdXZ3eXp7fX+Bg4aEhYeIiomJiYmKi4mJiouMjI2OjY6Pjo+OjpCQkZGPkJCMiomHhoSBgIGAgH+BhISKjZGSk5WXmpmanKGfoaKjqKirqrCurq+ysK+wsLCurqWipJ+cm5yloqWkoqKhoKCipKiop6anpaSioaCdm5qZmpqamZmcqKWelZWUko2KhoSIlpiRhnt4dXFqZWZmXFtYVlVUU1hVUlFRUlFMSUVBQT46ODY2NDU1Njc3NzY0NjY2NjYzMjIzMzMxMTMyMjEyQ1RUU1NSUUtFPz09PDs7Ozo6Ojo7ODcyMjIyNTU2Nzc3Nzg5OTo7PD0+PkBBRUVERUZGREJCQkRHSk5TVlphZWhqbm5wcG1qaWhnZGNfXFtZV1ZWUU9EPTs5NzUxLiwrKSgnJiUkIyMlKikjHyAiIiIhIB0bGh0cHh8fISIlJScpLS8wMC4vLy4uLy4uLjExMzY5PD9DRUZKSktOU1RWWV1aW2FiY2VpbG9wc4WGiIKEgoaJi42Rj5CRkpaVk5WUlJOUlpaXmJeXmpeWlZWWlpeYmJqbnZiWlZSSkZGRkJCQjo2PkZCUk5STlJaYm5qYoqGeoaWrwcjBt6+trq+ys728vb+/vbu6uLa0tLKxtLSxrLCtra2rqqimpaOhnp2dm5ubmpmXlpWUlJOVlZWWlpiXlpaWlpaWkY+PjYmEfnt6dW5nY2FgXmBZV1ZVV1pgXlpXU01KR0NBQz06OTg4NjY2My8uLi4wMTM1NzY1MzMyMTM0Nzc3NTM1Njg5Ojw+QD9AQD9AQEFAPz46ODU0NjQ0NDQ1NjY3NzY2Nzg7Ojo7PT5AQUNEQ0NCPjw6PDs9QkVKTVFVXGFkZWZmaGprbW1kYmBfXFlXVVdZVUc8Ojg1MjAtKicmJCMiIB8eHB0cGxkYGBYVFhUWFhMSExMUFhcYGhwfIyQjJSYoLDAxMjExMjExMjAxMTgzNzo/Q0hKTFBUVVRWVlhdYGZqZmttb3J2enx+gIKGiY2QkpWZm5ufnZ6enZuanaKfoKCgoaOjp6OioaGfoKCjoZ+dnZual5SVlJOUlJKRkpGSjo6NjY6OkZSUlZiYmpqen56hpaiqsLa3r7CvsbW5vsLGyMfGxcPBv726u727ubW1tq+qp6ahoJ2amZeWlJORkZCQk4+NjI6Pjo+RkZOTk5WWlZWUk5OUk5OQi4SCf3l1cW1qZ2RlY2FfX19eYl5fXFxWUVBLRkNBPTo7PDs6NTEsLC0yNTM2OTw+Q0U6Ozo5Ojo7Oz0+Pz4+QEJARkJDREREREJAPz48OTg2Nj0+QDs6Ojw6OTY1NDQ2NzY3PTs8Pz5APz8/Pj06ODc2NzxCRUdMU1hbW11gX2RxfHlzZ2BdWlhXVVJORkM/Ozg0MS8tKSYkISAfHR0dGxkYFxUTExIQEBAPEBAQEBIQERMTFxgbGxwfIycrLDEyMzQ2ODc5OjY1Njc4NzlBP0VMUFFSVVZXV1pbXlxlamlucXV5e3yAhIeJi5CUlpieo6aoqKmqq6uqqamrq6qqqq2tr7CxsbCvsLK3q6eko6GgnZqXlJOTk5OTlJWNi4mJiYmKi4+RkpKVl5iYnpqZnKSkqKqtr7Kxtbi7v8TGyM3NysXDwsTFy8nIw724ta+opaCalZOPko2KiYmIiIiHh4eIiIeIiIiJioyPjo+QkpSUk5GRlZWWl5WSkY2Gg4F9eXl2dnBwbWxqaWhlYV9cW1hVU09MSk5FQ0NERUNCPjs8PD0/QEFBQEJCQ0FCQUVERUVGSEVFQ0NDQ0NERUVFREVFRkNBP0A9PT1BQUJCQEA/Pz08Ojg2NDIyNjQ0NT06PDk5OTk5OTg4ODc6PkRITlJVV1hbXF9fYWJubWZeXFpYVVNQS0dEQTs5NjIuKiglIyEgHRoYFxYXFhUUExITFBMTExEODg4ODxAQEhMWGRscHiIkJiksLTEzNDY4OTo5Ozw7PUJGRENETFRSUlVaXmBeYWRjZmtwe3p8hIaDh4mNj5adnaSorLGztbW2tre2t7i2tra2t7i5uru8u7y8ubm0s6+rqKWhn52cmpmbm5aSkI+Ni4mGhoWFhoiJio2RkpOXm5iYn56kpKaoq66xtLi7vL+/wL+/wcLBv8K9vLu7t7SxqqWjm5OUkIyJiYmJiYmJiYmLiYqNk5iPiYeIiIqJjIyOk5WTlZaYmpydnZ2dnJuYko+JhIF+fHt8end1dHNvbmtpZ2VhXltWUU5NS0pKS0pISUlHSEdGSEVEQkNESEhKSkxJTEtLTFRPS0pJSEhHRkZEQ0RIQ0JDQkJCQkJBRENDQkFAPz49PTw8Ozs6ODc2NjY1NTU0MzIzMzU3ODk5PD9ER0pPU1RZXl9hXVxeXFxeXVlXVFJPTUxJRUE+PDo0LSgkIR8hHx0aFxYaGBYTExQUFBYVExISExMTFBUUFBUYGx0eHiEjIiQmKSwuMDY2Nzk8PkBDRkxKS1JVVFdaW2JhY2ducXZ5e32BgoGEiIuOkZOYmZudo6uyubzAwsPDwb28vbu5ubi3t7m4ubq4ube2t7W0sayoqKWgoJ+eoKScmJWPjIuHg4WDhIWFhYSCgYKFhYiLkJeYmpucnJ2foaKkp66urrCwsLK0tbe1tbOzsrCurKijoZ2Yk46LiomJiYyKhoWFh4eIiYiGhoeHh4eHh4eJi4uNj5CSlJSWl5eXmpydnqGgnJeUlJKPiomFgoB9fX99enZycGxqZ2ZjXllWVVdVVlFRT01OTExLSkpISUlMTU5QTlNfU1lTT09QTk1LSklHRkZFREVEQ0NDQkNDQ0VFQ0FBQUBAPj49PTo5ODY0MzAvLjAwLy4tLi4vMC8xMTAyNTk8QEVIS09SVFdgXV1bWlteWldVVlJRUE9PUEZEPTo6Ny8pKCcmIR4cGxoZFxgYGRobHBoaGhsdHR8hIiAgISEhIyQnJCQkJCUlJicpLTA0NDc6P0RJU1RaWFtdZGBgYmVobm5wdICMlaeyqp2Ni4+Tlpqfpauvsre9wsbJy8zMysjHxMK/u7m3tbewr6+urq+wsrKxraqopKGfnpuamZiYmJaUl5+hoJSFhYWDgoCAfXx9f4CEiY2RlJWUlpWWl5udnp+goqSho6alpqSgnZyeoaWkoJ2ampmUioWBf4F6e4KFhoSEhYaGh4iKh4aGhoeIiImKi42NjpCSl5iZm5yenqKkp6iop6WjoaScl5SVjpCJiIqIh42EeXdzcnRzcGhjYV5cXFpaXFhYWVpXV1ZWVlZVW1ZVV1dYWFVTUlJQUE5MSklJSEtIRkVEQ0JCQUBAQUBCREJAP0A/Pj4/Pjo6NjQxLi4tLCstKigoKCcpKSkpKSosLjg2ODk+QkpOUVRTV1ZXVldVUlFPUVFSUlBQTkpHQ0A6NjIvLCsoKCUjIR8fHh0cHR0cHB0eICIjIyMjJyksLiwuLzAyMDAwMC4sKyssLS8xMzU5P0VMT1VaXWFjZWdqbXBxc3J1eXx8gIOHioeIjpKXnJ6kp7K6v8LGycvO0NTU0c7LxsG8v7mysLC1ta+srKurrK2tqKalpKKfnJqYlpeTkpCPkI6JhoWIhYaCgYB+fHx9fX5/gISHiYqLi4uNjpCQkJKTk5KQj5GTl5KNioeEhYWNkI6TkpiHg3x6dHRxcHJ1d3d6fICChYKDgoODgoKFjJibmpqXjJCSlJWXmpufoaSlprO9u7Wmrqifn5+goaKfnJqYlZGPi4iEgYCGgHx4c25qamdmZ2xpZmhlZGNkZGNnaGRkY2RgXFpYVlZXVlNRUE9NTkpKSkdDQkJBPz8/Pz8/QkA/QD8+PTw7ODg3NDIxMS0rKikmJiUkJiUlJSMlJicqLCwtMDU4Oj1BTUhNUVRZXlxQT09OTk9PU1FRWFNMR0ZEQDs4NTMvLiwqKSgoKCYkIiMlJSYmJysqKiosLC0uMzc9PT5AP0BCQT9AQDw7Ojg6Oj1BR0tQVlxjZWhpaW1xc3V6fIB/gIOFh4uOkpWVlZacnqipsra9xMnN0NPW2NnY19TQysW8t7Swr6ytrq6tqqmnpqalpKOhn52cmpeWk5KRj4yJiIeIhIB+fnp7e3h4eHh6e3p7fH19f4CDhIOEhIWFh4aFh4eGhoeFiYyKh4V9eHp2eHl8fX99fHh7eHFpaG50eHl3b3Zxdnp3fnl7fn1/gIGEhYiLjpCSk5WXmZmbn6Ojpaeqqqeur6akoKCioqOlpqWlpqWko6Kin5iWk4+LhoWDg4B8e3l5eHd3hHl3dnZzcW5ubW1paGVhXV1dWVZXVlJQUVBPTUtHRkZGREJCQD9BQUFAQERBPj49Ozg2NDIxLywrKSknJiYlJScnJiUlJSYnKi0vMjI0Njk9REFDSE9VVFtXTUtLS0pPTVBOUFNMSklKRkVFRkc5NzY1NDgzMTEyMDAvLy8wMTIzNTk6Oz4/QEREREVHSElKS0xLTFBNTk9OUVRSUVVYXmJmaWttbnBzdXh6foaLjouNj5OYmqOhpKWkqqyus7i8xsrS3unz7evn4t3VycG8trKtq6qtrKuopaKgnZyampmYmJmXlpaRjY2MioyJhYKBgX99endzb25qamtvcXN1d3h5enp6eXl6enl6fXp6ent6end3dnNzcG1qaWpoZ2ZmZmpnbmxsbGloZ2lseX13a2twb3F0dXV1d3p9fX5/gIKGh4uOjY6Ul5qam52in5yenZydoJuZnJ+jpKerqq6yuLSop6eio6arp6KempeQjIuNi4uNjZuXkJSXkIeEf316eHV0cm1qa2VhX1xaW1paWllYVk1LSklGR0RDQkNERUVFRERFRENCPzw8OTkzMC4tLSosKyYlJSUmJycpKSsvMDIwMDExMjI0ODpFS09TVlVTWVhERERLUVVSUlFRUFFST1BMTU1FRUM/Pj48PDw7PDw8PDs7Pzw7PD9AQkNERUZJSkxOTlBQU1NSU1RVVVVXWVpcYWRkZmhwcXJyc3Z6gH+ChYSKjI6SlZuorKutq6uwsLi4ubzCyNDU2uTg4ODe29TOyL63s7Gsrqmqp6OoqailoJeUkI6OjIyJiIaFg4OAfn18e3p5enx5eHZ1c3Fvb29vb21zcHFxcnJycW9ub3BvcHBwb29ubWxramdlYl5cWllXWVZTVFhYWlpcX2FhX15fX2JkaG1rbW9vcHFzdnh7hIeJjI6SlJSVk5OUk5KRjYaGiYeIjI2RkpuZlpianZ2fpKGmraqtpqWqpqWoqaanp6mqqaenqa2npqWlp5+clpWTko+NiYWFgXt2cnBsaWtnYl5cVU5SVlNRTktJR0hHR0hKSkpJSEhGS0lHREA8Ojg3NTMyLy8sLCgoKyopKSksLC4qKissLC4wMzIzMTQxMDAvMDI0ODs8PTw/Q0pLUFNWVVRXVFRUU1JQT05MSUhFRktHQ0JCQkRHRUFCRkJERkhHSEpMT1BSVFZXWVpbXV1fYWJmZ2plaWptcHh4eXt8foCDiYuIi4yNj5CUl5iaoKyzubu9v77Aw8bFyMzO0s/Oy8nMwr+7urWyrqyqp6Wjnpybl5SRj4yIg358e3t6eXx8fXh2dXRzcG9vbm5wdHV2cm9ubGxrbGtqa2pqamlpampoamhmZ2ZmZGRkYmFeWVdTUFFRVE5KSEpLUE5JS0hJU1FRTlBUWVpfZWtubGxucXJ1dHd5fIB6e4GEiH18enl3eHN5hoR+fn13e3yBf4F/goWHjJOQlJeWmJWam5+foqOfoaSoq6+ytrm8v8O8uLS1tbS0tLGvrq2op52YjoaBe3x5dnJyb2tpX2JcWVdeY1ZWXVZXWVtYWFdWVVNRTlZSUExJR0hFQj47OTc2NjQzMTMvLy8wMDE3OC4vLzAyMTAwMTI2NDY1NTU3Oz5CRkhGSU1RVFdZWFxdW1xdX11cXFpVU1JSUE5KSklJSkdFQkNDRUZISk1PUFFSU1ZXWFtdX2JjZWdpa2tvcHBydHh5e36AgoKBgYGFiIqKjI6Sj5KSlZeZnqmyucDCw8LAw8HBwcK9u726uL61tLKxsqyoo56amZGOkIyMiYiHhYJ9fHl1dHJua2pqaWdmY2NjYmFhYWFhYmFiYmJjZ2ptbWlnZGNkYWBfYF9eXl5eXVtaWVhZWFdVUlFRS0pFQ0NCRENCQ0NFRkFBQkRERENCRElNU1VZW19iZ2poaGtpaGtpamtpaWxpZ2ZkYmFeYF9fX2JlaG93dnZ3gomHgYSKioiMiouPk5SXmJiUn6KjqKy5wcPEx8vNz8/Nzc7N0MvHwr68uLGqoZyXlI+Lh4OAfXl2c3J6bWtvdHFpZ2ZlaWdrdXJpYl9cW1hjYFxYWVJRT0xJRkRESUU/PTw+ODk5OTg3OTlJPTo3OTo+PDo6QDg6Oz09QENISUxOT1JTVFdgYGdkZGZmZ2ZnZ2VjYWFhYGBfXltYVlhWVVVWWVpaWlxaWllbXWBjZWVmZmhra21vcXh2eHl7foGCg4WIi46QkZOTk5STk5GRj46OkpedpKu1wL2/vL2/u7m1s7Oup6WqqaCjn5qblpWTkpCNioeEhH17ent8gYqNg350bGptamVjX15bWFhXV1RUVldUVlZeXF1bWllaW11gX15dXF1cXFtaWFZUVFVTUVBPT05OVFFGQ0E+PT5CQT89OT86ODk8OTk5Oj09REpWXF9XUFFRVFZeZGh6d29damVYW2RkXldUVFVRUVNSU1ZXWVteXF5dX2Rsb290enqAfYOBg4OGjY2Ql5Sbn6Kutru7v8LGx8vN0NPW19ja2dTSzcrIxr22sa6qpZ+ak42IhYWDg4KDgX5/g4KAfn17e3t9dXFubWllcWxnZWFdWldWTUxNSUpHR0lEQ0RCQEBAQUFCQUJDRUJEREVEQ0REQ0ZIS05QUVVXWldYXGBjZmVmaWxucnNxcXFxcW1tbnBvbm1samdnZ2ZnZmZkZGNiYmJjZGZoam1wc3RzdXd3d3l8f4KEiImJi4yPlJaYmpiYl5WUlJaXnZiVmZqhpqqus7Swra6qqqepqqSgnJyTkI6Mi42HhYGChIGBgYB+fnt4d3Z2go2PkZKRjIR4dG9jXFpWUlBQT05PUlJZXFxZXFxcWlteWVdaWlpYV1hYVVJNR0M/Pjw8PUBERkhHRUFAPzo5OTc3Njg3Mzc2NjU5NTEyMDZBPkBCSk1PT09PTU1OUVRVVVRUU1BRSkhISEpNTk1LSUlLS05TWFVkYV1dbXJncHRjY2lsaG1uc35/fYCEi4uSl5ykpqmwtrW3ubu+xsjL0Nbd3dzg5N/i29bQzcbCv7u3sq+sqaWinp2cmpqXlpeWlZiWkI6MjImFf3p4dn97dnNxcWhlZGRgW1lVU1NSVlZUUlRTU1RTUlRYVlJSUlJVU1VWVVNUUlZXWlxeYWRna2xvbnBxc3N4eXx7eHl8foKAfHp6eXx7fHx8fX5/fX58fHl2dHN0cnN0d3Z4eHl7fX+BhIaKjJCRk5SYlZWVlpeZnJ2dnJuclZKRkZCRlZedo6WmpqSinqKgj4uFg4ODg4OCg4F8eoCIj4+NjYuIiIqIfn15dXRycXFyhI+Bc29raGtmXlxZV1BOTk5OTUtKSk1KTFBSUVJRUVJSU1RVWFRVUU1IQz87OTY0MjIzODo+RTw5NjQyMTAwMDE1MzwyMC4zNzY+SU9YYV5cV1BISkxQVFJUYF9eTEtKSUhHR0VEQ0RDQURFREREQkVHRUdKTVBUUlNUVlZYWFteXWVgYGdlZWlucHN3fIGKkZqeoKOmqaqutb27wsrPzM/R1dbY19jW09HT0M7Iw763srGwrrSysKyrq6ysq6mmoZ2bmpqYlZKNioSVkY2Ig4GAeHVycW9xcm9xa2lpa2xpaHFvbG5vdnZycG5ubWpoYV9dXF1eYGFkZmltcXZ6e319f4OEh4iMjI6RkJKRjYuJiYiJjYyOj5CRkpKQjYuJh4WDgYGAgH19gISFiIiLjZGTlJaWl5uepKKcmZmZm5ydnp+blZCNioiHh4qOjo+Ri4iGhYaCgoCCfHZzcm5ramtsf42RlZugoZ2al5SNhX56dnRwbmxqaGdkY2NfXFlVUlBRVE5NT0tKR0VGQkBBQ0RERUZHSEhKTk5PTk5OT09NSUVCPjs4NjU1NjY3ODc2MzEyLjAsJiQkJigoKS8wMTIwNTg9QkZHRUJCQkZFSkpMT0lFREhNTkpFQz8/PTw+Pj5AP0FCQ0RCQkRGSEdHSElKS01OT09PUFJTVVNUVVhdZGZmamxuc3mFi5GXmZmcn6Omqayws7m9wsXFxcrIx8nJzc3IxMC8u7m3vLq8vcHDwsHCvrq5t7W0saytpqSinpuYrKytq6mopqaioJ6dn52cnJuYj4uHhISBgH+EgH9+gIGCg4OBeHZ3bmpqbWxtb3Z6foSIiouIh4qPlJqiqqOhoKGhoZ6cnJucnJ2cnZ6en5+enp2enJuampeVlJOTk5OTk5OTkpaWlpWWl5WWlpeVlZWVlJOTlJWTj42Hg395eHd2d3t7d3ZzeXxxcGtrb25raGRjY2JiaXOCh4qNkI6Lh4WDgHx6dXFua2dlY2JiX15dXFlWVFJSUVBOTEtKTUpIRkNERkJCQEBBQD8/QUBDQkNFR0hHR0dGRkRDPz07OTk4NjMyMTExLi0sKiUkJiYnKCwtLjE4Nzk5PD0+PT47ODc5ODk4ODk4ODo5Ojo8Ozs5Ojw8PDw8PT4+Pz08PkA/Pz9AQEFERUREREVGR0lKTE1PUVRXWVtdXmNobW94eoB/hYKEiYuNj5iYlpmjoaior7SysbKztbi7u7q6ubu9vr7BxcXHys3Q2s7GxcTDv7y5t7Sxr62srL28u7m3ta+rqKWioZ+fn52dnp6dm5mWk4yKiYmJjYuOjpGSkZCSlZSSj4qMi4+Ump+jqKusq6usr7CxvcC6s7KysrSzsa2qqqyyvsiyrKuoo6GenJycm5ubmZaWlpaXlZSVl5KRkJCPjo2LioqKiIuEgoWFhISEhIN/fnl2dG1samlxcnVxaWdjZ2VkZWViYV9eY2pgXVxtcXR2dXZ3eHl5d3VycG5raGViXl1bWFZVVFZUU1JSUE9OTU1MTExPUk9NS0lGR0RCS05PTlBQSUlIRUVFRUREQkE/Pz49OTg3NjY3NzU1NDExLy0sLTM7Q0RCQTIzOTY6OzY1NDQyMzEyMjExLi4wMTEvMTIzNDg5Ojs6OTs6PDo5OTk5OTk7PTo6Ozs7Ozw8PD4/QEJDREVHSUpKTU9RUlRXW11hZGVobG1ucXV4dHZ1d3h7fX+AgoiMjZCTl52hpKeqrK+xtri8vb/BwcDBv7++vsC+vr2+v729vby8vb3HzMW8vLWwr6imop+cnJmZmp6fn6GioZ6cmpmZlZeVlpWYoKatsba5wMLCw8XGxcXGxsTFwL+/vsDBw8PExcPCwsLExMC9vb28u7q4s66rpJ2YlZOSlpSPiYqJiYqKiYmHh4iMiYeGhYaEgn97eHZzb21sbGxub29vbWtpaGhlYWBkYFtaXFxWWVlZXl1ZWldcW1xgX11fW1tfX19gY2NkZWZpZGNjZWJhYl1bWllXV1ZVV1VUU1JRUVBQUFFTUVJSUVBOTUxLSUlMTU5RUU9RTElHQ0JFR0VFRUVDQkFCPz8+PTs4NjEvMTg1MjE0Nzo+Pz45Ojo6Ozk4ODg5Njc0NDMzMTAwMTEyMzQ1Nzc6OTk5ODg3ODc2NzY2NTU0MzUzMzQ0NTc5Ojw4OTk5Ojw9P0NEREVHS0xOT1FSUlRVVldZWVteYGRlZWhqbGxsbnN0dHV6fHuAg4mPl5mfnqCkpqmtsLGxsbGys7WytLa4ubzAwcDBw8bJvr28u7e2tLOxr62sqqmpqKipqqqrqqmmo6Kgop+krKiprLe/v8PKz9PX3ODh4eDf2dXNxcC+vr6+v8THyszRzcnIx8XBwL26t7Wyr6uloJqXkpGLh4aFgoODgIB/fXx7enp4dnZ2d3h2dXRycG9tbm1qZ2ZjY2NiYWFfX1xeX1taWFdUU1RQTEpJSUpMTlJUVldWXF5fYGBfW1lYVlZXWFlaW19eXl9fXFlYV1VWVlVWV1ZWVVZVVVZWVVRUU1NTU1NUVVVWVVRTUlJTVVdWWlZXWVxdYF9eXU5MRklISlBJRkJCPTo5Nzg4NzY1NjY3ODk5OTk5PD4/QEE/PDw8Pj87Ojk4OTk+QTo6Ozk6OTk4ODc2NjU1NDQ1NTQzMzIyMTExMjM0NTc6ODc3ODc4OTo7PT5BQUFEQkNFREVHSUpNT1JSVVZVVllaXVxgX2BjZGVpaWtvc3d6fYCGjYqOj5KUmpygoaCipKamqKmpq66vsLK1uLu8vg=='):'';
     function bennuHeightSample(x,z){
       // Tangent grid sampled at 2 m. These are levels along the local up
@@ -875,9 +1004,18 @@
         lerp(bennuField.charCodeAt(p+57),bennuField.charCodeAt(p+58),u-i),v-j);
     }
     const bennuOrigin=bennu?bennuHeightSample(0,0):0;
-    function heightAt(x, z) {
+    function heightAt(x, z, detail) {
       if(remote){
         const r=Math.hypot(x,z);
+        if(coreWorld){
+          // Exact sphere sag in the local tangent frame. Guard the square
+          // root so an unusually small catalog radius stays finite.
+          const radial=Math.min(r,radiusMetres);
+          const curvature=-radial*radial/
+            (radiusMetres+Math.sqrt(Math.max(0,(radiusMetres-radial)*(radiusMetres+radial))));
+          const landing=smoothRamp((Math.hypot(x-shipAt.x,z-shipAt.z)-4.35)/1.8);
+          return landing*(geology.heightAt(x,z,detail)+curvature);
+        }
         // Preserve the safe landing area and the first leg to the seam.
         // Beyond it, layer simulated sub-grid rubble on measured relief.
         const shape=bennu?(bennuHeightSample(x,z)-bennuOrigin):0;
@@ -1074,6 +1212,8 @@
     const terrainGeo = new T.BufferGeometry();
     const terrainSegments = 188;
     const terrainSize = 112;
+    const coreHorizonRange=coreWorld
+      ?Math.max(terrainSize*Math.SQRT1_2+34,Math.min(1350,Math.sqrt(Math.max(0,1.65*(2*radiusMetres+1.65)))*1.12)):310;
     const regolithSpan = 1.55;
     const terrainVertexCount = (terrainSegments + 1) * (terrainSegments + 1);
     const terrainPos = new Float32Array(terrainVertexCount * 3);
@@ -1304,6 +1444,7 @@
     }
     let remoteTerrain;
     function* makeRemoteRange(){
+      if(coreWorld){yield* makeCoreRange();return;}
       // Copy the 752 actual edge samples. A strip of triangles joins them
       // to 376 outward rays without overlapping surfaces or T junctions.
       const rays=376, bands=40, boundary=2*rays, count=boundary+bands*rays;
@@ -1407,6 +1548,94 @@
           const gain=night*(1+clamp(curvature*.022,-.23,.12));
           col[k]*=gain;col[k+1]*=gain;col[k+2]*=gain;
         }
+      }
+      remoteTerrain=mesh(scene,geo,ground.material);
+    }
+    function* makeCoreRange(){
+      // Geometric radial spacing keeps the far triangles close to square.
+      // A low-pass world-space detail level removes aliasing at that scale.
+      const rays=376,bands=64,boundary=2*rays,count=boundary+bands*rays;
+      const pos=new Float32Array(count*3),col=new Float32Array(count*3),normals=new Float32Array(count*3);
+      const uv=new Float32Array(count*2),indices=new Uint16Array(rays*(9+6*(bands-1)));
+      const last=terrainSegments,row=last+1;
+      const horizonTone=new T.Color(coreVisual.fog);
+      function border(i){
+        const k=i%last;
+        if(i<last)return k;
+        if(i<2*last)return k*row+last;
+        if(i<3*last)return last*row+last-k;
+        return (last-k)*row;
+      }
+      for(let i=0;i<boundary;i++){
+        const p=border(i);
+        for(let j=0;j<3;j++){pos[3*i+j]=terrainPos[3*p+j];col[3*i+j]=terrainCol[3*p+j];}
+        const sourceNormal=terrainGeo.attributes.normal;
+        normals[3*i]=sourceNormal.getX(p);normals[3*i+1]=sourceNormal.getY(p);normals[3*i+2]=sourceNormal.getZ(p);
+        uv[2*i]=terrainUv[2*p];uv[2*i+1]=terrainUv[2*p+1];
+      }
+      ridgeAngles.fill(-Math.PI);
+      let n=0;
+      function face(a,b,c){indices[n++]=a;indices[n++]=b;indices[n++]=c;}
+      for(let a=0;a<rays;a++){
+        if(split&&a&&a%94===0)yield;
+        const left=a*2,right=(left+2)%boundary,next=(a+1)%rays;
+        const x0=pos[3*left],z0=pos[3*left+2],edge=Math.hypot(x0,z0);
+        const dx=x0/edge,dz=z0/edge;
+        const end=Math.max(edge+30,coreHorizonRange);
+        const logRange=Math.log(end/edge);
+        const az=Math.round((Math.atan2(z0,x0)/(2*Math.PI)+1)*ridgeAngles.length)%ridgeAngles.length;
+        let top=-Math.PI/2;
+        face(left,left+1,boundary+a);
+        face(left+1,boundary+next,boundary+a);
+        face(left+1,right,boundary+next);
+        for(let j=1;j<=bands;j++){
+          const base=boundary+(j-1)*rays,i=base+a;
+          const t=j/bands,arc=edge*Math.exp(logRange*t);
+          const x=dx*arc,z=dz*arc;
+          const radialSpacing=arc*logRange/bands;
+          const angularSpacing=arc*Math.PI*2/rays;
+          const footprint=Math.max(radialSpacing,angularSpacing);
+          const targetDetail=clamp(2.15/footprint,.02,1);
+          const detail=1+(targetDetail-1)*smoothRamp((arc-edge)/24);
+          const y=heightAt(x,z,detail);
+          pos[3*i]=x;pos[3*i+1]=y;pos[3*i+2]=z;
+          uv[2*i]=.5+x/terrainSize;uv[2*i+1]=.5+z/terrainSize;
+          terrainColor.setHex(geology.toneAt(x,z,detail));
+          const haze=coreVisual.atmosphere>0
+            ?smoothRamp((arc-edge)/Math.max(80,(end-edge)*.82))*(.34+.16*coreVisual.atmosphere)
+            :smoothRamp((arc-edge)/Math.max(100,(end-edge)*.86))*.10;
+          terrainColor.lerp(horizonTone,haze).toArray(col,3*i);
+          // The radius-scaled surface normal stays smooth across every band.
+          const vertical=radiusMetres+y;
+          const invNormal=1/Math.max(1,Math.hypot(x,vertical,z));
+          normals[3*i]=x*invNormal;normals[3*i+1]=vertical*invNormal;normals[3*i+2]=z*invNormal;
+          top=Math.max(top,Math.atan2(y-1.65,arc));
+          if(j<bands){
+            face(i,base+next,i+rays);
+            face(base+next,base+next+rays,i+rays);
+          }
+        }
+        ridgeAngles[az]=Math.max(ridgeAngles[az],top);
+      }
+      for(let i=0;i<ridgeAngles.length;i++){
+        if(ridgeAngles[i]<-2){
+          const m=ridgeAngles.length;
+          ridgeAngles[i]=.5*(ridgeAngles[(i+m-1)%m]+ridgeAngles[(i+1)%m]);
+        }
+      }
+      const geo=geometry(new T.BufferGeometry());
+      geo.setAttribute('position',new T.BufferAttribute(pos,3));
+      geo.setAttribute('color',new T.BufferAttribute(col,3));
+      geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+      geo.setAttribute('normal',new T.BufferAttribute(normals,3));
+      geo.setIndex(new T.BufferAttribute(indices,1));
+      const near=terrainGeo.attributes.normal,far=geo.attributes.normal;
+      const normal=new T.Vector3(),outer=new T.Vector3();
+      for(let i=0;i<boundary;i++){
+        const k=border(i);
+        normal.fromBufferAttribute(near,k).add(outer.fromBufferAttribute(far,i)).normalize();
+        near.setXYZ(k,normal.x,normal.y,normal.z);
+        far.setXYZ(i,normal.x,normal.y,normal.z);
       }
       remoteTerrain=mesh(scene,geo,ground.material);
     }
@@ -2051,11 +2280,12 @@
           if(request!==approachRequest||disposed||!data||data.byteLength!==819714)return;
           // A late tile must never pop into an active descent.
           if(phase==='descent'&&phaseTime<entry-.55||phase==='ascent'&&lift<24||
-             phase==='abort'&&lift<24){basin=makeBasin(data);mappedFor=0;}
+             phase==='abort'&&lift<24){basin=makeBasin(data);mappedFor=0;basinPreparation=0;}
         }).catch(()=>{}); // The bundled local terrain remains available offline.
     }
     function releaseBasin(){
       approachRequest?.abort();approachRequest=null;
+      basinPreparation=0;
       if(!basin)return;
       scene.remove(basin);
       basin.geometry.dispose();
@@ -2064,10 +2294,50 @@
       basin.material.dispose();
       basin=null;
     }
+    // Prepare the returning tile during boarding. Each frame does one step.
+    function prepareAscentBasin(){
+      if(!basin||basin.visible||basinPreparation===3||renderer.getContext().isContextLost())return;
+      if(basinPreparation===0){
+        const mapping=renderer.toneMapping;
+        try{
+          renderer.toneMapping=T.ACESFilmicToneMapping;
+          renderer.compile(basin,camera,scene);
+        }finally{renderer.toneMapping=mapping}
+        basinPreparation=1;
+      }else if(basinPreparation===1){
+        renderer.initTexture(basin.material.map);
+        basinPreparation=2;
+      }else{
+        if(renderer.extensions.has('KHR_parallel_shader_compile')){
+          const program=renderer.properties.get(basin.material).currentProgram;
+          if(!program?.program||!program.isReady())return;
+          program.getUniforms();
+        }
+        basinPreparation=3;
+      }
+    }
     // Match the foreground to the basin while airborne. With no tile,
     // feather the same outer band into the dust behind it.
     const terrainJoin=new T.Vector3();
     function setHaze(){
+      if(coreWorld){
+        skyMat.blending=T.NormalBlending;
+        skyMat.uniforms.skyOpacity.value=1;
+        skyMat.uniforms.eyeRise.value=0;
+        const clip=lift>90?1500:Math.max(310,Math.min(1500,coreHorizonRange+60));
+        if(camera.far!==clip){
+          camera.far=clip;camera.updateProjectionMatrix();
+          skyDome.scale.setScalar(Math.max(1,clip/274));
+        }
+        if(coreVisual.atmosphere>0){
+          scene.fog.near=Math.min(180,48+lift*.42);
+          scene.fog.far=Math.max(scene.fog.near+90,Math.min(1200,groundVisibility+lift*1.25));
+        }else{
+          scene.fog.near=Math.min(Math.max(125,coreHorizonRange*.48),clip-45);
+          scene.fog.far=clip;
+        }
+        return;
+      }
       if(remote){
         skyMat.blending=T.NormalBlending;
         skyMat.uniforms.skyOpacity.value=1;
@@ -2229,14 +2499,46 @@ void main(){
 }
 `.replaceAll('SUN_RAD',icy?'.0009':'.0046');
     }
+    if(coreWorld){
+      skyMat.uniforms.coreZenith={value:new T.Color(coreVisual.skyTop)};
+      skyMat.uniforms.coreHorizon={value:new T.Color(coreVisual.skyHorizon)};
+      skyMat.uniforms.coreRadius={value:radiusMetres};
+      skyMat.uniforms.coreAtmosphere={value:coreVisual.atmosphere};
+      skyMat.fragmentShader=`
+varying vec3 vSky;
+uniform vec3 solar,coreZenith,coreHorizon;
+uniform float skyOpacity,eyeRise,coreRadius,coreAtmosphere;
+void main(){
+  vec3 d=normalize(vSky);
+  float r=max(1.,coreRadius);
+  float h=max(0.,cameraPosition.y+eyeRise);
+  float horizon=-sqrt(max(0.,h*(h+2.*r)))/max(1.,r+h);
+  float elevation=clamp((d.y-horizon)/max(.015,.72-horizon),0.,1.);
+  float blend=elevation*elevation*(3.-2.*elevation);
+  vec3 sky;
+  if(coreAtmosphere<.05){
+    float rim=exp(-abs(d.y-horizon)*32.);
+    sky=coreZenith+coreHorizon*rim*.72;
+  }else{
+    float haze=exp(-max(0.,d.y-horizon)*(4.8/max(.25,coreAtmosphere)));
+    sky=mix(coreHorizon,coreZenith,blend);
+    sky=mix(sky,coreHorizon,clamp(haze*.17,0.,.34));
+  }
+  float sunDistance=length(d-solar);
+  float aa=max(.0002,.7*fwidth(sunDistance));
+  sky+=coreHorizon*exp(-sunDistance*22.)*.18;
+  sky+=vec3(1.,.985,.96)*(1.-smoothstep(.0046-aa,.0046+aa,sunDistance));
+  gl_FragColor=vec4(sky,skyOpacity);
+}`;
+    }
     const skyDome = mesh(scene, skyGeo, skyMat);
     // Draw the dome after opaque objects so only the open sky is shaded.
     skyDome.renderOrder=2;
     skyDome.frustumCulled = false;
     // These local light and sky colors are simulated for play. They do not alter
     // the HiRISE elevation or single-band radiance inputs.
-    scene.add(new T.HemisphereLight(remote?0xb6ccef:0xf2f0e9,icy?0xb5ced9:remote?0x8b8791:0xa8755d,icy?1.03:remote?.68:1.26));
-    const keyLight = new T.DirectionalLight(remote?0xfffbf4:0xfff4e7,icy?2.45:remote?3.74:3.32);
+    scene.add(new T.HemisphereLight(coreVisual?coreVisual.skyHorizon:remote?0xb6ccef:0xf2f0e9,icy?0xb5ced9:remote?0x8b8791:0xa8755d,coreWorld&&coreVisual.atmosphere>0?1.1:icy?1.03:remote?.68:1.26));
+    const keyLight = new T.DirectionalLight(coreTerrain==='venus'?0xffdfad:coreTerrain==='titan'?0xffd0a0:remote?0xfffbf4:0xfff4e7,icy?2.45:remote?3.74:3.32);
     keyLight.position.copy(solar).multiplyScalar(44);
     scene.add(keyLight);
 
@@ -2490,6 +2792,23 @@ void main(){
 
     };
 
+    if(coreWorld){
+      // At altitude, sample the same seeded grain in metres. These two
+      // filtered scales stay fixed as the lander moves over the outer mesh.
+      const finishGround=ground.material.onBeforeCompile;
+      ground.material.onBeforeCompile=shader=>{
+        finishGround(shader);
+        shader.fragmentShader=shader.fragmentShader.replace('diffuseColor.rgb*=gain*soilTint;',`
+          if(cameraPosition.y>25.){
+            vec2 strata=texture2D(map,spin*valley*.00056+.37).ra-.5;
+            vec2 cracks=texture2D(map,valley*.0034+.013*strata).ra-.5;
+            float pattern=dot(strata,vec2(.51,.33))+dot(cracks,vec2(.45,.29));
+            gain*=1.+clamp(pattern,-.44,.47)*smoothstep(25.,108.,cameraPosition.y);
+          }
+          diffuseColor.rgb*=gain*soilTint;`);
+      };
+      ground.material.customProgramCacheKey=()=>'survey-ground';
+    }
     if(bennu){
       // The sky behind a small airless body contains no second projected
       // surface. Both cameras draw the same opaque terrain material.
@@ -3287,11 +3606,23 @@ void main(){
     const tunnel=geometry(new T.BufferGeometry());
     const tunnelVertices=[], tunnelColors=[], tunnelFaces=[];
     const tintHatch=new T.Color();
+    // Bake the hatch's weak ceiling spill and the darker, deeper corners
+    // into the existing vertex colours. This runs while the mesh is built.
+    function hatchColor(colour,point){
+      tintHatch.setHex(colour);
+      const depth=smoothRamp((point[2]-.69)/1.39);
+      const edge=Math.max(Math.abs(point[0])/.62,Math.abs(point[1]-2.045)/.99);
+      const occlusion=1-.105*smoothRamp((edge-.66)/.36);
+      const falloff=(.84+.16*depth)*occlusion;
+      const ceiling=smoothRamp((point[1]-2.04)/.91)*(1-.35*depth);
+      tunnelColors.push(tintHatch.r*falloff*(1+.035*ceiling),
+        tintHatch.g*falloff*(1+.012*ceiling),
+        tintHatch.b*falloff*(1-.035*ceiling));
+    }
     function tunnelPanel(a,b,c,d,colour){
       const k=tunnelVertices.length/3;
       tunnelVertices.push(...a,...b,...c,...d);
-      tintHatch.setHex(colour);
-      for(let j=0;j<4;j++)tunnelColors.push(tintHatch.r,tintHatch.g,tintHatch.b);
+      hatchColor(colour,a);hatchColor(colour,b);hatchColor(colour,c);hatchColor(colour,d);
       tunnelFaces.push(k,k+1,k+2,k,k+2,k+3);
     }
     // The visible threshold and the boot solver share the same rise.
@@ -3315,7 +3646,11 @@ void main(){
     gasket(1.43,.81,1.07,0,0,0,0);
     gasket(2.09,.81,1.07,0,0x27302f,0x283034,0x414342);
     gasket(2.07,.641,1.005,.084,0x393b37,0x56504a,0x645440);
+    // Thin compression shoulders break up the broad rubber bands at the
+    // hatch mouth and catch only a small amount of warm reflected light.
+    gasket(2.055,.641,1.005,.084,0x282d2c,0x3a3832,0x484238);
     gasket(1.99,.628,1.005,.084,0x171b1c,0x342e27,0x3f362e);
+    gasket(1.975,.626,1.002,.084,0x242827,0x39352f,0x464035);
     gasket(1.96,.60,.99,.09,0x665c50,0x74624e,0x8a7056);
     gasket(1.85,.60,.99,.09,0x403b36,0x4b443b,0x625342);
     gasket(1.80,.62,1,.09,0x1a1e1e,0x2e3434,0x363537);
@@ -3340,21 +3675,34 @@ void main(){
         tunnelPanel([.33*side,1.052,z],[.40*side,1.052,z],[.40*side,1.052,z+.12],[.33*side,1.052,z+.12],0xc7a65e);
       }
     }
+    // Small, flush mounting pads and service plates sit on the copper
+    // outer frame. Their muted finish keeps the silhouette unchanged.
+    for(const side of [-1,1])for(const y of [1.13,2.99]){
+      const x=side*.77,z=2.186;
+      tunnelPanel([x-.024,y-.031,z],[x+.024,y-.031,z],
+        [x+.024,y+.031,z],[x-.024,y+.031,z],0x684c3d);
+      const boltZ=2.188;
+      tunnelPanel([x-.006,y-.006,boltZ],[x+.006,y-.006,boltZ],
+        [x+.006,y+.006,boltZ],[x-.006,y+.006,boltZ],0x9b7958);
+    }
+    tunnelPanel([-.125,3.145,2.186],[.125,3.145,2.186],
+      [.125,3.175,2.186],[-.125,3.175,2.186],0x765342);
+    for(const x of [-.145,.145]){
+      tunnelPanel([x-.005,3.155,2.188],[x+.005,3.155,2.188],
+        [x+.005,3.165,2.188],[x-.005,3.165,2.188],0xa07b59);
+    }
     const passageCount=tunnelFaces.length;
     function pressureQuad(a,b,c,d,colours){
       const k=tunnelVertices.length/3;
       tunnelVertices.push(...a,...b,...c,...d);
-      for(const colour of colours){
-        tintHatch.setHex(colour);
-        tunnelColors.push(tintHatch.r,tintHatch.g,tintHatch.b);
-      }
+      hatchColor(colours[0],a);hatchColor(colours[1],b);
+      hatchColor(colours[2],c);hatchColor(colours[3],d);
       tunnelFaces.push(k,k+1,k+2,k,k+2,k+3);
     }
     function pressureTri(a,b,c,colour){
       const k=tunnelVertices.length/3;
       tunnelVertices.push(...a,...b,...c);
-      tintHatch.setHex(colour);
-      for(let j=0;j<3;j++)tunnelColors.push(tintHatch.r,tintHatch.g,tintHatch.b);
+      hatchColor(colour,a);hatchColor(colour,b);hatchColor(colour,c);
       tunnelFaces.push(k,k+1,k+2);
     }
     function pressureOct(w,h,cut,z,cx=0,cy=2.045){
@@ -3464,7 +3812,6 @@ void main(){
     addBox(ship, palette.shipDark, 0, 0.90, 2.10, 1.48, 0.08, 0.24);
     const hatchLamp = addBox(ship, palette.cyan, 0, 3.22, 2.20, 0.22, 0.08, 0.06);
     hatchLamp.material.emissiveIntensity = 1.2;
-
     // The bottom hinge places the extended deck from (z 2.07, y 1.02) to
     // (z 4.15, y 0.04). The folded deck rests over the doorway on the hull.
     const rampLength = Math.hypot(2.08, 0.98);
@@ -3802,14 +4149,14 @@ void main(){
     const landingGearGeometry=geometry(new T.BufferGeometry());
     const gearPositions=[],gearColors=[],gearIndices=[];
     const gearTones={
-      rubber:new T.Color(0x252b2c),
-      graphite:new T.Color(0x404947),
-      shadow:new T.Color(0x303735),
-      steel:new T.Color(0x929992),
-      brightSteel:new T.Color(0xc0bcae),
-      bronze:new T.Color(0x956341),
-      dust:new T.Color(0x79583f),
-      pad:new T.Color(0x424846)
+      rubber:new T.Color(0x464d4b),
+      graphite:new T.Color(0x4b5452),
+      shadow:new T.Color(0x363c3b),
+      steel:new T.Color(0x9aa19e),
+      brightSteel:new T.Color(0xb2b6af),
+      bronze:new T.Color(0x92654b),
+      dust:new T.Color(0x735640),
+      pad:new T.Color(0x515754)
     };
     function gearVertex(point,tone,shade=1){
       const index=gearPositions.length/3;
@@ -3817,56 +4164,71 @@ void main(){
       gearColors.push(tone.r*shade,tone.g*shade,tone.b*shade);
       return index;
     }
-    function gearRing(center,u,v,ru,rv,tone,sides=8){
+    function gearRing(center,u,v,ru,rv,sides=8){
       const ring=[];
       for(let j=0;j<sides;j++){
         const angle=j*2*Math.PI/sides;
-        const shade=j%4===0?1.08:j%4===2?.86:.98;
-        ring.push(gearVertex([
+        ring.push([
           center[0]+u[0]*Math.cos(angle)*ru+v[0]*Math.sin(angle)*rv,
           center[1]+u[1]*Math.cos(angle)*ru+v[1]*Math.sin(angle)*rv,
           center[2]+u[2]*Math.cos(angle)*ru+v[2]*Math.sin(angle)*rv
-        ],tone,shade));
+        ]);
       }
       return ring;
     }
-    function gearJoin(a,b){
+    function gearPanel(a,b,c,d,tone,shade=1){
+      // Give each machined facet its own vertices. This keeps the shoulder
+      // color and face normal crisp, with no interpolated plastic-looking band.
+      const first=gearVertex(a,tone,shade);
+      const second=gearVertex(b,tone,shade);
+      const third=gearVertex(c,tone,shade);
+      const fourth=gearVertex(d,tone,shade);
+      gearIndices.push(first,second,third,first,third,fourth);
+    }
+    function gearJoin(a,b,tone,lowShade=1,highShade=1){
+      // Reuse each ring vertex across its round surface. This keeps the shaft
+      // smooth around its circumference while every material shoulder stays sharp.
+      const low=a.map(point=>gearVertex(point,tone,lowShade));
+      const high=b.map(point=>gearVertex(point,tone,highShade));
       for(let j=0;j<a.length;j++){
         const next=(j+1)%a.length;
-        gearIndices.push(a[j],a[next],b[next],a[j],b[next],b[j]);
+        gearIndices.push(low[j],low[next],high[next],low[j],high[next],high[j]);
       }
     }
-    function gearCap(ring,center,tone,positive){
-      const middle=gearVertex(center,tone,.92);
-      for(let j=0;j<ring.length;j++){
-        const next=(j+1)%ring.length;
-        if(positive)gearIndices.push(middle,ring[j],ring[next]);
-        else gearIndices.push(middle,ring[next],ring[j]);
+    function gearCap(ring,center,tone,positive,shade=.88){
+      const middle=gearVertex(center,tone,shade);
+      const rim=ring.map(point=>gearVertex(point,tone,shade));
+      for(let j=0;j<rim.length;j++){
+        const next=(j+1)%rim.length;
+        if(positive)gearIndices.push(middle,rim[j],rim[next]);
+        else gearIndices.push(middle,rim[next],rim[j]);
       }
     }
     function gearProfile(profile,pointAt,u,v,sides=8,capStart=true,capEnd=true){
-      const rings=profile.map(section=>gearRing(pointAt(section),u,v,section.radius,section.radius,section.tone,sides));
+      const rings=profile.map(section=>gearRing(pointAt(section),u,v,section.radius,section.radius,sides));
       for(let j=0;j<rings.length-1;j++){
         const a=profile[j],b=profile[j+1];
-        // A second rim at the same position gives the machined sleeve
-        // a sharp shoulder without extra faces or a new material.
-        const low=b.band?gearRing(pointAt(a),u,v,a.radius,a.radius,b.band,sides):rings[j];
-        const high=b.band?gearRing(pointAt(b),u,v,b.radius,b.radius,b.band,sides):rings[j+1];
-        gearJoin(low,high);
+        // Recessed folds collect less sky light than the outer lips.
+        const fold=b.tone===gearTones.rubber||b.tone===gearTones.shadow;
+        const lo=fold&&a.radius<.1?.68:.92;
+        const hi=fold&&b.radius<.1?.68:1.04;
+        gearJoin(rings[j],rings[j+1],b.tone,lo,hi);
       }
-      if(capStart)gearCap(rings[0],pointAt(profile[0]),profile[0].tone,false);
-      if(capEnd)gearCap(rings[rings.length-1],pointAt(profile[profile.length-1]),profile[profile.length-1].tone,true);
+      if(capStart)gearCap(rings[0],pointAt(profile[0]),profile[0].tone,false,.82);
+      if(capEnd)gearCap(rings[rings.length-1],pointAt(profile[profile.length-1]),profile[profile.length-1].tone,true,.9);
     }
     function gearLug(z0,z1,outline,tone){
-      const near=outline.map(point=>gearVertex([point[0],point[1],z0],tone));
-      const far=outline.map(point=>gearVertex([point[0],point[1],z1],tone,1.04));
+      const near=outline.map(point=>[point[0],point[1],z0]);
+      const far=outline.map(point=>[point[0],point[1],z1]);
       for(let j=0;j<outline.length;j++){
         const next=(j+1)%outline.length;
-        gearIndices.push(near[j],near[next],far[next],near[j],far[next],far[j]);
+        gearPanel(near[j],near[next],far[next],far[j],tone,.78);
       }
+      const nearIds=near.map(point=>gearVertex(point,tone,.92));
+      const farIds=far.map(point=>gearVertex(point,tone,.96));
       for(let j=1;j<outline.length-1;j++){
-        gearIndices.push(near[0],near[j+1],near[j]);
-        gearIndices.push(far[0],far[j],far[j+1]);
+        gearIndices.push(nearIds[0],nearIds[j+1],nearIds[j]);
+        gearIndices.push(farIds[0],farIds[j],farIds[j+1]);
       }
     }
     const footU=[1,0,0],footV=[0,0,-1];
@@ -3879,18 +4241,15 @@ void main(){
       {y:.135,rx:.245,rz:.195,tone:gearTones.shadow},
       {y:.145,rx:.16,rz:.13,tone:gearTones.pad}
     ];
-    const dishRings=dishProfile.map(section=>gearRing([0,section.y,0],footU,footV,section.rx,section.rz,section.tone,8));
+    const dishRings=dishProfile.map(section=>gearRing([0,section.y,0],footU,footV,section.rx,section.rz,8));
     for(let j=0;j<dishRings.length-1;j++){
-      if(j===2){
-        const edge=(y,tone)=>gearRing([0,y,0],footU,footV,.42,.34,tone);
-        gearJoin(edge(.085,gearTones.graphite),edge(.145,gearTones.pad));
-      }else gearJoin(dishRings[j],dishRings[j+1]);
+      const tone=j===2?gearTones.graphite:dishProfile[j+1].tone;
+      gearJoin(dishRings[j],dishRings[j+1],tone,j===4?1.25:.87,j===4?.64:1.07);
     }
-    gearCap(dishRings[0],[0,0,0],gearTones.rubber,false);
-    gearCap(dishRings[dishRings.length-1],[0,.145,0],gearTones.pad,true);
+    gearCap(dishRings[0],[0,0,0],gearTones.rubber,false,.8);
+    gearCap(dishRings[dishRings.length-1],[0,.145,0],gearTones.pad,true,.92);
 
-    // Separate the projected dish and upper link so light can pass
-    // through the space between the foot and the shock absorber.
+    // Keep the gap under the shock link open so the ground shadow can pass through.
     const dishEnd=gearIndices.length;
     const radialStep=1.22*(1.72-1.1)*Math.SQRT2;
     const strutBase=[0,.145,0];
@@ -3907,9 +4266,9 @@ void main(){
       {t:0,radius:.155,tone:gearTones.shadow},
       {t:.13,radius:.17,tone:gearTones.bronze},
       {t:.20,radius:.132,tone:gearTones.steel},
-      {t:.68,radius:.132,tone:gearTones.graphite,band:gearTones.graphite},
+      {t:.68,radius:.132,tone:gearTones.graphite},
       {t:.76,radius:.152,tone:gearTones.brightSteel},
-      {t:.83,radius:.152,tone:gearTones.bronze,band:gearTones.bronze},
+      {t:.83,radius:.152,tone:gearTones.bronze},
       {t:.90,radius:.112,tone:gearTones.shadow}
     ],strutPoint,strutU,strutV,8,true,true);
     gearProfile([
@@ -3949,8 +4308,9 @@ void main(){
     landingGearGeometry.setAttribute('color',new T.Float32BufferAttribute(gearColors,3));
     landingGearGeometry.setIndex(gearIndices);
     landingGearGeometry.computeVertexNormals();
+    compactSuitArrays(landingGearGeometry);
     landingGearGeometry.computeBoundingSphere();
-    const landingGearMaterial=material(new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.48}));
+    const landingGearMaterial=material(new T.MeshStandardMaterial({vertexColors:true,metalness:.46,roughness:.46}));
     for (const p of landingPoints) {
       const footX=p[0]*1.72,footZ=p[1]*1.72;
       const gear=mesh(ship,landingGearGeometry,landingGearMaterial,footX,0,footZ);
@@ -4133,7 +4493,7 @@ void main(){
     ];
     const bedrock = group(depositRoot, 0, 0.005, 0);
     bedrock.rotation.y = -0.31;
-    bedrock.scale.set(1.65, 0.215, 1.1);
+    bedrock.scale.set(coreWorld?1.48:1.65, coreWorld?0.14:0.215, coreWorld?0.98:1.1);
     const bedrockGeometry = makeRockGeometry(rockSeeds[2], 9);
     const bedrockPosition = bedrockGeometry.attributes.position;
     const bedrockColor = bedrockGeometry.attributes.color;
@@ -4184,6 +4544,9 @@ void main(){
           lerp(bedrockColor.getX(i), cinderBasaltColor.r * (1 + mottle * .10), darkWeight),
           lerp(bedrockColor.getY(i), cinderBasaltColor.g * (1 + mottle * .08), darkWeight),
           lerp(bedrockColor.getZ(i), cinderBasaltColor.b * (1 + mottle * .06), darkWeight));
+      }
+      if (coreWorld) {
+        bedrockColor.setXYZ(i,bedrockColor.getX(i)*.72,bedrockColor.getY(i)*.72,bedrockColor.getZ(i)*.72);
       }
     }
     bedrockPosition.needsUpdate = true;
@@ -4318,7 +4681,10 @@ void main(){
       color.needsUpdate = true;
       return geo;
     }
-    clastLayout.forEach((p, i) => {
+    // One rock per approach frame. Keep the contact bins in deposit order.
+    for(let i=0;i<clastLayout.length;i++){
+      if(split&&i)yield;
+      const p=clastLayout[i];
       const item = group(depositRoot, p[0], 0.174, p[1]);
       const geoIndex = i % rockGeometries.length;
       const clastSeed = 18731 + i * 73;
@@ -4401,7 +4767,7 @@ void main(){
       const workedRoot = group(depositRoot, p[0], 0.174, p[1]);
       workedRoot.visible = false;
       workedFaces.push(workedRoot);
-    });
+    }
     // Cast once in ledge coordinates. Keeping the small chips on the
     // exposed shelf avoids hovering above the grade outside its rim.
     bedrock.updateMatrix();
@@ -4736,6 +5102,7 @@ void main(){
     for(const thread of fabricV)thread.crown=Math.pow(Math.max(0,thread.weft),2.2);
     // Periodic thread tones meet cleanly at the cylindrical UV seam.
     for (let y = 0; y < fabricHeight; y++) {
+      if(split&&y===fabricHeight/2)yield;
       const vertical = fabricV[y], v = y / (fabricHeight - 1);
       for (let x = 0; x < fabricWidth; x++) {
         const horizontal = fabricU[x];
@@ -4929,6 +5296,10 @@ void main(){
     // The unused alpha channel stores a finer vertical profile for the sky.
     const reflectionContext = reflectionCanvas.getContext('2d',{willReadFrequently:true});
     const reflectionSky=reflectionContext.createImageData(256,64);
+    const coreSkyTop=[(coreVisual?.skyTop>>16)&255,(coreVisual?.skyTop>>8)&255,coreVisual?.skyTop&255];
+    const coreSkyHorizon=[(coreVisual?.skyHorizon>>16)&255,(coreVisual?.skyHorizon>>8)&255,coreVisual?.skyHorizon&255];
+    const coreHorizonAngle=coreWorld
+      ?-Math.sqrt(Math.max(0,1.65*(1.65+2*radiusMetres)))/Math.max(1,radiusMetres+1.65):0;
     const alongX=new Float32Array(256),alongZ=new Float32Array(256);
     for(let x=0;x<256;x++){
       const az=(x-127.5)*Math.PI/128;
@@ -4945,6 +5316,19 @@ void main(){
         const ice=(cloudValue(256*v+u)/15-.265)*fade*(.82+.18*dx);
         const scatter=Math.exp(-theta*3.45),halo=Math.exp(-theta*19.);
         const i=(y*256+x)*4,c=reflectionSky.data;
+        if(coreWorld){
+          const elevation=clamp((alt-coreHorizonAngle)/Math.max(.015,.72-coreHorizonAngle),0,1);
+          const blend=elevation*elevation*(3-2*elevation);
+          const rim=coreVisual.atmosphere>0
+            ?Math.exp(-Math.max(0,alt-coreHorizonAngle)*(4.8/Math.max(.25,coreVisual.atmosphere)))*.17
+            :Math.exp(-Math.abs(alt-coreHorizonAngle)*32)*.72;
+          const skyMix=coreVisual.atmosphere>0?blend:0;
+          c[i]=coreSkyTop[0]*(1-skyMix)+coreSkyHorizon[0]*Math.min(.92,skyMix+rim);
+          c[i+1]=coreSkyTop[1]*(1-skyMix)+coreSkyHorizon[1]*Math.min(.92,skyMix+rim);
+          c[i+2]=coreSkyTop[2]*(1-skyMix)+coreSkyHorizon[2]*Math.min(.92,skyMix+rim);
+          c[i+3]=255;
+          continue;
+        }
         if(remote){
           c[i]=2+250*halo;c[i+1]=3+246*halo;c[i+2]=6+239*halo;c[i+3]=255;
           continue;
@@ -4956,7 +5340,7 @@ void main(){
       }
     }
     reflectionContext.putImageData(reflectionSky,0,0);
-    reflectionContext.fillStyle=icy?'#acc5cf':remote?'#484951':'#a57f68';
+    reflectionContext.fillStyle=coreVisual?'#'+coreVisual.fog.toString(16).padStart(6,'0'):icy?'#acc5cf':remote?'#484951':'#a57f68';
     for(let x=0;x<256;x++){
       const index=Math.floor(((x+128)%256)*ridgeAngles.length/256);
       reflectionContext.fillRect(x,64-ridgeAngles[index]*128/Math.PI,1,ridgeAngles[index]*128/Math.PI+1);
@@ -4986,7 +5370,8 @@ void main(){
             gain+=clamp((red-.25)*1.35+(sample-127)*.0036/(1+d*.29),-.40,.36)*(1-k);
           }
           if(remote){
-            rgba[at]=(icy?156:55)*gain;rgba[at+1]=(icy?187:55)*gain;rgba[at+2]=(icy?201:59)*gain;rgba[at+3]=255;
+            const tint=coreWorld?coreVisual.ground:icy?0x9cbbc9:0x37373b;
+            rgba[at]=((tint>>16)&255)*gain;rgba[at+1]=((tint>>8)&255)*gain;rgba[at+2]=(tint&255)*gain;rgba[at+3]=255;
             continue;
           }
           rgba[at]=(108+57*k)*gain;
@@ -5081,16 +5466,18 @@ void main(){
       uniforms:{ environmentStrip:{value:visorEnvironment},sunward:{value:solar},
         bodyCenter:{value:ship.position}, hullPrint:{value:plating} },
       vertexShader:`
-        varying vec3 sitePoint, outerNormal, dome;
+        varying vec3 sitePoint, outerNormal;
+        varying vec2 lensUv;
         void main(){
           vec4 p=modelMatrix*vec4(position,1.);
           sitePoint=p.xyz;
-          dome=position;
+          lensUv=uv;
           outerNormal=(vec4(normalMatrix*normal,0.)*viewMatrix).xyz;
           gl_Position=projectionMatrix*viewMatrix*p;
         }`,
       fragmentShader:`
-        varying vec3 sitePoint, outerNormal, dome;
+        varying vec3 sitePoint, outerNormal;
+        varying vec2 lensUv;
         uniform vec3 sunward,bodyCenter;
         uniform sampler2D environmentStrip,hullPrint;
         void main(){
@@ -5153,35 +5540,14 @@ void main(){
                            /max(vec3(.001),vec3(1.)-coatF*filmF0);
           float lip=.79+.21*smoothstep(.035,.22,mu);
           vec3 glass=incoming*reflectance*lip+vec3(.005,.006,.006);
-          vec3 local=normalize(dome);
-          // Lift the clear aperture below the crown so the brow carries a
-          // little more structure than the cheek seal.
-          float opening=-local.z-.42-.27*local.y*local.y+.14*local.y-.018*max(local.y,0.);
-          float aa=clamp(.5*fwidth(opening),.002,.1);
-          float light=.22+.78*max(0.,dot(n,sunward));
-          vec3 seal=vec3(.038,.045,.048)*light;
-          // A narrow contact shade seats the glass beneath the retaining seal.
-          float groove=(opening+.014)/(.010+aa);
-          float contact=exp(-groove*groove);
-          seal*=1.-.18*contact;
-          // The retaining ring and recessed gasket follow the visor aperture.
-          // As they recede below a pixel, filter away the fine highlight.
-          float rim=1.-smoothstep(.012,.039+aa,abs(opening+.069));
-          float bevel=1.-smoothstep(.001,.014+aa,abs(opening+.045));
-          float scale=.022/(.022+aa);
-          seal+=rim*vec3(.17,.17,.155)*light;
-          seal+=scale*bevel*(vec3(.12,.12,.11)+.34*incoming);
-          // A fine upper return and its shadow seat the brow into the gasket.
-          // Both contours use the existing visor signal and need no extra sample.
-          float upperArc=smoothstep(.22,.62,local.y);
-          float browShadow=(1.-smoothstep(.006,.017+aa,abs(opening+.101)))*upperArc;
-          float browLip=(1.-smoothstep(.008,.023+aa,abs(opening+.128)))*upperArc;
-          seal*=1.-.22*browShadow;
-          seal+=browLip*vec3(.105,.098,.083)*light;
-          glass*=.48+.52*smoothstep(-aa,.067+aa,opening);
-          float bead=smoothstep(-.15-aa,-.145+aa,opening)-smoothstep(-.135-aa,-.13+aa,opening);
-          seal*=1.-.73*bead;
-          gl_FragColor=vec4(mix(seal,glass,smoothstep(-aa,aa,opening)),1.);
+          // Shade the glass under the retaining lip, with a wider shadow
+          // beneath the brow. Keep distant highlights stable on a small visor.
+          vec2 margin=min(lensUv,1.-lensUv);
+          float inner=min(margin.x,margin.y);
+          float aa=min(.10,.5*fwidth(inner));
+          float brow=smoothstep(.67,.98,lensUv.y);
+          glass*=.48+.52*smoothstep(-aa,.048+.042*brow+aa,inner);
+          gl_FragColor=vec4(glass,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
@@ -5497,8 +5863,12 @@ void main(){
     // Its vertices reuse the hull's angular courses and profile rows, so the
     // orange tapes stay seated as the torso leans and turns.
     const harnessPositions = [];
+    const harnessColors = [];
     const harnessIndices = [];
     const harnessOffsets = [-0.111, -0.084, 0, 0.084, 0.111];
+    const harnessOrange = [149, 26, 7];
+    const harnessEdgeTone = [0.92, 0.98, 1, 0.98, 0.92];
+    const hullNormal = pressureHullGeometry.attributes.normal;
     function harnessCourseSet(center) {
       return harnessOffsets.map(function (offset) {
         const target = center + offset;
@@ -5506,25 +5876,53 @@ void main(){
       });
     }
     function addHarnessRun(courseSet) {
-      const firstRow = torsoProfile.findIndex(function (point) { return point.y >= 0.17; });
+      // Carry each end under the waist band or into the shoulder yoke.
+      // These bounds add at most three profile rows to the four runs.
+      const firstRow = torsoProfile.findIndex(function (point) { return point.y >= 0.12; });
       let lastRow = firstRow;
       for (let row = firstRow; row < torsoProfile.length; row++) {
-        if (torsoProfile[row].y > 0.69) break;
+        if (torsoProfile[row].y > 0.705) break;
         lastRow = row;
       }
       const start = harnessPositions.length / 3;
       const rowCount = lastRow - firstRow + 1;
       for (let row = firstRow; row <= lastRow; row++) {
+        const y = torsoProfile[row].y;
+        const beltTuck = smoothRamp((y - 0.105) / 0.065);
+        const yokeTuck = 1 - smoothRamp((y - 0.68) / 0.025);
+        const tuck = Math.min(beltTuck, yokeTuck);
         for (let column = 0; column < courseSet.length; column++) {
-          const courseIndex = courseSet[column];
-          const sourceIndex = courseIndex * torsoProfile.length + row;
+          // Stay on the same hull vertices even at the ends. Taper only
+          // the height and tint so the strap follows the curved shoulder.
+          const sourceIndex = courseSet[column] * torsoProfile.length + row;
           const x = hullPosition.getX(sourceIndex);
-          const y = hullPosition.getY(sourceIndex);
           const z = hullPosition.getZ(sourceIndex);
-          const radius = Math.max(0.001, Math.hypot(x, z));
-          const edge = column === 0 || column === courseSet.length - 1;
-          const lift = edge ? 0.013 : 0.017;
-          harnessPositions.push(x + x / radius * lift, y, z + z / radius * lift);
+          const normalX = hullNormal.getX(sourceIndex);
+          const normalY = hullNormal.getY(sourceIndex);
+          const normalZ = hullNormal.getZ(sourceIndex);
+          // Convert the hull normal through the shared 0.82 depth scale so
+          // the small clearance follows the rendered surface in world space.
+          const normalLength = Math.hypot(normalX, normalY, normalZ / 0.82) || 1;
+          const nx = normalX / normalLength;
+          const ny = normalY / normalLength;
+          const nz = (normalZ / 0.82) / normalLength;
+          const edge = Math.abs(column - 2) / 2;
+          const lift = 0.00045 + (0.001 + 0.0013 * (1 - edge)) * tuck;
+          harnessPositions.push(
+            x + nx * lift,
+            y + ny * lift,
+            z + (nz / 0.82) * lift
+          );
+
+          // Match the hull at both tucked ends. Across the strap, a light
+          // edge tint gives the existing webbing a quiet bound seam.
+          const sourceTint = sourceIndex * 3;
+          const edgeTone = harnessEdgeTone[column];
+          for (let channel = 0; channel < 3; channel++) {
+            const hull = hullTint[sourceTint + channel];
+            const orange = harnessOrange[channel] * edgeTone;
+            harnessColors.push(Math.round(hull + (orange - hull) * tuck));
+          }
         }
       }
       for (let row = 0; row < rowCount - 1; row++) {
@@ -5544,9 +5942,11 @@ void main(){
     const harnessGeometry = geometry(new T.BufferGeometry());
     harnessGeometry.setIndex(harnessIndices);
     harnessGeometry.setAttribute('position', new T.Float32BufferAttribute(harnessPositions, 3));
+    harnessGeometry.setAttribute('color', new T.Uint8BufferAttribute(harnessColors, 3, true));
     harnessGeometry.computeVertexNormals();
+    compactSuitNormals(harnessGeometry);
     const harnessMaterial = material(new T.MeshStandardMaterial({
-      color: 0xc95a2d, roughness: 0.77, metalness: 0.015, side: T.DoubleSide
+      color: 0xffffff, roughness: 0.77, metalness: 0.015, side: T.DoubleSide, vertexColors: true
     }));
     const harnessWebbing = mesh(torso, harnessGeometry, harnessMaterial);
     harnessWebbing.scale.z = 0.82;
@@ -5718,6 +6118,7 @@ void main(){
     // faces seat the vent plate and keep the compact pack clear of the arms.
     const supportCaseGeometry = geometry(new T.BoxGeometry(2, 2, 2, 12, 12, 4));
     const supportCasePosition = supportCaseGeometry.attributes.position;
+    const supportCaseUV = supportCaseGeometry.attributes.uv;
     const supportCaseTint = new Uint8Array(supportCasePosition.count * 3);
     const caseCorner = 0.14;
     const caseCore = 1 - caseCorner;
@@ -5734,15 +6135,18 @@ void main(){
       const roundedZ = qz ? Math.sign(z) * (caseCore + caseCorner * qz / cornerLength) : z;
       const shoulder = Math.exp(-Math.pow((y - 0.53) / 0.46, 2));
       const lowerTaper = 1 - 0.11 * clamp((-y + 0.15) / 1.15, 0, 1);
-      const softenedX = roundedX * lowerTaper;
-      const softenedY = roundedY;
       const centreDome = Math.exp(-Math.pow(x / 0.56, 2) - Math.pow((y - 0.02) / 0.72, 2));
       const rear = clamp((z + 0.05) / 1.05, 0, 1);
       const moldedRail = Math.exp(-Math.pow((Math.abs(x) - 0.79) / 0.052, 2)) * rear;
-      const softenedZ = roundedZ
-        * (1 + 0.055 * shoulder + 0.035 * centreDome + 0.018 * moldedRail);
 
       const backFace = rear;
+      // Keep the inset below the fins. Its shallow face follows the atlas panel ratio.
+      const serviceShape = Math.max(Math.abs(x) / 0.926, Math.abs(y + 0.417) / 0.347);
+      const serviceFace = (1 - smoothRamp((serviceShape - 0.72) / 0.055)) * backFace;
+      const softenedX = roundedX * lowerTaper * (1 - 0.083 * serviceFace);
+      const softenedY = roundedY;
+      const softenedZ = roundedZ
+        * (1 + 0.055 * shoulder + 0.035 * centreDome + 0.018 * moldedRail);
       const sideRail = Math.exp(-Math.pow((Math.abs(x) - 0.77) / 0.065, 2)) * backFace;
       const panelEdge = Math.exp(-Math.pow((Math.abs(x) - 0.78) / 0.045, 2)) * backFace;
       const panelTop = Math.exp(-Math.pow((y - 0.51) / 0.045, 2)) * backFace
@@ -5751,7 +6155,7 @@ void main(){
         * Math.exp(-Math.pow(x / 0.83, 8));
       const topJoin = Math.exp(-Math.pow((y - 0.74 + 0.10 * Math.abs(x)) / 0.09, 2)) * backFace;
       const lowerScuff = clamp((-y - 0.10) / 0.9, 0, 1) * backFace;
-      const serviceField = Math.exp(-Math.pow(x / 0.58, 4) - Math.pow((y - 0.05) / 0.64, 6)) * backFace;
+      const serviceField = Math.exp(-Math.pow(x / 0.58, 4) - Math.pow((y + 0.417) / 0.46, 6)) * backFace;
       const loadRib = Math.exp(-Math.pow((Math.abs(x) - 0.34) / 0.055, 2))
         * Math.exp(-Math.pow((y + 0.04) / 0.78, 4)) * backFace;
       // Shallow channels carry the shoulder webbing down into the pack frame.
@@ -5764,12 +6168,12 @@ void main(){
         * Math.exp(-Math.pow(x / 0.78, 8)) * backFace;
       // Form a shallow inset hatch in the existing shell vertices. The raised
       // lip and darker gasket remain readable at the current mesh density.
-      const serviceShape = Math.max(Math.abs(x) / 0.66, Math.abs(y - 0.02) / 0.72);
-      const serviceFace = (1 - smoothRamp((serviceShape - 0.72) / 0.055)) * backFace;
       const serviceLip = Math.exp(-Math.pow((serviceShape - 0.78) / 0.035, 2)) * backFace;
       const serviceGasket = Math.exp(-Math.pow((serviceShape - 0.84) / 0.02, 2)) * backFace;
-      const panelFastener = Math.exp(-Math.pow((Math.abs(x) - 0.47) / 0.035, 2)
-        - Math.pow((Math.abs(y - 0.02) - 0.49) / 0.035, 2)) * backFace;
+      const panelFastener = Math.exp(-Math.pow((Math.abs(x) - 0.61) / 0.035, 2)
+        - Math.pow((Math.abs(y + 0.417) - 0.205) / 0.035, 2)) * backFace;
+      // Keep the rest of the case on a single light area of the atlas.
+      supportCaseUV.setXY(vertex, 22.5 / 256, 1 - 50.5 / 384);
       const contactShadow = Math.min(1, 0.95 * panelEdge + 0.64 * panelTop + 0.70 * panelBottom);
       const edgeAO = Math.min(0.43, 0.17 * sideRail + 0.14 * topJoin + 0.10 * panelEdge
         + 0.03 * panelTop + 0.04 * panelBottom);
@@ -5779,16 +6183,54 @@ void main(){
         + 0.009 * sideRail + 0.006 * panelTop + 0.006 * panelBottom
         - 0.006 * harnessBed + 0.005 * harnessLip + 0.004 * loadCrown;
       supportCasePosition.setXYZ(vertex, softenedX, softenedY, softenedZ + caseDepth);
-      supportCaseTint[vertex * 3] = Math.round(255 * (0.97 - edgeAO - caseShade + 0.034 * lowerScuff
-        + 0.015 * serviceLip + 0.035 * panelFastener));
-      supportCaseTint[vertex * 3 + 1] = Math.round(255 * (0.97 - edgeAO - caseShade * 0.77 + 0.006 * lowerScuff
-        + 0.02 * serviceLip + 0.035 * panelFastener));
-      supportCaseTint[vertex * 3 + 2] = Math.round(255 * (0.965 - edgeAO - caseShade * 0.52 - 0.030 * lowerScuff
-        + 0.02 * serviceLip + 0.045 * panelFastener + 0.012 * serviceFace + 0.012 * loadCrown));
+      supportCaseTint[vertex * 3] = Math.max(0, Math.min(255, Math.round(255 * (0.97 - edgeAO - caseShade + 0.034 * lowerScuff
+        + 0.015 * serviceLip + 0.035 * panelFastener))));
+      supportCaseTint[vertex * 3 + 1] = Math.max(0, Math.min(255, Math.round(255 * (0.97 - edgeAO - caseShade * 0.77 + 0.006 * lowerScuff
+        + 0.02 * serviceLip + 0.035 * panelFastener))));
+      supportCaseTint[vertex * 3 + 2] = Math.max(0, Math.min(255, Math.round(255 * (0.965 - edgeAO - caseShade * 0.52 - 0.030 * lowerScuff
+        + 0.02 * serviceLip + 0.045 * panelFastener + 0.012 * serviceFace + 0.012 * loadCrown))));
     }
     supportCasePosition.needsUpdate = true;
     supportCaseGeometry.setAttribute('color', new T.BufferAttribute(supportCaseTint, 3, true));
     supportCaseGeometry.computeVertexNormals();
+    compactSuitNormals(supportCaseGeometry);
+    // Give the service cover its own UV seam. Share the original normals
+    // across the seam so light stays continuous. Keep one indexed draw.
+    {
+      const index = supportCaseGeometry.index.array;
+      const panel = new Map();
+      const rearStart = supportCasePosition.count - 2 * 13 * 13;
+      const rearEnd = rearStart + 13 * 13;
+      function panelPoint(i) {
+        if (i < rearStart || i >= rearEnd) return false;
+        const col = (i - rearStart) % 13, row = Math.floor((i - rearStart) / 13);
+        return col >= 2 && col <= 10 && row >= 7 && row <= 10;
+      }
+      for (let i = 0; i < index.length; i += 3) {
+        if (!panelPoint(index[i]) || !panelPoint(index[i+1]) || !panelPoint(index[i+2])) continue;
+        for (let j = i; j < i + 3; j++) {
+          const src = index[j];
+          if (!panel.has(src)) panel.set(src, supportCasePosition.count + panel.size);
+          index[j] = panel.get(src);
+        }
+      }
+      for (const [name, attr] of Object.entries(supportCaseGeometry.attributes)) {
+        const n = attr.itemSize;
+        const array = new attr.array.constructor(attr.array.length + n * panel.size);
+        array.set(attr.array);
+        for (const [src, dst] of panel) {
+          if (name === 'uv') {
+            const u = ((src - rearStart) % 13 - 2) / 8;
+            const v = (Math.floor((src - rearStart) / 13) - 7) / 3;
+            array[dst * 2] = (1 + 126 * u) / 256;
+            array[dst * 2 + 1] = 1 - (199 + 56 * v) / 384;
+          } else {
+            for (let c = 0; c < n; c++) array[dst*n+c] = attr.array[src*n+c];
+          }
+        }
+        supportCaseGeometry.setAttribute(name, new T.BufferAttribute(array, n, attr.normalized));
+      }
+    }
     const supportCaseMaterial = material(suitShell.clone());
     supportCaseMaterial.vertexColors = true;
     supportCaseMaterial.roughness = 0.74;
@@ -5821,6 +6263,9 @@ void main(){
     torso.add(clamps);
     addSphere(torso, portMat, -0.21, 0.54, 0.30, 0.05, 0.05, 0.05);
 
+    // Keep the torso, helmet artwork, limbs and drill in separate
+    // approach frames. An already landed save still builds in one pass.
+    if(split)yield;
     // Pressure helmet, soft neck seal and curved coated visor.
     // Flexible neck seal flares into the shoulder yoke.
     // The lower lip rolls over the curved shoulder opening. The first
@@ -5906,39 +6351,6 @@ void main(){
       }
       cap.restore();
     }
-    // Repeat the hinge-side lock plate at the print seam. The recessed
-    // cam slot, witness mark and paired screw heads stay legible when small.
-    for(const centre of [0,128,256]){
-      cap.fillStyle='#303637';cap.fillRect(centre-13,27,26,53);
-      cap.fillStyle='#686a63';cap.fillRect(centre-11,29,22,49);
-      cap.fillStyle='#c9c4b7';cap.fillRect(centre-10,30,20,46);
-      cap.fillStyle='#4b5150';cap.fillRect(centre-8,32,16,41);
-      cap.fillStyle='#242c2e';cap.fillRect(centre-6,34,12,37);
-      cap.fillStyle='#8a8273';cap.fillRect(centre-4,36,8,15);
-      cap.fillStyle='#bc5a34';cap.fillRect(centre-3,37,6,10);
-      cap.fillStyle='#292f30';cap.fillRect(centre-2,39,4,6);
-      cap.fillStyle='#a9a89e';cap.fillRect(centre-7,54,14,2);
-      cap.fillStyle='#56605f';cap.fillRect(centre-5,59,10,8);
-      cap.fillStyle='#171e20';cap.fillRect(centre-4,60,8,6);
-      cap.fillStyle='#d4c9ad';cap.fillRect(centre-1,61,2,4);
-      for(const dx of [-8,7])for(const y of [34,70]){
-        cap.fillStyle='#252c30';cap.fillRect(centre+dx,y,3,3);
-        cap.fillStyle='#e1d9c8';cap.fillRect(centre+dx,y,1,1);
-      }
-      cap.fillStyle='#e0d8c8';cap.fillRect(centre-11,29,1,47);
-      cap.fillStyle='#252b2d';cap.fillRect(centre+10,30,1,46);
-    }
-    for(const u of [16,100]){
-      cap.fillStyle='#716e63';cap.fillRect(u,34,12,48);
-      cap.fillStyle='#fffdf3';cap.fillRect(u+1,35,10,46);
-      cap.fillStyle='#272e2e';
-      for(let y=44;y<74;y+=4)cap.fillRect(u+2,y,8,2);
-    }
-    cap.fillStyle='#9c4a27';cap.fillRect(38,33,52,5);
-    cap.fillStyle='#3c4545';cap.fillRect(46,69,36,12);
-    cap.fillStyle='#bab9aa';cap.fillRect(48,71,32,8);
-    cap.fillStyle='#333637';
-    for(let x=50;x<78;x+=4)cap.fillRect(x,72,2,6);
     // The helmet, pressure sleeves and two pieces of equipment share a
     // single mip chain. Each strip has a gutter for minified views.
     function equipmentUV(geo,top,bottom,left=0,right=256,flipU=false){
@@ -5963,33 +6375,66 @@ void main(){
         cap.lineTo(x+r,y+h);cap.quadraticCurveTo(x,y+h,x,y+h-r);
         cap.lineTo(x,y+r);cap.quadraticCurveTo(x,y,x+r,y);cap.closePath();
       }
-      // Rear manifold. Stacked bevels hold a recessed service label, twin
-      // flow channels and captive fasteners inside the shell seam.
-      bar('#343a3b',42,35,44,47);
-      bar('#a9a497',43,36,42,45);
-      bar('#575c5a',44,37,40,43);
-      bar('#242c2e',45,38,38,41);
-      bar('#77776d',47,39,34,13);
-      bar('#ddd7c8',48,40,32,11);
-      bar('#f3eddd',49,40,30,1);
-      bar('#333b3d',48,54,32,22);
-      bar('#8e8d81',49,55,30,1);
-      bar('#5a625f',49,56,30,18);
-      for(let y=58;y<73;y+=4){
-        bar('#161e20',51,y,26,2);
-        bar('#aaa99a',51,y+2,26,1);
+      // The recessed service covers share the existing colour atlas.
+      // Wrap the left hinge plate across both ends of the print.
+      const stone=cap.createLinearGradient(0,36,0,92);
+      stone.addColorStop(0,'#e4dfd3');stone.addColorStop(.55,'#c7c2b6');stone.addColorStop(1,'#aba598');
+      function plate(x,y,w,h,r,fill){
+        roundedPanel(x,y,w,h,r);cap.fillStyle=fill;cap.fill();
       }
-      bar('#b14d2c',59,76,9,3);
-      bar('#273236',70,76,7,3);
-      for(const x of [45,83]){
-        bar('#969083',x,56,1,25);
-        for(const y of [38,53,80])rivet(x,y);
+      function trim(cx,y,w,h){
+        const x=cx-w/2;
+        plate(x-1,y-1,w+2,h+2,4,'#77766e');
+        plate(x-.5,y+.5,w+1,h+1,4,'#f6f0e3');
+        plate(x,y,w,h,3.5,stone);
+        for(const dx of [2.6,w-2.6])for(const dy of [3,h-3]){
+          plate(x+dx-1,y+dy-1,2,2,1,'#565852');
+          bar('#b6afa0',x+dx-.7,y+dy-.45,1.4,.65);
+        }
       }
-      for(const x of [32,92]){
-        bar('#563a2d',x-1,32,6,7);
-        bar('#963e24',x,33,4,5);
-        bar('#e2ad78',x,33,2,1);
+      for(const cx of [0,128,256]){
+        trim(cx,39,20,41);
+        plate(cx-6,44,12,29,3,'#98978c');
+        plate(cx-5.5,45,11,27,2.7,'#373e3e');
+        plate(cx-4,47,8,20,2,'#191f20');
+        bar('#c36035',cx-3,48,6,6);
+        bar('#e99862',cx-3,48,6,1);
+        bar('#595852',cx-4,57,8,3);
+        bar('#aba99c',cx-4,57,8,1);
+        bar('#c9c7b9',cx-1,63,2,3);
       }
+      // A broken orange band locates the rear service port. The slats
+      // below it are formed in the same mesh as the visor fittings.
+      for(const x of [16,89]){
+        bar('#994724',x,35,23,4);
+        bar('#d67640',x,35,23,.8);
+        for(let i=0;i<3;i++)bar('#f1e7d5',x+5*i,35,.8,4);
+      }
+      for(const x of [31,97]){
+        trim(x,46,11,32);
+        for(let y=52;y<73;y+=3.5){
+          bar('#f4ebdc',x-3.5,y+.7,7,1.6);
+          bar('#55574f',x-3.5,y,7,1.5);
+        }
+      }
+      // The pack body reads a single neutral texel here. Keep this
+      // enamel reference clear of both the grille bevel and the fasteners.
+      bar('#fffdf3',21,49,3,3);
+      trim(64,35,39,48);
+      plate(49,39,30,11,2,'#565b58');
+      plate(50,40,28,9,1.5,'#252d2f');
+      bar('#f0ede1',52,42,8,5);
+      bar('#bb522b',52,42,2,5);
+      for(const y of [42,44,46])bar('#a5a69d',62,y,y===44?9:13,.8);
+      plate(49,52,30,23,2,'#303739');
+      plate(50,53,28,21,1.5,'#151e21');
+      // The touch profile bakes the louvres into this same print.
+      if(mobile)for(let y=54;y<74;y+=4){
+        bar('#575d5a',51,y,26,2);
+        bar('#a9a99e',51,y,26,.8);
+      }
+      bar('#776e62',59,77,10,2);
+      bar('#cb5c2d',60,77,8,1.5);
       bar('#e0dfd3',0,128,256,70);
       cap.drawImage(fabricCanvas,0,128,256,70);
       // The shoulder yoke follows a shallow, sewn curve around the sleeve.
@@ -6312,10 +6757,12 @@ void main(){
     const shellMap=texture(new T.CanvasTexture(shellPrint));
     shellMap.wrapS=T.RepeatWrapping;
     shellMap.colorSpace=T.SRGBColorSpace;
-    const helmetCoat=material(new T.MeshStandardMaterial({map:shellMap,roughness:.58,metalness:.015,flatShading:true}));
+    supportCaseMaterial.map=shellMap;
+    supportCaseMaterial.needsUpdate=true;
+    const helmetCoat=material(new T.MeshStandardMaterial({map:shellMap,roughness:.48,metalness:.015}));
     if(!mobile)addSiteHelmetReflection(helmetCoat);
-    // Build a new faceted crown and jaw shell from a pressure profile.
-    // This replaces the rounded bubble shell and keeps the low mesh count.
+    // Round the pressure shell through the temples and jaw. Keep the
+    // same collar seat and crown height as the moving helmet rig.
     const helmetProfileAnchors=[
       [-.98,.08],[-.94,.47],[-.82,.70],[-.62,.88],[-.34,.99],
       [.04,1.02],[.36,1.01],[.63,.94],[.82,.78],[.94,.50],[.98,.08]
@@ -6324,7 +6771,7 @@ void main(){
       helmetProfileAnchors.map(function(point){return new T.Vector3(point[1],point[0],0);}),
       false,'centripetal'
     );
-    const helmetRows=helmetProfileCurve.getPoints(mobile?14:16).map(function(point){return [point.y,point.x];});
+    const helmetRows=helmetProfileCurve.getPoints(mobile?12:15).map(function(point){return [point.y,point.x];});
     function helmetRadiusAt(y){
       for(let row=0;row<helmetRows.length-1;row++){
         const a=helmetRows[row],b=helmetRows[row+1];
@@ -6333,18 +6780,17 @@ void main(){
       return helmetRows[helmetRows.length-1][1];
     }
     const helmetShape=new T.BufferGeometry();
-    const helmetSegments=mobile?12:16;
+    const helmetSegments=mobile?20:24;
     const helmetStride=helmetSegments+1;
     const helmetPositions=[],helmetUvs=[],helmetFaces=[];
     for(let row=0;row<helmetRows.length;row++){
       const [y,radius]=helmetRows[row];
       for(let segment=0;segment<=helmetSegments;segment++){
         const u=segment/helmetSegments,angle=u*Math.PI*2;
-        const facet=.91+.09*Math.cos(4*angle);
         const front=Math.max(0,-Math.cos(angle));
         const chin=smoothRamp((-y-.54)/.38)*Math.pow(front,6);
-        const x=radius*Math.sin(angle)*facet;
-        const z=radius*Math.cos(angle)*facet*(1+.28*chin);
+        const x=radius*Math.sin(angle);
+        const z=radius*Math.cos(angle)*(1+.105*chin);
         helmetPositions.push(x,y,z);
         helmetUvs.push(.25+u,row/(helmetRows.length-1));
       }
@@ -6366,17 +6812,33 @@ void main(){
     helmetShape.setAttribute('position',new T.Float32BufferAttribute(helmetPositions,3));
     helmetShape.setAttribute('uv',new T.Float32BufferAttribute(helmetUvs,2));
     helmetShape.computeVertexNormals();
+    // Join the two lighting directions at the atlas wrap. The texture
+    // coordinates stay separate on either side of the rear service panel.
+    const shellNormals=helmetShape.attributes.normal;
+    const seam=new T.Vector3(),other=new T.Vector3();
+    for(let i=0;i<helmetRows.length;i++){
+      const a=i*helmetStride,b=a+helmetSegments;
+      seam.fromBufferAttribute(shellNormals,a).add(other.fromBufferAttribute(shellNormals,b)).normalize();
+      shellNormals.setXYZ(a,seam.x,seam.y,seam.z);
+      shellNormals.setXYZ(b,seam.x,seam.y,seam.z);
+    }
+    compactSuitNormals(helmetShape);
     equipmentUV(helmetShape,1,126);
     mesh(helmet,helmetShape,helmetCoat,0,1.09,-.02).scale.set(.36,.285,.30);
-    // The gold glass is a fitted, tapered panel on the crown-to-chin shell.
-    // Its curved rows follow the same profile and sit just above the shell.
-    const visorProfileAnchors=[[-.62,.20],[-.52,.43],[-.30,.63],[-.02,.72],[.27,.70],[.49,.58],[.62,.34]];
+    // The polished outer film has its own optical curvature. Derive the
+    // surface and its normals from the same ellipsoid for a continuous
+    // reflection as the astronaut turns through the light.
+    function lensDepth(x,y){
+      return -Math.sqrt(1.07*1.07-x*x-.61*(y-.055)**2);
+    }
+    const visorProfileAnchors=[[-.62,.19],[-.565,.395],[-.382,.584],[-.10,.67],[.20,.675],[.462,.572],[.588,.393],[.62,.278]];
     const visorCurve=new T.CatmullRomCurve3(
       visorProfileAnchors.map(function(point){return new T.Vector3(point[1],point[0],0);}),
       false,'centripetal'
     );
     const visorRows=visorCurve.getPoints(mobile?12:16);
-    const visorColumns=14,visorPositions=[],visorUvs=[],visorFaces=[];
+    const visorColumns=mobile?12:14,visorPositions=[],visorUvs=[],visorFaces=[],visorNormals=[];
+    const lensNormal=new T.Vector3();
     for(let row=0;row<visorRows.length;row++){
       const y=visorRows[row].y;
       const radius=helmetRadiusAt(y);
@@ -6384,8 +6846,9 @@ void main(){
       for(let column=0;column<=visorColumns;column++){
         const across=column/visorColumns*2-1;
         const x=halfWidth*across;
-        const chin=smoothRamp((-y-.50)/.30);
-        const z=-Math.sqrt(Math.max(.04,radius*radius-x*x))*(1+.28*chin)-.015;
+        const z=lensDepth(x,y);
+        lensNormal.set(x,.61*(y-.055),z).normalize();
+        visorNormals.push(lensNormal.x,lensNormal.y,lensNormal.z);
         visorPositions.push(x,y,z);
         visorUvs.push(column/visorColumns,row/(visorRows.length-1));
       }
@@ -6399,10 +6862,11 @@ void main(){
     visorGeometry.setIndex(visorFaces);
     visorGeometry.setAttribute('position',new T.Float32BufferAttribute(visorPositions,3));
     visorGeometry.setAttribute('uv',new T.Float32BufferAttribute(visorUvs,2));
-    visorGeometry.computeVertexNormals();
+    visorGeometry.setAttribute('normal',new T.Float32BufferAttribute(visorNormals,3));
+    compactSuitNormals(visorGeometry);
     const visor=mesh(helmet,visorGeometry,visorCoat,0,1.09,-.02);
     visor.scale.set(.36,.285,.30);
-    // Turn both visor locks, recessed lamp lenses and the swept sun brow in one draw.
+    // Both temple locks, the continuous seal and cheek lights share one draw.
     // Profiles use axial distance and radius in helmet space. The outer
     // limits match the original collar, cam and lamp clearances.
     const driveMetal=material(new T.MeshStandardMaterial({vertexColors:true,roughness:.47,metalness:.36,side:T.DoubleSide,emissive:0x161918,emissiveIntensity:.24}));
@@ -6418,13 +6882,14 @@ void main(){
       function fitting(side,n){
         const first=points.length/3;
         // Keep the cheek cam small on touch while retaining its rim.
-        const rows=mobile?[0,1,3,4,5,6,8,9,10]:null;
-        for(let i=0;i<(rows?rows.length:lock.length);i++){
-          const k=rows?rows[i]:i;
+        const rows=mobile?[0,2,4,6,8,10]:[0,2,4,5,6,8,10];
+        for(let i=0;i<rows.length;i++){
+          const k=rows[i];
           const [depth,r,colour]=lock[k];
           for(let j=0;j<n;j++){
             const a=j*2*Math.PI/n,x=r*Math.cos(a),z=r*Math.sin(a);
-            points.push(side*depth,1.09-side*x,-.225+z);
+            // Seat the hinge on the temple, clear of the optical opening.
+            points.push(side*(depth+.099),1.09-side*x,-.144+z);
             const mark=k>=6&&k<=8&&j%(n/2)===0;
             tint.setHex(mark?(j===0?0xe88a4c:rubber):colour);
             tints.push(tint.r,tint.g,tint.b);
@@ -6437,112 +6902,72 @@ void main(){
         }
       }
       for(const side of [-1,1]){
-        fitting(side,mobile?14:20);
+        fitting(side,mobile?10:12);
       }
-      // A five-lane ribbon forms the brow in the same indexed fitting mesh.
-      // It rises at the centre, follows the shell curve and tapers above the
-      // lamp lenses without extending across their clear apertures.
-      const browFirst=points.length/3;
-      const browSegments=16,browLanes=5,browHalfWidth=.19;
-      for(let station=0;station<=browSegments;station++){
-        const along=station/browSegments;
-        const x=(2*along-1)*browHalfWidth;
-        const t=Math.abs(x)/browHalfWidth;
-        const rise=1-t*t;
-        const topY=1.245+.018*rise;
-        const span=.012+.016*(1-t);
-        const centreZ=-.094-.144*rise;
-        const rearZ=centreZ+.026-.008*t;
-        const frontZ=centreZ-.009+.003*t;
-        for(let lane=0;lane<browLanes;lane++){
-          let y,z,colour;
-          if(lane===0){
-            y=topY;z=rearZ;colour=0xe7e3d8;
-          }else if(lane===1){
-            y=topY-.55*span;z=frontZ+.007;colour=0xd2cec3;
-          }else if(lane===2){
-            y=topY-.82*span;z=frontZ-.001;colour=0xb97845;
-          }else if(lane===3){
-            y=topY-span;z=frontZ+.011;colour=0x252d30;
-          }else{
-            y=topY-span-.006;z=rearZ-.002;colour=0x1d2426;
-          }
-          points.push(x,y,z);
+      // Walk the perimeter of the actual lens once, including the four
+      // corners. Start on the glass edge. The outer flange
+      // returns into the shell so the gasket has no exposed back edge.
+      const boundary=[],lastRow=visorRows.length-1;
+      for(let x=0;x<visorColumns;x++)boundary.push(x);
+      for(let y=0;y<lastRow;y++)boundary.push(y*visorStride+visorColumns);
+      for(let x=visorColumns;x>0;x--)boundary.push(lastRow*visorStride+x);
+      for(let y=lastRow;y>0;y--)boundary.push(y*visorStride);
+      const sealStart=points.length/3;
+      const seal=[
+        [1,0,0x10191d],[.99,-.009,0x263237],
+        [1.03,-.010,0x989991],[1.055,-.005,0xe4dfd1],
+        [1.08,.042,0x172126]
+      ];
+      for(const index of boundary){
+        const u=visorPositions[3*index],v=visorPositions[3*index+1];
+        const shade=smoothRamp((v-.36)/.26);
+        for(const [scale,depth,colour] of seal){
+          const x=u*scale,y=v*scale;
+          const overhang=scale===1?0:shade*(scale>1.01&&scale<1.07?.010:.002);
+          points.push(x*.36,1.09+y*.285,-.02+.30*lensDepth(x,y)+depth-overhang);
           tint.setHex(colour);
           tints.push(tint.r,tint.g,tint.b);
         }
-        if(station>0){
-          for(let band=0;band<browLanes;band++){
-            const nextBand=(band+1)%browLanes;
-            const previous=browFirst+(station-1)*browLanes+band;
-            const previousNext=browFirst+(station-1)*browLanes+nextBand;
-            const current=browFirst+station*browLanes+band;
-            const currentNext=browFirst+station*browLanes+nextBand;
-            faces.push(previous,current,previousNext,current,currentNext,previousNext);
-          }
+      }
+      for(let i=0;i<boundary.length;i++){
+        const a=sealStart+i*seal.length,b=sealStart+((i+1)%boundary.length)*seal.length;
+        for(let k=0;k<seal.length-1;k++){
+          faces.push(a+k,b+k,a+k+1,b+k,b+k+1,a+k+1);
         }
       }
-      // Close both swept tips. The return lane also closes the dark underside
-      // against the shell so it has no open edge when seen from below.
-      const browLast=browFirst+browSegments*browLanes;
-      faces.push(browFirst,browFirst+1,browFirst+2,
-        browFirst,browFirst+2,browFirst+3,
-        browFirst,browFirst+3,browFirst+4);
-      faces.push(browLast,browLast+2,browLast+1,
-        browLast,browLast+3,browLast+2,
-        browLast,browLast+4,browLast+3);
-      function visorSurfacePoint(x,y,extra){
-        const radius=helmetRadiusAt(y);
-        const angle=Math.asin(clamp(x/radius,-.94,.94));
-        const facet=.91+.09*Math.cos(4*angle);
-        const chin=smoothRamp((-y-.54)/.38);
-        const z=-Math.sqrt(Math.max(.02,radius*radius-x*x))*facet*(1+.28*chin)-.015;
-        return [x*.36,1.09+y*.285,-.02+z*.30+(extra||0)];
-      }
-      // A dark rubber inset and a narrow ivory retaining lip frame the glass
-      // around all four sides. Keep it in the existing fitting draw.
+      // Place the lamp bezels against the local shell curvature.
       for(const side of [-1,1]){
-        const first=points.length/3;
-        for(let row=0;row<visorRows.length;row++){
-          const y=visorRows[row].y,width=visorRows[row].x;
-          for(const [offset,colour,depth] of [[.052,0xd3cdbd,-.003],[.027,0x131c20,-.010],[.007,0x303a3d,-.013]]){
-            const p=visorSurfacePoint(side*(width+offset),y,depth);
-            points.push(p[0],p[1],p[2]);
-            tint.setHex(colour);tints.push(tint.r,tint.g,tint.b);
-          }
-          if(row){
-            const a=first+(row-1)*3,b=first+row*3;
-            for(let lane=0;lane<2;lane++)faces.push(a+lane,b+lane,a+lane+1,b+lane,b+lane+1,a+lane+1);
-          }
-        }
-      }
-      for(const end of [0,visorRows.length-1]){
-        const y=visorRows[end].y,width=visorRows[end].x+.052,first=points.length/3;
-        const across=12;
-        for(let row=0;row<2;row++)for(let column=0;column<=across;column++){
-          const x=(column/across*2-1)*width;
-          const edgeY=y+(end===0?-1:1)*row*.042;
-          const p=visorSurfacePoint(x,edgeY,row?-.010:-.003);
-          points.push(p[0],p[1],p[2]);
-          tint.setHex(row?0x1c2529:0xd3cdbd);tints.push(tint.r,tint.g,tint.b);
-          if(row&&column){
-            const a=first+column-1,b=first+column,c=first+across+column,d=c+1;
-            faces.push(a,c,b,b,c,d);
-          }
-        }
-      }
-      // White cheek lamps sit flush in the shell, outside the visor edge.
-      for(const side of [-1,1]){
-        const centreX=side*.81,centreY=-.24;
-        for(const [halfW,halfH,colour,depth] of [[.050,.041,0x465150,-.004],[.034,.030,0xf7f3e7,-.012]]){
+        const centreX=side*.789,centreY=-.277;
+        for(const [halfW,halfH,colour,depth] of [[.044,.043,0x333b3e,.005],[.030,.028,0xfff2d2,.009]]){
           const first=points.length/3;
           for(const [dx,dy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
             const x=centreX+dx*halfW,y=centreY+dy*halfH;
-            const p=visorSurfacePoint(x,y,depth);
-            points.push(p[0],p[1],p[2]);
+            const z=-Math.sqrt(helmetRadiusAt(y)**2-x*x);
+            points.push(x*.36,1.09+y*.285,-.02+.30*z-depth);
             tint.setHex(colour);tints.push(tint.r,tint.g,tint.b);
           }
           faces.push(first,first+1,first+2,first,first+2,first+3);
+        }
+      }
+      // Keep the vent lips shallow and follow the actual polygonal shell
+      // under the rear print. Share the fitting batch and existing material.
+      if(!mobile)for(let row=0;row<5;row++){
+        const first=points.length/3;
+        for(let i=-2;i<=2;i++){
+          const angle=i*.157;
+          const step=2*Math.PI/helmetSegments;
+          const chord=Math.cos(step/2)/Math.cos(angle-step*Math.round(angle/step));
+          for(const [offset,relief,colour] of [[0,.001,0x474e4c],[1.2,.005,0xa7a79b],[2.25,.002,0x363d3e]]){
+            const v=(126-(54+4*row+offset))/125*(helmetRows.length-1);
+            const k=Math.floor(v),y=lerp(helmetRows[k][0],helmetRows[k+1][0],v-k);
+            const r=helmetRadiusAt(y)*chord;
+            points.push(.36*r*Math.sin(angle),1.09+.285*y,-.02+.30*r*Math.cos(angle)+relief);
+            tint.setHex(colour);tints.push(tint.r,tint.g,tint.b);
+          }
+          if(i>-2){
+            const a=first+3*(i+1);
+            faces.push(a,a+1,a+3,a+3,a+1,a+4,a+1,a+2,a+4,a+4,a+2,a+5);
+          }
         }
       }
       const mount=new T.BufferGeometry();
@@ -6975,8 +7400,14 @@ void main(){
       // Store static unit normals and linear tints at 16-bit precision.
       // Keep joint and tread positions at full precision for foot planting.
       const data=g.attributes;
-      g.setAttribute('normal',new T.BufferAttribute(Int16Array.from(data.normal.array,v=>Math.round(v*32767)),3,true));
+      compactSuitNormals(g);
       g.setAttribute('color',new T.BufferAttribute(Uint16Array.from(data.color.array,v=>Math.round(clamp(v,0,1)*65535)),3,true));
+    }
+    // The shoulder, pack and straps already have byte colours. Keep
+    // those unchanged when compressing the static lighting directions.
+    function compactSuitNormals(g){
+      const data=g.attributes;
+      g.setAttribute('normal',new T.BufferAttribute(Int16Array.from(data.normal.array,v=>Math.round(v*32767)),3,true));
     }
     // Both feet use this single mesh. The lowest tread vertices stay
     // 164 mm below the ankle, including after a slope change.
@@ -7642,42 +8073,27 @@ void main(){
       return pocket;
     }
     function shoulderPlateGeometry(source, side) {
-      const ringSegments=24,ringStride=ringSegments+1;
-      const target=Math.PI-side*.70;
-      const columns=[];
-      for(let segment=0;segment<ringSegments;segment++){
-        const angle=segment/ringSegments*Math.PI*2+(side>0?Math.PI:0);
-        const delta=Math.atan2(Math.sin(angle-target),Math.cos(angle-target));
-        if(Math.abs(delta)<.56)columns.push({segment:segment,delta:delta});
-      }
-      columns.sort(function(a,b){return a.delta-b.delta;});
-      const positions=[],uvs=[],indices=[],colours=[];
-      const sourcePosition=source.attributes.position;
-      const sourceNormal=source.attributes.normal;
-      const rows=10;
-      for(let row=0;row<rows;row++)for(let column=0;column<columns.length;column++){
-        const index=row*ringStride+columns[column].segment;
-        const normal=new T.Vector3().fromBufferAttribute(sourceNormal,index);
-        const point=new T.Vector3().fromBufferAttribute(sourcePosition,index).addScaledVector(normal,.010);
-        positions.push(point.x,point.y,point.z);
-        uvs.push(.5,1);
-        const edge=column===0||column===columns.length-1;
-        const binding=column===1||column===columns.length-2;
-        const tone=edge?[43,48,47]:binding?[207,199,181]:[243,237,220];
-        colours.push(tone[0],tone[1],tone[2]);
-        if(row&&column){
-          const a=(row-1)*columns.length+column-1,b=a+1;
-          const c=row*columns.length+column-1,d=c+1;
-          indices.push(a,c,b,b,c,d);
+      // Shade a restrained reinforcement on the sleeve's own surface. Keep
+      // positions, indices and atlas UVs shared so the panel cannot lift or gap.
+      const ringStride=25,rows=10;
+      // These four columns are mirrored across the torso. Ring segment zero
+      // stays at each inboard UV seam, so the same tint run fits either arm.
+      const columns=side>0?[8,9,10,11]:[13,14,15,16];
+      const colour=source.attributes.color;
+      const values=colour.array;
+      for(let row=0;row<rows;row++){
+        const rowScale=(row===0||row===9)? .97 : (row===1||row===8)? .99 : 1;
+        for(let column=0;column<4;column++){
+          const offset=(row*ringStride+columns[column])*3;
+          const columnScale=(column===0||column===3)? .97 : 1.018;
+          const tone=rowScale*columnScale;
+          values[offset]=Math.min(255,Math.round(values[offset]*tone));
+          values[offset+1]=Math.min(255,Math.round(values[offset+1]*tone));
+          values[offset+2]=Math.min(255,Math.round(values[offset+2]*tone));
         }
       }
-      const panel=geometry(new T.BufferGeometry());
-      panel.setIndex(indices);
-      panel.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-      panel.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
-      panel.setAttribute('color',new T.BufferAttribute(new Uint8Array(colours),3,true));
-      panel.computeVertexNormals();
-      return panel;
+      colour.needsUpdate=true;
+      return source;
     }
     function makeLimb(side, leg) {
       const baseY = leg ? hipHeight : .585;
@@ -7695,11 +8111,12 @@ void main(){
         ? pressureSleeveGeometry(radius, lengthA, -1, side * 0.8 + 0.9, width / radius, true)
         : pressureArmGeometry(radius, lengthA, side * 0.8, width / radius, side);
       if (leg) upperGeometry = joinIndexed([upperGeometry, thighPocketGeometry(side)]);
-      else upperGeometry = joinIndexed([upperGeometry, shoulderPlateGeometry(upperGeometry, side)]);
+      else upperGeometry = shoulderPlateGeometry(upperGeometry, side);
       // Keep the shaped knee print on the fitted thigh panel.
       // Mirror the tab so it sits on the outside of either leg.
       if(leg)equipmentUV(upperGeometry,259,320,0,256,side>0);
       else equipmentUV(upperGeometry,130,196);
+      compactSuitNormals(upperGeometry);
       mesh(rootLimb, upperGeometry, upperCloth, 0, leg ? -lengthA * 0.485 : 0, 0);
       // The upper cuff and stitch runs are in the sleeve weave.
       const joint = group(rootLimb, 0, -lengthA, 0);
@@ -7739,8 +8156,11 @@ void main(){
       }
       return { root: rootLimb, joint: joint, side: side, leg: leg, hand: handAnchor, glove, boot: boot };
     }
+    if(split)yield;
     const legs = [makeLimb(-1, true), makeLimb(1, true)];
+    if(split)yield;
     const arms = [makeLimb(-1, false), makeLimb(1, false)];
+    if(split)yield;
     const leftArm = arms[0];
     const rightArm = arms[1];
     const shoulderRest=rightArm.root.position.clone();
@@ -8148,6 +8568,7 @@ void main(){
     }
 
     // Only the initiating finger or key can release a hold. Interruptions still stop all input.
+    const cutFailed = `Save failed. No ${resource} removed. Free space and retry.`;
     function beginDrill(owner = 'script') {
       cancelShipWalk();
       if (drillActive) return;
@@ -8172,6 +8593,11 @@ void main(){
       if (target.angle > 0.3) {
         showMessage(`Aim at the ${resource} seam before holding the drill.`);
         return;
+      }
+      if (ui.message.textContent === cutFailed) {
+        messageTime = 0;
+        ui.message.classList.remove('is-visible');
+        ui.message.textContent = '';
       }
       drillOwner = owner;
       drillActive = true;
@@ -9654,6 +10080,7 @@ void main(){
           if (ok) {
             mined = nextMined;
             clay = nextClay;
+            localCargo = true;
             updateDepositVisual();
             updateCargoVisual();
             drillTime = 0;
@@ -9667,7 +10094,7 @@ void main(){
             }
           } else {
             stopDrill();
-            showMessage(`No ${resource} removed. The save failed, so the deposit is unchanged.`);
+            showMessage(cutFailed);
           }
         }
       } else if (using) {
@@ -10002,7 +10429,7 @@ void main(){
       else if (isCinder && shipD <= 2.9 && !clay) code = 32;
       else if (drillActive) code = 23;
       // Cargo from the other site must not hide the scan on a fresh seam.
-      else if (clay > 0 && (mined || !available || shipD <= 2.9)) code = shipD <= 2.9 ? 32 : clay >= 3 || mined >= deposit.total ? 31 : 30;
+      else if (clay > 0 && ((localCargo && mined) || !available || shipD <= 2.9)) code = shipD <= 2.9 ? 32 : clay >= 3 || mined >= deposit.total ? 31 : 30;
       else if (scanActive) code = 22;
       else if (!scanned) code = target.distance > 15 ? 10 : target.angle > 0.48 ? 11 : 12;
       else if (!available) code = 31;
@@ -10143,7 +10570,7 @@ void main(){
         const instruction = !left ? 'Seam depleted. Return to the ship.'
           : clay >= 3 ? 'Cargo full. Return to the ship.'
           : !scanned ? (remote||isCinder ? 'Face the ' + depositNoun + ' within 15 m.' : 'Face the amber rock. Scan within 15 m.')
-          : clay && mined && !drillActive ? left + ` recoverable · extra ${resource} is optional`
+          : localCargo && mined && !drillActive ? left + ` recoverable · extra ${resource} is optional`
           : left + ' recoverable · ' +
             (!inRange ? 'move within 4.35 m' : !inAim ? 'face the marker'
               : drillActive ? 'keep holding' : 'hold to drill');
@@ -10363,7 +10790,7 @@ void main(){
       // matching vertical velocity. Reverse the same track for ascent.
       if(clock<approachEnd){
         const u=clamp((clock-entry)/(approachEnd-entry),0,1);
-        const handoff=body===111955?196:880;
+        const handoff=coreWorld?Math.min(880,coreRadiusKm*810):body===111955?196:880;
         const logRange=Math.log(handoff/32);
         const progress=smoothRamp(u)+u*u*(u-1)*1.85*(approachEnd-entry)/((touchdown-approachEnd)*logRange);
         lift=handoff*Math.exp(-logRange*progress);
@@ -10378,8 +10805,11 @@ void main(){
     // offscreen buffers or work after a cancelled landing.
     function* prepareLanding(){
       const list=[],maps=new Set(),bounds=new Set(),variants=new Set();
+      const programs=renderer.extensions.has('KHR_parallel_shader_compile')?renderer.info.programs:null;
+      const linked=[];
       function collect(o){
-        if(!o.visible||o===avatar||o===cast||o===basin)return;
+        // Include the instanced grip strips behind the closed hatch.
+        if((!o.visible&&o!==rampTreads)||o===basin)return;
         if(o.isMesh){
           const m=o.material,g=o.geometry;
           const key=m.id+'/'+!!o.isInstancedMesh+'/'+!!o.instanceColor;
@@ -10388,16 +10818,32 @@ void main(){
             list.push(o);
             for(const map of [m.map,m.bumpMap,m.aoMap,m.alphaMap])if(map)maps.add(map);
           }
-          if(o.frustumCulled&&g.boundingSphere===null)bounds.add(g);
+          // The mobile shadow plane bends over the ramp before its first
+          // draw. Keep its original depth sort after that deformation.
+          if(o.frustumCulled&&g.boundingSphere===null&&(!mobile||o!==cast))bounds.add(g);
         }
         for(const child of o.children)collect(child);
       }
-      collect(scene);
+      // Queue the hull and terrain first. The avatar and its projected
+      // shadow are hidden during approach. Prepare their actual material
+      // variants last, before the hatch opens, without drawing them.
+      for(const child of scene.children)if(child!==avatar&&child!==cast)collect(child);
+      // Keep the smaller mobile queue when linking would block.
+      if(!mobile||programs){
+        collect(avatar);
+        collect(cast);
+      }
       maps.add(visorEnvironment);
       const batch={traverseVisible(){},traverse(visit){visit(current)}};
       let current;
-      for(current of list){
+      function compile(part){
+        current=part;
+        const first=programs?.length;
         renderer.compile(batch,camera,scene);
+        if(programs)for(let i=first;i<programs.length;i++)linked.push(programs[i]);
+      }
+      for(const part of list){
+        compile(part);
         yield;
       }
       for(const map of maps){
@@ -10408,13 +10854,25 @@ void main(){
         if(g.boundingSphere===null)g.computeBoundingSphere();
         yield;
       }
-      // The optional tile may arrive after the first set of materials.
-      while(!basin)yield false;
-      current=basin;
-      renderer.compile(batch,camera,scene);
-      yield;
-      renderer.initTexture(basin.material.map);
-      basin.geometry.computeBoundingSphere();
+      // Keep the optional tile ahead of location lookups even if it
+      // arrives late. Three caches both uniforms and attributes on first
+      // use. Only inspect programs linked here and ready without a wait.
+      let tileReady=false;
+      for(let i=0; !tileReady||i<linked.length;){
+        if(!tileReady&&basin){
+          compile(basin);
+          yield;
+          renderer.initTexture(basin.material.map);
+          basin.geometry.computeBoundingSphere();
+          tileReady=true;
+          yield;
+        }else if(i<linked.length){
+          if(renderer.info.programs!==programs)return;
+          const program=linked[i++];
+          if(program.program&&program.isReady())program.getUniforms();
+          yield;
+        }else yield false;
+      }
     }
     function advanceLanding(){
       if(!landingWork||renderer.getContext().isContextLost())return;
@@ -10486,6 +10944,7 @@ void main(){
       }
       altitudeLabel=lift.toFixed(0)+' m';
       if(phase!=='surface')setHaze();
+      if(phase==='ascent')prepareAscentBasin();
       updateAvatarAndShadows();
       updateDrill(dt);
       updateDepositBreakup(dt);
