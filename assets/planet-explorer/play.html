@@ -7359,6 +7359,9 @@ body:not(.lunaFlight) header nav button svg{display:block}
 #rotateDevice[open]{display:flex;align-items:center;justify-content:center;flex-direction:column}
 #rotateDevice strong{font-size:22px;font-weight:550;letter-spacing:0;color:#f3f2fb;margin:24px 0 7px}
 #rotateDevice p{margin:0;color:#c9c5d9;font-size:16px}
+#overlay .guide a.savedGamesLink{display:flex;align-items:center;gap:7px;min-height:44px;color:#e0d6ff;text-decoration:none;font-size:15px;font-weight:550}
+#overlay .guide a.savedGamesLink span:last-child{font-size:22px;margin-left:auto}
+#overlay .guide a.savedGamesLink:focus-visible{outline:2px solid #d1beff;outline-offset:-2px}
 </style>
 </head>
 <body>
@@ -115294,7 +115297,19 @@ function tickBedPull(j,dt){
 
 // Store the standing place in room coordinates, never as a camera matrix.
 // A room may live on either side of the crossway.
-const bearingCard='PlanetExplorer_Astra_Web_01_arrival'
+// Bind this document to one save. Another tab can start a new game without
+// redirecting this tab's autosaves, photographs or pagehide write.
+const originalSlot='PlanetExplorer_Astra_Web_01'
+const slot=(()=>{
+ try{
+  const selected=localStorage.getItem('PlanetExplorer_ActiveGame_01')
+  if(selected===null||selected===originalSlot)return originalSlot
+  if(/^PlanetExplorer_Astra_Web_01_game_[a-f0-9]{16}$/.test(selected))return selected
+ }catch{}
+ // If selection failed, never read or write an unrelated save.
+ return null
+})()
+const bearingCard=slot+'_arrival'
 function bearingSpot(v){
  if(!v||typeof v.room!=='string'||![v.x,v.z,v.look,v.tilt].every(Number.isFinite))return
  const i=v.room?save.rooms.indexOf(v.room)+1:0
@@ -115387,7 +115402,7 @@ function arrivalPrint(){
  const v=save.bearing
  if(!v||!v.print||v.room&&!save.rooms.includes(v.room))return
  try{
-  const photo=JSON.parse(localStorage.getItem(bearingCard))
+  const photo=slot&&JSON.parse(localStorage.getItem(bearingCard))
   if(photo?.id!==v.print||!photo?.jpeg?.startsWith('data:image/jpeg;base64,'))return
   const card=document.createElement('figure'),img=document.createElement('img'),label=document.createElement('figcaption')
   img.src=photo.jpeg;img.alt=''
@@ -115493,7 +115508,7 @@ function editBearing(){
  keep.onclick=()=>{
   if(clear){
    delete save.bearing
-   try{localStorage.removeItem(bearingCard)}catch{}
+   try{if(slot)localStorage.removeItem(bearingCard)}catch{}
    persist();restorePose=viewBefore=null;pose('front');cabinMenu();tell('Restored the command view')
    return
   }
@@ -115501,7 +115516,7 @@ function editBearing(){
   const {room,x,z,look,tilt}=v,print=Date.now()
   save.bearing={room,x,z,look,tilt,note:note.value.trim(),print}
   restorePose=viewBefore=null;cabinMenu()
-  try{localStorage.removeItem(bearingCard)}catch{}
+  try{if(slot)localStorage.removeItem(bearingCard)}catch{}
   if(!life.jobs.includes('homeBearing')){
    life.jobs.push('homeBearing');save.seeds++;reward(25,'A view to come home to · 1 seed')
   }else{persist();tell('Arrival saved · '+bearingTitle(v))}
@@ -135677,7 +135692,7 @@ function develop(){
 const memoryPhotos=new Map()
 function getPhoto(id){
  if(memoryPhotos.has(id))return memoryPhotos.get(id)
- try{return localStorage.getItem(photoKey(id))}catch{return null}
+ try{return slot?localStorage.getItem(photoKey(id)):null}catch{return null}
 }
 function keepPrint(d,el,frame=false){
  const id=Date.now(),data=el.toDataURL('image/jpeg',.84)
@@ -135810,7 +135825,7 @@ function albumPage(p,confirm=false){
   syncEntries(refitDefaults())
   const board=save.interiors?.fieldBoard
   if(board?.photo===p.id){delete board.photo;mountPapers(board)}
-  try{localStorage.removeItem(photoKey(p.id))}catch{}
+  try{if(slot)localStorage.removeItem(photoKey(p.id))}catch{}
   memoryPhotos.delete(p.id)
   for(const piece of life.furniture)if(piece.still?.print?.photo===p.id){
    Object.assign(piece.still.print,newFramePhoto(0))
@@ -274822,6 +274837,7 @@ function saveHelp(){
    return
   }
   try{
+   if(!slot){location.reload();return}
    const original=localStorage.getItem(slot)
    if(original===null){status.textContent='No saved game found.';return}
    if(saveReadFailed){location.reload();return}
@@ -276262,10 +276278,9 @@ function lunaQuest(title,hint,steps,symbol){
  }
 }
 
-const slot='PlanetExplorer_Astra_Web_01'
-const freeExploreKey='PlanetExplorer_FreeExploration_01'
+const freeExploreKey=slot===originalSlot?'PlanetExplorer_FreeExploration_01':slot+'_free'
 let freeExploration=false,freeExplorePersistent=true
-try{freeExploration=localStorage.getItem(freeExploreKey)==='1'}catch{freeExplorePersistent=false}
+try{freeExploration=!!slot&&localStorage.getItem(freeExploreKey)==='1'}catch{freeExplorePersistent=false}
 document.body.classList.toggle('freeExploration',freeExploration)
 function updateFreeExploreControl(button){
  const label=freeExploration?'Resume tracking':'Explore freely'
@@ -276278,6 +276293,7 @@ function toggleFreeExploration(fromField=false){
  freeExploration=!freeExploration
  document.body.classList.toggle('freeExploration',freeExploration)
  try{
+  if(!slot)throw Error('Save selection unavailable')
   if(freeExploration)localStorage.setItem(freeExploreKey,'1')
   else localStorage.removeItem(freeExploreKey)
   freeExplorePersistent=true
@@ -276299,6 +276315,7 @@ let protectSave=false,saveReadFailed=false,safeDisplay=false,firstFlightGuide=fa
 const freshField={version:1,starter:false,phase:'orbit',clay:0,mined:0,planted:false,scanned:false,x:0,z:0,yaw:0}
 try{
  saveReadFailed=true
+ if(!slot)throw Error('Save selection unavailable')
  const raw=localStorage.getItem(slot)
  saveReadFailed=false
   if(raw===null){
@@ -277799,6 +277816,7 @@ function paintChart(nearby){
 function guide(){
  openPanel('help','Flight guide','Aster · Expedition manual',`<div class="scroll guide">
  ${freeView()?'<div class="viewLink">'+button('viewTune','Cabin view','primary')+button('cabinTones','Light &amp; colour')+'<small>Adjust motion, detail and the day and evening views.</small></div>':''}
+ <a class="savedGamesLink" href="/planet-explorer/">New Game <span aria-hidden="true">/</span> Continue Game <span aria-hidden="true">›</span></a>
  <h3>Your expedition</h3><p>Open Quests (J) to track your next action or claim a reward. Open the quest map (T) to choose Exploration or Cabin building. Each path has its own levels and upgrades. Select More activities for the Shipyard, Supplies and field contracts. Supplies shows the crew’s needs. Each trip and active play use water and energy. Cook for the crew and extract water from surveyed asteroids and comets. Use Cabin → Computer → Radio for music and flight audio levels.</p>
  <h3>Land and collect samples</h3><p>Open the star chart and select search. Choose Mars landing for clay. Open More for Europa ice or Bennu carbon. Cruise to the destination. Scan it from orbit, then open its landing plan. Land, scan a deposit and hold the drill. Walk back to your ship and board. Open Cabin, then ${cabinKitData?'Build':'Rooms +'} to use ice or carbon.</p><h3>Earn your first fitting</h3><p>Press F to scan within six target radii. Each new survey pays 120 CR. Use the evidence to answer a question for another 60 CR. Research opens a visual question. Look for features such as cloud bands or repeating dips in starlight. Publish once per object for 150–200 CR. Revisit the Atlas at any time. Every new discovery brings a miniature for your shelf and a seed. Play patterns with your companions to earn more seeds, grow flowers for credits and decorate your cabin.</p>
  <h3>Fly the ship</h3><p>Hold W or S to accelerate forward or reverse. Release to coast. Hold Shift with thrust to boost. Space brakes. Q/E roll and Z/X strafe. Pilot (R) controls damping, centring and a cinematic orbit around a nearby target. Steering cancels the orbit. Drag to point the nose, or use A/D and ↑/↓. C centres your target. The radar shows directions to Solar System bodies and your target. The centre is straight ahead, the rim is behind you.</p>

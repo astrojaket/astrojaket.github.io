@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "46eceb8b54ab56ef8ea0efb0eb08394780b334e7b36a8ffcc0aafb66a58b7d33",
+    "title": "New Game and Continue Game",
+    "note": "Start a separate expedition or continue your current one. Each game keeps its own discoveries, cabin, photos and quest progress in this browser.",
+    "tip": "Open Saved games to return to an earlier expedition. You can reach the game menu from the Flight guide.",
+    "alt": "Planet Explorer launcher with Desktop and Mobile modes, New Game and Continue Game.",
+    "date": "2026-12-31",
+    "build": "46eceb8b54ab",
+    "number": 420,
+    "mb": 17.0,
+    "image": "46eceb8b54ab.jpg"
+  },
+  {
     "sha256": "82933724cbbc6502a1e27759c4d2445cb810b2fc766dd757bbc2a3b36bf72364",
     "title": "Your first sofa",
     "note": "Survey a world and place your first sofa for free. Browse pictures in Recipes and Furniture. Open a panel to see what you need before you spend credits.",

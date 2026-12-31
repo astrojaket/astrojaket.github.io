@@ -64,6 +64,100 @@ permalink: /planet-explorer/
     .pe-copy {grid-area:2/1;margin:-1rem 0 0;padding-top:0}
     .pe-pic {grid-area:1/1;height:clamp(165px,55vw,290px);mask-image:linear-gradient(#000 58%,transparent)}
   }
+  /* Saved expeditions */
+  .pe-launcher {margin:.8rem 0 .85rem;padding:.75rem .85rem;color:#27283a;background:linear-gradient(135deg,#f4efff,#e7edf5);border:1px solid #d9d1e8;border-radius:17px;box-shadow:0 8px 22px #050b1b2b}
+  .pe-launch-heading {display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+  .pe-launch-heading strong {display:block;color:#29263b;font-size:.95rem;letter-spacing:.01em}
+  .pe-page .pe-launch-status {margin:.18rem 0 0;color:#625e73;font-size:.8rem;line-height:1.35}
+  .pe-page .pe-launch-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:.65rem 0 .45rem}
+  .pe-page .pe-launch-actions .pe-play,.pe-page .pe-new {box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:.48rem;width:100%;min-width:0;min-height:44px;padding:.58rem .6rem;border:1px solid #aaa2c1;border-radius:12px;font:inherit;font-size:.88rem;font-weight:800;line-height:1.15;text-align:center;text-decoration:none;cursor:pointer;transition:transform .15s ease}
+  .pe-page .pe-launch-actions .pe-play {color:#30294a;background:#cfc4f1;border-color:#b6a9df}
+  .pe-page .pe-launch-actions .pe-play:hover,.pe-page .pe-launch-actions .pe-play:focus-visible {color:#211b38;background:#e3dcfa}
+  .pe-page .pe-launch-actions .pe-play.is-disabled {color:#727080;background:#e4e2e9;border-color:#d1cfda;cursor:not-allowed;pointer-events:none}
+  .pe-page .pe-new {color:#363647;background:#f9fafc;border-color:#c6c7d1}
+  .pe-page .pe-new:hover:not(:disabled),.pe-page .pe-new:focus-visible {background:#fff;border-color:#958cb5}
+  .pe-page .pe-new:disabled {color:#777783;background:#e4e2e9;cursor:not-allowed}
+  .pe-launcher .pe-launch-actions .pe-play:focus-visible,.pe-launcher .pe-new:focus-visible,.pe-launch-links a:focus-visible,.pe-saved-games summary:focus-visible {outline:3px solid #7263ad;outline-offset:2px}
+  .pe-launch-links {display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+  .pe-launcher .pe-home {display:inline-flex;align-items:center;gap:.4rem;min-height:36px;padding:.35rem .6rem;color:#5b527a;background:transparent;box-shadow:inset 0 0 0 1px #a9a0c2;border-radius:10px;font-size:.82rem}
+  .pe-launcher .pe-home:hover,.pe-launcher .pe-home:focus-visible {color:#332b51;background:#fff}
+  .pe-saved-games {position:relative;color:#514d62;font-size:.8rem}
+  .pe-saved-games summary {display:flex;align-items:center;gap:.35rem;min-height:36px;padding:.35rem .55rem;list-style:none;border:1px solid #c5bfd4;border-radius:10px;background:#ffffff8c;font-weight:700;cursor:pointer}
+  .pe-saved-games summary::-webkit-details-marker {display:none}
+  .pe-saved-games summary::after {content:'⌄';font-size:1rem;line-height:1}
+  .pe-saved-games[open] summary::after {content:'⌃'}
+  .pe-save-count {display:inline-flex;align-items:center;justify-content:center;min-width:1.3rem;height:1.3rem;padding:0 .2rem;border-radius:1rem;color:#443a63;background:#ddd5f2;font-size:.72rem}
+  .pe-save-list {display:grid;gap:.35rem;max-height:10rem;overflow:auto;margin:.45rem 0 0;padding:.45rem;border:1px solid #d1ccdd;border-radius:11px;background:#faf9fd}
+  .pe-save-list p {margin:.1rem;color:#625e73;font-size:.8rem}
+  .pe-save-row {display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.3rem .35rem;border-bottom:1px solid #e3e0e9}
+  .pe-save-row:last-child {border-bottom:0}
+  .pe-save-label {min-width:0;color:#393748;font-size:.78rem;overflow-wrap:anywhere}
+  .pe-save-go {flex:none;min-height:34px;padding:.35rem .65rem;color:#3c345b;background:#e2dcf3;border:1px solid #c4b9e1;border-radius:9px;font:inherit;font-size:.76rem;font-weight:800;cursor:pointer}
+  .pe-save-go:hover,.pe-save-go:focus-visible {background:#d5cbed}
+  .pe-new-dialog {box-sizing:border-box;width:min(28rem,calc(100vw - 2rem));max-width:none;padding:1.2rem;color:#29283b;background:linear-gradient(145deg,#f6f2ff,#edf1f6);border:1px solid #bcb4d0;border-radius:18px;box-shadow:0 20px 70px #080b1d70}
+  .pe-new-dialog::backdrop {background:#07132bcc;backdrop-filter:blur(2px)}
+  .pe-new-dialog h2 {margin:0 0 .5rem;color:#29263b;font-size:1.25rem;letter-spacing:-.02em}
+  .pe-page .pe-new-dialog p {margin:0;color:#585568;line-height:1.5}
+  .pe-dialog-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+  .pe-dialog-actions button {min-height:44px;padding:.55rem .8rem;border:1px solid #b9b6c5;border-radius:11px;font:inherit;font-size:.86rem;font-weight:750;cursor:pointer}
+  .pe-dialog-actions button:focus-visible {outline:3px solid #7263ad;outline-offset:2px}
+  .pe-dialog-cancel {color:#413e4e;background:#fff}
+  .pe-dialog-confirm {color:#30294a;background:#cfc4f1;border-color:#b6a9df!important}
+  @media(max-width:525px) {
+    .pe-page .pe-launch-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+    .pe-page .pe-launch-actions .pe-play,.pe-page .pe-new {padding:.55rem .38rem;font-size:.82rem}
+    .pe-launch-links {gap:.35rem}
+  }
+  @media(max-width:380px) {
+    .pe-launcher {padding:.65rem}
+    .pe-page .pe-launch-actions {grid-template-columns:1fr}
+    .pe-dialog-actions {display:grid;grid-template-columns:1fr}
+    .pe-dialog-actions button {width:100%}
+  }
+  .pe-page .pe-launcher {padding:0;max-width:29rem;border:0;box-shadow:none;background:none;color:#f1effa}
+  .pe-page .pe-launch-status {color:#c9c7e3;font-size:.88rem}
+  .pe-page .pe-launch-actions a,.pe-page .pe-launch-actions button{transition:none}
+  .pe-page .pe-graphics[hidden],.pe-saved-games[hidden]{display:none}
+  .pe-page .pe-new-dialog {background:#18192e;color:#ddd8f6;border:1px solid #beb4eb63}
+  .pe-page .pe-new-dialog h2{color:#faf8ff;font-size:1.3rem;margin:0 0 .65rem}
+  .pe-page .pe-new-dialog p{color:#d4d1e4}
+  .pe-dialog-actions .pe-dialog-cancel{background:#272641;color:#e0ddf1;border-color:#686382}
+  @media(max-width:525px){
+    .pe-page .pe-copy > p:not(.pe-mode-note),.pe-page .pe-copy>.pe-label{display:none}
+    .pe-page .pe-copy {padding-inline:1rem}
+    .pe-page .pe-pic {height:clamp(132px,38vw,184px)}
+    .pe-page .pe-copy h1{font-size:1.65rem}
+  }
+  @media(orientation:landscape) and (max-height:500px) and (min-width:480px){
+    .pe-page{margin-top:8px}
+    .pe-page .pe-lead{grid-template-columns:55% 45%;gap:0}
+    .pe-page .pe-copy{grid-area:1/1;margin:0 -14% 0 0;padding:12px 14px}
+    .pe-page .pe-copy > p:not(.pe-mode-note),.pe-page .pe-copy>.pe-label{display:none}
+    .pe-page .pe-pic{grid-area:1/2;height:100%;mask-image:linear-gradient(90deg,transparent,#000 45%)}
+    .pe-page .pe-copy h1{font-size:1.5rem;margin:0 0 7px}
+    .pe-page .pe-mode-note{margin:.28rem 0;font-size:.78rem}
+    .pe-page .pe-copy .pe-launcher{margin:4px 0}
+    .pe-page .pe-copy .pe-launch-actions{margin:4px 0;gap:5px}
+    .pe-page .pe-copy .pe-launch-actions :is(.pe-play,.pe-new){padding:.4rem;font-size:.85rem;gap:.32rem}
+    .pe-page .pe-device span{min-height:44px}
+    .pe-page .pe-meta{margin-top:.7rem}
+  }
+  .pe-page .pe-launcher .pe-new,.pe-page .pe-launcher .pe-play.is-disabled {background:#25283f;color:#e2dff1;border-color:#575b77}
+  .pe-page .pe-launcher .pe-play.is-disabled {color:#b3b2c4;background:#171d31}
+  .pe-page .pe-launcher:not(.has-save) .pe-new:not(:disabled) {background:#d3c5fa;color:#221c38;border-color:#c2aefa}
+  .pe-page .pe-launcher .pe-new:hover:not(:disabled) {background:#e6defa;color:#201632}
+  .pe-page .pe-saved-games summary,.pe-page .pe-launcher .pe-home {min-height:44px;box-sizing:border-box;background:#10173199;color:#d7d3f1;box-shadow:none;border:1px solid #cacaff36}
+  .pe-page .pe-save-go{min-height:44px}
+  .pe-page .pe-launch-links{align-items:flex-start}
+  .pe-saved-games[open]{flex:1 0 100%;min-width:0}
+  .pe-saved-games[open] summary{width:max-content}
+  .pe-page .pe-launch-links :is(a,summary):hover{background:#37344d}
+  .pe-page .pe-save-list{background:#141932;border-color:#706486}
+  .pe-page .pe-save-label{color:#edeafa}
+  .pe-save-row{border-color:#ece5ff26}
+  .pe-device input:checked+span{background:#302c50;color:#e2dafa;box-shadow:inset 0 0 0 1px #cebdff80}
+  .pe-page .pe-lead .pe-label,.pe-page .pe-jump{color:#d2c4ff}
+  @media(max-width:525px){.pe-page .pe-launch-actions .pe-play,.pe-page .pe-launcher .pe-new{font-size:.88rem}}
 </style>
 <div class="pe-page">
   <header class="pe-lead">
@@ -80,10 +174,32 @@ permalink: /planet-explorer/
       <label class="pe-graphics" hidden>Cabin graphics
         <select><option value="auto">Automatic</option><option value="fast">Performance</option><option value="full">Full detail</option></select>
       </label>
-      <div class="pe-actions">
-      <a class="pe-play" href="/assets/planet-explorer/play.html?v={{ latest.build }}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1.5 15 8 3 14.5Z"/></svg>Play game</a>
-      <a class="pe-home" href="/assets/planet-explorer/play.html?v={{ latest.build }}#cabin"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9 10 2l8 7v8H2Zm6 8v-6h4v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Enter cabin</a>
+<div class="pe-launcher" data-pe-launcher="r282" aria-label="Game launcher">
+        <div class="pe-launch-heading">
+          <div>
+            <p class="pe-launch-status" role="status" aria-live="polite">Checking saved games…</p>
+          </div>
+        </div>
+        <div class="pe-actions pe-launch-actions">
+          <a class="pe-play is-disabled" href="/assets/planet-explorer/play.html?v={{ latest.build }}" aria-disabled="true" tabindex="-1"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1.5 15 8 3 14.5Z"/></svg>Continue Game</a>
+          <button class="pe-new" type="button">New Game</button>
+        </div>
+        <div class="pe-launch-links">
+          <a class="pe-home" href="/assets/planet-explorer/play.html?v={{ latest.build }}#cabin"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 9 10 2l8 7v8H2Zm6 8v-6h4v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Enter cabin</a>
+          <details class="pe-saved-games">
+            <summary>Saved games <span class="pe-save-count">0</span></summary>
+            <div class="pe-save-list" role="group" aria-label="Saved games"><p>No saved games found.</p></div>
+          </details>
+        </div>
       </div>
+      <dialog class="pe-new-dialog" aria-labelledby="pe-new-title-r282" aria-describedby="pe-new-description-r282">
+        <h2 id="pe-new-title-r282">Start a new game?</h2>
+        <p id="pe-new-description-r282">This starts a separate expedition. Your current save stays in this browser.</p>
+        <div class="pe-dialog-actions">
+          <button class="pe-dialog-cancel" type="button" data-pe-cancel>Cancel</button>
+          <button class="pe-dialog-confirm" type="button" data-pe-confirm>Start New Game</button>
+        </div>
+      </dialog>
       <span class="pe-meta">Updated {{ latest.date | date: "%-d %B %Y" }} · {{ latest.mb }}&nbsp;MB initial download · WebGL&nbsp;2</span>
       <a class="pe-jump" href="#log"><span>Build {{ latest.number }}</span>{{ latest.title | escape }}<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 2v13m-6-6 6 6 6-6"/></svg></a>
     </div>
@@ -123,7 +239,7 @@ permalink: /planet-explorer/
       function selectMode(mode) {
         graphics.hidden = mode === 'mobile'
         modes.forEach(input => input.checked = input.value === mode)
-        note.textContent = mode === 'mobile' ? 'Touch controls · Lighter graphics' : 'Keyboard and mouse'
+        note.textContent = mode === 'mobile' ? 'Touch controls · Landscape only' : 'Keyboard and mouse'
         links.forEach(link => {
           const url = new URL(link.href)
           url.searchParams.set('mode', mode)
@@ -184,6 +300,201 @@ permalink: /planet-explorer/
       })
       window.addEventListener('pageshow', refresh)
       window.addEventListener('storage', e => { if (!e.key || e.key === key) refresh() })
+      refresh()
+    })()
+  </script>
+<script>
+    (() => {
+      const root = document.querySelector('[data-pe-launcher="r282"]')
+      if (!root) return
+      const ORIGINAL = 'PlanetExplorer_Astra_Web_01'
+      const POINTER = 'PlanetExplorer_ActiveGame_01'
+      const SLOT_RE = /^PlanetExplorer_Astra_Web_01(?:_game_[0-9a-f]{16})?$/
+      const continueLink = root.querySelector('.pe-play')
+      const newButton = root.querySelector('.pe-new')
+      const status = root.querySelector('.pe-launch-status')
+      const count = root.querySelector('.pe-save-count')
+      const list = root.querySelector('.pe-save-list')
+      const dialog = document.querySelector('.pe-new-dialog')
+
+      function isSlotKey(key) {
+        return typeof key === 'string' && SLOT_RE.test(key)
+      }
+
+      function readSave(key) {
+        const raw = localStorage.getItem(key)
+        if (raw === null) return null
+        try {
+          const value = JSON.parse(raw)
+          if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+          const amount = value.credits
+          if ('version' in value && value.version !== 1) return null
+          if ('credits' in value && (!Number.isFinite(amount) || amount < 0)) return null
+          if ('finds' in value && !Array.isArray(value.finds)) return null
+          const credits = Number.isFinite(amount) ? String(Math.max(0, Math.floor(amount))) : '—'
+          const count = Array.isArray(value.finds) ? value.finds.length : 0
+          return { key, summary: count + (count === 1 ? ' discovery' : ' discoveries') + ' · ' + credits + ' CR' }
+        } catch {
+          return null
+        }
+      }
+
+      function scanStorage() {
+        const pointer = localStorage.getItem(POINTER)
+        const currentKey = isSlotKey(pointer) ? pointer : ORIGINAL
+        const keys = []
+        const saves = []
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const key = localStorage.key(i)
+          if (!isSlotKey(key)) continue
+          keys.push(key)
+          const save = readSave(key)
+          if (save) saves.push(save)
+        }
+        saves.sort((a, b) => {
+          if (a.key === ORIGINAL) return -1
+          if (b.key === ORIGINAL) return 1
+          return a.key.localeCompare(b.key)
+        })
+        return { currentKey, keys, saves, currentSave: saves.find(save => save.key === currentKey) || null }
+      }
+
+      function renderSavedGames(state) {
+        count.textContent = String(state.saves.length)
+        list.replaceChildren()
+        if (!state.saves.length) {
+          const empty = document.createElement('p')
+          empty.textContent = 'No saved games found.'
+          list.append(empty)
+          return
+        }
+        state.saves.forEach((save, index) => {
+          const row = document.createElement('div')
+          row.className = 'pe-save-row'
+          const label = document.createElement('span')
+          label.className = 'pe-save-label'
+          const isCurrent = save.key === state.currentKey
+          label.textContent = (isCurrent ? 'Current game' : save.key === ORIGINAL ? 'First game' : 'Game ' + (index + 1)) + ' · ' + save.summary
+          const button = document.createElement('button')
+          button.className = 'pe-save-go'
+          button.type = 'button'
+          button.dataset.slot = save.key
+          button.textContent = 'Continue'
+          button.setAttribute('aria-label', 'Continue ' + label.textContent)
+          row.append(label, button)
+          list.append(row)
+        })
+      }
+
+      function refresh() {
+        try {
+          const state = scanStorage()
+          const enabled = Boolean(state.currentSave)
+          continueLink.setAttribute('aria-disabled', String(!enabled))
+          continueLink.tabIndex = enabled ? 0 : -1
+          continueLink.classList.toggle('is-disabled', !enabled)
+          newButton.disabled = false
+          root.classList.toggle('has-save', enabled)
+          root.querySelector('.pe-saved-games').hidden = !state.saves.length
+          status.textContent = enabled
+            ? state.currentSave.summary
+            : state.saves.length
+              ? 'Choose a saved game below to continue.'
+              : state.keys.length ? 'Unreadable save. Start a separate game to keep the original.' : 'Progress is saved in this browser.'
+          renderSavedGames(state)
+        } catch {
+          continueLink.setAttribute('aria-disabled', 'true')
+          continueLink.tabIndex = -1
+          continueLink.classList.add('is-disabled')
+          root.querySelector('.pe-saved-games').hidden = true
+          newButton.disabled = true
+          status.textContent = 'Saved games are not available in this browser.'
+          count.textContent = '0'
+          list.replaceChildren()
+          const empty = document.createElement('p')
+          empty.textContent = 'Storage is blocked. Your game data has not changed.'
+          list.append(empty)
+        }
+      }
+
+      function makeSlotKey() {
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          const bytes = new Uint8Array(8)
+          window.crypto.getRandomValues(bytes)
+          const suffix = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+          const key = ORIGINAL + '_game_' + suffix
+          if (localStorage.getItem(key) === null) return key
+        }
+        throw new Error('Could not create a unique saved game key.')
+      }
+
+      function startNewGame() {
+        try {
+          const latest = scanStorage()
+          const key = latest.keys.length ? makeSlotKey() : ORIGINAL
+          localStorage.setItem(POINTER, key)
+          window.location.assign(continueLink.href)
+        } catch {
+          status.textContent = 'Could not start a new game. Your saved games are unchanged.'
+        }
+      }
+
+      continueLink.addEventListener('click', event => {
+        if (continueLink.getAttribute('aria-disabled') === 'true') {
+          event.preventDefault()
+          return
+        }
+        try {
+          const state = scanStorage()
+          if (!state.currentSave) {
+            event.preventDefault()
+            refresh()
+            return
+          }
+          if ((localStorage.getItem(POINTER) ?? ORIGINAL) !== state.currentKey) localStorage.setItem(POINTER, state.currentKey)
+        } catch {
+          event.preventDefault()
+          refresh()
+        }
+      })
+
+      newButton.addEventListener('click', () => {
+        try {
+          const latest = scanStorage()
+          if (latest.keys.includes(latest.currentKey)) dialog.showModal()
+          else startNewGame()
+        } catch {
+          refresh()
+        }
+      })
+
+      dialog.querySelector('[data-pe-cancel]').addEventListener('click', () => dialog.close('cancel'))
+      dialog.querySelector('[data-pe-confirm]').addEventListener('click', () => {
+        dialog.close('new-game')
+        startNewGame()
+      })
+
+      list.addEventListener('click', event => {
+        const button = event.target.closest('button[data-slot]')
+        if (!button) return
+        const key = button.dataset.slot
+        if (!isSlotKey(key)) return
+        try {
+          if (!readSave(key)) {
+            refresh()
+            return
+          }
+          localStorage.setItem(POINTER, key)
+          window.location.assign(continueLink.href)
+        } catch {
+          status.textContent = 'Could not open this saved game. Your game data is unchanged.'
+        }
+      })
+
+      window.addEventListener('pageshow', refresh)
+      window.addEventListener('storage', event => {
+        if (!event.key || event.key === POINTER || isSlotKey(event.key)) refresh()
+      })
       refresh()
     })()
   </script>
