@@ -560,9 +560,31 @@
     const style = document.createElement('style');
     style.textContent = `
       .px-mars{position:absolute;inset:0;overflow:hidden;color:#f7eee8;font:500 13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.01em;user-select:none;-webkit-user-select:none;pointer-events:none;outline:none;isolation:isolate}
+      #expedition .px-field-report .px-site-pin{grid-column:1/-1;display:flex;align-items:center;gap:8px;font:500 13px/1.25 var(--face,system-ui);font-variant-numeric:tabular-nums;color:#eee8ff}
+      #expedition .px-site-pin button{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;padding:6px 10px;border:1px solid #8874aa;border-radius:15px;background:#28213f;color:#f2edff;font:600 13px/1.2 var(--face,system-ui);cursor:pointer;touch-action:manipulation}
+      #expedition .px-site-pin button[hidden]{display:none}
+      #expedition .px-site-pin .px-pin-guidance{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center}
+      #expedition .px-site-pin [data-surface-pin-walk]{grid-area:1/1;min-height:44px;padding:4px 1px 20px;line-height:1.1;letter-spacing:0;background:#473368}
+      #expedition .px-site-pin [data-surface-pin-walk]:disabled{display:none}
+      #expedition .px-site-pin .px-pin-guidance [role=status]{grid-area:1/1;pointer-events:none;position:relative;color:#e6dcf9;font-size:12px;min-width:1px}
+      #expedition .px-site-pin [data-surface-pin-walk]:enabled + [role=status]{align-self:end;margin:19px 2px 4px}
+      @media(max-width:400px),(max-height:480px) and (min-width:530px) and (max-width:700px){
+        #expedition .px-site-pin [data-surface-pin-set][aria-label="Move pin"] span{display:none}
+      }
+      #expedition .px-site-pin button:focus-visible{outline:2px solid #f3eaff;outline-offset:-4px}
+      #expedition .px-site-pin button:active{background:#58447d}
+      #expedition .px-site-pin svg{width:18px;height:18px;fill:none;stroke:#dbc4ff;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+      #expedition .px-site-pin [role=status]{flex:1;min-width:0;min-height:1em;text-align:center}
+      @media(max-height:480px) and (min-width:530px){
+        #expedition .px-field-report #fieldMap .px-route-map{grid-template-areas:"key status status" "plot stats stats" "plot air gauge" "pin note note";row-gap:3px}
+        #expedition .px-field-report #fieldMap .px-route-map-plot{height:clamp(78px,24dvh,108px)}
+        #expedition .px-field-report #fieldMap .px-site-pin{grid-area:pin;gap:4px;font-size:12px}
+        #expedition .px-site-pin button{padding-inline:6px}
+      }
       .px-mars *{box-sizing:border-box}
       .px-mars.transit :is(.px-mars-look,.px-mars-reticle,.px-mars-direction,.px-mars-pad,.px-mars-scan,.px-mars-drill,.px-mars-board:disabled){display:none!important}
       .px-mars.walkingHome .px-mars-reticle{display:none}
+      #expedition .px-mars.walkingPin .px-mars-quest{display:none!important}
       #expedition .px-mars.transit:not(.orbitRetry) .px-mars-quest,
       #expedition .px-mars.transit:not(.orbitRetry) .px-mars-help{position:absolute;clip-path:inset(50%);pointer-events:none}
       #expedition .px-mars.transit:not(.orbitRetry) .px-mars-foot{justify-content:flex-end}
@@ -842,13 +864,18 @@
     addListener(reportRoute, 'click', function () {
       if (!ui.fieldDialog.open || disposed || leaving || phase !== 'surface') return;
       closeFieldReport();
+      // Switching from a pin to the ship never starts a launch at the ramp.
+      if (shipWalk?.pin) cancelShipWalk();
       // Resume a paused walk, or start one. Boarding always needs a separate action.
       if (!shipWalk && distanceToShip() > 2.9) useBoardButton();
     });
     addListener(ui.fieldDialog, 'cancel', event => event.stopPropagation());
     addListener(ui.fieldDialog, 'close', function () {
-      releaseAll(true);
-      if (!disposed && phase === 'surface') ui.reportButton.focus({ preventScroll: true });
+      // Opening the report already released the inputs. This event is queued
+      // and can arrive after the player has started a new movement.
+      if (!disposed && phase === 'surface' && !ui.fieldDialog.open &&
+          (document.activeElement === document.body || document.activeElement === root ||
+           ui.fieldDialog.contains(document.activeElement))) ui.reportButton.focus({ preventScroll: true });
     });
     const lookPad = $('.px-mars-look');
     addListener(lookPad, 'pointerdown', function (event) {
@@ -1005,7 +1032,8 @@
     }, true);
     addListener(window, 'blur', releaseAll);
     addListener(window, 'pagehide', releaseAll);
-    addListener(window, 'orientationchange', releaseAll);
+    // Rotation releases held controls without cancelling a planned return.
+    addListener(window, 'orientationchange', () => releaseAll(true));
     addListener(document, 'visibilitychange', function () { if (document.hidden) releaseAll(); });
 
     if(split){
@@ -5210,10 +5238,54 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const clastLayout = [
       [-0.56, 0.2, 0.49, 0.63, 0.49], [0.33, -0.24, 0.56, 0.72, 0.48], [0.82, 0.46, 0.36, 0.48, 0.39]
     ];
+    // A pin belongs to this landing site in the current save. Ignore invalid
+    // optional data without rejecting the player's inventory or mission.
+    function validPin(p) {
+      return p && Number.isFinite(p.x) && Number.isFinite(p.z) &&
+        Math.abs(p.x) <= 48 && Math.abs(p.z) <= 48;
+    }
+    const savedPin = field.waypoints?.[siteId];
+    let surfacePin = validPin(savedPin) ? { x: savedPin.x, z: savedPin.z } : null;
+    function drawSurfacePin(c, scale) {
+      let x = surfacePin.x * scale, y = surfacePin.z * scale;
+      const px = player.x * scale, py = player.z * scale;
+      c.save();
+      c.beginPath();
+      if (x * x + y * y > 104 * 104) {
+        // Intersect the ray from the player with the dial. A chevron at the
+        // edge shows direction only, so a distant pin cannot shrink the map.
+        const dx = x - px, dy = y - py, length = Math.hypot(dx, dy);
+        const ux = dx / length, uy = dy / length;
+        const dot = px * ux + py * uy;
+        const t = Math.sqrt(dot * dot + 104 * 104 - px * px - py * py) - dot;
+        c.translate(px + t * ux, py + t * uy);
+        c.rotate(Math.atan2(uy, ux));
+        c.moveTo(-6, -9); c.lineTo(6, 0); c.lineTo(-6, 9);
+      } else {
+        c.translate(x, y);
+        // Draw a halo at close range so the player, ship and seam stay legible.
+        if (Math.hypot(x - px, y - py) < 23 ||
+            Math.hypot(x - shipAt.x * scale, y - shipAt.z * scale) < 25 ||
+            Math.hypot(x - deposit.x * scale, y - deposit.z * scale) < 20) {
+          c.arc(0, 0, 20, 0, Math.PI * 2);
+        } else {
+          c.moveTo(0, 12);
+          c.bezierCurveTo(-3, 8, -10, 1, -10, -4);
+          c.arc(0, -4, 10, Math.PI, 2 * Math.PI);
+          c.bezierCurveTo(10, 1, 3, 8, 0, 12);
+          c.moveTo(2, -4); c.arc(0, -4, 2, 0, Math.PI * 2);
+        }
+      }
+      c.lineCap = c.lineJoin = 'round';
+      c.lineWidth = 7; c.strokeStyle = '#211836'; c.stroke();
+      c.lineWidth = 4; c.strokeStyle = '#dabaff'; c.stroke();
+      c.restore();
+    }
     function drawOutpostSurface(c,outpostPin,outpostArrow) {
       // Keep both endpoints in view even when the player walks beyond the seam.
       const pixelsPerMetre = 101 / Math.max(6, Math.hypot(deposit.x,deposit.z)+1, Math.hypot(player.x,player.z));
       const minedClasts = Math.max(0, Math.min(clastLayout.length, Math.floor(Number(mined) || 0)));
+      if (surfacePin) drawSurfacePin(c, pixelsPerMetre);
       outpostPin(c, shipAt.x * pixelsPerMetre, shipAt.z * pixelsPerMetre, 'ship');
       if(!scanned) outpostPin(c,deposit.x*pixelsPerMetre,deposit.z*pixelsPerMetre,"unknown");
       else for (let pass=0;pass<clastLayout.length;pass++) {
@@ -5366,6 +5438,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         },
         plan(name,go){
           if(phase!=='surface'||disposed||leaving)return
+          if(shipWalk?.pin)cancelShipWalk()
           if(distanceToShip()>2.9&&!shipWalk)useBoardButton()
           if(!shipWalk&&distanceToShip()>2.9){pendingFlight=null;return}
           pendingFlight={name,go}
@@ -9530,6 +9603,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     function startOxygenReturn() {
       if (oxygen > 10 || phase !== 'surface' || oxygenReturnStarted) return;
       oxygenReturnStarted = true;
+      if (shipWalk?.pin) cancelShipWalk();
       if (shipWalk) {
         showMessage('Oxygen reserve. Guided return is active.');
         return;
@@ -9573,7 +9647,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         return { state: 'board', points: [start], ship, metres: 0, seconds: 0, cost: 0, oxygen: currentOxygen };
       }
 
-      const walking = !!shipWalk;
+      // The report always forecasts a return to the lander from here.
+      const walking = !!shipWalk && !shipWalk.pin;
       const route = walking ? shipWalk.route : planShipReturn(start.x, start.z);
       const first = walking ? shipWalk.index : 0;
       if (!Array.isArray(route) || !Number.isInteger(first) || first < 0 || first >= route.length) return blocked();
@@ -9625,22 +9700,116 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       return { state: walking ? 'walking' : 'ready', points, ship, metres, seconds, cost, oxygen: currentOxygen };
     }
 
+    function pinBearing() {
+      if (!surfacePin) return '';
+      const dx = surfacePin.x - player.x, dz = surfacePin.z - player.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < .15) return 'Here';
+      const angle = Math.atan2(dx, -dz) - player.yaw;
+      const step = Math.round(angle * 4 / Math.PI);
+      const direction = ['ahead', 'ahead right', 'right', 'back right', 'behind',
+        'back left', 'left', 'ahead left'][((step % 8) + 8) % 8];
+      return distance.toFixed(1) + ' m ' + direction;
+    }
+    function addPinControls(plan) {
+      const map = ui.reportBody.querySelector('#fieldMap');
+      if (!map || !map.querySelector('.px-route-map') || typeof createMars.returnMap !== 'function') return;
+      const strip = document.createElement('div');
+      strip.className = 'px-site-pin';
+      strip.innerHTML = `
+        <button type="button" data-surface-pin-set>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="2.6"/></svg>
+          <span></span>
+        </button>
+        <div class="px-pin-guidance">
+          <button type="button" data-surface-pin-walk disabled aria-describedby="px-pin-bearing"></button>
+          <span role="status" id="px-pin-bearing" data-surface-pin-status></span>
+        </div>
+        <button type="button" data-surface-pin-clear aria-label="Clear pin" title="Clear pin">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+        </button>`;
+      map.querySelector('.px-route-map').append(strip);
+      const place = strip.querySelector('[data-surface-pin-set]');
+      const clear = strip.querySelector('[data-surface-pin-clear]');
+      const status = strip.querySelector('[data-surface-pin-status]');
+      const walk = strip.querySelector('[data-surface-pin-walk]');
+      function refresh() {
+        place.querySelector('span').textContent = surfacePin ? 'Move pin' : 'Pin here';
+        place.title = surfacePin ? 'Move pin to your position' : 'Mark your position';
+        place.setAttribute('aria-label', place.querySelector('span').textContent);
+        clear.hidden = !surfacePin;
+        const nearby = surfacePin && Math.hypot(surfacePin.x - player.x, surfacePin.z - player.z) <= .45;
+        walk.disabled = !surfacePin || (nearby && !shipWalk?.pin) || oxygen <= 25 || !!pendingFlight || !!(shipWalk && !shipWalk.pin);
+        walk.textContent = walk.disabled ? '' : shipWalk?.pin ? 'Resume walk' : 'Walk to pin';
+        status.textContent = surfacePin && !nearby && oxygen <= 25
+          ? 'Low O₂ for pin walk · ' + pinBearing() : pinBearing();
+      }
+      function change(point) {
+        if (disposed || leaving || phase !== 'surface' || !ui.fieldDialog.open || map.hidden) return;
+        const old = field.waypoints;
+        const waypoints = old && typeof old === 'object' && !Array.isArray(old) ? { ...old } : {};
+        if (point) waypoints[siteId] = point;
+        else delete waypoints[siteId];
+        // Submit the pose and pin together. Never edit the existing map in place.
+        if ((point && !validPin(point)) || !commit({ ...positionPatch(), waypoints })) {
+          status.textContent = 'Pin not saved. Try again.';
+          return;
+        }
+        if (shipWalk?.pin) cancelShipWalk();
+        surfacePin = point;
+        plan.pin = point;
+        // Update just the plot. Keep keyboard focus and the live status node.
+        const template = document.createElement('template');
+        template.innerHTML = createMars.returnMap(plan);
+        map.querySelector('.px-route-map-plot').replaceWith(template.content.querySelector('.px-route-map-plot'));
+        if (!point) place.focus({ preventScroll: true });
+        refresh();
+        if (!point) status.textContent = 'Pin cleared';
+      }
+      place.addEventListener('click', () => {
+        const { x, z } = positionPatch();
+        change({ x, z });
+      });
+      walk.addEventListener('click', () => {
+        if (disposed || leaving || phase !== 'surface' || !ui.fieldDialog.open || map.hidden ||
+            !surfacePin || pendingFlight || oxygen <= 25 || walk.disabled) return;
+        if (shipWalk) {
+          if (shipWalk.pin) closeFieldReport();
+          return;
+        }
+        const trip = planPinWalk(surfacePin);
+        if (!trip.route) {
+          walk.textContent = '';
+          status.textContent = trip.error;
+          walk.disabled = true;
+          place.focus({ preventScroll: true });
+          return;
+        }
+        closeFieldReport();
+        startGuidedWalk(trip.route, surfacePin);
+      });
+      clear.addEventListener('click', () => change(null));
+      refresh();
+    }
     function openFieldReport() {
       if (disposed || leaving || phase !== 'surface' || ui.fieldDialog.open) return;
       releaseAll(true, false);
       saveSurfacePose();
       suit?.interrupt();
+      const plan = reportReturnPlan();
+      plan.pin = surfacePin;
       let html = null;
       if (typeof options.report === 'function') {
         try {
-          html = options.report({ gravity, gravityKnown, distance: distanceToShip(), scanned: !!scanned, mined, clay, oxygen: oxygenPercent(), returnPlan: reportReturnPlan() });
+          html = options.report({ gravity, gravityKnown, distance: distanceToShip(), scanned: !!scanned, mined, clay, oxygen: oxygenPercent(), returnPlan: plan });
         } catch (error) {
           html = null;
         }
       }
       if (typeof html === 'string') ui.reportBody.innerHTML = html;
       else ui.reportBody.textContent = 'Field report is unavailable.';
-      reportRoute.querySelector('span').textContent = shipWalk ? 'Resume walk'
+      addPinControls(plan);
+      reportRoute.querySelector('span').textContent = shipWalk && !shipWalk.pin ? 'Resume walk'
         : distanceToShip() <= 2.9 ? 'Back to ship controls' : 'Walk to ship';
       setReportView(false);
       ui.fieldDialog.showModal();
@@ -9862,6 +10031,35 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         showMessage('Path blocked. Walk around the obstacle and try again.');
         return;
       }
+      startGuidedWalk(route);
+    }
+
+    // Plan only on request. Check the way home from the actual endpoint,
+    // including turn time, before spending any oxygen on the outbound leg.
+    function planPinWalk(pin) {
+      const route = planShipReturn(player.x, player.z, pin);
+      if (!route?.length) return {error: 'Pin blocked'};
+      const end = route[route.length - 1];
+      const home = Math.hypot(end.x - shipAt.x, end.z - shipAt.z) <= 2.9
+        ? [] : planShipReturn(end.x, end.z);
+      if (!home) return {error: 'No way back'};
+      let seconds = 0, yaw = player.yaw, previous = player;
+      for (const leg of [route, home]) {
+        for (const point of leg) {
+          const dx = point.x - previous.x, dz = point.z - previous.z;
+          const heading = Math.atan2(dx, -dz);
+          seconds += Math.abs(wrapAngle(heading - yaw)) / 1.8 + Math.hypot(dx, dz) / surfacePace;
+          // Allow time for the boots to start moving after each turn.
+          seconds += .25;
+          yaw = heading;
+          previous = point;
+        }
+      }
+      if (oxygen - seconds * .4 <= 25) return {error: 'Low O₂ for trip'};
+      return {route};
+    }
+
+    function startGuidedWalk(route, pin = null) {
       releaseAll();
       messageTime = 0;
       ui.message.classList.remove('is-visible');
@@ -9872,14 +10070,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         previous = point;
       }
       lastWalkStart = phaseTime;
-      shipWalk = {route, index: 0, total, progress: 0, stalled: 0};
+      shipWalk = {route, pin, index: 0, total, progress: 0, stalled: 0};
       updateHud(0);
     }
 
     // Plan a one-shot walk to a clear point within boarding range of the lander.
-    function planShipReturn(startX, startZ) {
+    function planShipReturn(startX, startZ, pin = null) {
       if (!Number.isFinite(startX) || !Number.isFinite(startZ) ||
           Math.abs(startX) > 48 || Math.abs(startZ) > 48) return null;
+      const pinWalk = pin !== null && pin !== undefined;
+      if (pinWalk && (!Number.isFinite(pin.x) || !Number.isFinite(pin.z) ||
+          Math.abs(pin.x) > 48 || Math.abs(pin.z) > 48)) return null;
 
       const clearance = 0.06;
       const boardRadius = 2.82;
@@ -9895,11 +10096,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
 
       const corridorPad = 5.5;
+      const targetX = pinWalk ? pin.x : shipAt.x;
+      const targetZ = pinWalk ? pin.z : shipAt.z;
       const box = {
-        minX: Math.max(-48, Math.min(startX, shipAt.x) - corridorPad),
-        maxX: Math.min(48, Math.max(startX, shipAt.x) + corridorPad),
-        minZ: Math.max(-48, Math.min(startZ, shipAt.z) - corridorPad),
-        maxZ: Math.min(48, Math.max(startZ, shipAt.z) + corridorPad)
+        minX: Math.max(-48, Math.min(startX, targetX) - corridorPad),
+        maxX: Math.min(48, Math.max(startX, targetX) + corridorPad),
+        minZ: Math.max(-48, Math.min(startZ, targetZ) - corridorPad),
+        maxZ: Math.min(48, Math.max(startZ, targetZ) + corridorPad)
       };
       // Disks outside this expanded box cannot touch any planner segment.
       const localDisks = disks.filter(d =>
@@ -9971,23 +10174,31 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         return enter > leave || leave < 0 || enter > 1;
       }
 
-      if (Math.hypot(startX - shipAt.x, startZ - shipAt.z) <= 2.9 &&
+      if (!pinWalk && Math.hypot(startX - shipAt.x, startZ - shipAt.z) <= 2.9 &&
           pointClear(startX, startZ)) return [];
 
       // First test the common case. A clear direct segment needs no graph or
       // search allocation. The nearest clear point is stable across calls.
       let directGoal = null;
       const goals = [];
-      const goalCount = 96;
-      for (let i = 0; i < goalCount; i++) {
-        const angle = i * Math.PI * 2 / goalCount;
-        const x = shipAt.x + boardRadius * Math.cos(angle);
-        const z = shipAt.z + boardRadius * Math.sin(angle);
-        if (!pointClear(x, z)) continue;
-        const goal = { x, z, directDistance: Math.hypot(x - startX, z - startZ) };
-        goals.push(goal);
-        if (segmentClear(startX, startZ, x, z, true) &&
-            (!directGoal || goal.directDistance < directGoal.directDistance)) directGoal = goal;
+      // Walk to the mark itself whenever it has full foot clearance.
+      // A player can also place a pin against the edge of a rock. Only
+      // then look for the nearest safe ring, never beyond 39 cm.
+      const radii = pinWalk ? [0, .12, .24, .33, .39] : [boardRadius];
+      for (const radius of radii) {
+        const goalCount = pinWalk ? (radius ? 32 : 1) : 96;
+        for (let i = 0; i < goalCount; i++) {
+          const angle = i * Math.PI * 2 / goalCount;
+          const x = targetX + radius * Math.cos(angle);
+          const z = targetZ + radius * Math.sin(angle);
+          if (!pointClear(x, z)) continue;
+          const goal = { x, z, directDistance: Math.hypot(x - startX, z - startZ) };
+          if (pinWalk && goal.directDistance < .025) continue;
+          goals.push(goal);
+          if (segmentClear(startX, startZ, x, z, true) &&
+              (!directGoal || goal.directDistance < directGoal.directDistance)) directGoal = goal;
+        }
+        if (goals.length) break;
       }
       if (!goals.length) return null;
       if (directGoal) return [{ x: directGoal.x, z: directGoal.z }];
@@ -10028,6 +10239,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const heapIds = [], heapCosts = [];
       function heuristic(id) {
         const node = nodes[id];
+        if (pinWalk) return Math.max(0, Math.hypot(node.x - pin.x, node.z - pin.z) - 0.4);
         return Math.max(0, Math.hypot(node.x - shipAt.x, node.z - shipAt.z) - boardRadius);
       }
       function heapPush(id, cost) {
@@ -10108,7 +10320,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         if (!segmentClear(anchors[from].x, anchors[from].z, anchors[to].x, anchors[to].z, from === 0)) return null;
         const point = anchors[to];
         const last = result[result.length - 1];
-        if (!last || Math.hypot(point.x - last.x, point.z - last.z) > 0.08) {
+        if (pinWalk || !last || Math.hypot(point.x - last.x, point.z - last.z) > 0.08) {
           result.push({ x: point.x, z: point.z });
         }
         from = to;
@@ -10204,7 +10416,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         if(beforeX>=1.58)player.x=1.58;
         else if(Math.abs(beforeZ-shipAt.z)>=1.5)player.z=shipAt.z+side*1.5;
       }
-      if (shipWalk && distanceToShip() <= 2.899) {
+      if (shipWalk && !shipWalk.pin && distanceToShip() <= 2.899) {
         cancelShipWalk();
         checkpoint(0, true);
       }
@@ -10236,6 +10448,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         }
       }
       if (moving || Math.abs(player.yaw - beforeYaw) > 0.001) drainOxygen(0.4 * dt);
+      if (shipWalk?.pin) {
+        // Stop at the clear endpoint, even when the pin is beside a rock.
+        const end = shipWalk.route[shipWalk.route.length - 1];
+        if (oxygen <= 25 || Math.hypot(player.x - end.x, player.z - end.z) <= .025) {
+          cancelShipWalk();
+          lastWalkStart = phaseTime;
+          if (oxygen > 25) showMessage('Pin reached.');
+          checkpoint(0, true);
+        }
+      }
     }
 
     const sparkOffset = new T.Vector3();
@@ -12378,7 +12600,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       else if (phase === 'egress') code = 3;
       else if (phase === 'ascent' && phaseTime < rampWalk.duration) code = 4;
       else if (phase === 'ascent') code = 5;
-      else if (shipWalk) code = 33;
+      else if (shipWalk) code = shipWalk.pin ? 36 : 33;
       else if (oxygen <= 10) code = shipD <= 2.9 ? 32 : 35;
       else if (pendingFlight && shipD <= 2.9) code = 32;
       else if (scanActive) code = 22;
@@ -12415,6 +12637,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       else if (code === 24) { icon = '⛏'; title = 'HOLD TO DRILL'; detail = 'Keep the marker in sight.'; }
       else if (code === 35) { icon = '↗'; title = 'RETURN TO THE SHIP'; detail = 'Oxygen reserve. Select Walk to ship.'; }
       else if (code === 34) { icon = '⇧'; title = 'BOARD AND LIFT OFF'; detail = `This ${resource} seam is empty.`; }
+      else if (code === 36) { icon = '⌖'; title = 'WALKING TO PIN'; detail = 'Move or look to stop.'; }
       else if (code === 33) { icon = '↗'; title = 'WALKING TO SHIP'; detail = 'You will stop before boarding.'; }
       else if (code === 32) { icon = '⇧'; title = 'BOARD AND LIFT OFF'; detail = pendingFlight ? 'Course set for ' + pendingFlight.name + '.' : clay ? `Take the ${resource} to your cabin.` : 'Return to orbit when ready.'; }
       else {
@@ -12450,7 +12673,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // deposit when the suit is already using its protected reserve.
       const manualReturn = oxygen <= 10 && !shipWalk && shipD > 2.9;
       const returning = phase === 'surface' && (oxygen <= 10 || !!shipWalk || (shipD <= 2.9 && (pendingFlight || isCinder || clay > 0 || mined >= deposit.total)));
-      if (phase === 'surface') setHudText(ui.range, returning ? 'SHIP ' + shipD.toFixed(1) + ' m' : 'RANGE ' + target.distance.toFixed(1) + ' m');
+      const pin = shipWalk?.pin;
+      if (pin) setHudText(ui.range, Math.hypot(pin.x - player.x, pin.z - player.z).toFixed(1) + ' m');
+      else if (phase === 'surface') setHudText(ui.range, returning ? 'SHIP ' + shipD.toFixed(1) + ' m' : 'RANGE ' + target.distance.toFixed(1) + ' m');
       const inReach = scanned ? inRange : target.distance <= 15;
       const aligned = scanned ? inAim : target.angle <= scanLimit;
       const available = mined < deposit.total && clay < 3;
@@ -12471,8 +12696,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const shipAngle = Math.atan2(shipAt.x - player.x, -(shipAt.z - player.z));
       ui.directionArrow.style.transform = 'rotate(' + (shipAngle - player.yaw) + 'rad)';
       root.classList.toggle('walkingHome', returning);
+      root.classList.toggle('walkingPin', !!pin);
       root.classList.toggle('cutting', !remote && drillActive && !returning && oxygen > 25);
-      setHudText(ui.readoutLabel, returning ? 'RETURN ROUTE' : phase === 'surface' ? 'SURVEY TARGET' : 'FLIGHT');
+      setHudText(ui.readoutLabel, pin ? 'GUIDED WALK' : returning ? 'RETURN ROUTE' : phase === 'surface' ? 'SURVEY TARGET' : 'FLIGHT');
       setHudText(ui.directionRange, shipD.toFixed(1) + ' m');
       root.classList.toggle('transit',phase!=='surface');
       root.classList.toggle('orbitRetry',orbitRetry);
@@ -12524,7 +12750,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       } else {
         setHudText(ui.phase, `${worldLabel} · SURFACE`);
         if (returning) {
-          setHudText(ui.targetName, 'LANDER');
+          setHudText(ui.targetName, pin ? 'WALK TO PIN' : 'LANDER');
           setHudText(ui.aim, manualReturn ? 'RETURN' : shipWalk ? (drillDeployWeight > 0 ? 'STOWING' : 'GUIDED') : 'READY');
           setHudText(ui.targetCopy, manualReturn ? 'Follow the ship arrow or select Walk to ship.'
             : oxygen <= 10 ? (shipWalk ? 'Oxygen reserve. Returning to the ship.' : 'Oxygen reserve. Board when ready.')
@@ -13001,8 +13227,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
     }
 
-    function resetInput() {
-      releaseAll(false, false);
+    function resetInput(keepRoute = false) {
+      releaseAll(keepRoute, false);
       saveSurfacePose();
       suit?.interrupt();
     }

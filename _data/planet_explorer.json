@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "2b73e423bd8f1cdf0a05f02cc654afff56dd769368517bb222377cdf3bf31bf0",
+    "title": "Bring Mars home",
+    "note": "Clay from Cinder Vale makes a charcoal planter with a copper rim. Ember Ridge clay gives you terracotta. Open Build to see where the clay came from. On foot, you can now walk back to a saved pin.",
+    "tip": "Open Field report, then Route. Select Pin here. Later, select Walk to pin to return. Move or look around to stop.",
+    "alt": "A charcoal planter with a copper rim and orange flowers in the Command cabin. The editor shows a cost of one clay.",
+    "date": "2026-12-31",
+    "build": "2b73e423bd8f",
+    "number": 418,
+    "mb": 16.6,
+    "image": "2b73e423bd8f.jpg"
+  },
+  {
     "sha256": "f1aeba8b111554e8d3d8d5e6bc608b2b1cbc3d7492cfd62487e05d88225cb0a9",
     "title": "Explore on foot",
     "note": "Walk at your own pace. Hide mission prompts and use Locate to find a deposit. Your ship marker and oxygen gauge stay visible. The cabin loads in stages and opens faster on return.",

@@ -430,6 +430,7 @@ body:has(#overlay:not([hidden])) #clock,body:has(#home:not([hidden])) #clock{dis
 #expedition .relayTask [data-field-tracking-status]{font-size:13px;color:#e6ddff}
 body.freeExploration :is(#missionRibbon,#cabinTrack,#clayRecipe,#launchCraft.boardingQuest){display:none!important}
 #overlay .relayCargo .cargoCorePreview{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;justify-content:stretch;gap:3px 8px;width:100%;min-height:48px;padding:8px 10px;text-align:left}
+.relayCargo [data-clay-origin]{display:block;font-size:12px;line-height:1.3;color:#dfd5ff}
 .relayCargo .cargoCorePreview>.cargoName{grid-column:1;grid-row:1;min-width:0}
 .relayCargo .cargoCorePreview>.cargoCount{grid-column:2;grid-row:1;justify-self:end}
 .relayCargo .cargoCorePreview>.cargoCoreCost{grid-column:1;grid-row:2;color:var(--fade);font-size:11px;line-height:1.2}
@@ -5134,6 +5135,9 @@ body:has(#moveStick) #utility button{width:40px;height:44px}
 <style>
 #overlay :is(#furnitureRecipes,#cabinBuild) .patternList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(188px,100%),1fr));gap:8px;margin:12px 0 8px}
 #overlay .patternList button[data-pattern],#overlay .patternList button[data-move-piece]{display:flex;align-items:flex-start;justify-content:center;flex-direction:column;gap:3px;min-height:63px;height:auto;white-space:normal;text-align:left;padding:10px 15px;border-radius:16px}
+#overlay #cabinBuild .buildSample{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:4px}
+#overlay #cabinBuild .buildSample button{min-width:0;overflow-wrap:anywhere}
+#overlay #cabinBuild [data-study-piece]{padding:0}
 #overlay .patternList button small{color:#d7cced}
 #overlay .patternList button.known small{color:#aaf2d4}
 #overlay :is(#furnitureRecipes,#cabinBuild,#cabinKitMenu) button{min-height:44px}
@@ -74767,7 +74771,7 @@ function WebGLLights( extensions ) {
 
 	}
 
-	function setupView( lights, camera ) {
+	function setupView( lights, camera, cabin ) {
 
 		let directionalLength = 0;
 		let pointLength = 0;
@@ -74831,8 +74835,19 @@ function WebGLLights( extensions ) {
 
 				const uniforms = state.point[ pointLength ];
 
-				uniforms.position.setFromMatrixPosition( light.matrixWorld );
-				uniforms.position.applyMatrix4( viewMatrix );
+				// The Full cabin skips dark lamps before reading their positions.
+				// Keep those slots constant across camera changes. A lit lamp or
+				// a view with point shadows always uses the live transform.
+				if ( cabin && state.pointShadow.length === 0 && light.intensity === 0 ) {
+
+					uniforms.position.set( 0, 0, 0 );
+
+				} else {
+
+					uniforms.position.setFromMatrixPosition( light.matrixWorld );
+					uniforms.position.applyMatrix4( viewMatrix );
+
+				}
 
 				pointLength ++;
 
@@ -74893,9 +74908,9 @@ function WebGLRenderState( extensions ) {
 
 	}
 
-	function setupLightsView( camera ) {
+	function setupLightsView( camera, cabin ) {
 
-		lights.setupView( lightsArray, camera );
+		lights.setupView( lightsArray, camera, cabin );
 
 	}
 
@@ -75299,7 +75314,94 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 	}
 
+	function renderCaster( object, camera, shadowCamera, light, type ) {
+
+		const plate = shadowCamera.cabinPlate;
+		const settled = plate && ! Array.isArray( object.material ) && object.material.visible &&
+			! object.material.alphaToCoverage && type === PCFSoftShadowMap &&
+			plate( object, object.material.shadowSide !== null ? object.material.shadowSide : shadowSide[ object.material.side ], objects );
+
+		// Still visit moving children when the plate supplies this depth.
+		if ( ! settled ) {
+			object.modelViewMatrix.multiplyMatrices( shadowCamera.matrixWorldInverse, object.matrixWorld );
+
+			const geometry = objects.update( object );
+			const material = object.material;
+
+			if ( Array.isArray( material ) ) {
+
+				const groups = geometry.groups;
+
+				for ( let k = 0, kl = groups.length; k < kl; k ++ ) {
+
+					const group = groups[ k ];
+					const groupMaterial = material[ group.materialIndex ];
+
+					if ( groupMaterial && groupMaterial.visible ) {
+
+						const depthMaterial = getDepthMaterial( object, groupMaterial, light, type );
+
+						object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, group );
+
+						renderer.renderBufferDirect( shadowCamera, null, geometry, depthMaterial, object, group );
+
+						object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, group );
+
+					}
+
+				}
+
+			} else if ( material.visible ) {
+
+				const depthMaterial = getDepthMaterial( object, material, light, type );
+
+				object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, null );
+
+				renderer.renderBufferDirect( shadowCamera, null, geometry, depthMaterial, object, null );
+
+				object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, null );
+
+			}
+		}
+	}
+
+	const casterSphere = new Sphere();
+
 	function renderObject( object, camera, shadowCamera, light, type ) {
+
+		const casters = camera.cabinCasters;
+		if ( casters && casters.valid && object === casters.root && type === PCFSoftShadowMap &&
+			( ( light === casters.light && shadowCamera.cabinPlate ) || light === casters.lamp ) ) {
+
+			const items = casters.items, bounds = casters.bounds;
+			for ( let i = 0; i < casters.count; i ++ ) {
+
+				const part = items[ i ];
+				if ( part.frustumCulled ) {
+
+					// Instanced and skinned objects may have their own bounds.
+					// Use the actual sun frustum, including its window stop.
+					if ( part.boundingSphere !== undefined ) {
+
+						if ( ! _frustum.intersectsObject( part ) ) continue;
+
+					} else {
+
+						const j = i * 4;
+						casterSphere.center.set( bounds[ j ], bounds[ j + 1 ], bounds[ j + 2 ] );
+						casterSphere.radius = bounds[ j + 3 ];
+						if ( ! _frustum.intersectsSphere( casterSphere ) ) continue;
+
+					}
+
+				}
+				renderCaster( part, camera, shadowCamera, light, type );
+
+			}
+			return;
+
+		}
+
 
 		if ( object.visible === false ) return;
 
@@ -75309,53 +75411,7 @@ function WebGLShadowMap( renderer, objects, capabilities ) {
 
 			if ( ( object.castShadow || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || _frustum.intersectsObject( object ) ) ) {
 
-				const plate = shadowCamera.cabinPlate;
-				const settled = plate && ! Array.isArray( object.material ) && object.material.visible &&
-					! object.material.alphaToCoverage && type === PCFSoftShadowMap &&
-					plate( object, object.material.shadowSide !== null ? object.material.shadowSide : shadowSide[ object.material.side ], objects );
-
-				// Still visit moving children when the plate supplies this depth.
-				if ( ! settled ) {
-					object.modelViewMatrix.multiplyMatrices( shadowCamera.matrixWorldInverse, object.matrixWorld );
-
-					const geometry = objects.update( object );
-					const material = object.material;
-
-					if ( Array.isArray( material ) ) {
-
-						const groups = geometry.groups;
-
-						for ( let k = 0, kl = groups.length; k < kl; k ++ ) {
-
-							const group = groups[ k ];
-							const groupMaterial = material[ group.materialIndex ];
-
-							if ( groupMaterial && groupMaterial.visible ) {
-
-								const depthMaterial = getDepthMaterial( object, groupMaterial, light, type );
-
-								object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, group );
-
-								renderer.renderBufferDirect( shadowCamera, null, geometry, depthMaterial, object, group );
-
-								object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, group );
-
-							}
-
-						}
-
-					} else if ( material.visible ) {
-
-						const depthMaterial = getDepthMaterial( object, material, light, type );
-
-						object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, null );
-
-						renderer.renderBufferDirect( shadowCamera, null, geometry, depthMaterial, object, null );
-
-						object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, null );
-
-					}
-				}
+				renderCaster( object, camera, shadowCamera, light, type );
 
 			}
 
@@ -83365,7 +83421,7 @@ class WebGLRenderer {
 		// The cabin checks thousands of short-lived world bounds per view.
 		// Keep the transformed centre in local numbers for both the ray and the
 		// six planes. Retain the same order of operations at grazing angles.
-		function cabinSphereInView( object, probe, depth ) {
+		function cabinSphereInView( object, probe, depth, casters ) {
 
 			const geometry = object.geometry;
 			if ( geometry.boundingSphere === null ) geometry.computeBoundingSphere();
@@ -83378,6 +83434,14 @@ class WebGLRenderer {
 			const vz = e[ 2 ] * x + e[ 6 ] * y + e[ 10 ] * z + e[ 14 ];
 			const inv = 1 / w, cx = vx * inv, cy = vy * inv, cz = vz * inv;
 			const radius = sphere.radius * matrix.getMaxScaleOnAxis();
+
+			if ( casters ) {
+
+				const offset = ( casters.count - 1 ) * 4, bounds = casters.bounds;
+				bounds[ offset ] = cx; bounds[ offset + 1 ] = cy;
+				bounds[ offset + 2 ] = cz; bounds[ offset + 3 ] = radius;
+
+			}
 
 			// Near-plane and doorway exclusions must not hide a control from picking.
 			if ( probe && radius >= 0 ) {
@@ -83455,6 +83519,7 @@ class WebGLRenderer {
 
 				} else if ( object.isLOD ) {
 
+					if ( camera.cabinCasters && object.update !== LOD.prototype.update ) camera.cabinCasters.valid = false;
 					if ( object.autoUpdate === true ) object.update( camera );
 
 				} else if ( object.isLight ) {
@@ -83491,12 +83556,30 @@ class WebGLRenderer {
 
 				} else if ( object.isMesh || object.isLine || object.isPoints ) {
 
+					const casters = object.castShadow && camera.cabinCasters;
+					if ( casters && casters.valid ) {
+
+						// A custom shadow hook can move or hide later objects.
+						if ( casters.count >= casters.items.length ||
+							object.onBeforeShadow !== Object3D.prototype.onBeforeShadow ||
+							object.onAfterShadow !== Object3D.prototype.onAfterShadow ) {
+
+							casters.valid = false;
+
+						} else {
+
+							casters.items[ casters.count ++ ] = object;
+
+						}
+
+					}
+
 					// Planet Explorer: apply the camera's optional doorway test before
 					// uploading and sorting geometry. Children and shadow passes remain independent.
 					const cabinDepth = ( camera.cabinOpaquePass || camera.cabinMirrorPass ) &&
 						object.frustumCulled && object.boundingSphere === undefined && sortObjects;
 					if ( ( ! object.frustumCulled || ( cabinDepth || camera.fittingPass && object.boundingSphere === undefined ?
-						cabinSphereInView( object, probe, cabinDepth ) : _frustum.intersectsObject( object, probe ) ) ) &&
+						cabinSphereInView( object, probe, cabinDepth, casters && casters.valid && casters ) : _frustum.intersectsObject( object, probe ) ) ) &&
 						( ! camera.screenedByDoor || ! camera.screenedByDoor( object ) ) &&
       ( ! camera.fittingPass || ! camera.fittingPass.collect( object, groupOrder ) ) ) {
 
@@ -83575,7 +83658,7 @@ class WebGLRenderer {
 			const transmissiveObjects = currentRenderList.transmissive;
 			const transparentObjects = currentRenderList.transparent;
 
-			currentRenderState.setupLightsView( camera );
+			currentRenderState.setupLightsView( camera, scene.onProjectedLights );
 
 			if ( _clippingEnabled === true ) clipping.setGlobalState( _this.clippingPlanes, camera );
 
@@ -83671,7 +83754,7 @@ class WebGLRenderer {
 			const currentCameraViewport = camera.viewport;
 			if ( camera.viewport !== undefined ) camera.viewport = undefined;
 
-			currentRenderState.setupLightsView( camera );
+			currentRenderState.setupLightsView( camera, scene.onProjectedLights );
 
 			if ( _clippingEnabled === true ) clipping.setGlobalState( _this.clippingPlanes, camera );
 
@@ -85756,8 +85839,8 @@ boot.payload={branchTips,vectors,hyg,coast,motion,dataset,hygData,gaiaData,artDa
 })();
 document.getElementById('launch').stage('Preparing flight controls',83)
 </script>
-<script src="mars.js?v=35a5a7a92ce2"></script>
-<script src="expedition.js?v=f9c4c1d162fa"></script>
+<script src="mars.js?v=519d26b450ea"></script>
+<script src="expedition.js?v=0916e86bff57"></script>
 <script>
 (()=>{
 'use strict';
@@ -88718,12 +88801,12 @@ function discoveryShelf(back=missions,query='',all=false){
   record(o)
  }
 }
-function standBookAction(o,back){
+function standBookAction(o,back,current=null){
  if(!o||!found(o))return ''
  const saved=hasScienceBook(o)
  const open=()=>{
   if(panel!=='life'||mode!=='cabin'||!overlay.querySelector('[data-stand-study="'+o.id+'"]'))return
-  addScienceBook(o,back)
+  if(!current||current())addScienceBook(o,back)
  }
  return tap(icon('journal')+(saved?'Read book':'Save to shelf'),open,'primary',
   'data-science-'+(saved?'read':'add')+' data-id="'+o.id+'"')
@@ -130156,22 +130239,56 @@ function coreStandStudy(root,pieceId,originId){
  if(!piece)return
  const facts=sampleFactsData(piece,false),origin=facts?.origin
  if(!facts||!origin)return planner(structuredClone(piece),true)
+ showSampleStudy(facts,esc(coreName(piece.origin))+' core',()=>coreStandStudy(root,piece.id,piece.origin),'Edit display',()=>{
+  if(activeCoreStand(root,piece.id,piece.origin)===piece)planner(structuredClone(piece),true)
+ })
+}
+const fieldMaterials=new Map([
+ ['mars',{resource:'clay',label:'Mars clay',edit:'Edit planter'}],
+ ['europa',{resource:'ice',label:'Europa ice',edit:'Edit light'}],
+ ['coal',{resource:'carbon',label:'Bennu carbon',edit:'Edit stool'}]
+])
+function materialWorld(piece){
+ if(!piece||!fieldMaterials.has(piece.kind)||piece.sampleBody!==designs[piece.kind][2])return null
+ const origin=byId.get(piece.sampleBody)
+ return origin&&found(origin)?origin:null
+}
+function fieldFurnitureStudy(piece,root,back=null){
+ const origin=materialWorld(piece),source=fieldMaterials.get(piece.kind)
+ function current(){
+  if(!life.furniture.includes(piece)||materialWorld(piece)!==origin)return false
+  if(!root)return !!back
+  const use=root.userData.use
+  return piece.room>=0&&root.visible&&root.parent===deck&&root.userData.piece===piece.id&&
+   fittings.get(piece.id+'-'+piece.kind)===root&&use?.root===root&&uses.includes(use)
+ }
+ if(!origin||!current())return
+ // Older planters have no site record. Do not infer one from the last landing.
+ const sites=window.MarsSites.forBody(origin.id).filter(site=>site.resource===source.resource)
+ const left=sites.reduce((sum,site)=>sum+Math.max(0,site.deposit.total-window.MarsSites.read(field,site.id).mined),0)
+ const sampleSite=piece.kind==='mars'&&sites.find(s=>s.id===piece.sampleSite&&window.MarsSites.read(field,s.id).mined>0)
+ const facts='<div class="sampleResearchFacts"><span>Material</span><b>'+source.label+'</b>'+
+  (sampleSite?'<span>Site · simulated</span><b data-sample-site="'+sampleSite.id+'">'+esc(sampleSite.name)+'</b>':'')+
+  '<span>Remaining · simulated</span><b class="sampleSimulation">'+left+' across '+sites.length+(sites.length===1?' site':' sites')+'</b>'+
+  '<span>Survey depth</span><b>'+surveyDepth(origin)+'/3</b></div>'
+ const info={origin,radius:num(origin.r,origin.r<1?4:2),facts}
+ showSampleStudy(info,esc(designs[piece.kind][0]),()=>fieldFurnitureStudy(piece,root,back),source.edit,()=>{
+  if(current())planner(structuredClone(piece),true)
+ },back,current)
+}
+function showSampleStudy(facts,title,reopen,editLabel,editAction,back=null,current=null){
+ const {origin}=facts
  const [topic,...more]=scienceTopics(origin)
  const notes=scienceSections(origin,[topic])+(more.length?
   '<details><summary>More sources</summary>'+scienceSections(origin,more)+'</details>':'')
- const title=esc(coreName(piece.origin))+' core'
- const book=standBookAction(origin,()=>coreStandStudy(root,piece.id,piece.origin))
- const edit=tap('Edit display',()=>{
-  const current=activeCoreStand(root,piece.id,piece.origin)
-  if(current!==piece)return
-  planner(structuredClone(current),true)
- },'sub','data-stand-edit')
- const content='<section class="standStudy" data-stand-study="'+piece.origin+'">'+
+ const book=standBookAction(origin,reopen,current)
+ const edit=tap(editLabel,editAction,'sub','data-stand-edit')
+ const content='<section class="standStudy" data-stand-study="'+origin.id+'">'+
   '<div class="standStudyFacts"><div class="sampleFacts"><span>Catalogue radius</span><b>'+facts.radius+' km</b></div>'+facts.facts+'</div>'+
   '<div class="standStudyActions">'+row(book,edit)+'</div><div role="alert" data-science-error></div>'+
   '<div class="standStudyNotes">'+notes+'</div></section>'
  clearTimeout(toastTimer);$('#toast').classList.remove('show')
- page(title,content,null,'Simulated field sample')
+ page(title,content,back,'Simulated field sample')
  const heading=overlay.querySelector('h2')
  if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
 }
@@ -130182,7 +130299,8 @@ function editPiece(root){
  if(piece?.kind==='trolley'&&piece.room>=0)return trolleyVisit(piece)
  if(piece?.kind==='core'&&piece.room>=0)return coreStandStudy(root,piece.id,piece.origin)
  if(piece?.reader&&piece.room>=0)return page(esc(pieceName(piece))+' · '+piece.id,
-  row(tap('Sit &amp; read',()=>takeReadingSeat(piece),'primary'),tap('Edit seat',()=>planner(structuredClone(piece),true)),...readingSets().filter(q=>q.seat===piece).map(q=>tap('Move with table '+q.table.id,()=>openRoomPair(q)))))
+  row(tap('Sit &amp; read',()=>takeReadingSeat(piece),'primary'),materialWorld(piece)?tap(icon('journal')+'Study',()=>fieldFurnitureStudy(piece,root,()=>editPiece(root)),'sub','data-study-seat'):'',tap('Edit seat',()=>planner(structuredClone(piece),true)),...readingSets().filter(q=>q.seat===piece).map(q=>tap('Move with table '+q.table.id,()=>openRoomPair(q)))))
+ if(piece&&piece.room>=0&&materialWorld(piece))return fieldFurnitureStudy(piece,root)
  if(piece&&piece.room>=0)planner(structuredClone(piece),true)
 }
 function padIndex(o){
@@ -133848,6 +133966,7 @@ function locate(g,o){
  if(g.userData.pouf)dressPouf(g,o)
  if(g.userData.tea)updateTea(g,o)
  if(g.userData.light)setPortable(g,o)
+ if(g.userData.use&&!o.reader&&fieldMaterials.has(o.kind))g.userData.use.label=(materialWorld(o)?'Inspect ':'Edit ')+pieceName(o)
  if(trim)trim.color.set(o.trim??(finish==='hand'?save.textiles[pattern].colors[1]:color))
 }
 function refreshDecor(){
@@ -134144,11 +134263,23 @@ function cabinBuildMode(scope){
  const countLabel=selected==='stored'?count+' stored':count+' '+(count===1?'piece':'pieces')
  const options=rooms.map(i=>'<option value="room-'+i+'" data-build-scope="room-'+i+'" '+(selected===i?'selected':'')+'>'+esc(roomLabel(i))+'</option>').join('')+
   '<option value="stored" data-build-scope="stored" '+(selected==='stored'?'selected':'')+'>Storage</option>'
- const pieces=life.furniture.filter(o=>selected==='stored'?o.room<0:o.room===selected).map(o=>tap('<span>'+esc(pieceName(o))+'</span>',()=>{
-  const next=structuredClone(o)
-  if(next.room<0){next.room=cabinDestination(next.kind);delete next.x;delete next.z}
-  planner(next)
- },'sub','data-move-piece="'+o.id+'" aria-label="'+esc(pieceName(o))+'"'))
+ const pieces=life.furniture.filter(o=>selected==='stored'?o.room<0:o.room===selected).map(o=>{
+  const move=tap('<span>'+esc(pieceName(o))+'</span>',()=>{
+   const next=structuredClone(o)
+   if(next.room<0){next.room=cabinDestination(next.kind);delete next.x;delete next.z}
+   planner(next)
+  },'sub','data-move-piece="'+o.id+'" aria-label="'+esc(pieceName(o))+'"')
+  if(o.room<0||!materialWorld(o))return move
+  const label='Study '+esc(designs[o.kind][0])
+  const study=tap(icon('journal'),()=>{
+   if(!overlay.querySelector('#cabinBuild')||o.room!==selected)return
+   fieldFurnitureStudy(o,null,()=>{
+    cabinBuildMode(selected)
+    overlay.querySelector('[data-study-piece="'+o.id+'"]')?.focus()
+   })
+  },'sub','data-study-piece="'+o.id+'" aria-label="'+label+'" title="'+label+'"')
+  return '<div class="buildSample">'+move+study+'</div>'
+ })
  const empty=life.furniture.length
   ?(selected==='stored'?'Nothing is stored. Choose a room above.':'No furniture in this room. Choose another room or Storage.')
   :cabinKit('loom')?'Choose a position on the workbench.':'Learn a recipe to add your first piece.'
@@ -134187,7 +134318,7 @@ function arrange(){
   if(kind==='trolley')return tile(name,'35 CR · Tea service',()=>newTrolley(),'cabin',i)
   if(kind==='potBench')return tile(name,'Build · 1 dye',()=>planner(freshBench(bayAt(cabinEye.position.z)),true),'cabin',i)
   const need=unlockText(limit)
-  const clay=kind==='mars'&&!need&&field.clay>0?tile(name,'1 clay · '+field.clay+' aboard',()=>planner({id:life.next,kind,tint:2,color:'#cf5b34',room:bayAt(cabinEye.position.z),angle:1},false,true),'cabin',i):''
+  const clay=kind==='mars'&&!need&&field.clay>0?tile(name,'1 clay · '+field.clay+' aboard',()=>planner(clayPot(life.next,bayAt(cabinEye.position.z)),false,true),'cabin',i):''
   return clay+tile(name,need||((cost||'Free')+(cost?' CR':'')),()=>need?tell(need):planner({id:life.next,kind,tint:i%6,color:isRelic(kind)?relicDefaults(kind).color:({arcade:'#75452b',plant:'#94a79b',stool:'#698783',table:'#86593e',lunar:'#365253',lamp:'#ecd6b7',europa:'#335867',twin:'#986332',saturn:'#98734f',ocean:'#16419a',coal:'#303136',mars:'#cf5b34'})[kind],room:bayAt(cabinEye.position.z),...(kind==='knit'?newPouf():(kind==='arcade'||kind==='lunar')?{}:kind==='table'?{angle:3,still:{cup:teaItem('cup')}}:{angle:1})}),need?'scan':'cabin',i)
  }))))
 }
@@ -134223,13 +134354,25 @@ function acquireFurniture(o,price,useClay=false,sampleKind=null){
  }
  const nextCoreSources=sampleKind==='core'?sources.slice():null
  if(nextCoreSources)nextCoreSources.splice(coreIndex,1)
- life.next++;life.furniture.push(o);save.credits-=price
  const reward=field.starter&&o.kind==='mars'
  const sample=sampleKind&&sampleRecipes[sampleKind]
  const resource=sample?.resource||(useClay?'clay':null)
+ // Only a material debit proves where this piece came from. Never infer it from an old recipe.
+ const source=fieldMaterials.get(o.kind)
+ if(source&&source.resource===resource)o.sampleBody=designs[o.kind][2]
+ else if(source)delete o.sampleBody
+ const clay=useClay?window.MarsSites.claySources(field):null
+ if(o.kind==='mars'){
+  if(clay?.[0])o.sampleSite=clay[0]
+  else delete o.sampleSite
+ }
+ life.next++;life.furniture.push(o);save.credits-=price
  const patch={...(resource?{[resource]:field[resource]-1}:{}),...(reward?{planted:true,starter:false}:{})}
  if(resource==='core')patch.coreSources=nextCoreSources
+ if(clay&&field.claySources!==undefined)patch.claySources=clay.slice(1)
  if((reward||useClay||sample||cabinKitData)&&!commitField(patch)){
+  if(source)delete o.sampleBody
+  if(o.kind==='mars')delete o.sampleSite
   life.furniture.pop();life.next--;save.credits+=price
   $('#credits').textContent=num(save.credits)
   return false
@@ -228384,7 +228527,7 @@ function prepareReflectionPose(){
 // layer. A change of bay or light direction invalidates the projection.
 // Track the actual draws so clipping, hiding a part or moving it
 // invalidates its old silhouette, including on guided room walks.
-let daylightPlate,taskPlate
+let daylightPlate,taskPlate,sunCasters
 // Some flexible furnishings deliberately opt out of the ordinary camera
 // sphere test. A shadow uses current geometry, not the display shader.
 // Bound only rigid, unmodified depth draws. Keep skinned actors live.
@@ -229815,12 +229958,28 @@ function drawFittings(cam,hidden,screened,target=reflected,cutFinish=null){
    cam.cabinPickCollect=cabinReticle
   }
  }
+ // The Full main projection and both shadow lenses see the same world transforms.
+ // Record casters before any eye, doorway or material test. Other cameras
+ // and special shadow draws keep the original traversal.
+ const shareSun=desktopOpaque&&cache&&!portraitShadow&&renderer.sortObjects&&
+  renderer.shadowMap.type===T.PCFSoftShadowMap&&!cam.cabinCasters
+ if(shareSun){
+  sunCasters??={root:deck,light:roomCover,lamp:diningBeam,items:new Array(8192),count:0,
+   bounds:new Float64Array(8192*4),valid:true}
+  sunCasters.valid=true
+  cam.cabinCasters=sunCasters
+ }
  if(mirrorPass)cam.cabinMirrorPass=true
  try{
   renderer.render(deck,cam)
   if(cam.cabinPickCollect)cam.cabinPickResult=cam.cabinPickCollect
  }
  finally{
+  if(shareSun){
+   sunCasters.items.fill(null,0,sunCasters.count)
+   sunCasters.count=0
+   cam.cabinCasters=null
+  }
   if(mirrorPass)cam.cabinMirrorPass=false
   if(desktopOpaque){
    cam.cabinOpaquePass=previousOpaquePass
@@ -230052,14 +230211,32 @@ function collectGlass(cam,across,patch,farGlass){
   reflected.height*cam.projectionMatrix.elements[5])*.5
  const densityLimit=patch?.w>0?Math.max(focus,cam.near*384/patch.z,cam.near*320/patch.y):focus
  prepareReflectionPose()
- deck.traverseVisible(m=>{
-  if(!m.isMesh||!m.frustumCulled||!m.layers.isEnabled(0))return
+ // A doorway hides the whole branch below its frame or equipment
+ // group. Carry that decision down from the nearest bay on this visit.
+ // Keep testing each mesh layer. Children can have independent layers.
+ function visit(m,closed,plant){
+  if(m.visible===false)return
+  if(jamb&&m.parent?.userData.bay)closed=jamb(m)
+  plant=plant||m!==deck&&m.userData.sillPlant
+  if(m.isMesh&&m.frustumCulled&&m.layers.isEnabled(0)){
+   if(closed)hideFromGlass(m)
+   else collect(m,plant)
+  }
+  const children=m.children
+  for(let i=0,n=children.length;i<n;i++)visit(children[i],closed,plant)
+ }
+ // Black stays black in the output colour space. Keep the original
+ // conversion and rounding for faint, non-zero lamp colours.
+ function unlit(c){
+  return c.r===0&&c.g===0&&c.b===0||!c.getHex()
+ }
+ function collect(m,plant){
   // Match Three's object bounds for the frustum, including animated
   // meshes. Ordinary fittings use this same sphere for all three tests.
   const bounds=m.boundingSphere!==undefined?m:m.geometry
   if(bounds.boundingSphere===null)bounds.computeBoundingSphere()
   portSphere.copy(bounds.boundingSphere).applyMatrix4(m.matrixWorld)
-  if(!glassFrustum.intersectsSphere(portSphere)||hidden?.(m)||jamb&&jamb(m))return hideFromGlass(m)
+  if(!glassFrustum.intersectsSphere(portSphere)||hidden?.(m))return hideFromGlass(m)
   if(m.isSkinnedMesh||m.morphTargetInfluences)return
   // A custom object sphere need not match the geometry used to judge
   // the size of a fitting. Keep the original geometry in that case.
@@ -230071,7 +230248,7 @@ function collectGlass(cam,across,patch,farGlass){
   if(Array.isArray(m.material))return
   // The tiny geometry inside a flower or woven pot reads as a single
   // silhouette and can occlude the cat. Keep it intact in both passes.
-  for(let n=m;n&&n!==deck;n=n.parent)if(n.userData.sillPlant)return
+  if(plant)return
   const g=m.geometry,mat=m.material
   if(!mat.visible||mat.transparent||!mat.isMeshStandardMaterial&&!mat.isMeshBasicMaterial)return
   if(!g.boundingSphere)g.computeBoundingSphere()
@@ -230080,7 +230257,7 @@ function collectGlass(cam,across,patch,farGlass){
    // Thread knots, screws and stitch rows can cover a large area as
    // a batch. Bound their individual size at the nearest possible
    // depth. Keep glowing hardware, actors, screens and silver intact.
-   if(farGlass&&mat.isMeshStandardMaterial&&!mat.emissiveMap&&!mat.emissive.getHex()&&
+   if(farGlass&&mat.isMeshStandardMaterial&&!mat.emissiveMap&&unlit(mat.emissive)&&
       m.count>=16&&g.boundingSphere.radius>0&&!reflectedActor(m)){
     const near=Math.max(cam.near,Math.abs(portSphere.center[axis]-q[axis])-portSphere.radius)
     const diameter=2*g.boundingSphere.radius*m.matrixWorld.getMaxScaleOnAxis()*instanceScale(m)
@@ -230094,7 +230271,7 @@ function collectGlass(cam,across,patch,farGlass){
   // Keep lit strips, instruments and lamps even at subpixel size.
   const pixels=2*portSphere.radius*density
   if(pixels<(farGlass&&(!splitPort||depth>cam.near+1.2)?10:1.65)&&mat.isMeshStandardMaterial&&
-     !mat.emissiveMap&&!mat.emissive.getHex()&&(pixels<1.65||!reflectedActor(m)))return hideFromGlass(m)
+     !mat.emissiveMap&&unlit(mat.emissive)&&(pixels<1.65||!reflectedActor(m)))return hideFromGlass(m)
   // Group like finishes. A square edge suffices only when its entire
   // fillet falls inside one reflection pixel. Detailed replacement
   // materials with per-part UV sets keep the original mesh.
@@ -230104,7 +230281,8 @@ function collectGlass(cam,across,patch,farGlass){
   let group=glassBatches.get(mat)
   if(!group)glassBatches.set(mat,group={parts:[]})
   group.parts.push(m)
- })
+ }
+ visit(deck,false,false)
  for(const [mat,group] of glassBatches){
   const {parts}=group
   if(!parts.length){
@@ -264761,7 +264939,7 @@ function patchUniforms(work,v){
 // pending span, in attribute components, across all those poses. The first
 // upload (also after context loss) always sends the full array.
 function clothSpan(a,first,end){
- if(directCabin&&first<end){
+ if(first<end){
   const start=first*a.itemSize,stop=end*a.itemSize,range=a.updateRanges[0]
   if(range){
    const high=Math.max(stop,range.start+range.count)
@@ -264774,7 +264952,7 @@ function clothSpan(a,first,end){
 // The moving suit uses tightly packed indexed cuts. Accumulate in the
 // original triangle order and round after each face, just as the stock
 // geometry method does, without loading six temporary vectors per face.
-function garmentNormals(g,start=0,stop=0){
+function garmentNormals(g,start=0,stop=0,tail=null){
  const {position:p,normal:n}=g.attributes
  if(!g.index||!n||p.itemSize!==3||n.itemSize!==3||p.isInterleavedBufferAttribute||
     n.isInterleavedBufferAttribute||!(p.array instanceof Float32Array)||!(n.array instanceof Float32Array)){
@@ -264782,8 +264960,12 @@ function garmentNormals(g,start=0,stop=0){
   return
  }
  const a=p.array,b=n.array,index=g.index.array
- b.fill(0)
- for(let i=0;i<index.length;i+=3){
+ // Some faces along the edge of a bend share vertices with the
+ // fixed cloth. Keep those normals intact while accumulating the tail.
+ const from=tail?start*3:0
+ if(tail)tail.saved.set(tail.edge)
+ b.fill(0,from)
+ for(let i=tail?tail.offset:0;i<index.length;i+=3){
   const j=index[i]*3,k=index[i+1]*3,l=index[i+2]*3
   const x=a[l]-a[k],y=a[l+1]-a[k+1],z=a[l+2]-a[k+2]
   const u=a[j]-a[k],v=a[j+1]-a[k+1],w=a[j+2]-a[k+2]
@@ -264792,7 +264974,8 @@ function garmentNormals(g,start=0,stop=0){
   b[k]+=nx;b[k+1]+=ny;b[k+2]+=nz
   b[l]+=nx;b[l+1]+=ny;b[l+2]+=nz
  }
- for(let i=0;i<b.length;i+=3){
+ if(tail)tail.edge.set(tail.saved)
+ for(let i=from;i<b.length;i+=3){
   const x=b[i],y=b[i+1],z=b[i+2],inv=1/(Math.sqrt(x*x+y*y+z*z)||1)
   b[i]=x*inv;b[i+1]=y*inv;b[i+2]=z*inv
  }
@@ -264816,7 +264999,7 @@ function patella(work,thigh,shin){
  // them can also change its neighbours' normals. Derive that span from
  // the actual cut, without assuming the order of its vertices.
  let first=p.count,end=0
- if(directCabin){
+ {
   const index=g.index.array
   for(let i=0;i<index.length;i+=3){
    const a=index[i],b=index[i+1],c=index[i+2]
@@ -264824,6 +265007,30 @@ function patella(work,thigh,shin){
     first=Math.min(first,a,b,c)
     end=Math.max(end,a+1,b+1,c+1)
    }
+  }
+ }
+ // Find the first face that can contribute to any normal in the
+ // moving span. Other layouts still use the whole cut.
+ let tail=null
+ if(first>0&&end===p.count){
+  const index=g.index.array
+  let offset=0
+  while(offset<index.length&&index[offset]<first&&index[offset+1]<first&&index[offset+2]<first)offset+=3
+  let low=first
+  for(let i=offset;i<index.length;i++)low=Math.min(low,index[i])
+  const edge=g.attributes.normal.array.subarray(low*3,first*3)
+  tail={offset,edge,saved:new Float32Array(edge.length)}
+ }
+ // The cut repeats the same bend weights around the knee. Evaluate
+ // the rotation once per distinct weight and keep double precision.
+ const turns=[],slot=new Uint32Array(p.count)
+ {
+  const ids=new Map()
+  for(let i=first;i<end;i++){
+   const t=weights[i]
+   if(t===0||t===1)continue
+   if(!ids.has(t)){ids.set(t,turns.length);turns.push(t,0,0)}
+   slot[i]=ids.get(t)
   }
  }
  let pending=false
@@ -264862,19 +265069,24 @@ function patella(work,thigh,shin){
   // Swing only. Boot yaw must not wind the material around the leg.
   swing.setFromUnitVectors(up,axis)
   const bend=Math.acos(clamp(swing.w,-1,1)),inv=1/(Math.sin(bend)||1)
+  for(let i=0;i<turns.length;i+=3){
+   const angle=turns[i]*bend
+   turns[i+1]=Math.sin(angle)*inv
+   turns[i+2]=Math.cos(angle)
+  }
   const start=recut||first>=end?0:first,stop=recut||first>=end?p.count:end
   for(let i=start;i<stop;i++){
    const t=weights[i],q=profile[3*i+1]-.448
    v.set(profile[3*i],q,profile[3*i+2])
    if(t===1)v.applyQuaternion(swing)
    else if(t>0){
-    const sn=Math.sin(t*bend)*inv
-    v.applyQuaternion(turn.set(swing.x*sn,0,swing.z*sn,Math.cos(t*bend)))
+    const k=slot[i],sn=turns[k+1]
+    v.applyQuaternion(turn.set(swing.x*sn,0,swing.z*sn,turns[k+2]))
    }
    p.setXYZ(i,v.x,.448+v.y,v.z)
   }
   clothSpan(p,start,stop)
-  garmentNormals(g,start,stop)
+  garmentNormals(g,start,stop,recut?null:tail)
  }
 }
 // Match the stitch paths to the same bias curve used to stuff the
@@ -265096,8 +265308,8 @@ function fieldTrousers(work,limbs,chest,lining){
  work.belt={weave,loops,brass,strap,sides}
  weaveBelt(work,deckDesign(life.deckwear))
  const pose=new T.Matrix4(),torso=new T.Matrix4(),mirror=new T.Vector3()
- const rest=fieldLeg.attributes.position,v=V(),w=V(),u=V(),d=V()
- const seam=V(),a=V(),b=V()
+ const rest=fieldLeg.attributes.position,v=V(),w=V(),d=V()
+ const seam=V()
  const cols=65
  let loaded=0
  function fit(seated){
@@ -265164,13 +265376,19 @@ function fieldTrousers(work,limbs,chest,lining){
      p.setZ(i,z+(r-z)*weight)
     }
    }
+   // Both sides use the same packed XYZ cut. Above the fork each
+   // seam ends at the edge. Below it, wrap around the duplicate point.
+   const xyz=p.array,normals=n.array
    for(let row=0;row<=limit;row++)for(let j=0;j<cols;j++){
-    const i=row*cols+j
-    a.fromBufferAttribute(p,j===64?i+(row>30?-63:0):i+1)
-     .sub(v.fromBufferAttribute(p,j===0?i+(row>30?63:0):i-1))
-    b.fromBufferAttribute(p,i+cols).sub(u.fromBufferAttribute(p,row?i-cols:i))
-    a.cross(b).normalize()
-    n.setXYZ(i,a.x,a.y,a.z)
+    const i=3*(row*cols+j)
+    const right=j===cols-1?i-(row>30?3*(cols-2):0):i+3
+    const left=j===0?i+(row>30?3*(cols-2):0):i-3
+    const high=i+3*cols,low=row?i-3*cols:i
+    const x=xyz[right]-xyz[left],y=xyz[right+1]-xyz[left+1],z=xyz[right+2]-xyz[left+2]
+    const u=xyz[high]-xyz[low],v=xyz[high+1]-xyz[low+1],w=xyz[high+2]-xyz[low+2]
+    const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u
+    const inv=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1)
+    normals[i]=nx*inv;normals[i+1]=ny*inv;normals[i+2]=nz*inv
    }
    // Normals include the ring just beyond the last moving seam.
    // The frame that stands up must also clear the seat compression.
@@ -273225,6 +273443,10 @@ function worldStudy(id){
 function sampleUse(key){
  return {ice:'Supplies → 2 L water or Build → ice light.',carbon:'Build → charcoal stool.',clay:'Build → Mars planter.',core:'Build → sample display.'}[key]
 }
+function blockedReturnAdvice(oxygen) {
+  const warning = !Number.isFinite(oxygen) ? 'Oxygen unavailable. ' : oxygen <= 10 ? 'Reserve active. ' : oxygen <= 25 ? 'Oxygen low. ' : '';
+  return warning + 'Move around the obstacle. Check the route again.';
+}
 function returnMap(plan) {
   const stateNames = {
     ready: 'ROUTE READY',
@@ -273243,6 +273465,10 @@ function returnMap(plan) {
     const x = readNumber(point?.x), z = readNumber(point?.z);
     return x === null || z === null ? null : { x, z };
   };
+  const rawPin = plan?.pin;
+  const surfacePin = rawPin && Number.isFinite(rawPin.x) && Number.isFinite(rawPin.z) &&
+    rawPin.x >= -48 && rawPin.x <= 48 && rawPin.z >= -48 && rawPin.z <= 48
+    ? { x: rawPin.x, z: rawPin.z } : null;
   const points = Array.isArray(plan?.points)
     ? plan.points.map(pointOf).filter(Boolean) : [];
   const ship = pointOf(plan?.ship);
@@ -273260,7 +273486,7 @@ function returnMap(plan) {
   const oxygenShown = state === 'board' || state === 'blocked' || estimatedOxygen === null
     ? oxygen : estimatedOxygen;
   const oxygenLabel = hasRoute ? 'O₂ AT SHIP' : 'O₂ NOW';
-  const currentPercent = Math.ceil(oxygen - 1e-9);
+  const currentPercent = oxygen === null ? null : Math.ceil(oxygen - 1e-9);
 
   const formatPercent = value => value === null ? '—' : Math.round(value) + '%';
   const formatMetres = value => value === null ? '—'
@@ -273298,6 +273524,34 @@ function returnMap(plan) {
   const playerAt = routePoints[0] || null;
   const shipAt = ship ? project(ship) : null;
   const shipRing = shipAt ? shipRange * scale : 0;
+  // A personal marker must never rescale the boarding route. If it is out
+  // of view, intersect the player's bearing with the frame, as on the dial.
+  let pinMarkup = '', pinLabel = '';
+  if (surfacePin && playerAt) {
+    const pin = project(surfacePin), pad = 14;
+    const dx = pin.x - playerAt.x, dy = pin.y - playerAt.y;
+    const tx = dx ? ((dx > 0 ? mapWidth - pad : pad) - playerAt.x) / dx : Infinity;
+    const ty = dy ? ((dy > 0 ? mapHeight - pad : pad) - playerAt.y) / dy : Infinity;
+    const t = Math.min(1, tx, ty);
+    const x = playerAt.x + dx * t, y = playerAt.y + dy * t;
+    const clear = (a, b) => a >= pad && b >= pad && a <= mapWidth - pad && b <= mapHeight - pad &&
+      Math.hypot(a - playerAt.x, b - playerAt.y) >= 20 &&
+      (!shipAt || Math.hypot(a - shipAt.x, b - shipAt.y) >= 20);
+    let a = x, b = y, leader = '';
+    if (!clear(x, y)) {
+      for (const [u, v] of [[24,0],[-24,0],[0,24],[0,-24],[24,24],[-24,24],[24,-24],[-24,-24]]) {
+        if (clear(x + u, y + v)) { a += u; b += v; break; }
+      }
+      leader = '<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + a.toFixed(1) + ' ' + b.toFixed(1) +
+        '" stroke="#d5b8ff" stroke-width="1.3" stroke-dasharray="2 2"/>';
+    }
+    const symbol = t < 1
+      ? '<path d="M-5-8 5 0-5 8" stroke-width="4" transform="rotate(' + (Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1) + ')"/>'
+      : '<path d="M0 9C-1.8 6.8-7 2.5-7-2.5a7 7 0 1 1 14 0c0 5-5.2 9.3-7 11.5Z"/><circle cy="-2.5" r="2.1"/>';
+    pinLabel = t < 1 ? ' The lavender arrow points to your pin beyond the map.' : ' The lavender pin marks your saved position.';
+    pinMarkup = '<g data-surface-pin-marker aria-hidden="true" fill="none" stroke="#d5b8ff" stroke-width="2" stroke-linejoin="round">' +
+      leader + '<g transform="translate(' + a.toFixed(1) + ' ' + b.toFixed(1) + ')">' + symbol + '</g></g>';
+  }
   const routeMarkup = hasRoute
     ? '<polyline class="px-route-line-glow" points="' + routePoints.map(point =>
       point.x.toFixed(1) + ',' + point.y.toFixed(1)).join(' ') + '"/>' +
@@ -273325,11 +273579,13 @@ function returnMap(plan) {
   const mapLabel = 'Surface return map. ' + routeLabel +
     (hasPlayer ? ' The cyan ring marks your position.' : '') +
     (shipAt ? ' The amber symbol marks the ship. The dashed circle is the 2.9 metre boarding range.' : '') +
+    pinLabel +
     ' ' + stateName + '.';
   const forecast = state === 'board' ? 'Use the ship controls to board.'
-    : state === 'blocked' ? 'Move around the obstacle. Check the route again.'
+    : state === 'blocked' ? blockedReturnAdvice(oxygen)
+    : oxygen === null ? 'Oxygen unavailable. Return to the ship.'
     : oxygen <= 10 ? 'Reserve active. Continue to the ship.'
-    : estimatedOxygen <= 10.5 ? 'Return now. You may reach the 10% reserve.'
+    : estimatedOxygen !== null && estimatedOxygen <= 10.5 ? 'Return now. You may reach the 10% reserve.'
     : 'Guided return starts at 10% oxygen.';
   const oxygenValue = oxygen === null ? 0 : Math.max(0, Math.min(100, oxygen));
   const meterText = oxygen === null ? 'Current suit oxygen unavailable' : 'Current suit oxygen level';
@@ -273340,7 +273596,7 @@ function returnMap(plan) {
       '<rect class="px-route-map-ground" x="0.5" y="0.5" width="359" height="141" rx="13"/>' +
       '<path class="px-route-map-grid" d="M30 1v140M60 1v140M90 1v140M120 1v140M150 1v140M180 1v140M210 1v140M240 1v140M270 1v140M300 1v140M330 1v140M1 25h358M1 55h358M1 85h358M1 115h358"/>' +
       '<path class="px-route-map-cross" d="M180 9v9m0 116v9M9 71h9m324 0h9"/>' +
-      ringMarkup + routeMarkup + shipMarkup + playerMarkup +
+      ringMarkup + routeMarkup + pinMarkup + shipMarkup + playerMarkup +
     '</svg>' +
     '<div class="px-route-map-key" aria-hidden="true"><span><i class="px-key-player"></i>You</span>' +
       (state === 'board' ? '' : '<span><i class="px-key-route"></i>Path</span>') +
@@ -273350,7 +273606,7 @@ function returnMap(plan) {
       '<div><span>EST. TIME</span><strong>' + formatTime(seconds) + '</strong></div>' +
       '<div><span>' + oxygenLabel + '</span><strong>' + formatPercent(hasRoute ? oxygenShown : currentPercent) + '</strong></div>' +
     '</div>' +
-    '<div class="px-route-oxygen-label">' + (hasRoute ? 'O₂ now · ' + currentPercent + '%' : 'Suit oxygen') + '</div>' +
+    '<div class="px-route-oxygen-label">' + (hasRoute ? 'O₂ now · ' + formatPercent(currentPercent) : 'Suit oxygen') + '</div>' +
     '<div class="px-route-oxygen" role="meter" aria-label="' + meterText + '" aria-valuemin="0" aria-valuemax="100"' +
       (oxygen === null ? '' : ' aria-valuenow="' + currentPercent + '"') + '>' +
       '<span class="px-route-oxygen-fill" style="width:' + oxygenValue + '%"></span><i aria-hidden="true"></i></div>' +
@@ -273403,7 +273659,7 @@ function fieldReport(site,data){
  }
  const cargoUse=data.clay||left>0?' '+sampleUse(site.resource):''
  const plan=data.returnPlan
- const advice=plan?.state==='blocked'?'Move around the obstacle and check Route again.':
+ const advice=plan?.state==='blocked'?blockedReturnAdvice(data.oxygen):
   reserve?(data.distance<=2.9?'Reserve in use. Board the ship.':'Reserve in use. Return to the ship.'):
   plan&&plan.oxygen-plan.cost<=10.5?'Return now. The walk may use your reserve.':
   low?(data.distance<=2.9?'Oxygen low. Board the ship.':'Oxygen low. Return soon.'):plan?.state==='walking'?'Walk paused. Resume when ready.':
@@ -278555,6 +278811,7 @@ function closeRelay(id){
  if(button.isConnected)button.focus({preventScroll:true})
  if(id&&id!=='close')model.run(id)
 }
+window.createMars.returnMap=returnMap
 window.createMars.freeExploration=()=>freeExploration
 window.createMars.toggleFreeExploration=()=>toggleFreeExploration(true)
 window.createMars.relay=showRelay
@@ -278595,9 +278852,11 @@ function relayInventory(){
  const carried=sampleItems.filter(([,count])=>Number(count)>0)
  const regularRows=carried.map(([name,count,key,id,design,product])=>{
   const cost='1 '+key,action=product+' · '+cost
-  const label='<span class="cargoName">'+glyph(key)+'<span>'+name+'</span></span><b class="cargoCount">'+num(count)+'</b>'
+  const site=key==='clay'&&nextClaySite()
+  const origin=site?(count>1?'Next · ':'')+site.name:''
+  const label='<span class="cargoName">'+glyph(key)+'<span>'+name+(origin?'<small data-clay-origin>'+esc(origin)+'</small>':'')+'</span></span><b class="cargoCount">'+num(count)+'</b>'
   const content=canUse&&id?button('placeCargo',label+'<small class="cargoCoreCost">'+esc(action)+'</small>'+icon('chev'),'samplePreview cargoCorePreview',
-   'data-id="'+id+'" aria-label="'+esc(name)+', '+num(count)+' aboard. Preview '+esc(design)+'. Place for '+esc(cost)+'."'):label
+   'data-id="'+id+'" aria-label="'+esc(name)+', '+num(count)+' aboard. '+(origin?esc(origin)+'. ':'')+'Preview '+esc(design)+'. Place for '+esc(cost)+'."'):label
   return '<li class="cargoCell" data-cargo="'+key+'">'+content+'</li>'
  }).join('')
  const coreCount=Number.isInteger(Number(field.core))&&Number(field.core)>0?Number(field.core):0
@@ -278984,8 +279243,18 @@ function commitField(patch){
  return false
 }
 // Keep the original Command cabin, planner, mounts and planter design.
+function nextClaySite(){
+ return window.MarsSites.find(window.MarsSites.claySources(field)[0])
+}
+function clayPot(id,room){
+ // The finish is a design choice. Keep the original terracotta for unlabelled clay.
+ const finish=nextClaySite()?.id==='cinder-vale'
+  ?{color:'#51464b',lip:'#b7663e',tray:'#463538',ring:'#dfa365',gravel:'#d79a52'}
+  :{color:'#cf5b34'}
+ return {id,kind:'mars',room,angle:1,tint:2,...finish}
+}
 function firstClayPot(id){
- return {id,kind:'mars',room:0,angle:1,tint:2,color:'#cf5b34',...rewardLandingSpot}
+ return {...clayPot(id,0),...rewardLandingSpot}
 }
 function cabinReward(){
  if(!field.starter||mode!=='cabin'||draft||boarding)return
@@ -279203,7 +279472,7 @@ function placeCargo(id){
   if(!mars)return craftSample(plan.kind,plan.kind==='core'?id:undefined)
   if(!field.clay)return tell('Bring 1 clay back to the cabin.')
   if(field.starter)return cabinReward()
-  planner({id:life.next,kind:'mars',room:bayAt(cabinEye.position.z),angle:1,tint:2,color:'#cf5b34'},false,true)
+  planner(clayPot(life.next,bayAt(cabinEye.position.z)),false,true)
  }
  if(mode==='flight'){
   if(!cloth)return cabinShortcut(preview)

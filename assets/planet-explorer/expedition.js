@@ -70,6 +70,25 @@ window.MarsSites=(()=>{
  }
  const count=(n,max=3)=>Number.isInteger(n)&&n>=0&&n<=max
  const cargo=(f,resource)=>f?.[resource]===undefined?0:f[resource]
+ function claySources(f){
+  const amount=cargo(f,'clay')
+  if(!count(amount))return []
+  const unknown=()=>Array(amount).fill(null)
+  const saved=f?.claySources
+  if(saved===undefined)return unknown()
+  if(!Array.isArray(saved)||saved.length!==amount)return unknown()
+  const claimed=new Map()
+  for(const id of saved){
+   if(id===null)continue
+   const s=find(id)
+   if((s!==ridge&&s!==vale)||s.resource!=='clay')return unknown()
+   const total=(claimed.get(id)||0)+1
+   const mined=record(f,s).mined
+   if(!count(mined,s.deposit.total)||total>mined)return unknown()
+   claimed.set(id,total)
+  }
+  return saved.slice()
+ }
  function resourceMined(f,resource){
   let total=0
   for(const s of all)if(s.resource===resource)total+=record(f,s).mined
@@ -173,6 +192,7 @@ window.MarsSites=(()=>{
   if(!s||byId.get(s.id)!==s||!change||typeof change!=='object'||Array.isArray(change))return change
   const next={...change}
   if(Array.isArray(next.coreSources))next.coreSources=next.coreSources.slice()
+  if(s.resource==='clay'&&Array.isArray(next.claySources))next.claySources=next.claySources.slice()
   if(s.resource!=='clay'&&Object.hasOwn(next,'clay')){
    next[s.resource]=next.clay
    delete next.clay
@@ -187,13 +207,21 @@ window.MarsSites=(()=>{
     else if(f?.coreSources!==undefined)next.coreSources=sources.slice()
    }else if(f?.coreSources!==undefined)next.coreSources=sources.slice()
   }
+  if(s.resource==='clay'&&active(f)===s&&Object.hasOwn(next,'clay')&&Object.hasOwn(next,'mined')&&valid(f)){
+   const old=record(f,s),clayDelta=next.clay-cargo(f,'clay'),minedDelta=next.mined-old.mined
+   const scanned=Object.hasOwn(next,'scanned')?next.scanned:old.scanned
+   if(count(cargo(f,'clay'))&&count(next.clay)&&count(old.mined,s.deposit.total)&&
+      count(next.mined,s.deposit.total)&&clayDelta>0&&clayDelta===minedDelta&&scanned===true){
+    next.claySources=[...claySources(f),...Array(clayDelta).fill(s.id)]
+   }
+  }
   if(s===ridge)return next
   if(!Object.hasOwn(next,'mined')&&!Object.hasOwn(next,'scanned'))return next
   const old=record(f,s)
   const {mined=old.mined,scanned=old.scanned,...rest}=next
   return {...rest,deposits:{...(f?.deposits||{}),[s.deposit.id]:{...old,mined,scanned}}}
  }
- return Object.freeze({list,all,find,forBody,active,preferred,read,exhausted,totalMined,anyScan,anyMined,valid,patch,registerSurfaces})
+ return Object.freeze({list,all,find,forBody,active,preferred,read,exhausted,totalMined,anyScan,anyMined,claySources,valid,patch,registerSurfaces})
 })()
 
 
@@ -668,9 +696,9 @@ const createSuitSound = (function () {
    }
   }
  }
- function reset(){
+ function reset(keepRoute=false){
   api.dropInputs()
-  scene?.resetInput()
+  scene?.resetInput(keepRoute)
  }
  function dispose(){
   reset()
@@ -1001,7 +1029,8 @@ const createSuitSound = (function () {
   if(debug){interruptions.focus++;interruptFrames()}
  })
  window.addEventListener('resize',()=>{
-  reset()
+  // A viewport change releases input but keeps the route and planned flight.
+  reset(true)
   if(debug){interruptions.resize++;noteOrientation();interruptFrames()}
  })
  if(debug)window.addEventListener('orientationchange',()=>{
