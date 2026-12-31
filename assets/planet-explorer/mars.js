@@ -717,6 +717,9 @@
     let drillOwner = null;
     const contactSeconds = 1.28;
     let drillTime = 0;
+    // Input can reset before the first terrain strip is built during descent.
+    // Temporary wear follows seated contact. Only a saved cut changes the mesh.
+    const coreStrike = new T.Vector4(0, 0, 0, 0);
     let dustTime = 0;
     let supportShift = 0, armSwing = 0, stepRise = 0;
     let pelvisYaw = 0, pelvisPitch = 0;
@@ -760,7 +763,7 @@
     let oxygenDisplay = -1;
     let oxygenReserveActive = oxygen <= 10;
     let oxygenReturnStarted = false;
-    let questCode = 0, questClay = -1, questMined = -1;
+    let questCode = 0, questClay = -1, questMined = -1, questFlight = null;
     const player = {
       x: clamp(Number(field.x) || 0, -48, 48),
       z: clamp(Number(field.z) || 0, -48, 48),
@@ -773,6 +776,10 @@
     const random = seeded(remote?requestedSite.seed:760412);
     let basin=null, approachRequest=null, mappedFor=0, basinPreparation=0;
     const facingDepositState = { angle: 0, dot: 0, distance: 0 };
+    // A free walk keeps the scanner available without a permanent waypoint.
+    let locating = false;
+    const scanLabel = ui.scan.querySelector('span:nth-child(2)');
+    const drillLabel = ui.drill.querySelector('span:nth-child(2)');
     const boardLabel = ui.board.querySelector('span:nth-child(2)');
     const boardIcon = ui.board.querySelector('.px-mars-button-icon');
     boardIcon.setAttribute('aria-hidden', 'true');
@@ -912,6 +919,11 @@
       if (disposed || leaving || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target;
       if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName || '')) return;
+      if (event.code === 'KeyJ' && phase === 'surface') {
+        event.preventDefault();
+        if (!event.repeat) runRelayAction('quests');
+        return;
+      }
       if(event.code==='KeyM'&&phase==='surface'){
         event.preventDefault()
         if(!event.repeat)ui.direction.querySelector('.outpost')?.click()
@@ -978,6 +990,7 @@
         event.preventDefault();
         if (phase === 'surface') {
           cancelShipWalk();
+          if (target === ui.scan) root.focus({ preventScroll: true });
           keys.add(event.code);
         }
       }
@@ -2007,8 +2020,6 @@
     // surrounding instanced rocks keep the unmodified stone shader.
     const scanOrigin = new T.Vector2(deposit.x, deposit.z);
     const scanPlane = new T.Vector4(1, 0, 0, 0);
-    // Temporary wear follows seated contact. Only a saved cut changes the mesh.
-    const coreStrike = new T.Vector4(0, 0, 0, 0);
     const quietScan = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     function surveyFinish(shader) {
       stoneFinish(shader);
@@ -5290,7 +5301,43 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         name.textContent = ui.questTitle.textContent;
         const detail = document.createElement('p');
         detail.textContent = ui.questNote.textContent;
-        task.append(name,detail);
+        const tracking = document.createElement('button');
+        tracking.type = 'button';
+        tracking.dataset.fieldTracking = '';
+        const status = document.createElement('p');
+        status.dataset.fieldTrackingStatus = '';
+        status.setAttribute('role', 'status');
+        status.setAttribute('aria-live', 'polite');
+        const updateTracking = () => {
+          const free = !!createMars.freeExploration?.();
+          const label = free ? 'Resume tracking' : 'Explore freely';
+          tracking.textContent = label;
+          tracking.setAttribute('aria-label', label);
+          tracking.setAttribute('aria-pressed', String(free));
+          return free;
+        };
+        const free = updateTracking();
+        status.textContent = free ? 'Mission prompts are hidden.' : 'Mission prompts are active.';
+        tracking.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (disposed || leaving || phase !== 'surface' || !ui.fieldDialog.open) return;
+          if (typeof createMars.toggleFreeExploration !== 'function') {
+            status.textContent = 'Free exploration is unavailable.';
+            return;
+          }
+          locating = false;
+          const persisted = createMars.toggleFreeExploration();
+          const nextFree = updateTracking();
+          if (nextFree && ui.message.classList.contains('missionPrompt')) {
+            messageTime = 0;
+            ui.message.classList.remove('is-visible');
+          }
+          status.textContent = persisted
+            ? nextFree ? 'Mission prompts are hidden.' : 'Mission prompts are active.'
+            : 'Could not save this preference. It applies until reload.';
+        });
+        task.append(name, detail, tracking, status);
         view.prepend(task);
       }
     }
@@ -9603,7 +9650,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     function closeFieldReport() {
       if (ui.fieldDialog.open) ui.fieldDialog.close();
     }
-    function showMessage(message) {
+    function showMessage(message, prompt = false) {
+      ui.message.classList.toggle('missionPrompt', prompt);
       ui.message.textContent = message;
       ui.message.classList.add('is-visible');
       messageTime = 3.2;
@@ -9627,9 +9675,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         player.x = Number(field.x) || player.x;
         player.z = Number(field.z) || player.z;
         updateHud(0);
-        showMessage('Touchdown at ' + siteName + '.' + (clay>=3 ? ' Cargo full.'
-          : mined>=deposit.total ? ' This seam is empty.'
-          : scanned ? ` Follow the ${resource} marker.` : ' Survey the ' + depositNoun + '.'));
+        if (!freeExploreEnabled()) {
+          showMessage('Touchdown at ' + siteName + '.' + (clay>=3 ? ' Cargo full.'
+            : mined>=deposit.total ? ' This seam is empty.'
+            : scanned ? ` Follow the ${resource} marker.` : ' Survey the ' + depositNoun + '.'), true);
+        }
         if (oxygen <= 10) startOxygenReturn();
         return true;
       }
@@ -9674,15 +9724,33 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       showMessage('Cargo secured. Boarding and lifting off.');
     }
 
-    function beginScan() {
-      if (phase !== 'surface' || disposed || leaving || scanActive || ui.fieldDialog.open) return;
+    function extractionLimit() {
+      if (clay >= 3) return 'Cargo is full. Return to the ship.';
+      if (mined >= deposit.total) return 'The ' + siteName + ' ' + resource + ' seam is depleted.';
+      return '';
+    }
+    function beginScan(event) {
+      // Tool shortcuts must respect a guided walk, just like the disabled
+      // buttons. Movement, looking and Stop still cancel the route.
+      if (phase !== 'surface' || disposed || leaving || scanActive || drillActive || shipWalk || ui.fieldDialog.open) return;
       if (oxygen <= 10) {
         showMessage('Oxygen reserve. Return to the ship before scanning.');
         return;
       }
-      cancelShipWalk();
+      if (freeWalkActive() && (!scanned || !extractionLimit())) {
+        const sight = facingDeposit();
+        if (scanned || sight.distance > 15 || sight.angle > scanLimit) {
+          if (ui.scan.disabled) return;
+          // A pointer click on Locate must not take the Space shortcut
+          // away from the drill. Keyboard activation keeps button focus.
+          if (event?.detail > 0) root.focus({ preventScroll: true });
+          locating = !locating;
+          updateHud(0);
+          return;
+        }
+      }
       if (scanned) {
-        showMessage(`${capitalResource} scan complete. Hold the drill on the target.`);
+        showMessage(extractionLimit() || `${capitalResource} scan complete. Hold the drill on the target.`);
         return;
       }
       const target = facingDeposit();
@@ -9714,18 +9782,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         showMessage('Oxygen reserve. Return to the ship before drilling.');
         return;
       }
-      if (drillActive || scanActive) return;
-      cancelShipWalk();
+      if (drillActive || scanActive || shipWalk) return;
       if (!scanned) {
         showMessage('Scan the ' + depositNoun + ' before drilling.');
         return;
       }
-      if (clay >= 3) {
-        showMessage('Cargo is full. Return to the ship.');
-        return;
-      }
-      if (mined >= deposit.total) {
-        showMessage('The ' + siteName + ` ${resource} seam is depleted.`);
+      const limit = extractionLimit();
+      if (limit) {
+        showMessage(limit);
         return;
       }
       const target = facingDeposit();
@@ -11885,7 +11949,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             if (clay >= 3 || mined >= deposit.total) {
               stopDrill();
             }
-            showMessage(`+1 ${resource}`);
+            const result = mined >= deposit.total ? ' · Seam empty' : clay >= 3 ? ' · Cargo full' : '';
+            showMessage(`+1 ${resource}` + result);
           } else {
             stopDrill(false);
             showMessage(cutFailed);
@@ -12077,8 +12142,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const tight=blend>.1;
       const returning = oxygen <= 10 || !!shipWalk ||
         (Math.hypot(player.x-shipAt.x, player.z-shipAt.z) <= 2.9 &&
-          (isCinder || clay > 0 || mined >= deposit.total));
-      marker.visible=scanRing.visible=scanned&&clay<3&&mined<deposit.total&&phase==='surface'&&!returning&&!tight;
+          (pendingFlight || isCinder || clay > 0 || mined >= deposit.total));
+      marker.visible=scanRing.visible=scanned&&clay<3&&mined<deposit.total&&phase==='surface'&&!returning&&!tight&&(!freeWalkActive()||locating);
       ui.reticle.style.visibility=tight?'hidden':'';
       // On a wide display the HUD leaves less room above the boots.
       // Move the follow camera forward and down together. Return to the
@@ -12293,10 +12358,20 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       ui.reticle.classList.toggle('survey-aimed', enabled && aligned);
     }
 
+    function freeExploreEnabled() {
+      try { return !!createMars.freeExploration?.(); }
+      catch (error) { return false; }
+    }
+    function freeWalkActive() {
+      return freeExploreEnabled() && phase === 'surface' && oxygen > 25 &&
+        !shipWalk && !pendingFlight && !scanActive && !drillActive &&
+        descentRetry <= 0 && !orbitRetry && !leaving;
+    }
+
     function setHudText(node, value) {
       if (node.textContent !== value) node.textContent = value;
     }
-    function updateQuest(target, inRange, inAim, available, shipD) {
+    function updateQuest(target, inRange, inAim, available, shipD, freeWalk) {
       let code = 0, icon = '', title = '', detail = '';
       if (phase === 'descent') code = 1;
       else if (phase === 'abort') code = 2;
@@ -12305,6 +12380,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       else if (phase === 'ascent') code = 5;
       else if (shipWalk) code = 33;
       else if (oxygen <= 10) code = shipD <= 2.9 ? 32 : 35;
+      else if (pendingFlight && shipD <= 2.9) code = 32;
       else if (scanActive) code = 22;
       else if (shipD <= 2.9 && !clay && mined >= deposit.total) code = 34;
       else if (isCinder && shipD <= 2.9 && !clay) code = 32;
@@ -12317,7 +12393,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       else if (!inAim) code = 21;
       else code = 24;
 
-      if (code === questCode && clay === questClay && mined === questMined) return;
+      ui.board.classList.toggle('is-next', !freeWalk &&
+        (code === 30 || code === 31 || code === 32 || code === 34 || code === 35));
+      if (code === questCode && clay === questClay && mined === questMined && questFlight === pendingFlight) return;
+      questFlight = pendingFlight;
       questCode = code;
       questClay = clay;
       questMined = mined;
@@ -12337,7 +12416,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       else if (code === 35) { icon = '↗'; title = 'RETURN TO THE SHIP'; detail = 'Oxygen reserve. Select Walk to ship.'; }
       else if (code === 34) { icon = '⇧'; title = 'BOARD AND LIFT OFF'; detail = `This ${resource} seam is empty.`; }
       else if (code === 33) { icon = '↗'; title = 'WALKING TO SHIP'; detail = 'You will stop before boarding.'; }
-      else if (code === 32) { icon = '⇧'; title = 'BOARD AND LIFT OFF'; detail = clay ? `Take the ${resource} to your cabin.` : 'Return to orbit when ready.'; }
+      else if (code === 32) { icon = '⇧'; title = 'BOARD AND LIFT OFF'; detail = pendingFlight ? 'Course set for ' + pendingFlight.name + '.' : clay ? `Take the ${resource} to your cabin.` : 'Return to orbit when ready.'; }
       else {
         icon = '↗';
         title = 'SELECT WALK TO SHIP';
@@ -12345,9 +12424,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           : mined >= deposit.total ? (isCinder ? 'The ' + depositNoun + ' is empty. Follow the guided route.' : 'Seam empty. Follow the guided route.')
           : `1 ${resource} is enough. Extra ${resource} is optional.`;
       }
-      // A guided walk always stops before boarding. Highlight the next
-      // control on a quest change, without moving focus or starting it.
-      ui.board.classList.toggle('is-next', code === 30 || code === 31 || code === 32 || code === 34 || code === 35);
+      // Keep the optional Mission panel current without moving focus.
       setHudText(ui.questIcon, icon);
       setHudText(ui.questTitle, title);
       setHudText(ui.questNote, detail);
@@ -12358,6 +12435,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       ui.reportButton.disabled = phase !== 'surface';
       ui.relayButton.hidden = phase !== 'surface' || typeof createMars.relay !== 'function';
       ui.relayButton.disabled = phase !== 'surface' || typeof createMars.relay !== 'function';
+      const freeWalk = freeWalkActive();
+      root.classList.toggle('freeWalk', freeWalk);
       const target = facingDeposit();
       const shipD = distanceToShip();
       const inAim = target.angle <= 0.3;
@@ -12370,18 +12449,25 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // A cancelled guided walk must not send the player back to the
       // deposit when the suit is already using its protected reserve.
       const manualReturn = oxygen <= 10 && !shipWalk && shipD > 2.9;
-      const returning = phase === 'surface' && (oxygen <= 10 || !!shipWalk || (shipD <= 2.9 && (isCinder || clay > 0 || mined >= deposit.total)));
+      const returning = phase === 'surface' && (oxygen <= 10 || !!shipWalk || (shipD <= 2.9 && (pendingFlight || isCinder || clay > 0 || mined >= deposit.total)));
       if (phase === 'surface') setHudText(ui.range, returning ? 'SHIP ' + shipD.toFixed(1) + ' m' : 'RANGE ' + target.distance.toFixed(1) + ' m');
       const inReach = scanned ? inRange : target.distance <= 15;
       const aligned = scanned ? inAim : target.angle <= scanLimit;
       const available = mined < deposit.total && clay < 3;
-      const ready = available && aligned && inReach;
-      updateQuest(target, inRange, inAim, available, shipD);
+      // A full pack prevents extraction, but a survey needs no cargo slot.
+      const hasTarget = !scanned || available;
+      const ready = hasTarget && aligned && inReach;
+      const canLocate = freeWalk && !returning && hasTarget && (scanned || !aligned || !inReach);
+      if (!freeWalk || returning || !hasTarget) locating = false;
+      root.classList.toggle('locating', locating);
+      setHudText(scanLabel, canLocate ? locating ? 'HIDE' : 'LOCATE' : 'SCAN');
+      setHudText(drillLabel, scanned && mined >= deposit.total ? 'SEAM EMPTY' : clay >= 3 ? 'CARGO FULL' : 'HOLD TO DRILL');
+      updateQuest(target, inRange, inAim, available, shipD, freeWalk);
       ui.aim.classList.toggle('is-good', phase === 'surface' && !returning && ready);
       ui.reticle.classList.toggle('is-good', ready && scanned);
       // The inbound scene is built over several frames. Its materials
       // and outcrop are only available after touchdown.
-      if (phase === 'surface') updateSurveySight(!returning && !scanned && oxygen > 10, aligned && inReach);
+      if (phase === 'surface') updateSurveySight((!freeWalk || locating) && !returning && !scanned && oxygen > 10, aligned && inReach);
       const shipAngle = Math.atan2(shipAt.x - player.x, -(shipAt.z - player.z));
       ui.directionArrow.style.transform = 'rotate(' + (shipAngle - player.yaw) + 'rad)';
       root.classList.toggle('walkingHome', returning);
@@ -12444,13 +12530,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             : oxygen <= 10 ? (shipWalk ? 'Oxygen reserve. Returning to the ship.' : 'Oxygen reserve. Board when ready.')
             : oxygen <= 25 ? 'Oxygen low. Continue to the ship soon.'
               : shipWalk ? 'Move or look to take control.'
+                : pendingFlight ? 'Board to start the flight.'
                 : clay ? `${capitalResource} secured. Board to return to orbit.`
                   : mined >= deposit.total ? 'Seam depleted. Board to return to orbit.' : 'Return to orbit when ready.');
           setHudText(ui.help, manualReturn ? 'Press Enter to resume the guided walk.'
             : oxygen <= 10
             ? shipWalk ? 'Reserve protected. Use movement keys or Escape to stop walking.' : 'Reserve protected. Board at the ramp when ready.'
             : shipWalk ? 'Use movement keys or Escape to stop walking.' : 'Press Enter to board and lift off.');
-          setHudText(boardLabel, manualReturn ? 'WALK TO SHIP' : shipWalk ? 'STOP WALKING' : 'BOARD & LIFT OFF');
+          setHudText(boardLabel, manualReturn ? 'WALK TO SHIP' : shipWalk ? 'STOP WALKING' : pendingFlight ? 'BOARD · '+pendingFlight.name : 'BOARD & LIFT OFF');
           ui.scan.disabled = ui.drill.disabled = true;
           ui.board.disabled = false;
           const fill = manualReturn ? '0%' : shipWalk ? Math.floor(100 * shipWalk.progress / shipWalk.total) + '%' : '100%';
@@ -12464,13 +12551,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         // contact time fills the drill meter. Raising the tool earns no clay.
         const left = deposit.total - mined;
         const progress = Math.min(100, Math.floor(drillTime / contactSeconds * 100));
-        const action = scanActive ? Math.floor(100 * scanTime / scanSeconds) + '%' : !left ? 'DEPLETED' : clay >= 3 ? 'FULL' : !aligned ? 'ALIGN'
+        const action = scanActive ? Math.floor(100 * scanTime / scanSeconds) + '%' : !left ? 'DEPLETED' : scanned && clay >= 3 ? 'FULL' : !aligned ? 'ALIGN'
           : !inReach ? 'CLOSER' : !drillActive ? 'AIM ✓'
           : !drillTime ? 'BRACING' : progress + '%';
         const instruction = oxygen <= 25 ? 'Oxygen low. Return to the ship soon.'
           : scanActive ? 'Reading the mineral layers…'
           : !left ? 'Seam depleted. Return to the ship.'
-          : clay >= 3 ? 'Cargo full. Return to the ship.'
+          : scanned && clay >= 3 ? 'Cargo full. Return to the ship.'
           : !scanned && !aligned ? ((deposit.x-player.x)*Math.cos(player.yaw)+(deposit.z-player.z)*Math.sin(player.yaw) < 0
             ? '← Turn left to face the target.' : 'Turn right to face the target. →')
           : !scanned ? !inReach ? 'Move within 15 m to scan.' : 'Target aligned. Scan once.'
@@ -12478,14 +12565,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           : left + ' recoverable · ' +
             (!inRange ? 'move within 4.35 m' : !inAim ? 'face the marker'
               : 'hold to drill');
-        setHudText(ui.aim, action);
+        // The compact layout only has room for the bearing and range.
+        const turnLeft = (deposit.x-player.x)*Math.cos(player.yaw)+(deposit.z-player.z)*Math.sin(player.yaw) < 0;
+        setHudText(ui.aim, locating && !aligned ? turnLeft ? '← LEFT' : 'RIGHT →' : action);
         if (!orbitRetry) setHudText(ui.targetCopy, instruction);
         const fill = scanActive ? Math.min(100, Math.floor(scanTime / scanSeconds * 100)) : (drillActive ? progress : 0);
         if (ui.meter.style.width !== fill + '%') ui.meter.style.width = fill + '%';
-        ui.scan.disabled = oxygen <= 10 || scanActive || scanned || target.distance > 15 || target.angle > scanLimit;
+        ui.scan.disabled = !canLocate && (oxygen <= 10 || scanActive || scanned || !inReach || !aligned);
         ui.drill.disabled = oxygen <= 10 || !scanned || !ready;
         ui.board.disabled = false;
-        setHudText(boardLabel, shipD <= 2.9 ? pendingFlight ? 'BOARD · '+pendingFlight.name : 'BOARD & LIFT OFF' : 'WALK TO SHIP');
+        setHudText(boardLabel, shipD <= 2.9 ? 'BOARD & LIFT OFF' : 'WALK TO SHIP');
         setHudText(ui.help, oxygen <= 25 ? 'Oxygen low · return to the ship soon.'
           : clay >= 3 || mined >= deposit.total
             ? 'Select Walk to ship for a guided return. At the ramp, select Board & lift off.'
@@ -12849,7 +12938,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
                 updateDepositVisual();
                 const bearing = Math.atan2(deposit.x - player.x, player.z - deposit.z) - player.yaw;
                 suit?.scan?.(true, clamp(Math.sin(bearing), -.5, .5));
-                showMessage((remote?'Scan complete. '+capitalResource+' detected at ':`Scan complete. Hydrated ${resource} detected at `) + siteName + '.');
+                showMessage(freeExploreEnabled()
+                  ? 'Scan complete. ' + capitalResource + ' detected.'
+                  : (remote?'Scan complete. '+capitalResource+' detected at ':`Scan complete. Hydrated ${resource} detected at `) + siteName + '.');
               } else {
                 scanTime = 0;
                 showMessage(isCinder ? 'Scan save failed. The ' + depositNoun + ' remains unscanned.'
@@ -12975,7 +13066,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     if(phase==='descent'&&options.approach)landingWork=prepareLanding();
     updateHud(0);
     if (phase === 'surface' && oxygen <= 10) startOxygenReturn();
-    if (phase === 'surface' && !scanned) showMessage('Touchdown at ' + siteName + '. Survey the ' + depositNoun + '.');
+    if (phase === 'surface' && !scanned && !freeExploreEnabled()) showMessage('Touchdown at ' + siteName + '. Survey the ' + depositNoun + '.', true);
     if (phase === 'ascent') showMessage('Continuing lift-off from ' + siteName + '.');
 
     // Give the landing queue time to link the hull shaders before the

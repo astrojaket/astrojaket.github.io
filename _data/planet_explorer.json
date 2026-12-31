@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f1aeba8b111554e8d3d8d5e6bc608b2b1cbc3d7492cfd62487e05d88225cb0a9",
+    "title": "Explore on foot",
+    "note": "Walk at your own pace. Hide mission prompts and use Locate to find a deposit. Your ship marker and oxygen gauge stay visible. The cabin loads in stages and opens faster on return.",
+    "tip": "On the surface, open Mission and select Explore freely. Select Resume tracking to see your next objective again.",
+    "alt": "An explorer on Europa with the mission prompts hidden and the ship marked on the map.",
+    "date": "2026-12-31",
+    "build": "f1aeba8b1115",
+    "number": 417,
+    "mb": 16.6,
+    "image": "f1aeba8b1115.jpg"
+  },
+  {
     "sha256": "36ad9523b6ad5d8f49f39f34531027a23d84aea9e1c78330dbfaabd9f505b53a",
     "title": "Explore at your own pace",
     "note": "Fly without mission prompts and return to your objectives at any time. Bring a core back to Aster and place it in your cabin. Select the stand to read the research or save a book to your shelf.",

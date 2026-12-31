@@ -418,13 +418,23 @@ body:has(#overlay:not([hidden])) #clock,body:has(#home:not([hidden])) #clock{dis
 #missionRibbon{position:absolute;top:87px;left:var(--pad);display:grid;justify-items:start;gap:5px}
 /* Free exploration hides only persistent quest guidance. Keep target, flight,
    warning, supply, map and quest controls available. */
+/* Keep the controls, suit, cargo and ship bearing on a free walk.
+   Scans, drilling, planned returns and oxygen warnings restore guidance. */
+#expedition .px-mars .px-mars-action:is(.px-mars-board,.px-mars-scan){transition:none}
+#expedition .px-mars.freeWalk :is(.px-mars-quest,.px-mars-help,.px-mars-pack-note),
+#expedition .px-mars.freeWalk:not(.locating) :is(.px-mars-readout,.px-mars-reticle){display:none!important}
+#expedition .px-mars.freeWalk :is(.px-mars-board,.px-mars-scan):not(:disabled):not(:hover):not(:focus-visible){background:#19182bdf;border:1px solid #c9bdff66;color:#f5f1ff;box-shadow:none}
+#expedition .px-mars.freeWalk :is(.px-mars-board,.px-mars-scan):not(:disabled):not(:hover):not(:focus-visible) :is(kbd,.px-mars-button-icon){color:#dbcfff}
+#expedition .relayTask [data-field-tracking]{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 14px;margin:7px 0;border-radius:15px;border:1px solid #ded4fc78;background:#d6caff;color:#251f3b;font-size:14px;font-weight:600;cursor:pointer}
+#expedition .relayTask [data-field-tracking]:focus-visible{outline:2px solid #eee9ff;outline-offset:2px}
+#expedition .relayTask [data-field-tracking-status]{font-size:13px;color:#e6ddff}
 body.freeExploration :is(#missionRibbon,#cabinTrack,#clayRecipe,#launchCraft.boardingQuest){display:none!important}
 #overlay .relayCargo .cargoCorePreview{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;justify-content:stretch;gap:3px 8px;width:100%;min-height:48px;padding:8px 10px;text-align:left}
 .relayCargo .cargoCorePreview>.cargoName{grid-column:1;grid-row:1;min-width:0}
 .relayCargo .cargoCorePreview>.cargoCount{grid-column:2;grid-row:1;justify-self:end}
 .relayCargo .cargoCorePreview>.cargoCoreCost{grid-column:1;grid-row:2;color:var(--fade);font-size:11px;line-height:1.2}
 .relayCargo .cargoCorePreview>svg{grid-column:2;grid-row:2;width:15px;height:15px}
-@media(max-width:420px){#overlay .relayCargo .cargoCorePreview{gap:2px 5px;padding:7px 8px}#overlay .relayCargo .cargoCorePreview>.cargoCoreCost{font-size:10px}}
+@media(max-width:420px){#overlay .relayCargo .cargoCorePreview{gap:2px 5px;padding:7px 8px}}
 #overlay .heading #freeExploreToggle{min-height:44px;padding:6px 11px;margin-left:auto;gap:6px;color:#e6dfff;border:1px solid #cbc2fc40;border-radius:15px;font-size:14px}
 #overlay .heading #freeExploreToggle[aria-pressed=true]{background:#423860}
 #overlay .heading #freeExploreToggle+.missionJump{margin-left:0}
@@ -67956,7 +67966,7 @@ function WebGLBindingStates( gl, attributes ) {
 	let currentState = defaultState;
 	let forceUpdate = false;
 
-	function setup( object, material, program, geometry, index, shareFaces = false, separateInstances = false ) {
+	function setup( object, material, program, geometry, index, shareFaces = false, separateInstances = false, reuseLayout = false ) {
 
 		let updateBuffers = false;
 
@@ -67973,6 +67983,10 @@ function WebGLBindingStates( gl, attributes ) {
 
 		if ( updateBuffers ) saveCache( object, geometry, program, index );
 
+		// Full cabin batches can change their instance matrix while the
+		// vertex and index buffers stay bound. Keep face packing separate.
+		const reuse = ( shareFaces || reuseLayout ) && object.isInstancedMesh && ! forceUpdate;
+
 		if ( index !== null ) {
 
 			attributes.update( index, gl.ELEMENT_ARRAY_BUFFER, shareFaces ? 'faces' : false );
@@ -67980,7 +67994,7 @@ function WebGLBindingStates( gl, attributes ) {
 			// the buffer handle without changing the index attribute.
 			const handle = attributes.get( index ).buffer;
 			// A new instance stream does not change this vertex array's face buffer.
-			if ( forceUpdate || currentState.indexBuffer !== handle || ( updateBuffers && ! shareFaces ) ) {
+			if ( forceUpdate || currentState.indexBuffer !== handle || ( updateBuffers && ! shareFaces && ! reuse ) ) {
 
 				gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, handle );
 				currentState.indexBuffer = handle;
@@ -67991,7 +68005,6 @@ function WebGLBindingStates( gl, attributes ) {
 
 		if ( updateBuffers || forceUpdate ) {
 
-			const reuse = shareFaces && object.isInstancedMesh && ! forceUpdate;
 			forceUpdate = false;
 
 			setupVertexAttributes( object, material, program, geometry, reuse );
@@ -82662,7 +82675,7 @@ class WebGLRenderer {
 
 			}
 
-			bindingStates.setup( object, material, program, geometry, index, !! camera.fittingPass, camera.fittingPass?.separateInstances );
+			bindingStates.setup( object, material, program, geometry, index, !! camera.fittingPass, camera.fittingPass?.separateInstances, cabinLightView !== null );
 
 			let attribute;
 			let renderer = bufferRenderer;
@@ -85743,7 +85756,7 @@ boot.payload={branchTips,vectors,hyg,coast,motion,dataset,hygData,gaiaData,artDa
 })();
 document.getElementById('launch').stage('Preparing flight controls',83)
 </script>
-<script src="mars.js?v=827c8a2cfac8"></script>
+<script src="mars.js?v=35a5a7a92ce2"></script>
 <script src="expedition.js?v=f9c4c1d162fa"></script>
 <script>
 (()=>{
@@ -89510,6 +89523,10 @@ function createBody(o,preview=null){
 solar.filter(o=>!o.orbit).forEach(o=>createBody(o))
 let lastStar
 function drawSpace(pos,rotation,target){
+ prepareSpace(pos,rotation,target)
+ paintSpace()
+}
+function prepareSpace(pos,rotation,target){
  eye.position.set(0,0,0);eye.quaternion.copy(rotation)
  updateSky(pos)
  for(const o of extras){
@@ -89542,6 +89559,8 @@ function drawSpace(pos,rotation,target){
    pin.position.copy(vec);pin.scale.setScalar(distance*(o.star?.047:.011))
  }
  lightFlight(pos)
+}
+function paintSpace(){
  renderer.clear();renderer.render(sky,eye);renderer.clearDepth();renderer.render(space,eye);renderer.clearDepth()
 }
 
@@ -90042,8 +90061,22 @@ async function prepareCabinBounds(gl,view){
 }
 async function firstCabinView(){
  const gl=renderer.getContext()
- const paint=drawCabin(0,directCabin)
- if(typeof paint==='function'){
+ // Keep the full desktop view on its normal materials. Only first
+ // boarding can pause between the window and the rest of the room.
+ const split=!directCabin&&freeView()&&!panel&&!refit&&!draft&&!staging&&!brushing&&!cabinEye.view?.enabled
+ const paint=drawCabin(0,directCabin||split)
+ if(split&&typeof paint==='function'){
+  const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
+  const finish=paint()
+  if(finish){
+   launchScreen.board('Finishing the cabin lighting',9,9)
+   $('#launch progress').value=8.5
+   await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+   if(gl.isContextLost())return
+   if(w!==gl.drawingBufferWidth||h!==gl.drawingBufferHeight)drawCabin(0)
+   else finish()
+  }
+ }else if(typeof paint==='function'){
   // The pose and the bounds traversal can each fill a refresh.
   // Keep the camera parked and the loading card responsive between them.
   await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
@@ -91995,7 +92028,7 @@ function drawCabin(dt,stageView=false){
   cabinEye.position.copy(still)
   const paint=()=>{
    cabinEye.position.copy(view)
-   paintCabinView(still,true)
+   return paintCabinView(still,true)
   }
   paint.eye=view
   return paint
@@ -92013,9 +92046,29 @@ function paintCabinView(still,deferInteraction=false){
  }
  // The glass is rigidly mounted. Keep the stars fixed to the ship when
  // the player leans, rolls or turns towards a side room.
- drawSpace(pos,rot.clone().multiply(portRotation).multiply(cabinEye.quaternion),target)
+ // The sky is the background of the transparent cabin. Submit it
+ // in the same browser frame as the room, after the offscreen work.
+ const split=deferInteraction&&!directCabin
+ const rotation=rot.clone().multiply(portRotation).multiply(cabinEye.quaternion)
+ if(split)prepareSpace(pos,rotation,target)
+ else drawSpace(pos,rotation,target)
  if(eye.view?.enabled)eye.clearViewOffset()
  eye.fov=54;eye.updateProjectionMatrix()
+ if(split){
+  const view=cabinEye.position.clone()
+  let finish
+  try{finish=pass(true)}finally{cabinEye.position.copy(still)}
+  return ()=>{
+   cabinEye.position.copy(view)
+   try{
+    eye.fov=cabinEye.fov;eye.updateProjectionMatrix()
+    try{paintSpace()}finally{eye.fov=54;eye.updateProjectionMatrix()}
+    finish()
+    if(rewardLandingCue?.visible&&field.starter&&!field.planted)syncRewardLandingHint()
+   }finally{cabinEye.position.copy(still)}
+   finishCabinInteraction()
+  }
+ }
  // Keep all twelve panels unobstructed in the sewing preview.
  if(gesture?.windowRest&&gesture.inspect){
   const shown=explorer.root.visible
@@ -203208,7 +203261,10 @@ function applyLayer(m,original,style,id,trial){
  }
  if(id==='slats')finishLining(m,scan)
  if(isBunkRail(id))aftBandFinish(m,id,style)
- if(previousShader&&previousShader!==m.onBeforeCompile){m.dispose();m.needsUpdate=true}
+ if(previousShader&&previousShader!==m.onBeforeCompile&&
+    (directCabin||!shelfMap?.restoreReceiver(m,previousShader))){
+  m.dispose();m.needsUpdate=true
+ }
  if(id==='kitchen:tile'||id==='kitchen:counter')tuneGalleyFinish(m,id,style)
 }
 function dressFieldWear({field}){
@@ -224066,7 +224122,16 @@ function makeShelfMap(){
   m.customProgramCacheKey=()=>before.toString()
   m.onBeforeCompile=apply;m.needsUpdate=true
  }
- return {target,receive,refresh}
+ // Applying an unchanged wall finish can briefly put the original
+ // shader back. Keep the live shelf lighting only for the exact pair
+ // already installed on this material. A real change still disposes it.
+ function restoreReceiver(m,previous){
+  const hook=hooks.get(m)
+  if(!hook||previous!==hook.apply||m.onBeforeCompile!==hook.before)return false
+  m.onBeforeCompile=hook.apply
+  return true
+ }
+ return {target,receive,refresh,restoreReceiver}
 }
 function updateShelfLight(){
  if(!ledge?.booksBuilt||!shelfVine?.pose||(!ledge.g.visible&&!shelfMap))return
@@ -229882,9 +229947,18 @@ function beyondCabinPlane(e,b){
 function outsideJoinery(cam){
  cam.updateMatrixWorld()
  const clip=new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
- const view=new T.Matrix4()
+ const view=new T.Matrix4(),centre=new T.Vector4()
  return (o,finish=false)=>{
   const g=o.geometry,m=o.material
+  let record=fittingExtents.get(g)
+  // A box with its centre inside the current lens cannot miss the lens.
+  // Use only an extent already measured for this exact position stream.
+  // Reproject on every visit, including after a move or a camera change.
+  if(!directCabin&&record&&record.p===g.attributes.position&&record.version===record.p.version){
+   centre.copy(record.centre).applyMatrix4(o.matrixWorld).applyMatrix4(clip)
+   const w=centre.w-1e-6
+   if(Math.abs(centre.x)<w&&Math.abs(centre.y)<w&&Math.abs(centre.z)<w)return false
+  }
   if(!o.frustumCulled||o.isInstancedMesh||o.isSkinnedMesh||o.isBatchedMesh||o.morphTargetInfluences||
     g.isInstancedBufferGeometry||!g.attributes.position||g.attributes.position.isGLBufferAttribute||
     g.attributes.position.isInterleavedBufferAttribute||g.morphAttributes.position?.length||
@@ -229914,9 +229988,9 @@ function outsideJoinery(cam){
   if(custom&&!extra&&
     (!finish||!directCabin||!m.isMeshStandardMaterial||o.fitCloth||p.version!==0||
      m.userData.iris||m.transparent||m.defines?.TABBY||m.defines?.RABBIT||m.defines?.RETRIEVER))return false
-  let record=fittingExtents.get(g)
   if(!record||record.p!==p||record.version!==p.version){
    record={p,version:p.version,box:new T.Box3().setFromBufferAttribute(p).expandByScalar(.001)}
+   if(!directCabin)record.centre=record.box.getCenter(new T.Vector3())
    fittingExtents.set(g,record)
   }
   view.multiplyMatrices(clip,o.matrixWorld)
@@ -262810,7 +262884,7 @@ function cabinPass(windowFill,skyFill){
   movingPlate?.dispose()
   movingPlate=null
  }
- function draw(){
+ function draw(split=false){
   const glassLight=daylightAnchor()
   windowFill.decay=-portBlind.halfHeight
   windowFill.position.set(0,portBlind.centre,-4.433);windowFill.distance=9.2
@@ -262884,12 +262958,26 @@ function cabinPass(windowFill,skyFill){
   const v=cabinEye.view
   film.uniforms.shift.value.set(v?.enabled?2*v.offsetX/v.fullWidth:0,v?.enabled?-2*v.offsetY/v.fullHeight:0)
   const auto=deck.matrixWorldAutoUpdate
+  const shared=auto&&shareWalkingPose()
   try{
-   if(auto&&shareWalkingPose()){
+   if(shared){
     renderer.updateCabinPose(deck)
     deck.matrixWorldAutoUpdate=false
    }
    reflectPort()
+   if(split===true){
+    // The window has restored the crew, lights and layer masks.
+    // Release the target and world matrix lock before yielding.
+    renderer.setRenderTarget(null)
+    return ()=>finishRoom(display,alternate,shared)
+   }
+  }finally{deck.matrixWorldAutoUpdate=auto}
+  finishRoom(display,alternate,shared)
+ }
+ function finishRoom(display,alternate,shared){
+  const auto=deck.matrixWorldAutoUpdate
+  try{
+   if(shared)deck.matrixWorldAutoUpdate=false
    if(lagoon)reflectTank()
    if(grove)reflectPool()
    deskReturn.update();tableReturn.update();rinseReturn.update()
@@ -265237,6 +265325,16 @@ function trouserRig(work,shin,boot,s){
  const g=stock.clone(),{position:p,normal:n,uv,uv1}=g.attributes
  const base=stock.attributes.position
  const stride=trouserCols+1
+ // The fold follows the uncut fabric, so its phase depends only on
+ // the rest position and the side of the leg. Keep the compression
+ // live and preserve double precision until the vertex is written.
+ const folds=directCabin?null:new Float64Array(base.count)
+ if(folds)for(let j=0;j<=trouserRows;j++){
+  const h=.066+j*.004
+  for(let i=j*stride,end=i+stride;i<end;i++){
+   folds[i]=Math.sin(h*172+base.getX(i)*42*s+base.getZ(i)*16)
+  }
+ }
  const mesh=part(shin,g,work.mats.calf,0,1,0,1,1/.436,1)
  mesh.userData.deckwear=true
  for(let i=0;i<uv.count;i++)uv1.setXY(i,uv.getX(i)*.38,uv.getY(i)*.448)
@@ -265290,7 +265388,7 @@ function trouserRig(work,shin,boot,s){
     // The inside of a bent leg compresses into short diagonal ripples.
     const inner=clamp((x*leg.x+z*leg.z)*49,0,1)
     const gather=inner*loose*flex
-    const r=gather?calf+gather*.084*Math.sin(h*172+x*42*s+z*16):calf
+    const r=gather?calf+gather*.084*(folds?folds[i]:Math.sin(h*172+x*42*s+z*16)):calf
     const a=x*r,b=base.getY(i)-h,c=z*r
     const X=rim[0]*a+rim[4]*b+rim[8]*c+centre.x
     const Y=Math.max(rim[1]*a+rim[5]*b+rim[9]*c+centre.y,floor)
@@ -273288,7 +273386,22 @@ function fieldReport(site,data){
  const status=id===399?'Habitable · reference world':src?'Protection required':'Habitability unknown'
  const low=data.oxygen<=25,reserve=data.oxygen<=10
  const resource=data.scanned?site.resource[0].toUpperCase()+site.resource.slice(1)+' · '+left+' left':'Scan the outcrop'
- const canTake=reserve?'Sampling stopped.':!room?'Cargo full.':!left?'Deposit empty.':'Can take '+Math.min(left,room)+'.'
+ let canTake='Can take '+Math.min(left,room)+'.'
+ if(reserve)canTake='Sampling stopped.'
+ else if(!room)canTake='Cargo full. Return to the ship.'
+ else if(data.scanned&&!left){
+  canTake=data.clay?'Deposit empty. Return to the ship.':'No samples left here.'
+  // Use the saved count at the other landing site. This view never selects a site.
+  if(!low)for(const other of window.MarsSites.forBody(id)){
+   if(other.id===site.id)continue
+   const remaining=other.deposit.total-window.MarsSites.read(field,other.id).mined
+   if(remaining>0){
+    canTake='From orbit, land at '+esc(other.name)+'. '+remaining+' '+esc(other.resource)+' left.'
+    break
+   }
+  }
+ }
+ const cargoUse=data.clay||left>0?' '+sampleUse(site.resource):''
  const plan=data.returnPlan
  const advice=plan?.state==='blocked'?'Move around the obstacle and check Route again.':
   reserve?(data.distance<=2.9?'Reserve in use. Board the ship.':'Reserve in use. Return to the ship.'):
@@ -273303,7 +273416,7 @@ function fieldReport(site,data){
  '<p class="px-advice">'+advice+'</p><div class="px-study"><section><small>'+name+' / '+esc(site.name)+pull+'</small>'+
  '<h3>'+status+'</h3><p>'+hazard+(src?' <a href="https://science.nasa.gov/'+src+'" target="_blank" rel="noopener">NASA ↗</a>':'')+'</p></section>'+
  '<section><small>Cargo '+data.clay+'/3</small><h3>'+resource+'</h3><p>'+
- (data.scanned?canTake+' '+sampleUse(site.resource):reserve?'Return with a charged suit to scan.':'Confirm the resource before drilling.')+'</p></section></div>'+jovianObservation(id)+'</div>' +
+ (data.scanned?canTake+cargoUse:reserve?'Return with a charged suit to scan.':'Confirm the resource before drilling.')+'</p></section></div>'+jovianObservation(id)+'</div>' +
  (data.returnPlan?'<div id="fieldMap" hidden>'+returnMap(data.returnPlan)+'</div>':'')
 }
 function evaPack(){
@@ -275452,7 +275565,7 @@ function updateFreeExploreControl(button){
  button.setAttribute('aria-label',label)
  button.setAttribute('aria-pressed',String(freeExploration))
 }
-function toggleFreeExploration(){
+function toggleFreeExploration(fromField=false){
  freeExploration=!freeExploration
  document.body.classList.toggle('freeExploration',freeExploration)
  try{
@@ -275460,6 +275573,8 @@ function toggleFreeExploration(){
   else localStorage.removeItem(freeExploreKey)
   freeExplorePersistent=true
  }catch{freeExplorePersistent=false}
+ // The field report shares the preference, with its own feedback and focus.
+ if(fromField===true)return freeExplorePersistent
  updateFreeExploreControl($('#freeExploreToggle'))
  if(!freeExplorePersistent)tell('The tracking preference could not be saved. It applies until reload.')
  if(mode==='flight'){
@@ -278440,6 +278555,8 @@ function closeRelay(id){
  if(button.isConnected)button.focus({preventScroll:true})
  if(id&&id!=='close')model.run(id)
 }
+window.createMars.freeExploration=()=>freeExploration
+window.createMars.toggleFreeExploration=()=>toggleFreeExploration(true)
 window.createMars.relay=showRelay
 window.createMars.closeRelay=closeRelay
 window.addEventListener('keydown',e=>{
@@ -278470,15 +278587,17 @@ function relayInventory(){
  }
  const glyph=key=>'<svg class="cargoGlyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="'+glyphPaths[key]+'"/></svg>'
  const sampleItems=[
-  ['Mars clay',field.clay,'clay',499,'clay planter'],
-  ['Europa ice',field.ice,'ice',502,'ice light'],
-  ['Bennu carbon',field.carbon,'carbon',111955,'charcoal stool']
+  ['Mars clay',field.clay,'clay',499,'clay planter','Planter'],
+  ['Europa ice',field.ice,'ice',502,'ice light','Light'],
+  ['Bennu carbon',field.carbon,'carbon',111955,'charcoal stool','Stool']
  ]
  const canUse=!travel&&!scan&&!boarding&&!draft&&field.phase==='orbit'
  const carried=sampleItems.filter(([,count])=>Number(count)>0)
- const regularRows=carried.map(([name,count,key,id,design])=>{
+ const regularRows=carried.map(([name,count,key,id,design,product])=>{
+  const cost='1 '+key,action=product+' · '+cost
   const label='<span class="cargoName">'+glyph(key)+'<span>'+name+'</span></span><b class="cargoCount">'+num(count)+'</b>'
-  const content=canUse&&id?button('placeCargo',label+icon('chev'),'samplePreview','data-id="'+id+'" aria-label="'+name+', '+num(count)+' aboard. Preview '+design+'"'):label
+  const content=canUse&&id?button('placeCargo',label+'<small class="cargoCoreCost">'+esc(action)+'</small>'+icon('chev'),'samplePreview cargoCorePreview',
+   'data-id="'+id+'" aria-label="'+esc(name)+', '+num(count)+' aboard. Preview '+esc(design)+'. Place for '+esc(cost)+'."'):label
   return '<li class="cargoCell" data-cargo="'+key+'">'+content+'</li>'
  }).join('')
  const coreCount=Number.isInteger(Number(field.core))&&Number(field.core)>0?Number(field.core):0
