@@ -4357,3 +4357,1210 @@ body #levelNote {
 #saveHelp button,#overlay .saveNotice button{min-height:44px}
 #overlay .saveNotice button{margin-top:6px;display:flex}
 #saveHelp button:focus-visible{outline:2px solid #ffda99;outline-offset:2px}
+
+/* Outpost. Preserve the HUD hit areas and all safe-area insets. */
+#flight #radar canvas#scope,#home .outpost,#expedition .outpost{
+ --size:clamp(106px,11vw,154px);
+ display:block;width:var(--size);height:var(--size);max-width:none;max-height:none;
+ background:none;border:none;border-radius:50%;pointer-events:none;user-select:none;
+ filter:drop-shadow(0 3px 5px #09081259)
+}
+#home .outpost[hidden],#home:has(#shop) .outpost,body.lunaOpen #flight #radar canvas#scope{display:none}
+#home .outpost,#flight #radar canvas#scope{
+ position:fixed;right:var(--luna-right,24px);top:calc(var(--luna-top,24px) + 64px)
+}
+#home .outpost{right:max(16px,env(safe-area-inset-right));top:calc(max(16px,env(safe-area-inset-top)) + 78px);z-index:1}
+#expedition .px-mars-direction:has(.outpost){
+ display:grid;grid-template-columns:1fr auto 1fr;gap:0 4px;align-items:center;text-align:center;justify-content:center;
+ right:max(14px,env(safe-area-inset-right));left:auto;top:calc(max(28px,env(safe-area-inset-top)) + 80px);bottom:auto;transform:none;pointer-events:none
+}
+#expedition .px-mars-direction .outpost{grid-column:1/-1}
+#expedition .px-mars-direction:has(.outpost) b{transform-origin:center;zoom:.72}
+#expedition .px-mars-direction:has(.outpost) strong{white-space:nowrap;letter-spacing:0;font-size:11px}
+@media(max-width:760px){
+ #home .outpost,#flight #radar canvas#scope,#expedition .outpost{--size:clamp(76px,23vw,112px)}
+ #home .outpost{top:calc(max(4px,env(safe-area-inset-top)) + 205px)}
+ #expedition .px-mars-direction:has(.outpost){top:calc(max(10px,env(safe-area-inset-top)) + 61px);right:max(10px,env(safe-area-inset-right))}
+}
+@media(max-width:520px) and (orientation:portrait){
+ #expedition .px-mars-direction:has(.outpost){grid-template-columns:1fr auto;column-gap:1px}
+ #expedition .px-mars-direction:has(.outpost) span{display:none}
+ #expedition .px-mars:not(.transit):has(.outpost) .px-mars-message{max-width:calc(100% - 112px);left:10px;transform:none}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #home .outpost,#flight #radar canvas#scope,#expedition .outpost{--size:clamp(65px,21vh,95px)}
+ #home .outpost{top:calc(max(6px,env(safe-area-inset-top)) + 111px)}
+ #flight #radar canvas#scope{top:calc(var(--luna-top) + 58px)}
+ #expedition .px-mars-direction:has(.outpost){top:calc(max(8px,env(safe-area-inset-top)) + 72px);grid-template-columns:1fr auto;column-gap:1px}
+ #expedition .px-mars-direction:has(.outpost) span{display:none}
+}
+/* Keep the same action, status and route controls in less space. */
+#flight #lunaGuide #missionRibbon{
+ padding:0 12px 12px;gap:0;border-radius:19px;background:#121321df;
+ border:1px solid #d6cfff3b;box-shadow:0 6px 20px #03061626
+}
+#flight #lunaGuide #missionRibbon>button:first-child{
+ min-height:44px;padding:8px 13px;border-radius:13px;font-size:16px;background:#d5c4ff;color:#211b35
+}
+#flight #lunaGuide #missionRibbon>button:first-child:hover{background:#eae1ff}
+#flight #lunaGuide #lunaHint{font-size:14px;line-height:1.3;margin:0 2px 10px;color:#e2e1ed}
+#flight #lunaGuide #target h1{font-size:clamp(28px,3.1vw,48px)}
+#flight #lunaGuide #target h1.long{font-size:clamp(22px,2.2vw,34px)}
+#flight #lunaGuide #verbs{margin-top:8px}
+#flight #lunaGuide{gap:12px}
+#flight #lunaGuide #verbs button,#flight #radar #signals,#home #cabinTrack,#home #thumbMenu,#home #labelBtn,#expedition .px-mars-mission,#expedition .px-mars-pack,#expedition .px-mars-readout,#expedition .px-mars-message{
+ background:#131525da;border-color:#d4cbf34d;color:#f1efff;box-shadow:none
+}
+#home #cabinTrack svg,#flight #lunaQuest svg,#home #thumbMenu svg{color:#cebaff}
+#home #cabinTrack{border-radius:16px}
+#flight #lunaGuide #verbs button:hover,#flight #radar #signals:hover,#home #cabinTrack:hover,#home #thumbMenu:hover{background:#413859}
+@media(max-width:360px),(max-height:540px){
+ #flight #lunaGuide{gap:6px}
+ #flight #lunaGuide #target h1{font-size:26px}
+ #flight #lunaGuide #missionRibbon{padding:0 10px 9px}
+ #flight #lunaGuide #lunaHint{font-size:13px;margin-bottom:6px}
+ #flight #lunaGuide #missionRibbon>button:first-child{font-size:14px}
+}
+
+@media(min-width:761px) and (max-aspect-ratio:1/1){
+ #home .outpost{top:calc(max(4px,env(safe-area-inset-top)) + 205px)}
+}
+@media(max-width:520px) and (orientation:portrait){
+ #expedition .px-mars:not(.transit) .px-mars-direction:has(.outpost){top:calc(max(10px,env(safe-area-inset-top)) + 61px);right:10px}
+ #expedition .px-mars:not(.transit):has(.outpost) .px-mars-message{max-width:calc(100% - 134px)}
+}
+#expedition .px-mars-direction:has(.outpost) b{justify-self:end}
+#expedition .px-mars-direction:has(.outpost) strong{justify-self:start}
+
+/* Reuse the Relay surface and typography without changing task colours or targets. */
+#overlay .dialog:not(.arcade),#home #shop:not(.finishWalk),#expedition .px-field-report-panel{
+ --panel:#11121e;--edge:#d6cafa36;
+ background:linear-gradient(145deg,#222133,#11121efc 52%);border:1px solid var(--edge);
+ box-shadow:0 13px 36px #03041166;border-radius:19px
+}
+#overlay .dialog>.heading,#home #shop>.heading,#groundChart .relayChart>.heading{
+ background:none;border-bottom:1px solid #e2dcfa26;box-shadow:none
+}
+#overlay .dialog>.heading:after,#home #shop>.heading:after,#groundChart .relayChart>.heading:after{content:none}
+#overlay .dialog>.heading h2,#home #shop>.heading h2{
+ color:#f6f5ff;letter-spacing:-.018em;font-family:var(--face);font-weight:600;
+ font-size:clamp(21px,2vw,28px);line-height:1.15
+}
+#overlay .dialog>.heading .tiny{color:#c8baf0;letter-spacing:.1em}
+#overlay .dialog:is(.journal,.relayChart)>.heading .tiny,#overlay .dialog:has(.questHub)>.heading .tiny{display:none}
+#overlay .dialog>.heading .close{background:#ffffff08;border:1px solid #ddd4ff3b;border-radius:50%;box-shadow:none}
+#overlay .dialog>.heading .close:hover{background:#fff2}
+#overlay .questHub .questRow,#overlay .dialog .scienceTitle{box-shadow:none;border-color:#d4c9ff24;background:#e9e5ff08}
+#overlay .questHub .questRow:hover,#overlay .dialog .scienceTitle:hover{background:#e9e5ff14}
+#overlay .dialog.journal .archiveTools{display:grid;grid-template-columns:minmax(0,1fr) minmax(108px,30%);align-items:center;gap:8px;margin:10px 0}
+#overlay .dialog.journal .archiveTools :is(input,select){font:inherit;font-size:15px;width:100%;min-height:44px;min-width:0;color:#f2efff;background:#090c18;border:1px solid var(--edge);border-radius:12px;padding:8px 10px;margin:0}
+#overlay .journal .archiveTop{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#overlay .journal [data-science-shelf]{justify-content:flex-start;gap:8px;min-height:44px}
+#overlay .journal .archiveTop summary,.relayHelp summary{cursor:pointer;font-size:14px;color:#d2bffb;min-height:44px;display:flex;align-items:center;gap:6px}
+#overlay .journal .archiveTop summary:before,.relayHelp summary:before{content:'＋';font-weight:600}
+#overlay .journal .archiveTop details[open] summary:before,.relayHelp[open] summary:before{content:'−'}
+#overlay .journal .archiveTop details[open]{flex-basis:100%}
+#overlay .journal .archiveTop .facts{margin:0;padding:7px 0}
+#overlay .journal #atlasList{min-height:68px}
+#overlay .journal #atlasList .line{border:0;border-bottom:1px solid #efecff20;box-shadow:none;border-radius:0;gap:10px;min-height:46px}
+#overlay .journal #atlasList .line .planet{width:21px;height:21px}
+#overlay .journal #atlasList .line .end{font-size:12px;max-width:42%;overflow-wrap:anywhere}
+#overlay .journal .archiveTop [data-science-shelf],#overlay .journal footer button{padding-inline:10px;font-size:14px}
+#overlay .journal footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px}
+@media(max-width:390px){
+ #overlay .journal .archiveTop [data-science-shelf],#overlay .journal footer button{font-size:12px;padding-inline:8px;min-height:44px}
+ #overlay .journal .archiveTop summary{font-size:12px}
+ #overlay .dialog.journal .archiveTools :is(input,select){font-size:14px}
+}
+/* Landing details need the full short edge. Retain the native expandable science notes. */
+@media(orientation:landscape) and (max-height:540px) and (min-width:500px){
+ body:has(#overlay .marsRoute .siteBrief)>header{display:none!important}
+ body #overlay:has(.marsRoute .siteBrief){
+  position:fixed;inset:0;height:100dvh;width:100%;padding:4px max(4px,env(safe-area-inset-right)) 4px max(4px,env(safe-area-inset-left))
+ }
+ body #overlay .dialog.marsRoute:has(.siteBrief){max-height:calc(100dvh - 8px);max-width:100%;padding-block:6px}
+}
+body header nav button[data-a].active,body:has(#moveStick) header nav button[data-a].active{background:#3a3156;color:#eee6ff}
+
+/* Put the map beneath all chart controls, including on a short phone display. */
+body:has(#overlay .relayChart)>:is(header,#clock,#stores){display:none!important}
+body #overlay:has(.relayChart),dialog#groundChart[open]{
+ position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;
+ display:block;padding:0;margin:0;overflow:hidden;border:0;background:#090913;color:#f6f5ff
+}
+#groundChart::backdrop{background:#090913}
+:is(#overlay,#groundChart) .dialog.chart.relayChart{
+ --lav:#cdb9ff;--ink:#f1eefc;--rim:#cdc5f038;--glass:#171727ed;
+ --top:max(10px,env(safe-area-inset-top));--bot:max(10px,env(safe-area-inset-bottom));
+ --side:max(10px,env(safe-area-inset-left),env(safe-area-inset-right));
+ display:block;position:relative;width:100%;max-width:none;height:100%;max-height:none;
+ border:none;box-shadow:none;background:none;border-radius:0;padding:0;margin:0;overflow:hidden;color:var(--ink)
+}
+.dialog.relayChart [hidden],.dialog.chart.relayChart>.heading>div,.dialog.relayChart:after,.dialog.relayChart:before{display:none!important}
+.dialog.chart.relayChart #map{display:block;width:100%;height:100%;border:0;border-radius:0;cursor:default;touch-action:manipulation}
+:is(#overlay,#groundChart) .dialog.relayChart>.heading{
+ position:absolute;top:var(--top);right:var(--side);border:0;margin:0;padding:0;z-index:3
+}
+.dialog.chart.relayChart :is(.mapTabs,.findMap,#route,#mapSearch,#mapHint),:is(#overlay,#groundChart) .relayChart>.heading .close{
+ color:var(--ink);background:var(--glass);border:1px solid var(--rim);border-radius:24px
+}
+.dialog.chart.relayChart .findMap,:is(#overlay,#groundChart) .relayChart>.heading .close{
+ width:44px;height:44px;min-height:44px;display:grid;place-items:center;padding:0
+}
+.relayChart .findMap{position:absolute;top:var(--top);left:var(--side)}
+.relayChart .findMap svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round}
+.dialog.chart.relayChart .mapTabs{
+ position:absolute;top:var(--top);left:50%;transform:translateX(-50%);display:flex;
+ width:min(294px,100% - var(--side)*2 - 98px);height:44px;align-items:center
+}
+.dialog.chart.relayChart .mapTabs button{
+ border:none;background:none;color:#b9b9ce;font-size:14px;min-height:44px;flex:1;padding:0 6px;white-space:nowrap;border-radius:24px
+}
+.dialog.chart.relayChart .mapTabs button:last-child{flex:1.42}
+.dialog.chart.relayChart .mapTabs button[aria-pressed=true],.dialog.chart.relayChart .findMap[aria-expanded=true]{
+ background:#372e52!important;color:#e3d7ff;box-shadow:inset 0 0 0 1px #c7abff66
+}
+.dialog.chart.relayChart :is(.findMap,.mapTabs button):hover{color:white;background:#35344a}
+.dialog.chart.relayChart :focus-visible{outline:2px solid var(--lav);outline-offset:1px}
+.relayChart .mapScale{position:absolute;inset:auto 0 var(--bot);text-align:center;pointer-events:none;color:#a8a4bd;font-size:12px;letter-spacing:.04em}
+.relayChart :is(#route,#mapSearch):not([hidden])~.mapScale{display:none}
+.dialog.chart.relayChart #mapHint{
+ position:absolute;pointer-events:none;padding:9px 14px;border-radius:12px;font-size:15px;max-width:min(290px,95%);box-shadow:0 4px 20px #05041360
+}
+.dialog.chart.relayChart :is(#mapHint,#route) small{display:block;color:#ccc6df;font-size:13px;margin:2px 0 0}
+.dialog.chart.relayChart #route{
+ display:flex;position:absolute;bottom:var(--bot);left:50%;transform:translateX(-50%);
+ max-width:calc(100% - var(--side)*2);width:max-content;padding:7px 8px 7px 18px;gap:6px;margin:0;border-radius:30px
+}
+.dialog.chart.relayChart #route h3{font-size:16px;margin:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.dialog.chart.relayChart #route>div{min-width:0;margin-right:10px}
+.dialog.chart.relayChart #route button,.dialog.chart.relayChart .atlasExtras :is(button,summary){
+ min-height:44px;min-width:44px;border-radius:22px;border:1px solid var(--rim);color:#e5def7;padding:4px 13px;font-size:14px;background:#ffffff06
+}
+.dialog.chart.relayChart #route [data-a=target]{padding:0}
+.dialog.chart.relayChart #route [data-a=target] span{display:none}
+.dialog.chart.relayChart #route [data-a=cruise]{background:var(--lav);color:#171324;white-space:nowrap}
+.dialog.chart.relayChart #route button:hover,.dialog.chart.relayChart .atlasExtras button:hover{background:#40345e}
+.dialog.chart.relayChart #route [data-a=cruise]:hover{background:#e3d7ff}
+.dialog.chart.relayChart #mapSearch{
+ position:absolute;left:var(--side);top:calc(var(--top) + 53px);max-height:calc(100% - var(--top) - var(--bot) - 53px);
+ display:flex;flex-direction:column;width:min(345px,100% - var(--side)*2);padding:9px;gap:7px;border-radius:20px;background:#131321fa
+}
+.dialog.chart.relayChart #query{font-size:16px;background:#ffffff08;border-radius:12px;height:44px;flex:none;color:var(--ink)}
+.dialog.chart.relayChart #results{min-height:0;max-height:50vh;overscroll-behavior:contain}
+.dialog.chart.relayChart #results .line{gap:10px;padding:7px 8px;font-size:14px;min-height:46px;background:transparent;border:0}
+.dialog.chart.relayChart #results .line:hover{background:#cab4ff16}
+.dialog.chart.relayChart #results .end{font-size:12px;color:#d3c8ee}
+.dialog.chart.relayChart #results .planet{width:21px;height:21px}
+.dialog.chart.relayChart #results .planet.unknownMark{height:13px;width:13px}
+.relayChart .atlasExtras{position:relative;display:flex;gap:5px}
+.relayChart .atlasExtras>*{flex:1}
+.relayChart .atlasExtras summary{cursor:pointer;list-style:none;display:grid;place-items:center}
+.relayChart .atlasExtras summary::-webkit-details-marker{display:none}
+.relayChart .atlasExtras .moreRoutes{position:absolute;bottom:calc(100% + 4px);left:0;right:0;display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#171628;border:1px solid #c8baff69;border-radius:15px;padding:5px}
+@media(max-width:550px){
+ .dialog.chart.relayChart .mapTabs button{font-size:12px;padding:0 3px}
+ .dialog.chart.relayChart #route{display:grid;grid-template-columns:auto 1fr;gap:4px;padding:7px 9px;border-radius:18px;min-width:min(295px,100% - 24px)}
+ .dialog.chart.relayChart #route>div{grid-column:1/-1;margin:0 5px 4px;display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+ .dialog.chart.relayChart #route h3{font-size:14px;max-width:45vw}
+ .dialog.chart.relayChart #route small{font-size:11px;max-width:47vw;line-height:1.2}
+ .dialog.chart.relayChart #route button{font-size:13px;padding:3px 9px}
+ .dialog.chart.relayChart #route button:only-of-type{grid-column:1/-1}
+ .dialog.chart.relayChart #route:has(>button:nth-of-type(3)){grid-template-columns:auto auto 1fr}
+}
+@media(max-width:365px),(max-height:370px){
+ .dialog.chart.relayChart #route [data-a=cruise] svg{display:none}
+}
+#flight #radar canvas#scope,#home canvas.outpost,#expedition canvas.outpost{pointer-events:auto;touch-action:manipulation;cursor:pointer}
+:is(#flight #scope,#home .outpost,#expedition .outpost):is(:hover,:focus-visible){outline:2px solid #d1bdff;outline-offset:1px}
+.relayChart .planet.unknownMark{background:#332d49;box-shadow:inset 0 0 0 2px #ceb5ff;border-radius:2px;transform:rotate(45deg);width:13px;height:13px;margin-inline:6px}
+
+#groundChart .relayChart .heading:after,#groundChart .relayChart:before,#groundChart .relayChart:after{display:none}
+/* Keep the view switch a single control, even with the shared button theme. */
+:is(#overlay,#groundChart) .relayChart .mapTabs button.sub{border:0;border-radius:22px;box-shadow:none;background:transparent;color:#c4c3d7}
+:is(#overlay,#groundChart) .relayChart .mapTabs button.sub[aria-pressed=true]{color:#eee6ff;background:#3a3156!important;box-shadow:inset 0 0 0 1px #bfa1ff59}
+:is(#overlay,#groundChart) .relayChart .mapTabs button.sub:hover{color:#fff}
+:is(#overlay,#groundChart) .relayChart #route button{border-radius:23px}
+:is(#overlay,#groundChart) .relayChart #route button.primary{background:#d1beff;color:#1c152d;box-shadow:none}
+:is(#overlay,#groundChart) .relayChart #route button.primary:hover{background:#e2d6ff}
+.relayChart .atlasExtras details:not([open]) .moreRoutes{display:none}
+@media(orientation:landscape) and (min-width:550px) and (max-height:540px){
+ :is(#overlay,#groundChart) .dialog.chart.relayChart #route{display:flex;align-items:center;gap:5px;min-height:0}
+ :is(#overlay,#groundChart) .dialog.chart.relayChart #route>div{display:block;flex:1}
+ :is(#overlay,#groundChart) .dialog.chart.relayChart #route button{flex:none}
+}
+
+#relayWheel,
+#relayWheel * {
+  box-sizing: border-box;
+}
+
+#relayWheel[open] {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: #f7f5ff;
+  background: transparent;
+  color-scheme: dark;
+}
+
+#relayWheel::backdrop {
+  background: rgb(5 6 16 / 36%);
+}
+
+#relayWheel .relay-shell {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  color: #f7f5ff;
+  font-family: "Avenir Next", Avenir, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.2;
+  user-select: none;
+}
+
+#relayWheel button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+#relayWheel button:focus-visible,
+#relayWheel .relay-sector:focus-visible {
+  outline: 3px solid #fbf8ff;
+  outline-offset: 4px;
+}
+
+#relayWheel .relay-wheel {
+  --relay-wheel-size: min(96vw, 90vh, 560px);
+  container-type: inline-size;
+  position: relative;
+  flex: none;
+  width: var(--relay-wheel-size);
+  height: var(--relay-wheel-size);
+  isolation: isolate;
+  user-select: none;
+}
+
+#relayWheel .relay-glass,
+#relayWheel .relay-dial,
+#relayWheel .relay-hub {
+  position: absolute;
+}
+
+#relayWheel .relay-glass {
+  inset: 5.8%;
+  border: 1px solid rgb(232 226 255 / 34%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(31 29 55 / 97%) 0 32%, rgb(13 15 29 / 92%) 50%, rgb(19 20 36 / 96%) 100%);
+  box-shadow: 0 18px 52px rgb(0 0 0 / 48%), 0 0 0 13px rgb(20 18 38 / 32%), inset 0 0 36px rgb(184 161 255 / 9%);
+  pointer-events: none;
+}
+
+#relayWheel .relay-dial {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 2px 4px rgb(4 4 13 / 78%));
+}
+
+#relayWheel .relay-sector {
+  color: #d8c7ff;
+  cursor: pointer;
+  outline: none;
+  touch-action: manipulation;
+}
+
+#relayWheel .relay-sector-face {
+  fill: url(#relay-graphite);
+  stroke: url(#relay-silver);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  transition: fill 140ms ease, stroke 140ms ease;
+}
+
+#relayWheel .relay-sector-edge {
+  fill: none;
+  stroke: #d4c2ff;
+  stroke-width: 2;
+  stroke-opacity: 0.27;
+  transition: stroke-opacity 140ms ease, stroke-width 140ms ease;
+}
+
+#relayWheel .relay-sector-icon,
+#relayWheel .relay-sector-label {
+  pointer-events: none;
+}
+
+#relayWheel .relay-sector-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#relayWheel .relay-sector-label {
+  fill: #fbfaff;
+  font-family: "Avenir Next", Avenir, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  text-anchor: middle;
+}
+
+#relayWheel .relay-sector:hover .relay-sector-face,
+#relayWheel .relay-sector:focus-visible .relay-sector-face {
+  fill: #51456f;
+  stroke: #f0eaff;
+  stroke-width: 1.7;
+}
+
+#relayWheel .relay-sector:hover .relay-sector-edge,
+#relayWheel .relay-sector:focus-visible .relay-sector-edge {
+  stroke: #f0eaff;
+  stroke-opacity: 0.96;
+  stroke-width: 3.2;
+}
+
+#relayWheel .relay-sector:hover,
+#relayWheel .relay-sector:focus-visible {
+  color: #fff;
+}
+
+#relayWheel .relay-rings {
+  stroke: #d2d7e7;
+  stroke-width: 0.8;
+  stroke-opacity: 0.78;
+  pointer-events: none;
+}
+
+#relayWheel .relay-rings circle:nth-child(2) {
+  stroke: #7f899e;
+  stroke-width: 0.65;
+  stroke-opacity: 0.72;
+}
+
+#relayWheel .relay-rings circle:nth-child(3) {
+  stroke: #e7e7f3;
+  stroke-width: 0.7;
+  stroke-opacity: 0.68;
+}
+
+#relayWheel .relay-rings > path {
+  stroke: #bdc5d8;
+  stroke-width: 0.75;
+  stroke-opacity: 0.72;
+}
+
+#relayWheel .relay-rings .relay-tick {
+  stroke: #adb7ca;
+  stroke-width: 0.55;
+  stroke-opacity: 0.64;
+}
+
+#relayWheel .relay-rings .relay-tick-major {
+  stroke: #e2e4f1;
+  stroke-width: 0.95;
+  stroke-opacity: 0.92;
+}
+
+#relayWheel .relay-rings .relay-north {
+  fill: #cdb4ff;
+  stroke: #f0e7ff;
+  stroke-width: 0.8;
+}
+
+#relayWheel .relay-inner-ring {
+  fill: none;
+  stroke: #d0baff;
+  stroke-width: 1.4;
+  stroke-opacity: 0.85;
+  pointer-events: none;
+}
+
+#relayWheel .relay-inner-ring-soft {
+  stroke: #e4dbff;
+  stroke-width: 0.8;
+  stroke-opacity: 0.46;
+}
+
+#relayWheel .relay-hub {
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 39.2%;
+  aspect-ratio: 1;
+  min-width: 108px;
+  min-height: 108px;
+  max-width: 232px;
+  max-height: 232px;
+  padding: 10px;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  border: 1px solid #fbf6ff;
+  border-radius: 50%;
+  color: #261d3e;
+  background: radial-gradient(circle at 35% 27%, #f3edff 0, #d7c7ff 49%, #b7a1ed 100%);
+  box-shadow: inset 0 0 14px rgb(255 255 255 / 64%), 0 0 24px rgb(184 152 255 / 34%);
+  text-shadow: none;
+  transition: filter 140ms ease, box-shadow 140ms ease;
+}
+
+#relayWheel .relay-hub:hover,
+#relayWheel .relay-hub:focus-visible {
+  filter: brightness(1.08);
+  box-shadow: inset 0 0 14px rgb(255 255 255 / 72%), 0 0 34px rgb(199 169 255 / 66%);
+}
+
+#relayWheel .relay-hub-icon {
+  flex: none;
+  width: clamp(28px, 7cqi, 42px);
+  height: clamp(28px, 7cqi, 42px);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#relayWheel .relay-hub-label {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(13px, 3.3cqi, 18px);
+  font-weight: 700;
+  line-height: 1.18;
+}
+
+#relayWheel .relay-corners {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+#relayWheel .relay-corner {
+  position: absolute;
+  display: inline-flex;
+  gap: 8px;
+  min-width: 82px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid rgb(222 221 244 / 55%);
+  border-radius: 999px;
+  color: #f5f2ff;
+  background: rgb(18 19 34 / 88%);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 34%), inset 0 0 0 1px rgb(255 255 255 / 3%);
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 75%);
+  pointer-events: auto;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+#relayWheel .relay-tools {
+  inset-block-start: max(14px, env(safe-area-inset-top));
+  inset-inline-start: max(14px, env(safe-area-inset-left));
+}
+
+#relayWheel .relay-close {
+  inset-inline-end: max(14px, env(safe-area-inset-right));
+  inset-block-end: max(14px, env(safe-area-inset-bottom));
+}
+
+#relayWheel .relay-corner:hover,
+#relayWheel .relay-corner:focus-visible {
+  border-color: #eadfff;
+  background: rgb(52 43 76 / 96%);
+}
+
+#relayWheel .relay-corner svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: #d4c0ff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 380px) {
+  #relayWheel .relay-wheel {
+    --relay-wheel-size: min(96vw, 90vh, 560px);
+  }
+
+  #relayWheel .relay-corner {
+    min-width: 48px;
+    width: 48px;
+    padding: 0;
+  }
+
+  #relayWheel .relay-corner span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-height: 380px) {
+  #relayWheel .relay-wheel {
+    --relay-wheel-size: min(90vw, 88vh, 520px);
+  }
+
+  #relayWheel .relay-corner {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #relayWheel .relay-sector-face,
+  #relayWheel .relay-sector-edge,
+  #relayWheel .relay-hub,
+  #relayWheel .relay-corner {
+    transition: none;
+  }
+}
+/* Replace the redundant active Cabin tab during free movement. */
+body header nav #relayCabin{display:none}
+body:not(.lunaFlight):has(#home:not([hidden]) #location):not(:has(#shop)) header nav #relayCabin{
+ display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;
+ background:#3a3156;color:#f1eaff;gap:6px;padding-inline:10px
+}
+body:not(.lunaFlight):has(#home:not([hidden]) #location):not(:has(#shop)) header nav [data-a=cabin]{display:none}
+body header nav #relayCabin svg{display:block;width:22px;height:22px}
+body:has(#relayWheel[open])>:is(header,#flight,#home,#levelNote){visibility:hidden}
+body:has(#relayWheel[open]) #expedition .px-mars>:not(canvas){visibility:hidden}
+#overlay .life:has(.relayCargo){width:min(405px,96vw)}
+#overlay .relayCargo h3{font-size:14px;color:#cfbcff;margin:14px 0 4px}
+#overlay .relayCargo ul{padding:0;margin:0 0 12px}
+#overlay .relayCargo li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #ebdcff17;font-size:14px}
+#overlay .relayCargo button{min-height:44px}
+#overlay .relayCargo [data-recipe-library]{display:flex;align-items:center;gap:9px;justify-content:flex-start;width:100%;margin-top:8px;background:#342d4c;color:#f3eaff}
+#overlay .relayCargo [data-recipe-library] span{margin-left:auto;font-size:13px;color:#d5c9ed}
+@media(max-width:760px),(max-height:610px){body header nav #relayCabin span{display:none}}
+#lunaMenu,#relayCabin,#relaySurface,#relayWheel [data-relay]{-webkit-tap-highlight-color:transparent}
+#relayWheel .relay-sector-label{font-family:var(--face,system-ui);font-weight:500;letter-spacing:0}
+#relayWheel .relay-hub-label{font-family:var(--face,system-ui);font-weight:600}
+#relayWheel .relay-hub{width:34.5%;min-width:92px;min-height:92px;padding:7px}
+@media (max-height:380px),(max-width:380px){
+ #relayWheel .relay-hub{gap:4px}
+ #relayWheel .relay-hub-icon{height:24px;width:24px}
+ #relayWheel .relay-hub-label{font-size:13px}
+}
+
+@container (max-width:395px){
+ #relayWheel .relay-sector-label{font-size:21px}
+ #relayWheel [data-relay="bag"] text{transform:translateX(-5px)}
+ #relayWheel [data-relay="quests"] text{transform:translateX(5px)}
+}
+
+
+/* Keep the surface relay beside the local outpost map. */
+#expedition .px-mars .px-surface-relay{
+ grid-column:1/-1;justify-self:center;align-self:center;margin-top:5px;z-index:2;
+ width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;
+ color:#ddd3f7;background:#171628e8;
+ border:1px solid rgba(231,225,255,.8);border-radius:50%;
+ box-shadow:0 3px 11px rgba(5,4,13,.42),inset 0 1px 2px rgba(255,255,255,.55);
+ pointer-events:auto;touch-action:manipulation;cursor:pointer;
+}
+#expedition .px-mars .px-surface-relay svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px #272136)}
+#expedition .px-mars .px-surface-relay:hover:not(:disabled){color:#fff;background:#433960;border-color:#fff}
+#expedition .px-mars .px-surface-relay:focus-visible{outline:2px solid #f1eaff;outline-offset:3px}
+#expedition .px-mars .px-surface-relay:active:not(:disabled){transform:translateY(1px)}
+#expedition .px-mars .px-surface-relay:disabled{opacity:.55;cursor:default}
+#expedition .px-mars .px-surface-relay[hidden]{display:none!important}
+@media(max-width:760px){
+ #expedition .px-mars .px-surface-relay{width:44px;height:44px;min-height:44px;margin-top:4px}
+ #expedition .px-mars .px-surface-relay svg{width:21px;height:21px}
+}
+@media(orientation:portrait) and (max-height:705px){#expedition .px-mars .px-surface-relay{margin-top:max(4px,calc(46vh - 192px))}}
+@media(prefers-reduced-motion:reduce){#expedition .px-mars .px-surface-relay{transition:none}}
+
+#expedition .siteReport[data-relay-view=vitals] .px-study,
+#expedition .siteReport[data-relay-view=bag] .px-study section:first-child,
+#expedition .siteReport[data-relay-view=book] .px-study section:nth-child(2),
+#expedition .siteReport[data-relay-view=quests] .px-study,
+#expedition .siteReport[data-relay-view]:not([data-relay-view=book]) .px-jove-link{display:none}
+#expedition .siteReport[data-relay-view] .px-study{grid-template-columns:minmax(0,1fr)}
+#expedition .siteReport .relayTask h3{font-size:16px;margin:4px 0;color:#e9ddff}
+#expedition .siteReport .relayTask p{font-size:14px;margin:6px 0}
+
+/* The current action, the two careers and a single row of destinations. */
+#overlay .dialog:has(.missionLog){
+ width:min(488px,94vw);padding:14px 19px 15px;
+ background:linear-gradient(160deg,#202033fa,#10111ffb 72%);
+ border:1px solid #d1c8fa42;border-radius:24px;
+}
+#overlay .dialog:has(.missionLog) .heading{margin:0 0 9px;min-height:44px;border:0}
+#overlay .dialog:has(.missionLog) .heading h2{font-size:19px;font-weight:550;letter-spacing:.01em;margin:0;color:#e4e1f4}
+#overlay #missionPage{--tone:#cebfff;--gold:#dbe5f2}
+#overlay #missionPage.tree1,#overlay #missionPage .levelChip[data-level="1"]{--tone:#dbe5f2}
+#overlay #missionPage.missionLog{gap:9px}
+#overlay #missionPage .questHero{
+ background:linear-gradient(140deg,#c6b7ff15,transparent 85%)!important;
+ border:1px solid #d8cfff23!important;border-radius:17px;padding:14px 16px!important
+}
+#overlay #missionPage .questHero h3{margin:6px 0 5px;font-size:25px;line-height:1.12;letter-spacing:-.02em}
+#overlay #missionPage .questHero .questLine{color:#cfbefb;font:500 13px/1.25 var(--face);letter-spacing:.01em}
+#overlay #missionPage .questHero .questLine b{font:600 12px/1.2 var(--face);color:#ebe6ff}
+#overlay #missionPage .questHero p{font-size:15px;line-height:1.32;color:#e4e1f3;margin:8px 0 10px}
+#overlay #missionPage .questHero .controls{margin:8px 0 0;gap:8px}
+#overlay #missionPage .questHero .controls button{min-height:44px;padding:8px 11px;border-radius:13px;font-weight:600;box-shadow:none}
+#overlay #missionPage .questHero .controls button.primary{background:#cec0f9;color:#19152e;border:0}
+#overlay #missionPage .questHero .controls button.primary:hover{background:#e4dcff}
+#overlay #missionPage .questSteps{margin:12px 0;color:#c2c3d6;line-height:1.3}
+#overlay #missionPage .questSteps li{min-width:0;overflow-wrap:anywhere}
+#overlay #missionPage .questSteps li svg{padding:6px;width:29px;height:29px;background:#131426;border:1px solid #ccc4f13d}
+#overlay #missionPage .questSteps li.now svg{background:#d7c7ff;color:#22203a;box-shadow:0 0 0 3px #d6c6ff25}
+#overlay #missionPage .questSteps li.earned svg{color:#e7dfff;background:#494261}
+#overlay #missionPage .questSteps li+li:before{top:14px;right:calc(50% + 15px);width:calc(100% - 30px)}
+#overlay #missionPage .levelChips{gap:7px}
+#overlay #missionPage .levelChip{
+ min-height:67px;min-width:0;padding:9px 11px;border-radius:13px;
+ background:#c2b9ff08;border:1px solid #ccc4f124;color:var(--tone)
+}
+#overlay #missionPage .levelChip :is(em,.pathLink){display:none}
+#overlay #missionPage .levelChip[data-ready=true] .pathLink{display:flex;line-height:1.1;font-size:12px;padding-top:4px}
+#overlay #missionPage .levelChip span:first-child{font:550 14px/1.25 var(--face);display:flex;gap:6px}
+#overlay #missionPage .levelChip b{font:600 13px/1 var(--face);white-space:nowrap;font-variant-numeric:tabular-nums}
+#overlay #missionPage .levelChip small{color:#c5c4dc;font:500 12px/1.15 var(--face);font-variant-numeric:tabular-nums}
+#overlay #missionPage .levelChip progress{height:4px;margin:8px 0 5px}
+#overlay #missionPage .missionDock{display:grid;grid-template-columns:repeat(auto-fit,minmax(20%,1fr));gap:2px;padding:2px 0}
+#overlay #missionPage .missionDock .questRow{
+ display:flex;flex-flow:column;align-items:center;justify-content:center;min-width:0;
+ min-height:58px;gap:5px;line-height:1.15;font-size:13px;font-weight:500;
+ background:none;border:1px solid transparent;border-radius:11px;color:#efecff;
+ text-align:center;white-space:normal;padding:4px 1px
+}
+#overlay #missionPage .missionDock .questRow>svg:first-child{width:22px;height:22px;margin:0;color:#d7c9ff}
+#overlay #missionPage .missionDock .questRow>svg:last-child,#overlay #missionPage .missionDock .questRow>span{display:none}
+#overlay #missionPage .missionMore>summary,#overlay #missionPage.missionLog>.questRow{
+ min-height:46px;padding:8px 7px;gap:10px;font:500 15px/1.24 var(--face);cursor:pointer;
+ display:flex;align-items:center;list-style:none;background:transparent;border:0;
+ border-radius:0;border-top:1px solid #dad0ff20;color:#efecff
+}
+#overlay #missionPage .missionMore>summary::-webkit-details-marker{display:none}
+#overlay #missionPage .missionMore>summary>svg{
+ width:21px;height:21px;stroke:#d8cafa;stroke-width:1.65;fill:none;
+ stroke-linejoin:round;stroke-linecap:round
+}
+#overlay #missionPage .missionMore>summary>svg:last-child{margin-left:auto;width:17px;height:17px}
+#overlay #missionPage .missionMore[open]>summary>svg:last-child{transform:rotate(90deg)}
+#overlay #missionPage .missionMore .fieldRoutes{margin:0;padding:0;border:0}
+#overlay #missionPage .missionMore .rackTitle h3{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#overlay #missionPage .missionMore .questRow{margin-bottom:5px}
+#overlay #missionPage :is(.missionDock .questRow,.levelChip,.missionMore>summary,.questNode,.questTabs button):hover{background:#cbbfff17;border-color:#d8cefe6b}
+#overlay #missionPage :is(button,summary):focus-visible{outline:2px solid #f0e7ff;outline-offset:1px}
+#overlay #missionPage .questNode{border-radius:12px;background:#d7d0fa08;min-height:46px;box-shadow:none}
+#overlay #missionPage .questNode[aria-pressed=true],#overlay #missionPage .questTabs [aria-pressed=true]{background:#c3b5fc24;border-color:#cebeff96}
+#overlay #missionPage .questTabs button{border-radius:13px;min-height:44px}
+#overlay #missionPage .questExtra:not(.missionMore)>summary{background:none;border:0;padding:5px;min-height:44px}
+@media(max-width:400px){
+ #overlay .dialog:has(.missionLog){padding:9px 12px 11px}
+ #overlay #missionPage.missionLog{gap:6px}
+ #overlay #missionPage .levelChip{padding:9px 7px;min-height:63px}
+ #overlay #missionPage .levelChip span:first-child,#overlay #missionPage .levelChip b{font-size:13px;gap:4px}
+ #overlay #missionPage.missionLog .questHero{padding:12px!important}
+ #overlay #missionPage .missionDock .questRow{font-size:12px}
+}
+@media(max-width:360px),(max-height:430px){
+ #overlay .dialog:has(.missionLog) .heading{margin:0 0 4px}
+ #overlay #missionPage.missionLog .questHero h3{font-size:22px;margin:4px 0}
+ #overlay #missionPage.missionLog .questHero p{font-size:14px;margin:6px 0}
+ #overlay #missionPage.missionLog .questHero .controls{margin-top:5px}
+ #overlay #missionPage.missionLog .questSteps{margin:8px 0}
+ #overlay #missionPage.missionLog .questSteps li svg{width:26px;height:26px;padding:5px;margin-bottom:3px}
+ #overlay #missionPage.missionLog .questSteps li+li:before{top:13px}
+}
+@media(orientation:landscape) and (min-width:548px) and (max-height:520px){
+ #overlay .dialog:has(.missionLog){padding:6px 12px 11px;width:min(744px,94vw,calc(100vw - 2 * max(env(safe-area-inset-left),env(safe-area-inset-right))))}
+ #overlay #missionPage.missionLog:has(>.levelChips){display:grid;grid-template-columns:minmax(0,1fr) minmax(155px,32%);gap:7px;align-items:start}
+ #overlay #missionPage.missionLog>*{grid-column:1/-1}
+ #overlay #missionPage.missionLog>.questHero{grid-column:1;padding:10px 12px!important}
+ #overlay #missionPage.missionLog>.levelChips{grid-column:2;align-self:stretch;display:grid;grid-template-rows:1fr 1fr}
+ #overlay #missionPage.missionLog .levelChip{justify-content:center;padding:8px}
+ #overlay #missionPage.missionLog .levelChip span:first-child{font-size:13px}
+}
+@media(max-height:360px) and (orientation:landscape){
+ #overlay #missionPage.missionLog .questHero h3{font-size:20px;line-height:1.1}
+ #overlay #missionPage.missionLog .questHero .questLine{font-size:12px;line-height:1}
+ #overlay #missionPage.missionLog .questHero .questSteps{margin:6px 0}
+ #overlay #missionPage.missionLog>.questHero{padding:7px 10px!important}
+}
+#overlay #missionPage .missionDock .questRow>svg:only-child,
+#overlay #missionPage .missionDock .questRow>svg:first-child{display:block}
+#overlay #missionPage .missionDock [data-cabin-jobs]{text-transform:capitalize}
+#overlay #missionPage .missionDock .jobPrefix{display:block;position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#overlay .dialog:has(.missionLog) .missionJump{display:none}
+#overlay #missionPage.missionLog .levelChip small{position:static;clip-path:none;width:auto;height:auto;overflow:visible}
+@media(max-height:660px){
+ #overlay .dialog:has(.missionLog) .missionJump{
+  display:flex;margin:0 7px 0 auto;padding:5px 10px;min-height:44px;gap:5px;align-items:center;
+  color:#ded4ff;background:transparent;border:1px solid #cbc2fc29;border-radius:16px;font-size:14px
+ }
+ #overlay .missionJump svg{width:16px;height:16px;transform:rotate(90deg);fill:none;stroke:currentColor;stroke-width:1.8}
+}
+
+/* Compact cargo panel for the lavender and silver relay wheel. */
+#overlay .life:has(.relayCargo){
+ width:min(405px,96vw);
+ 
+ overflow:auto;
+ overscroll-behavior:contain;
+}
+#overlay .life:has(.relayCargo) .heading{margin-bottom:8px}
+#overlay .relayCargo{
+ display:grid;
+ gap:10px;
+ min-width:0;
+}
+#overlay .relayCargo .cargoSection{min-width:0}
+#overlay .relayCargo .cargoHeading{
+ display:flex;
+ align-items:baseline;
+ justify-content:space-between;
+ gap:8px;
+ margin:0 1px 5px;
+}
+#overlay .relayCargo .cargoHeading h3{
+ margin:0;
+ color:#d7c8fb;
+ font-size:13px;
+ font-weight:600;
+ letter-spacing:.025em;
+}
+#overlay .relayCargo .cargoGrid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:5px;
+ padding:0;
+ margin:0;
+ list-style:none;
+}
+#overlay .relayCargo .cargoGrid>li{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:5px;
+ min-width:0;
+ min-height:35px;
+ padding:5px 7px;
+ border:1px solid #c2c8d51f;
+ border-radius:10px;
+ background:linear-gradient(120deg,#cfc5fa0c,#c8d3e408);
+ color:#e3e5ed;
+ font-size:13px;
+ line-height:1.15;
+}
+#overlay .relayCargo .cargoName{
+ display:flex;
+ align-items:center;
+ gap:5px;
+ min-width:0;
+}
+#overlay .relayCargo .cargoName>span:last-child{
+ min-width:0;
+ overflow-wrap:anywhere;
+}
+#overlay .relayCargo .cargoGlyph{
+ display:block;
+ width:16px;
+ height:16px;
+ flex:none;
+ color:#c9b6f2;
+}
+#overlay .relayCargo .cargoGlyph path{
+ fill:none;
+ stroke:currentColor;
+ stroke-width:1.55;
+ stroke-linecap:round;
+ stroke-linejoin:round;
+}
+#overlay .relayCargo .cargoCount{
+ flex:none;
+ color:#f1ecff;
+ font-size:12px;
+ font-variant-numeric:tabular-nums;
+ font-weight:650;
+ white-space:nowrap;
+}
+#overlay .relayCargo .cargoEmpty{
+ grid-column:1/-1;
+ justify-content:flex-start;
+ gap:8px;
+ min-height:38px;
+ color:#c3c8d3;
+}
+#overlay .relayCargo .cargoEmpty>span{display:block}
+#overlay .relayCargo .cargoEmpty b{display:block;color:#e4dcf8;font-size:12px;font-weight:550}
+#overlay .relayCargo .cargoEmpty small{margin:2px 0 0;color:#a8b0bf;font-size:12px;line-height:1.2}
+#overlay .relayCargo .cargoActions{
+ display:flex;
+ flex-wrap:wrap;
+ gap:7px;
+ margin:0;
+}
+#overlay .relayCargo .cargoActions button{
+ flex:1 1 120px;
+ min-width:0;
+ min-height:44px;
+ padding:7px 10px;
+ gap:7px;
+ font-size:13px;
+}
+#overlay .relayCargo .cargoActions button>svg{width:17px;height:17px;flex:none}
+#overlay .life:has(.relayCargo) .cargoRecipe:empty{display:none}
+#overlay .life:has(.relayCargo) .cargoRecipe [data-recipe-library]{
+ display:flex;
+ align-items:center;
+ justify-content:flex-start;
+ gap:8px;
+ width:100%;
+ min-height:44px;
+ margin:0;
+ padding:7px 11px;
+ border:1px solid #c2b2e83b;
+ border-radius:11px;
+ background:#b8a7e817;
+ color:#eee7ff;
+ font-size:13px;
+ text-align:left;
+}
+#overlay .life:has(.relayCargo) .cargoRecipe [data-recipe-library] span{
+ margin-left:auto;
+ color:#b8b7c6;
+ font-size:12px;
+}
+#overlay .life:has(.relayCargo) .cargoRecipe [data-recipe-library] svg{width:17px;height:17px;flex:none}
+#overlay .life:has(.relayCargo) .cargoRecipe [data-recipe-library]:focus-visible,
+#overlay .relayCargo .cargoActions button:focus-visible{
+ outline:2px solid #d7c8fb;
+ outline-offset:2px;
+}
+#overlay .relayCargo .cargoGrid li:has(.samplePreview){padding:0;background:none;border:0}
+#overlay .relayCargo .samplePreview{
+ display:flex;align-items:center;gap:6px;justify-content:flex-start;flex:1;width:100%;
+ min-height:46px;padding:7px 9px;text-align:left;border-radius:11px;
+ background:#ccbaff0e;border:1px solid #cfc5f53d;color:#faf7ff;font-size:13px;
+ white-space:normal;line-height:1.15
+}
+#overlay .relayCargo .samplePreview .cargoCount{margin-left:auto}
+#overlay .relayCargo .samplePreview svg:last-child{width:16px;height:16px;flex:none;margin-left:0}
+#overlay .relayCargo .samplePreview[data-cargo-sites] svg:last-child{margin-left:auto}
+#overlay .relayCargo .samplePreview:hover{background:#d4c5ff26}
+#overlay .relayCargo .samplePreview:focus-visible{outline:2px solid #d9c9ff}
+#overlay .dialog:has(.relayCargo) h2:focus,#overlay .dialog:has(.cargoSites) h2:focus{outline:none}
+#overlay .cargoSites .fieldRoutes{margin-top:0;padding-top:0;border-top:0}
+#overlay .cargoSites .rackTitle h3{display:none}
+@media(max-width:360px){
+ #overlay .relayCargo .cargoGrid>li{gap:3px;padding:5px;font-size:12px}
+ #overlay .relayCargo .samplePreview{padding:6px;gap:4px;font-size:12px}
+ #overlay .relayCargo .cargoName{gap:4px}
+ #overlay .relayCargo .cargoGlyph{width:15px;height:15px}
+}
+@media(max-height:430px) and (min-width:461px){
+ #overlay .dialog:has(.relayCargo){
+  width:min(672px,94vw,calc(100vw - 2 * max(env(safe-area-inset-left),env(safe-area-inset-right))));
+  padding:7px 14px 10px;max-height:calc(100dvh - 64px)
+ }
+ #overlay .dialog:has(.relayCargo) .heading{min-height:44px;margin:0 0 6px;border:0}
+ #overlay .dialog:has(.relayCargo) .heading>div{display:flex;gap:13px;align-items:center;flex-direction:row-reverse}
+ #overlay .dialog:has(.relayCargo) .heading h2{font-size:20px;margin:0}
+ #overlay .relayCargo{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-areas:"samples stock" "recipe actions";gap:10px 12px;
+ }
+ #overlay .relayCargo .cargoSamples{grid-area:samples}
+ #overlay .relayCargo .cargoStock{grid-area:stock}
+ #overlay .relayCargo .cargoActions{grid-area:actions;flex-wrap:nowrap}
+ #overlay .relayCargo .cargoActions button{padding:6px;gap:4px}
+ #overlay .relayCargo .cargoRecipe{grid-area:recipe}
+ #overlay .relayCargo .cargoGrid>li{min-height:34px;gap:4px;font-size:12px;padding:4px 5px}
+ #overlay .relayCargo .cargoGrid .samplePreview{font-size:12px;gap:4px;padding:5px}
+ #overlay .relayCargo .cargoName{gap:4px}
+ #overlay .relayCargo .cargoActions:only-child{grid-column:1/-1}
+ #overlay .relayCargo .cargoEmpty .samplePreview{min-height:73px;padding:9px 14px}
+}
+
+/* Fixed fittings share one scroll area and one row per recipe. */
+#overlay .dialog#cabinKitMenu{width:min(620px,96vw);padding:clamp(12px,3vw,24px);scroll-padding:10px}
+#overlay .dialog#cabinKitMenu .cabinKitFooter{margin:0 0 10px;grid-template-columns:1.1fr .9fr 1fr}
+#overlay .dialog#cabinKitMenu .cabinKitFooter small{color:#d7ccff;font-size:11px}
+#overlay .dialog#cabinKitMenu .cabinKitGrid{grid-template-columns:minmax(0,1fr);padding:0;gap:0}
+#overlay .dialog#cabinKitMenu .cabinKitCard{grid-template-columns:minmax(0,1fr) auto 44px;gap:2px 8px;border:0;border-top:1px solid #dfd7ff26;background:none;border-radius:0;padding:12px 2px}
+#overlay .dialog#cabinKitMenu .cabinKitCard:has([aria-pressed=true]){background:#bdabff12;border-color:#cfbaff88}
+#overlay .dialog#cabinKitMenu .cabinKitGoal{margin:0 0 0 27px;color:#c6c4d8;font-size:12px;text-wrap:pretty}
+#overlay .dialog#cabinKitMenu .learnedNow{color:#efe6ff;font-weight:650}
+#overlay .dialog#cabinKitMenu .cabinKitActions{grid-row:1/3;grid-column:2;justify-content:flex-end;max-width:185px;margin:0}
+#overlay .dialog#cabinKitMenu .cabinKitActions button{padding:6px 12px;min-width:44px;white-space:normal}
+#overlay .dialog#cabinKitMenu .cabinKitActions button.sub,#overlay .dialog#cabinKitMenu .cabinPinButton[aria-pressed=false]:not(:hover){background:none;border-color:transparent;color:#d3c6fa}
+#overlay .dialog#cabinKitMenu .cabinKitPinSlot{grid-column:3;grid-row:1/3}
+#overlay .dialog#cabinKitMenu .cabinKitPrice{font-size:12px}
+#overlay .dialog#cabinKitMenu .cabinKitCardHead{align-self:end}
+#overlay .dialog#cabinKitMenu .cabinKitGoal{align-self:start}
+@media(max-width:540px){
+ #overlay .dialog#cabinKitMenu .cabinKitCard{grid-template-columns:minmax(0,1fr) 44px;gap:2px 4px;padding:10px 0 4px}
+ #overlay .dialog#cabinKitMenu .cabinKitActions{grid-column:1;grid-row:3;max-width:none;justify-content:flex-start;margin:2px 0 0 26px}
+ #overlay .dialog#cabinKitMenu .cabinKitActions button.sub{padding:4px 0;justify-content:flex-start}
+ #overlay .dialog#cabinKitMenu .cabinKitActions button.sub:hover{color:white}
+ #overlay .dialog#cabinKitMenu .cabinKitPinSlot{grid-column:2;grid-row:1/4}
+ #overlay .dialog#cabinKitMenu .cabinKitFooter button{padding:3px;gap:3px;flex-wrap:wrap}
+}
+@media(min-width:541px){
+ #overlay .dialog#cabinKitMenu .cabinKitCard{grid-template-columns:minmax(0,1fr) 150px 44px}
+ #overlay .dialog#cabinKitMenu .cabinKitActions button.sub{padding-inline:5px}
+ #overlay .dialog#cabinKitMenu .cabinKitActions button.sub:hover{background:#c7baff16;color:#fff}
+}
+/* Floor plan. Secondary controls scroll beneath the placement actions. */
+#overlay .dialog.life:has(.placePlan){width:min(690px,96vw);padding:14px 16px 8px;scroll-padding:8px 0 78px}
+#overlay .dialog.life .placeRoom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
+#overlay .dialog.life .placePlan #floor{float:none;margin:0;max-width:54%;width:auto;min-height:44px;font-size:14px}
+#overlay .dialog.life .placeRoom span{font-size:12px;color:#d6c8ff;text-align:right}
+#overlay .dialog.life .placeRoom span:before{content:'';display:inline-block;width:10px;height:10px;background:#7965ac;border:1px solid #c9b7ff;border-radius:3px;margin-right:5px;vertical-align:middle}
+#overlay .dialog.life .placePlan #layout{display:block;width:100%;max-width:640px;margin:0 auto;border-radius:12px;touch-action:none}
+#overlay .dialog.life .placePlan #layout:focus-visible{outline:2px solid #e2d2ff;outline-offset:2px}
+#overlay .dialog.life .placePlan #placeHint{display:block;margin:8px 0;font-size:13px;color:#dfdcf3}
+#overlay .dialog.life .placePlan #placeHint.obstructed{color:#ffb2a6}
+#overlay .dialog.life:has(.placePlan) .controls{gap:6px;margin:6px 0;align-items:center;flex-wrap:wrap}
+#overlay .dialog.life:has(.placePlan) :is(button,select,input){min-height:44px;min-width:44px}
+#overlay .dialog.life:has(.placePlan) .controls button{padding:6px 10px;font-size:14px}
+#overlay .dialog.life:has(.placePlan) .controls button[hidden]{display:none}
+#overlay .dialog.life .finishTools{border-top:1px solid #cdc0ff30;margin-top:10px;padding-top:4px}
+#overlay .dialog.life .finishTools .controls{margin:0;gap:4px}
+#overlay .dialog.life .finishTools button.sub{background:transparent;border-color:transparent;padding:0}
+#overlay .dialog.life .finishTools button.sub:hover{background:#c3b1ff22}
+#overlay .dialog.life .finishTools label{display:flex;align-items:center;gap:5px;max-width:100%;font-size:13px}
+#overlay .dialog.life .finishTools label input{margin:0;min-width:40px;accent-color:#cdb9ff}
+#overlay .dialog.life .finishTools label select{min-width:0;max-width:100%}
+#overlay .dialog.life:has(.placePlan) .controls:has(>#place){margin:6px 0 0;bottom:-8px;padding:7px 0;background:#19182a}
+@media(max-width:480px){
+ #overlay .dialog.life:has(.placePlan){padding:10px 10px 8px}
+ #overlay .dialog.life:has(.placePlan) .controls button{font-size:12px;padding:5px 7px}
+ #overlay .dialog.life .finishTools label{width:100%}
+ #overlay .dialog.life .finishTools label input{flex:1}
+}
+@media(max-height:490px) and (min-width:490px){
+ #overlay .dialog.life:has(.placePlan){padding:6px 12px 8px}
+ #overlay .dialog.life .placePlan{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,2fr);gap:6px 10px;align-items:center}
+ #overlay .dialog.life .placeRoom{display:grid;gap:4px;margin:0;min-width:0}
+ #overlay .dialog.life .placePlan #floor{width:100%;max-width:100%}
+ #overlay .dialog.life .placeRoom span{text-align:left}
+ #overlay .dialog.life .placePlan #layout{grid-area:1/2/3/3;width:100%;max-width:92dvh}
+ #overlay .dialog.life .placePlan #placeHint{grid-area:2/1;margin:0}
+}
+#overlay .dialog.life:has(#layout) .placePlan #floor{float:none;display:block;width:auto;max-width:56%;margin:0}
+#overlay .dialog.life:has(#layout) .placePlan #layout{width:100%;margin:0 auto}
+#overlay .dialog.life .finishTools .controls:has(#pieceColour){gap:2px;justify-content:space-between}
+@media(max-height:490px) and (min-width:490px){
+ #overlay .dialog.life:has(#layout) .placePlan #floor{width:100%;max-width:100%;font-size:12px;padding-inline:6px}
+ #overlay .dialog.life:has(#layout) .placePlan #layout{width:min(100%,81dvh)}
+ #overlay .dialog.life .placePlan{grid-template-columns:minmax(148px,1fr) minmax(0,1.8fr)}
+}
+#overlay .dialog.life:has(#layout) .trail{top:14px;left:16px}
+#overlay .dialog.life:has(#layout) .finishTools .controls:has(#heading){column-gap:24px}
+@media(max-width:480px){
+ #overlay .dialog.life:has(#layout) .trail{left:10px;top:12px}
+ #overlay .dialog.life:has(#layout) .placePlan #floor{font-size:13px;padding-inline:6px}
+}
+@media(max-height:490px){
+ #overlay .dialog.life:has(#layout) .trail{top:8px;left:12px}
+}
+@media(min-width:760px) and (min-height:580px){
+ #overlay .dialog.life:has(#layout) .finishTools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between}
+ #overlay .dialog.life:has(#layout) .finishTools .controls:has(#pieceColour){width:100%}
+ #overlay .dialog.life:has(#layout) .finishTools label input{width:95px}
+ #overlay .dialog.life:has(#layout) .finishTools .controls:has(#heading){column-gap:16px}
+ #overlay .dialog.life:has(#layout) .placePlan #layout{max-width:min(640px,74dvh)}
+}
+
+#overlay .dialog #furnitureRecipes{min-width:0;color:#e7e3f2}
+#overlay .dialog #furnitureRecipes>.controls:first-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 8px}
+#overlay .dialog #furnitureRecipes>.controls:first-child button{min-width:0;min-height:44px;padding:0 10px;gap:6px;border-radius:12px;background:#c9b8fa12;border-color:#c9b8fa45;color:#ece9f5}
+#overlay .dialog #furnitureRecipes>.controls:first-child button:hover{background:#c9b8fa21;border-color:#d8caff;color:#fff}
+#overlay .dialog #furnitureRecipes>.controls:first-child button:first-child{background:#c9b8fa20;border-color:#c9b8fa6b}
+#overlay .dialog #furnitureRecipes .recipeFilters{display:flex;gap:6px;min-width:0;margin:5px 0 8px;padding:1px 0 4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#a99bd15c transparent;-webkit-overflow-scrolling:touch}
+#overlay .dialog #furnitureRecipes .recipeFilter{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:64px;min-height:44px;padding:0 10px;gap:6px;border-radius:12px;background:#c9b8fa0b;border-color:#c9b8fa32;color:#d9d5e5;font-size:12px;white-space:nowrap}
+#overlay .dialog #furnitureRecipes .recipeFilter[aria-pressed="true"]{background:linear-gradient(120deg,#c9b8fa38,#dce4f31a);border-color:#d4c5ffb5;color:#fff;box-shadow:inset 0 1px #ffffff20}
+#overlay .dialog #furnitureRecipes .recipeFilterCount{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 4px;border-radius:10px;background:#d9d1f124;color:#d4cafa;font-size:10px;font-variant-numeric:tabular-nums}
+#overlay .dialog #furnitureRecipes .patternList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:7px;margin:0;min-width:0}
+#overlay .dialog #furnitureRecipes .furnitureRecipeCard{display:block;min-width:0}
+#overlay .dialog #furnitureRecipes .furnitureRecipeCard.furnitureRecipePinned{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;align-items:stretch}
+#overlay .dialog #furnitureRecipes .furnitureRecipeCard>[data-pattern]{display:flex;align-items:flex-start;justify-content:center;flex-direction:column;gap:4px;width:100%;min-width:0;min-height:64px;height:auto;padding:9px 12px;border:1px solid #c8c1d83b;border-radius:13px;background:linear-gradient(125deg,#d7d1e80d,#c2d0df08);color:#f1eff7;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#overlay .dialog #furnitureRecipes .furnitureRecipeCard>[data-pattern]:hover{background:linear-gradient(125deg,#d7d1e81c,#c2d0df0d);border-color:#d7cbf47a}
+#overlay .dialog #furnitureRecipes .furnitureRecipeCard>[data-pattern].known{border-color:#a9e7d536;background:linear-gradient(125deg,#a9e7d510,#c2d0df08)}
+#overlay .dialog #furnitureRecipes .recipeTitle{display:block;max-width:100%;font-size:13px;font-weight:620;line-height:1.2;color:#f3f0fb}
+#overlay .dialog #furnitureRecipes .furnitureRecipeCard>[data-pattern] small{display:block;margin:0;color:#c9c5d6;font-size:11px;line-height:1.25}
+#overlay .dialog #furnitureRecipes .furnitureRecipeCard>[data-pattern].known small{color:#bdebd7}
+#overlay .dialog #furnitureRecipes .cabinPinButton{align-self:center;width:44px;height:44px;min-width:44px;min-height:44px}
+#overlay .dialog #furnitureRecipes button:focus-visible{outline:2px solid #ddd0ff;outline-offset:2px}
+@media(max-width:360px){#overlay .dialog #furnitureRecipes>.controls:first-child button{padding:0 7px;font-size:13px}#overlay .dialog #furnitureRecipes .recipeFilter{min-width:59px;padding:0 8px}#overlay .dialog #furnitureRecipes .furnitureRecipeCard>[data-pattern]{padding:8px 10px}}
+@media(max-height:380px){#overlay .dialog #furnitureRecipes .patternList{gap:5px}#overlay .dialog #furnitureRecipes .recipeFilters{margin:3px 0 6px;padding-bottom:2px}}
+#overlay .dialog #furnitureRecipes .recipeFilters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible;gap:4px}
+#overlay .dialog #furnitureRecipes .recipeFilter{padding:0 3px;min-width:44px}
+@media(max-width:720px){
+ #overlay .dialog #furnitureRecipes .recipeFilters{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #overlay .dialog #furnitureRecipes .recipeFilterCount{display:none}
+}
+
+#cabinBuild{
+ --build-lilac:#d9cbff;
+ --build-silver:#d0d9e5;
+ display:grid;
+ gap:7px;
+ min-width:0;
+ color:#f3f0fa;
+}
+#cabinBuild svg{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#cabinBuild .buildLocation{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) max-content;
+ align-items:end;
+ gap:7px;
+ min-width:0;
+ padding:8px;
+ border:1px solid #d9cbff42;
+ border-radius:12px;
+ background:linear-gradient(135deg,#bba7ef12,#d1dce90d);
+}
+#cabinBuild .buildScopeLabel{display:grid;gap:4px;min-width:0;color:#d4d4e0}
+#cabinBuild .buildScopeLabel>span{font-size:10px;line-height:1.1;letter-spacing:.7px;text-transform:uppercase}
+#cabinBuild select[data-build-scope]{
+ display:block;
+ width:100%;
+ min-width:0;
+ min-height:44px;
+ padding:5px 28px 5px 10px;
+ border:1px solid #c5cfe05c;
+ border-radius:9px;
+ background:#171b29;
+ color:#f4f0fa;
+ font:inherit;
+ font-size:13px;
+ line-height:1.2;
+}
+#cabinBuild select[data-build-scope]:focus-visible{outline:2px solid var(--build-lilac);outline-offset:2px}
+#cabinBuild .buildCount{
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ min-width:62px;
+ min-height:44px;
+ padding:0 8px;
+ border:1px solid #d1d9e55c;
+ border-radius:9px;
+ background:#d0d9e512;
+ color:var(--build-silver);
+ font-size:11px;
+ line-height:1.15;
+ text-align:center;
+ white-space:nowrap;
+ font-variant-numeric:tabular-nums;
+}
+#cabinBuild .buildHere{margin:0 2px;color:#c4c9d6;font-size:10px;line-height:1.2;overflow-wrap:anywhere}
+#cabinBuild .buildRoutes{min-width:0}
+#cabinBuild .buildRoutes .controls{gap:6px;margin:0}
+#cabinBuild .buildRoutes button{
+ flex:1 1 112px;
+ min-width:0;
+ min-height:44px;
+ padding:6px 8px;
+ gap:5px;
+ font-size:12px;
+ line-height:1.18;
+ text-align:center;
+ white-space:normal;
+}
+#cabinBuild .buildInventory{min-width:0}
+#cabinBuild .buildInventoryHint{margin:2px 2px 6px;color:#c5cad6;font-size:11px;line-height:1.3}
+#cabinBuild .patternList{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0}
+#cabinBuild .patternList button[data-move-piece]{
+ display:flex;
+ align-items:center;
+ justify-content:flex-start;
+ width:100%;
+ min-width:0;
+ min-height:44px;
+ height:auto;
+ padding:7px 11px;
+ border:1px solid #c5cfe039;
+ border-radius:10px;
+ background:#d5dce90b;
+ color:#f3f0fa;
+ font-size:13px;
+ line-height:1.2;
+ text-align:left;
+ white-space:normal;
+}
+#cabinBuild .patternList button[data-move-piece]:hover{background:#cbb8ff18;border-color:#d8c9ff75}
+#cabinBuild .patternList button[data-move-piece]:focus-visible{outline:2px solid var(--build-lilac);outline-offset:2px}
+#cabinBuild .patternList button[data-move-piece]>span{min-width:0;overflow-wrap:anywhere}
+#cabinBuild .buildExtras{display:grid;gap:3px;min-width:0;padding-top:5px;border-top:1px solid #d1d9e522}
+#cabinBuild .buildExtras h3{margin:2px 0 0;font-size:13px;line-height:1.2;color:var(--build-lilac)}
+#cabinBuild .buildExtras p{margin:4px 0;color:#c5cad6;font-size:11px;line-height:1.3}
+#cabinBuild .buildExtras .controls{gap:5px;margin:4px 0}
+#cabinBuild .buildExtras .controls button{min-height:44px;max-width:100%;padding:6px 9px;font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:360px){
+ #cabinBuild .buildLocation{gap:5px;padding:7px}
+ #cabinBuild .buildCount{min-width:56px;padding-inline:6px;font-size:10px}
+ #cabinBuild .buildRoutes button{flex-basis:104px;padding-inline:6px}
+}
+
+/* Far Shore uses one primary control. Keep the full atlas available below it. */
+#overlay .record:has(.fieldBrief){width:min(640px,100%);background:#10101efc;border-color:#bfb4e140}
+#overlay .fieldBrief .fieldNext button{width:100%;min-height:44px;gap:9px}
+#overlay .fieldFinding{line-height:1.45;margin:12px 0}
+#overlay .fieldMore>summary{cursor:pointer;padding:12px 4px;color:#d5cce8;min-height:44px;font-size:14px}
+#overlay .fieldMore>summary:focus-visible{outline:2px solid #d5caff}
+#overlay .fieldBrief>.scanCard{margin:0;border:none;padding:0;background:transparent}
+#overlay .fieldBrief>.scanCard .scanTop strong{display:none}
+#overlay .fieldBrief .scopeField{width:min(100%,570px);background:radial-gradient(ellipse,#292641,#0c0b18 73%);margin:0 auto 6px}
+#overlay .fieldBrief .scopeField .scopeSweep{fill:#e5dbff;filter:none}
+#overlay .fieldBrief :is(.scopeCode,.scopeCount){color:#d7cde9;letter-spacing:0;font:12px system-ui}
+#overlay .fieldBrief .scopeInfo{color:#eee8ff;font-size:14px}
+#overlay .fieldBrief .scopeField button.live{color:#181127;background:#d4c2ff;box-shadow:0 0 0 5px #c4abff48}
+#overlay .fieldBrief .scopeField button.fixed{color:#f1ecff;background:#31264e;opacity:1}
+#overlay .fieldBrief .scopeField button:focus-visible{outline:2px solid white;outline-offset:4px}
+@media(max-height:480px){
+ #overlay .dialog.record:has(.fieldBrief){padding:5px 12px}
+ #overlay .record:has(.fieldBrief) .heading{padding:0;margin:0 0 4px;min-height:44px}
+ #overlay .fieldBrief .scopeField{width:min(100%,max(225px,calc((100dvh - 154px)*1.73)));margin-bottom:2px}
+}

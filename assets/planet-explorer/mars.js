@@ -451,7 +451,6 @@
     const siteName = requestedSite && requestedSite.id === siteId && typeof requestedSite.name === 'string'
       ? requestedSite.name : coreWorld ? world : isCinder ? 'Cinder Vale' : 'Ember Ridge';
     const depositNoun = coreWorld ? 'core seam' : remote ? resource+' seam' : isCinder ? 'ochre clay seam' : 'amber outcrop';
-    const markerNoun = remote?'survey':isCinder ? 'ochre' : 'amber';
     const targetShortName = remote ? resource.toUpperCase()+' SEAM' : isCinder ? 'SEAM' : 'OUTCROP';
     const scannerIntro = coreWorld ? 'Scan the marked core seam.' : remote ? 'Scan the marked outcrop.' : isCinder ? 'Ochre clay seam · scanner readout required' : 'Clay deposit · scanner readout required';
     const fallbackDeposit = isCinder
@@ -521,7 +520,11 @@
         <p class="px-mars-target-copy" aria-live="polite">${scannerIntro}</p>
       </section>
       <div class="px-mars-reticle" aria-hidden="true"><i></i><b></b></div>
-      <div class="px-mars-direction" aria-hidden="true"><span>SHIP</span><b></b><strong>— m</strong></div>
+      <div class="px-mars-direction" role="group" aria-label="Ship direction and distance"><span aria-hidden="true">SHIP</span><b aria-hidden="true"></b><strong>— m</strong>
+        <button id="relaySurface" class="px-surface-relay" type="button" aria-label="Open surface relay" title="Surface relay · V" aria-haspopup="dialog" aria-keyshortcuts="V">
+          <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M12 2v7m0 6v7M3.34 7 9.4 10.5m5.2 3 6.06 3.5M3.34 17l6.06-3.5m5.2-3L20.66 7"/></svg>
+        </button>
+      </div>
       <div class="px-mars-message" role="status" aria-live="polite"></div>
       <footer class="px-mars-foot">
         <div class="px-mars-help"></div>
@@ -560,9 +563,27 @@
       .px-mars *{box-sizing:border-box}
       .px-mars.transit :is(.px-mars-look,.px-mars-reticle,.px-mars-direction,.px-mars-pad,.px-mars-scan,.px-mars-drill,.px-mars-board:disabled){display:none!important}
       .px-mars.walkingHome .px-mars-reticle{display:none}
+      #expedition .px-mars.transit:not(.orbitRetry) .px-mars-quest,
+      #expedition .px-mars.transit:not(.orbitRetry) .px-mars-help{position:absolute;clip-path:inset(50%);pointer-events:none}
+      #expedition .px-mars.transit:not(.orbitRetry) .px-mars-foot{justify-content:flex-end}
+      #expedition .px-mars.transit .px-mars-eyebrow{display:none}
+      #expedition .px-mars.transit:not(.orbitRetry) .px-mars-target-copy{display:none}
+      #expedition .px-mars.transit .px-mars-target-name{margin:0 0 6px}
+      #expedition .px-mars.transit .px-mars-mission{min-width:0;width:auto}
+      #expedition .px-mars.transit .px-mars-mission>strong{margin-top:0}
+      #expedition .px-mars.transit .px-mars-target-line{flex-wrap:wrap;gap:4px}
       .px-mars-look{position:absolute;z-index:0;inset:10% 0 29%;pointer-events:auto;touch-action:none;cursor:crosshair}
       .px-mars-head{position:absolute;z-index:2;top:max(16px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}
       .px-mars-card{background:linear-gradient(135deg,rgba(19,22,29,.82),rgba(19,19,23,.59));border:1px solid rgba(255,229,206,.18);box-shadow:0 10px 36px rgba(16,7,5,.2);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+      /* Keep the live instruction accessible and the controls stationary.
+         During a cut the meter is the only visible task prompt. */
+      #expedition .px-mars.cutting .px-mars-mission,
+      #expedition .px-mars.cutting .px-mars-help{clip-path:inset(50%);pointer-events:none}
+      #expedition .px-mars.cutting .px-mars-readout>.px-mars-eyebrow{display:none}
+      /* The fill switches between a gradient and solid gold immediately.
+         Switch the label at the same time, including on touch release. */
+      #expedition .px-mars .px-mars-action.px-mars-drill{transition-property:border-color}
+      #expedition .px-mars .px-mars-drill.is-held:focus-visible{background:var(--gold);color:#281a37}
       .px-mars-mission{min-width:194px;padding:12px 16px 11px;border-radius:5px 13px 13px 13px}
       .px-mars-eyebrow{display:flex;align-items:center;gap:8px;color:#edaa82;font-size:9px;font-weight:750;letter-spacing:.17em}
       .px-mars-signal{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffb173;box-shadow:0 0 11px #ff935e}
@@ -658,7 +679,7 @@
       directionArrow: $('.px-mars-direction b'), directionRange: $('.px-mars-direction strong'),
       message: $('.px-mars-message'), help: $('.px-mars-help'), scan: $('.px-mars-scan'),
       drill: $('.px-mars-drill'), board: $('.px-mars-board'),
-      reportButton: $('.px-field-open'), oxygen: $('.px-field-oxygen'),
+      reportButton: $('.px-field-open'), relayButton: $('.px-surface-relay'), oxygen: $('.px-field-oxygen'),
       fieldDialog: $('.px-field-report'), reportBody: $('.px-field-report-body'),
       reportClose: $('.px-field-close')
     };
@@ -683,6 +704,7 @@
     let phaseTime = 0;
     let descentSaved = phase === 'surface';
     let descentRetry = 0;
+    const touchdownFailure='Touchdown save failed. Retrying. You can still abort.';
     let orbitRetry = false;
     const entry=3.23, approachEnd=entry+2.4, touchdown=approachEnd+3.6;
     let abortStart=Number.isFinite(field.abortAt)?clamp(field.abortAt,0,touchdown):entry;
@@ -721,6 +743,7 @@
     let viewPitch = joveSite ? -.25 : .16;
     let lastPointer = null;
     // A guided walk is only an input source. Never resume it from a save.
+    let courseMapOpen=false, pendingFlight=null, relayOpen=false;
     let shipWalk = null, boardPress = null, boardKey = null;
     let lastWalkStart = -1;
     const cargoLabel=resource.toUpperCase();
@@ -797,7 +820,7 @@
       const map = ui.reportBody.querySelector('#fieldMap');
       reportView.hidden = !(summary && map);
       if (reportView.hidden) showRoute = false;
-      if (summary) summary.hidden = showRoute;
+      if (summary) { summary.hidden = showRoute; delete summary.dataset.relayView; summary.querySelector('.relayTask')?.remove(); }
       if (map) map.hidden = !showRoute;
       reportView.setAttribute('aria-pressed', String(showRoute));
       reportView.querySelector('span').textContent = showRoute ? 'Report' : 'Route';
@@ -880,7 +903,7 @@
 
     const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE']);
     addListener(window, 'keydown', function (event) {
-      if (ui.fieldDialog.open) {
+      if (courseMapOpen || relayOpen || ui.fieldDialog.open) {
         event.stopImmediatePropagation();
         if (event.repeat && (event.code === 'Space' || event.code === 'Enter')) event.preventDefault();
         // Allow native keyboard scrolling inside the report. Field controls stay suspended.
@@ -889,6 +912,17 @@
       if (disposed || leaving || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target;
       if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName || '')) return;
+      if(event.code==='KeyM'&&phase==='surface'){
+        event.preventDefault()
+        if(!event.repeat)ui.direction.querySelector('.outpost')?.click()
+        return
+      }
+      if(event.code==='KeyV'&&phase==='surface'){
+        event.preventDefault()
+        if(!event.repeat&&!ui.relayButton.disabled)ui.relayButton.click()
+        return
+      }
+      if((event.target===ui.relayButton||event.target?.classList?.contains('outpost'))&&(event.code==='Enter'||event.code==='Space'))return
       if (event.code === 'KeyR' && phase === 'surface') {
         event.preventDefault();
         if (!event.repeat) openFieldReport();
@@ -949,7 +983,7 @@
       }
     }, true);
     addListener(window, 'keyup', function (event) {
-      if (ui.fieldDialog.open) {
+      if (courseMapOpen || relayOpen || ui.fieldDialog.open) {
         event.stopImmediatePropagation();
         return;
       }
@@ -1973,11 +2007,14 @@
     // surrounding instanced rocks keep the unmodified stone shader.
     const scanOrigin = new T.Vector2(deposit.x, deposit.z);
     const scanPlane = new T.Vector4(1, 0, 0, 0);
+    // Temporary wear follows seated contact. Only a saved cut changes the mesh.
+    const coreStrike = new T.Vector4(0, 0, 0, 0);
     const quietScan = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     function surveyFinish(shader) {
       stoneFinish(shader);
       shader.uniforms.surveyOrigin = { value: scanOrigin };
       shader.uniforms.surveyPlane = { value: scanPlane };
+      shader.uniforms.coreStrike = { value: coreStrike };
       shader.vertexShader = `
         uniform vec2 surveyOrigin;
         varying vec3 surveyLocal;
@@ -1988,6 +2025,7 @@
       `);
       shader.fragmentShader = `
         uniform vec4 surveyPlane;
+        uniform vec4 coreStrike;
         varying vec3 surveyLocal;
       ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
         if (surveyPlane.w > 0.) {
@@ -2005,6 +2043,36 @@
           float trail = smoothstep(-.025,.015,behind) * (1. - .68*smoothstep(.05,1.48,behind));
           vec3 signal = vec3(.08,.91,.83) * (.23*halo + trail*(.11+.44*max(grid.y,.68*grid.x)));
           outgoingLight += surveyPlane.w * (signal + vec3(1.35,3.,2.7)*line);
+        }
+        if (coreStrike.w > 0.) {
+          // The grain comes from the existing weather map. Three fracture
+          // planes intersect the irregular face without a separate decal.
+          vec3 q = surveyLocal - coreStrike.xyz;
+          float r = length(q);
+          float aa = clamp(fwidth(r), .001, .018);
+          float front = .052 + .25 * coreStrike.w;
+          if (r < front + .05) {
+            float edge = r + .037 * worn;
+            float load = smoothstep(0., .15, coreStrike.w);
+            float mask = load * (1. - smoothstep(front*.58, front, edge));
+            float width = .005 + .006 * coreStrike.w;
+            vec3 splitAt = vec3(dot(q, vec3(.82,.38,-.42)),
+                                dot(q, vec3(-.16,.91,.37)),
+                                dot(q, vec3(.29,-.46,.84)));
+            splitAt += .015 * vec3(worn, layer, dust);
+            splitAt += .016 * (abs(fract(r * vec3(8.,11.,6.) + .25) - .5) - .25);
+            vec3 seams = abs(splitAt) + r * vec3(.008,.031,.018);
+            float seam = min(seams.x, min(seams.y, seams.z));
+            float crack = 1. - smoothstep(width*.32, width+aa, seam);
+            float lip = 1. - smoothstep(width, width*1.8+aa, seam);
+            float bore = .033 + .03 * coreStrike.w;
+            float pit = 1. - smoothstep(bore*.6, bore+aa, edge);
+            float grit = 1. - smoothstep(bore, bore*1.92, edge);
+            vec3 fresh = vec3(1.,1.21,1.48) * (1. + .46 * worn);
+            vec3 crushed = (1. + fresh * (1.24*grit + .73*lip))
+                         * (1. - .87*crack) * (1. - .94*pit);
+            outgoingLight *= mix(vec3(1.), crushed, mask);
+          }
         }
         #include <opaque_fragment>
       `);
@@ -3148,6 +3216,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       if(chipContact.z)shadowMap.needsUpdate=true;
     }
     const padLight=new T.Vector2(1,1);
+    // Short-range spill from the four bells, in terrain coordinates.
+    // This is an artistic illumination model. It uses the existing albedo.
+    const enginePool=new T.Vector4(shipAt.x,shipAt.z,0,0);
     palette.shadow = material(new T.MeshBasicMaterial({ alphaMap:shadowMap, transparent:true, depthWrite:false, color:0x020101, toneMapped:false }));
     // Project fixed rock and pebble contacts into one single-channel
     // ground map. The terrain itself receives them, including on slopes.
@@ -3253,6 +3324,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       shader.uniforms.padProjection={value:padProjection};
       shader.uniforms.deckProjection={value:deckProjection};
       shader.uniforms.padLight={value:padLight};
+      shader.uniforms.enginePool={value:enginePool};
       shader.uniforms.terrainJoin={value:terrainJoin};
       shader.vertexShader='uniform vec4 padProjection; varying vec4 vGroundField; uniform vec3 terrainJoin; varying vec3 vJoin;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -3270,6 +3342,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         varying vec3 vJoin;
         uniform vec4 deckProjection;
         uniform vec2 padLight;
+        uniform vec4 enginePool;
         uniform sampler2D padMask;
         uniform vec3 chipContact;
       `+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -3350,6 +3423,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           reflectedLight.indirectDiffuse*=1.-.58*penumbra.y*padLight.y;
         }
         reflectedLight.indirectDiffuse*=ambientOcclusion;
+        if(enginePool.w>0.){
+          vec2 delta=abs(valley-enginePool.xy);
+          // Fold into the nearest quadrant. The bells sit on a 0.78 m circle.
+          if(max(delta.x,delta.y)<4.){
+            vec2 d=delta-vec2(.551543);
+            float a=1./(1.+dot(d,d)*enginePool.z);
+            float edge=1.-smoothstep(2.45,3.9,max(delta.x,delta.y));
+            float light=(a*a+.18*a)*enginePool.w*edge;
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.,.55,.26)*light*(1.-.38*crevice);
+          }
+        }
         reflectedLight.directDiffuse*=shade;
         reflectedLight.directSpecular*=shade;`);
 
@@ -4508,12 +4592,19 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     setRamp(phase === 'surface' ? 1 : 0);
 
     // Main lower tanks and thrusters.
-    const engineHousingGeo=geometry(new T.CylinderGeometry(0.33, 0.4, 0.68, 10));
+    // Hollow, recessed bell with a short rolled lip. All four engines
+    // still instance one static mesh. The powered throat shares the jet draw.
+    const bellProfile=[[0,.08],[.15,.08],[.19,-.045],[.341,-.328],
+      [.354,-.34],[.392,-.34],[.4,-.316],[.382,-.295],[.243,-.04],
+      [.243,.006],[.314,.027],[.33,.055],[.33,.34]];
+    const engineHousingGeo=geometry(new T.LatheGeometry(
+      bellProfile.map(([r,y])=>new T.Vector2(r,y)),16));
     // One draw for the four exhaust streams and the low cloud of displaced soil.
     // Each stream starts at the lower edge of its bell. The ground moves in
     // ship space as the lander climbs. The effect uses no additional lights or maps.
-    const jetState=new T.Vector4();
-    const plumeIndices=48;
+    const jetState=new T.Vector4(0,0,0,0);
+    let lastWash=0, lastWashTime=-2, wakeTick=0;
+    const plumeIndices=4*3*6;
     const jets=(()=>{
       const count=mobile?64:96;
       const pos=[],uv=[],seed=[],indices=[];
@@ -4535,6 +4626,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const a=Math.PI/4+i*Math.PI/2;
         const x=Math.cos(a)*.78,z=Math.sin(a)*.78;
         mesh(ship,engineHousingGeo,palette.shipDark,x,.55,z);
+        quad(x,.22,z,3,i*.237,.5);
         quad(x,.55-.68/2,z,1,i*.237,.5);
         quad(x,.55-.68/2,z,2,i*.237,.5);
       }
@@ -4565,26 +4657,51 @@ vec3 jovianDisc(vec3 background, vec3 ray){
               vec3 p=position*d;
               p.x+=.63*life*life;
               p.y=-height+.07+life*(1.-life)*(.52+1.18*span);
+              ${remote?'':`
+              // Fine dust moves faster than the heavier near-ground sheet.
+              float fine=span*span;
+              p.xz+=vec2(.83,-.22)*life*life;
+              p.y+=life*(1.-life)*(.35+1.65*fine);
+              `}
               v=modelViewMatrix*vec4(p,1.);
               float size=(.47+.79*span)*(.5+drift);
               v.xy+=uv*size*vec2(1.,.26+.27*span);
               tint=vec4(mix(vec3(.31,.16,.085),vec3(.67,.4,.23),span),
                 .38*wash*smoothstep(0.,.18,life)*(1.-smoothstep(.32,1.,life)));
+              ${remote?'':`
+              float sun=.5+.5*dot(position.xz,vec2(.8,-.6));
+              float warm=power*(1.-smoothstep(.8,3.7,d));
+              tint.rgb*=.57+.52*sun+.22*life;
+              tint.rgb+=vec3(.5,.21,.07)*warm;
+              tint.a*=1.22-.24*span;
+              q.x+=.28*q.y*(span-.5);
+              `}
             }else{
               if(power<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
-              float pulse=.94+.04*sin(seconds*19.+phase*6.)+.02*sin(seconds*41.);
+              float phaseAngle=phase*6.2831853;
+              // Slow, small changes keep the exhaust readable during play.
+              float pulse=.973+.018*sin(seconds*2.25+phaseAngle)
+                +.009*sin(seconds*3.9+phaseAngle*1.7);
               v=modelViewMatrix*vec4(position,1.);
-              if(kind<1.5){
+              if(kind>2.5){
+                // Horizontal disc just inside the rim. Its normal faces down.
+                v=modelViewMatrix*vec4(position+vec3(uv.x,0.,uv.y)*.343,1.);
+                tint=vec4(1.,.45,.16,power*pulse);
+              }else if(kind<1.5){
                 float t=.5-.5*uv.y;
-                float reach=min(height+.21,(.7+2.35*power)*pulse);
+                float groundLimit=max(0.,height+.21);
+                float reach=min(groundLimit,(.7+2.35*power)*pulse);
                 vec3 up=modelViewMatrix[1].xyz;
                 vec2 right=normalize(vec2(up.y,-up.x));
                 v.xyz-=up*(reach*t);
-                v.xy+=right*(uv.x*(.34+.4*t));
+                float spread=(.34+.4*t)*(1.+.032*sin(seconds*2.7+phaseAngle+1.4*t)*t);
+                float bend=.012*sin(seconds*1.85+phaseAngle+2.1*t)*t*t;
+                v.xy+=right*(uv.x*spread+bend);
                 q.y=t;
                 tint=vec4(1.,.62,.34,power*pulse);
               }else{
-                v.xy+=uv*(.51+.18*power);
+                float glowPulse=.99+.01*sin(seconds*2.25+phaseAngle);
+                v.xy+=uv*(.51+.18*power)*glowPulse;
                 tint=vec4(1.,.53,.22,.38*power*pulse);
               }
             }
@@ -4597,11 +4714,18 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           void main(){
             float m=max(0.,1.-dot(q,q));
             vec4 light=tint;
-            if(kind>.5 && kind<1.5){
+            if(kind>2.5){
+              light.rgb=mix(vec3(1.8,.34,.08),vec3(3.1,2.35,1.48),m*m);
+              light.a*=smoothstep(0.,.18,m);
+            }else if(kind>.5 && kind<1.5){
               float r=max(0.,1.-q.x*q.x);
-              float core=r*r*r*(1.-q.y);
-              light.rgb=mix(vec3(1.,.34,.10),vec3(2.5,1.9,1.3),core);
-              light.a*=core*(.52+.48*core);
+              float softEdge=pow(r,.62);
+              float sheath=softEdge*(1.-smoothstep(.76,1.,q.y));
+              float mantle=r*r*(1.-smoothstep(.58,.98,q.y));
+              float core=r*r*r*(1.-smoothstep(.22,.90,q.y));
+              float plume=clamp(.69*core+.23*mantle+.11*sheath,0.,1.);
+              light.rgb=mix(vec3(1.08,.28,.075),vec3(2.55,1.82,1.10),core);
+              light.a*=plume;
             }else light.a*=m*m;
             gl_FragColor=light;
             #include <tonemapping_fragment>
@@ -4935,14 +5059,35 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     if(split)yield;
     projectLander();
     function updateEngines(){
+      enginePool.w=0;
       if(phase==='surface'){jets.visible=false;return;}
       const flight=lift>0 && phase!=='egress';
       const throttle=flight?smoothRamp((clock-.48)/1.15)*smoothRamp(lift/.036)*
         (phase==='descent'?.62+.20*smoothRamp((24-lift)/23):1):0;
       // The wake takes time to settle after thrust stops. Ramp closure
       // precedes ignition on departure. Fade the wake as the bells climb.
-      const wash=phase==='egress'?1-smoothRamp(phaseTime/1.45):
+      let wash=phase==='egress'?1-smoothRamp(phaseTime/1.45):
         flight?(1-smoothRamp(lift/6.5))*(phase==='ascent'?smoothRamp(lift/.18):1):0;
+      if(!remote){
+        if(throttle>0&&lift<6.5){
+          const r=.61+lift*.39;
+          enginePool.z=1/(r*r);
+          enginePool.w=2.55*throttle*(1-smoothRamp(lift/6.5))/(1+.37*lift*lift);
+        }
+        // Track elapsed simulation time since the last driven wake. Failed
+        // touchdown writes must neither erase it nor restart it on retry.
+        const residual=lastWash*(1-smoothRamp((jetState.x-lastWashTime)/1.45));
+        const dt=Math.min(.06,Math.max(0,jetState.x-wakeTick));
+        wakeTick=jetState.x;
+        const drive=flight?(1-smoothRamp(lift/6.5))*smoothRamp(lift/.065):0;
+        // A late abort can relight the jets within centimetres of the pad.
+        const driven=Math.min(drive,jetState.w+dt*4.8);
+        if(driven>0&&driven>=residual){
+          lastWash=driven;
+          lastWashTime=jetState.x;
+        }
+        wash=Math.max(driven,residual);
+      }
       jetState.set(jetState.x,lift,throttle,wash);
       jets.visible=throttle>0||wash>0;
       // Only draw ground particles within reach of the jets.
@@ -5054,6 +5199,135 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const clastLayout = [
       [-0.56, 0.2, 0.49, 0.63, 0.49], [0.33, -0.24, 0.56, 0.72, 0.48], [0.82, 0.46, 0.36, 0.48, 0.39]
     ];
+    function drawOutpostSurface(c,outpostPin,outpostArrow) {
+      // Keep both endpoints in view even when the player walks beyond the seam.
+      const pixelsPerMetre = 101 / Math.max(6, Math.hypot(deposit.x,deposit.z)+1, Math.hypot(player.x,player.z));
+      const minedClasts = Math.max(0, Math.min(clastLayout.length, Math.floor(Number(mined) || 0)));
+      outpostPin(c, shipAt.x * pixelsPerMetre, shipAt.z * pixelsPerMetre, 'ship');
+      if(!scanned) outpostPin(c,deposit.x*pixelsPerMetre,deposit.z*pixelsPerMetre,"unknown");
+      else for (let pass=0;pass<clastLayout.length;pass++) {
+        const index=(pass+minedClasts+1)%clastLayout.length;
+        const clast = clastLayout[index];
+        const kind = index < minedClasts
+          ? 'spent'
+          : index === minedClasts && minedClasts < clastLayout.length
+            ? 'goal'
+            : 'dot';
+        outpostPin(
+          c,
+          (deposit.x + clast[0]) * pixelsPerMetre,
+          (deposit.z + clast[1]) * pixelsPerMetre,
+          kind,
+        );
+      }
+      outpostArrow(
+        c,
+        player.x * pixelsPerMetre,
+        player.z * pixelsPerMetre,
+        player.yaw,
+      );
+    }
+// A surface course stays local to this landing until boarding is confirmed.
+
+    addListener(ui.relayButton, 'click', function (event) {
+      if (disposed || leaving || phase !== 'surface' || ui.fieldDialog.open || courseMapOpen || relayOpen || typeof createMars.relay !== 'function') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      relayOpen = true;
+      releaseAll(true, false);
+      saveSurfacePose();
+      suit?.interrupt();
+      const opened = createMars.relay(ui.relayButton, {
+        report: true,
+        items: [
+          {id: 'vitals', label: 'Vitals', icon: 'vitals'},
+          {id: 'map', label: 'Map', icon: 'map'},
+          {id: 'bag', label: 'Cargo', icon: 'bag'},
+          {id: 'book', label: 'Notes', icon: 'book'},
+          {id: 'quests', label: 'Mission', icon: 'quests'},
+          {id: 'ship', label: 'Ship', icon: 'ship'}
+        ],
+        hub: shipWalk || oxygen <= 10 || mined >= deposit.total || clay >= 3 ?
+          {label:'Ship route',icon:'ship'} : scanned ? {label:'View cargo',icon:'bag'} : {label:'Scan',icon:'scan'},
+        run: runRelayAction,
+        resume() {
+          relayOpen = false;
+          releaseAll(true);
+          if (!disposed && phase === 'surface') ui.relayButton.focus({preventScroll: true});
+        }
+      });
+      if (opened !== true) relayOpen = false;
+    }, true);
+
+// Use the existing field report and live cargo. Only render the requested section.
+    function runRelayAction(id) {
+      if (disposed || leaving || phase !== 'surface') return;
+      if (id === 'map') return ui.direction.querySelector('.outpost')?.click();
+      if (id === 'hub') {
+        if (shipWalk || oxygen <= 10 || mined >= deposit.total || clay >= 3) id = 'ship';
+        else if (!scanned) return beginScan();
+        else id = 'bag';
+      }
+      openFieldReport();
+      if (!ui.fieldDialog.open) return;
+      if (id === 'ship') return setReportView(true);
+      if (id === 'tools') return;
+      const view = ui.reportBody.querySelector('.siteReport');
+      if (!view) return;
+      const title = {vitals:'Suit vitals',bag:'Cargo',book:'Field notes',quests:'Mission'}[id];
+      if (!title) return;
+      ui.fieldDialog.querySelector('h2').textContent = title;
+      ui.reportBody.setAttribute('aria-label',title);
+      view.dataset.relayView=id;
+      if (id === 'quests') {
+        const task = document.createElement('section');
+        task.className = 'relayTask';
+        const name = document.createElement('h3');
+        name.textContent = ui.questTitle.textContent;
+        const detail = document.createElement('p');
+        detail.textContent = ui.questNote.textContent;
+        task.append(name,detail);
+        view.prepend(task);
+      }
+    }
+
+
+    function showCourseMap(canvas){
+      if(disposed||leaving||phase!=='surface'||ui.fieldDialog.open||courseMapOpen||relayOpen)return
+      releaseAll(true,false)
+      saveSurfacePose()
+      suit?.interrupt()
+      courseMapOpen=true
+      createMars.chart(canvas,{
+        hasRoute:!!pendingFlight,
+        resume(){
+          courseMapOpen=false
+          if(!disposed)canvas.focus({preventScroll:true})
+        },
+        ship(){
+          openFieldReport()
+          if(ui.fieldDialog.open)setReportView(true)
+        },
+        cancel(){
+          pendingFlight=null
+          cancelShipWalk()
+          showMessage('Course cancelled.')
+        },
+        plan(name,go){
+          if(phase!=='surface'||disposed||leaving)return
+          if(distanceToShip()>2.9&&!shipWalk)useBoardButton()
+          if(!shipWalk&&distanceToShip()>2.9){pendingFlight=null;return}
+          pendingFlight={name,go}
+          showMessage('Board to fly to '+name+'.')
+          updateHud(0)
+        }
+      })
+    }
+    const paintOutpost = createMars.outpost?.(ui.direction,"Landing site and ship",drawOutpostSurface,showCourseMap);
     const bedrock = group(depositRoot, 0, 0.005, 0);
     bedrock.rotation.y = -0.31;
     bedrock.scale.set(coreWorld?1.48:1.65, coreWorld?0.14:0.215, coreWorld?0.98:1.1);
@@ -5584,20 +5858,26 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
       if (movedPieces) debris.instanceMatrix.needsUpdate = true;
     }
-    const scanRing = mesh(depositRoot, geometry(new T.RingGeometry(2.17, 2.2, 64)), material(new T.MeshBasicMaterial({ color: 0x71dfd0, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false })), 0, 0.12, 0);
-    // The ring is projected onto the ground, even on the downhill side.
-    // Its local Y axis points along world -Z after the rotation.
+    const scanRing = mesh(depositRoot, geometry(new T.RingGeometry(0.66, 0.69, 24)), material(new T.MeshBasicMaterial({ color: 0xb2a6ca, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false })), 0, 0, 0);
+    // Keep the ground cue small and place it around the current unmined clast.
     scanRing.rotation.x = -Math.PI / 2;
-    scanRing.position.y=0;
-    const scanVertices=scanRing.geometry.attributes.position;
-    for(let i=0;i<scanVertices.count;i++){
-      const x=deposit.x+scanVertices.getX(i),z=deposit.z-scanVertices.getY(i);
-      scanVertices.setZ(i,meshHeight(x,z)-depositRoot.position.y+.010);
-    }
     const marker = group(depositRoot, 0, 0, 0);
-    mesh(marker, geometry(new T.CylinderGeometry(0.012, 0.012, 1.4, 8)), material(new T.MeshBasicMaterial({ color: 0x8ce8d5, transparent: true, opacity: 0, depthWrite: false })), 0, 1.02, 0);
-    const markerOrb = mesh(marker, geometry(new T.OctahedronGeometry(0.14, 0)), material(new T.MeshStandardMaterial({ color: 0x8ce8d5, emissive: 0x38c4ac, emissiveIntensity: 0.9, transparent: true, opacity: 0 })), 0, 1.76, 0);
+    const markerStem = mesh(marker, geometry(new T.CylinderGeometry(0.007, 0.007, 0.22, 6)), material(new T.MeshBasicMaterial({ color: 0xe1dbea, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })), 0, 0.11, 0);
+    const markerOrb = mesh(marker, geometry(new T.OctahedronGeometry(0.085, 0)), material(new T.MeshBasicMaterial({ color: 0xdac9f5, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })), 0, 0.27, 0);
     markerOrb.rotation.y = 0.3;
+
+    function placeDepositGuide() {
+      const p = clastLayout[Math.min(clastLayout.length - 1, Math.max(0, Math.floor(mined)))];
+      scanRing.position.set(p[0], 0, p[1]);
+      marker.position.set(p[0], 0.174 + p[3] + 0.04, p[1]);
+      const vertices = scanRing.geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        const x = deposit.x + p[0] + vertices.getX(i);
+        const z = deposit.z + p[1] - vertices.getY(i);
+        vertices.setZ(i, meshHeight(x, z) - depositRoot.position.y + 0.010);
+      }
+      vertices.needsUpdate = true;
+    }
 
     function updateDepositVisual() {
       for (let i = 0; i < clasts.length; i++) {
@@ -5613,10 +5893,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       debris.count = mined * 10;
       debris.visible = debris.count > 0;
       debris.instanceMatrix.needsUpdate = true;
-      scanRing.material.opacity = scanned ? 0.58 : 0;
-      marker.traverse(function (item) {
-        if (item.material && item.material.opacity !== undefined) item.material.opacity = scanned ? 0.92 : 0;
-      });
+      placeDepositGuide();
+      const guideAvailable = scanned && mined < deposit.total;
+      scanRing.material.opacity = guideAvailable ? 0.28 : 0;
+      markerStem.material.opacity = guideAvailable ? 0.94 : 0;
+      markerOrb.material.opacity = guideAvailable ? 0.98 : 0;
     }
     updateDepositVisual();
 
@@ -6052,14 +6333,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 
     if(split)yield;
     const suitFabric = material(new T.MeshStandardMaterial({
-      color: 0xe1ddd3, map: suitFabricMap, bumpMap: suitFabricMap, bumpScale: 0.014, roughness: 0.91, metalness: 0
+      color: 0xe1ddd3, map: suitFabricMap, bumpMap: suitFabricMap, bumpScale: 0.014, roughness: 0.96, metalness: 0
     }));
-    const suitShell = material(new T.MeshStandardMaterial({ color: 0xd5d1c7, roughness: 0.68, metalness: 0.02 }));
+    const suitShell = material(new T.MeshStandardMaterial({ color: 0xd5d1c7, roughness: 0.76, metalness: 0.02 }));
     const suitInset = material(new T.MeshStandardMaterial({ color: 0x99968c, roughness: 0.74 }));
-    const flexFabric = material(new T.MeshStandardMaterial({ color: 0x30383a, roughness: 0.82 }));
+    const flexFabric = material(new T.MeshStandardMaterial({ color: 0x30383a, roughness: 0.90 }));
     const gloveMat = material(new T.MeshStandardMaterial({
       color: 0xffffff, vertexColors: true, map: suitFabricMap,
-      bumpMap: suitFabricMap, bumpScale: 0.0042, roughness: 0.92, metalness: 0.006
+      bumpMap: suitFabricMap, bumpScale: 0.0042, roughness: 0.97, metalness: 0
     }));
     const stitchMat = material(new T.MeshStandardMaterial({ color: 0x918f87, roughness: 0.86 }));
     // Reflect in world space, including the moving observer. Use the actual
@@ -8091,6 +8372,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const tongueSpan=clamp((.125-z)/.25,0,1)*clamp((z+.155)/.04,0,1);
           const tonguePanel=tongueSpan*Math.exp(-Math.pow(side/.62,4))*upper;
           const gussetSeam=Math.exp(-Math.pow((side-.75)/.085,2))*tongueSpan*upper;
+          // Dark heel-counter cloth sits above the rubber heel wrap. Two
+          // existing rings carry its stitched boundaries without new faces.
+          const heelPanel=smoothRamp((z-.057)/.020)*(1-smoothRamp((z-.120)/.016))*upper*(.38+.62*side);
+          const heelPanelSeam=(Math.exp(-Math.pow((z-.077)/.004,2))+Math.exp(-Math.pow((z-.123)/.004,2)))*upper*(.22+.78*side);
           const rail=clamp(toeRail+heelRail+cuffBand,0,1);
           const stitchPulse=Math.pow(Math.max(0,Math.sin(i*1.31+profile*1.77+.5)),10);
           const gussetStitch=gussetSeam*stitchPulse*.065;
@@ -8131,16 +8416,23 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const shellGreen=clothGreen*(1-rubberMix)+rubberGreen*rubberMix;
           const shellBlue=clothBlue*(1-rubberMix)+rubberBlue*rubberMix;
           const dust=.053+.044*abrasion+.065*sideDust;
-          if(layer<=2)tones.push(dust*.69,dust*.59,dust*.50);
-          else if(layer===3)tones.push(.28,.213,.146);
-          else if(layer===4)tones.push(.036,.032,.03);
-          else if(layer===5)tones.push(.112,.091,.071);
-          else if(layer===6)tones.push(.053,.049,.042);
+          if(layer<=2){
+            // Alternate the existing outsole rings to read as transverse
+            // lugs and shallow channels when a lifted foot exposes the tread.
+            const lug=(i>0&&i<stations.length-1?(i%2===0?.040:-.004):-.012)*(layer===0?.68:layer===1?1:.72);
+            tones.push(dust*.62+lug,dust*.55+lug*.80,dust*.49+lug*.66);
+          }else if(layer===3)tones.push(.26,.22,.16);       // welt lip
+          else if(layer===4)tones.push(.028,.033,.032);     // moulded groove
+          else if(layer===5)tones.push(.20,.21,.19);       // foam midsole
+          else if(layer===6)tones.push(.046,.057,.054);     // outsole shoulder
           else{
             const cap=Math.max(toeCapMix,.92*smoothRamp((-z-.132)/.026));
             const cuff=1-smoothRamp((Math.hypot(x*bootWidthScale,z)-.067)/.063);
             const edge=(layer===7?.48:1)*(1-.77*cuff*upper);
-            tones.push(edge*lerp(shellRed,capRed,cap),edge*lerp(shellGreen,capGreen,cap),edge*lerp(shellBlue,capBlue,cap));
+            const baseRed=lerp(shellRed,capRed,cap),baseGreen=lerp(shellGreen,capGreen,cap),baseBlue=lerp(shellBlue,capBlue,cap);
+            const panel=clamp(heelPanel*.92,0,.92),seam=clamp(heelPanelSeam*.80,0,.80);
+            const panelRed=lerp(baseRed,.19,panel),panelGreen=lerp(baseGreen,.18,panel),panelBlue=lerp(baseBlue,.15,panel);
+            tones.push(edge*lerp(panelRed,.38,seam),edge*lerp(panelGreen,.31,seam),edge*lerp(panelBlue,.20,seam));
           }
           uvs.push(k/(stride-1),longitudinal);
         }
@@ -8662,14 +8954,22 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const roundedY = qy ? Math.sign(rawY) * (coreY + corner * qy / cornerLength) : rawY;
         const x = centreX + roundedX;
         const surface = -.123 * Math.sqrt(Math.max(.22, 1 - Math.pow(x / .132, 2)));
-        const z = surface - (1 - unitZ) * .011;
+        // A folded lip projects beyond the pocket. Shape its side
+        // faces with the same offsets so the binding stays closed.
+        const fold = unitY===.5 ? .004 : unitY===.75 ? .002 : 0;
+        const z = surface - (1 - unitZ) * (.011 + .5*fold);
         position.setXYZ(vertex, x, roundedY - .006, z);
         const front = normal.getZ(vertex) < -.45;
         const flap = front && unitY > .47;
         const edge = Math.abs(unitX) > .82 || Math.abs(unitY) > .82;
-        const tone = flap ? [70, 77, 75] : edge ? [15, 21, 24] : front ? [38, 49, 54] : [24, 32, 36];
+        const tone = edge ? [27,34,37] : flap ? [124,128,121] :
+          front ? (unitY===.25 ? [25,32,35] : [67,82,86]) : [24,32,36];
         colour.set(tone, vertex * 3);
-        pocket.attributes.uv.setXY(vertex, .90, .50);
+        // Reuse the stitched reinforcement in the thigh strip. A
+        // single texel on the face erased the edge tapes at every LOD.
+        if(front)pocket.attributes.uv.setXY(vertex,
+          .5+unitX*42/256,(320-(288-unitY*19))/61);
+        else pocket.attributes.uv.setXY(vertex,.90,.50);
       }
       pocket.setAttribute('color', new T.BufferAttribute(colour, 3, true));
       pocket.computeVertexNormals();
@@ -8917,15 +9217,50 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       drillHandle.scale.x=(out-inner)/(.87*span);
       drillHandle.position.x=(.5*(out+inner)-offset)/span;
     }
-    // A pair of low-profile pack clips keeps this same tool visible while idle.
-    // The drill barrel seats against the right edge of the life-support pack.
-    const drillStowAnchor = group(torso, 0.31, 0.06, 0.39);
-    const drillRackRingGeo = geometry(new T.TorusGeometry(0.071, 0.012, 6, 14));
-    for (const y of [0.42, 0.54]) {
-      const latch = mesh(torso, drillRackRingGeo, packDark, 0.31, y, 0.39);
-      latch.rotation.x = Math.PI / 2;
+    // Two open saddles on a single rail. The drive swings out towards
+    // +X. Leave that side open all the way from the pack to the sleeve.
+    const rackX=.369,rackZ=.397;
+    const drillStowAnchor=group(torso,rackX,.596,rackZ);
+    drillStowAnchor.rotation.x=Math.PI;
+    {
+      const vertices=[],indices=[],tints=[],shade=new T.Color();
+      function block(x,y,z,w,h,d,finish,angle=0){
+        const start=vertices.length/3,c=Math.cos(angle),s=Math.sin(angle);
+        shade.setHex(finish);
+        // Share the eight corners. The long edge of each saddle is
+        // only a few pixels across in the walking camera.
+        for(let i=0;i<8;i++){
+          const u=i&1?w*.5:-w*.5,v=i&4?d*.5:-d*.5;
+          vertices.push(x+c*u+s*v,y+(i&2?h*.5:-h*.5),z-s*u+c*v);
+          tints.push(shade.r,shade.g,shade.b);
+        }
+        for(const k of [0,2,1,1,2,3,4,5,6,6,5,7,0,1,4,4,1,5,
+          2,6,3,3,6,7,0,4,2,2,4,6,1,3,5,5,3,7])indices.push(start+k);
+      }
+      // Foot, channel and wear strip, built in pack coordinates.
+      block(.172,.345,.354,.081,.47,.066,darkDrive);
+      block(.172,.345,.408,.059,.464,.066,boreDrive);
+      block(.172,.345,.444,.026,.442,.008,steelDrive);
+      for(const y of [.323,.547]){
+        block(.196,y,rackZ,.097,.053,.094,darkDrive);
+        block(.195,y,rackZ+.05,.054,.029,.007,trimDrive);
+        // The two drive rings are 98 mm in radius in world space.
+        const radius=.099/trunkScale+.012;
+        for(let k=-1;k<=1;k++){
+          const a=.30*k;
+          block(rackX-radius*Math.cos(a),y,rackZ+radius*Math.sin(a),
+            .024,.042,.041,k===0?boreDrive:darkDrive,a);
+        }
+      }
+      const cradle=geometry(new T.BufferGeometry());
+      cradle.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+      cradle.setAttribute('color',new T.Float32BufferAttribute(tints,3));
+      cradle.setIndex(indices);
+      cradle.computeVertexNormals();
+      compactSuitArrays(cradle);
+      mesh(torso,cradle,driveMetal).name='drill-cradle';
     }
-    const drillTetherSocket = group(torso, 0.27, 0.32, 0.36);
+    const drillTetherSocket=group(torso,.194,.395,.422);
     // One retracting umbilical. Use a shared set of rings, including
     // dark strain relief and two reflective identification bands.
     const hoseRings=17, hoseSides=6;
@@ -8957,8 +9292,32 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const drillLine=mesh(scene,lineGeo,material(new T.MeshStandardMaterial({vertexColors:true,roughness:.69})));
     drillLine.visible=drillLine.frustumCulled=false;
     // A single draw per frame for the fragments kicked up at the drill face.
-    const sparks = Array.from({length:13},()=>({mesh:new T.Object3D(),life:0,size:0,vx:0,vy:0,vz:0}));
-    const fragments=new T.InstancedMesh(darkGeo,pebbleMat,sparks.length);
+    const sparks = Array.from({length:13},()=>({mesh:new T.Object3D(),life:0,size:0,vx:0,vy:0,vz:0,
+      spinX:0,spinY:0,spinZ:0,grounded:false,floorY:0}));
+    // Small, chipped clasts use the same single instanced draw on every world.
+    // A coordinate-based deformation keeps shared vertices aligned.
+    const finesGeo=geometry(new T.IcosahedronGeometry(1,0));
+    const finesPosition=finesGeo.attributes.position;
+    const finesColor=new Float32Array(finesPosition.count*3);
+    for(let i=0;i<finesPosition.count;i++){
+      const x=finesPosition.getX(i),y=finesPosition.getY(i),z=finesPosition.getZ(i);
+      const shape=.88+.10*Math.sin(19.7*x-13.1*y+27.3*z);
+      finesPosition.setXYZ(i,
+        x*shape*(.84+.10*Math.sin(11*y+7*z)),
+        y*shape*(.58+.10*Math.sin(9*z-5*x)),
+        z*shape*(.96+.12*Math.sin(8*x+6*y)));
+      const shade=.84+.20*(.5+.5*Math.sin(31*x-17*y+23*z));
+      finesColor[i*3]=shade;
+      finesColor[i*3+1]=shade*(.96+.04*Math.sin(7*x+9*z));
+      finesColor[i*3+2]=shade*(.91+.07*Math.sin(5*y-8*z));
+    }
+    finesPosition.needsUpdate=true;
+    finesGeo.setAttribute('color',new T.BufferAttribute(finesColor,3));
+    finesGeo.computeVertexNormals();
+    finesGeo.computeBoundingSphere();
+    const finesBase=icy?0xc1d2d2:coreWorld?coreVisual.shades[0]:remote?0x7e766d:isCinder?0xc17a4e:0xb45b3d;
+    const finesMat=material(new T.MeshStandardMaterial({color:finesBase,vertexColors:true,roughness:.97,metalness:0,flatShading:true}));
+    const fragments=new T.InstancedMesh(finesGeo,finesMat,sparks.length);
     fragments.frustumCulled=false;
     scene.add(fragments);
     // Batch rigid siblings without freezing animated joints, tools or cargo.
@@ -9391,6 +9750,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     }
 
     function stopDrill(savePose = true) {
+      coreStrike.w = 0;
       const wasActive = drillActive;
       if(wasActive)suit?.drill(0,0);
       drillOwner = null;
@@ -9694,6 +10054,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 
     function cancelShipWalk() {
       if (!shipWalk) return;
+      if(distanceToShip()>2.9)pendingFlight=null;
       shipWalk = null;
       pace = 0;
       updateHud(0);
@@ -9815,8 +10176,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 
     const sparkOffset = new T.Vector3();
     function createSparks() {
-      const point = targetContact();
-      // Eject fines out of the drilled face, towards the operator.
+      // updateDrill calls this only after the visible bit has seated on the rock.
+      const point = drillTipWorld;
+      // Eject small chips from the bit face, towards the operator.
       const dx=player.x-point.x,dz=player.z-point.z;
       const norm=1/Math.max(.001,Math.hypot(dx,dz));
       const nx=dx*norm,nz=dz*norm;
@@ -9825,14 +10187,19 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         if (!item) return;
         item.life = (0.20 + random() * 0.24) * Math.min(3,flightScale);
         const side=(random()-.5)*.58;
-        item.vy = 0.18 + random() * 0.62;
+        item.vy = 0.12 + random() * 0.30;
         const speed=.16+random()*.22;
         item.vx=nx*speed-nz*side;
         item.vz=nz*speed+nx*side;
         const spread=(random()-.5)*.044;
-        const rise=random()*.035,offset=.018+random()*.024;
+        const rise=random()*.008,offset=.006+random()*.012;
         item.mesh.position.copy(point).add(sparkOffset.set(nx*offset-nz*spread,rise,nz*offset+nx*spread));
-        item.size=.004+random()*.009;
+        item.size=.007+random()*.012;
+        item.mesh.rotation.set(spread*30,side*7,speed*8);
+        item.spinX=(side<0?-1:1)*(.7+speed*6);
+        item.spinY=(spread<0?-1:1)*(.8+Math.abs(side)*4);
+        item.spinZ=(rise<.004?-1:1)*(1.2+Math.abs(spread)*42);
+        item.grounded=false;
         item.mesh.visible = true;
       }
     }
@@ -9842,12 +10209,32 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       for (const item of sparks) {
         if (item.life <= 0) continue;
         item.life -= dt;
-        item.mesh.position.x += item.vx * dt;
-        item.mesh.position.y += (item.vy - .5 * gravity * dt) * dt;
-        item.mesh.position.z += item.vz * dt;
-        item.vy -= gravity * dt;
         if(item.life>0) {
-          item.mesh.scale.setScalar(item.size*Math.min(1,item.life/.085));
+          const fade=Math.min(1,item.life/.085);
+          const halfHeight=item.size*fade*.58;
+          if(!item.grounded) {
+            item.mesh.position.x += item.vx*dt;
+            item.mesh.position.y += (item.vy-.5*gravity*dt)*dt;
+            item.mesh.position.z += item.vz*dt;
+            item.vy -= gravity*dt;
+            const support=meshHeight(item.mesh.position.x,item.mesh.position.z);
+            if(item.mesh.position.y-halfHeight<=support) {
+              item.grounded=true;
+              item.floorY=support;
+              item.mesh.position.y=support+halfHeight;
+              item.vx=item.vz=0;
+              item.vy=0;
+              item.spinX*=.22;
+              item.spinY*=.22;
+              item.spinZ*=.22;
+            }
+          } else {
+            item.mesh.position.y=item.floorY+halfHeight;
+          }
+          item.mesh.rotation.x += item.spinX*dt;
+          item.mesh.rotation.y += item.spinY*dt;
+          item.mesh.rotation.z += item.spinZ*dt;
+          item.mesh.scale.setScalar(item.size*fade);
           item.mesh.updateMatrix();
           fragments.setMatrixAt(count++,item.mesh.matrix);
         }
@@ -10073,6 +10460,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           leg.footprint = {goal:{}, lift:0};
           footprint(leg.footprint, leg, x, z, yaw, false);
           leg.bendReady=false;
+          if(!remote)leg.motionBend=0;
           leg.planX=undefined;
           chooseFooting(leg.footprint,leg);
         }
@@ -10131,7 +10519,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           // A short recovery step must not lift as high as a full stride.
           f.toeOff=0;
           if(surface&&moving){
-            f.height=Math.min(f.height,.48*f.duration);
+            // Lower the arc of short recovery steps on Mars.
+            f.height=Math.min(f.height,(remote?.48:.36)*f.duration);
             // On rough ground the tread support already carries the boot
             // over the ridge. Set the extra clearance once at toe-off.
             if(remote&&!braced&&!shuffle){
@@ -10267,15 +10656,18 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const forward=Math.abs(vz*c-vx*s);
         const width=stepping.side*(vx*c+vz*s);
         // Leave room for both tilted outer shells through the pivot.
-        const spread=(remote?.257:.25)+.117*Math.min(.78,Math.abs(toeAngle))+.065*Math.min(.55,Math.abs(gx*c+gz*s));
-        const clearance=spread*(1-smoothRamp((forward-.335)/.19));
+        const spread=(remote?.257:.262)+.117*Math.min(.78,Math.abs(toeAngle))+.065*Math.min(.55,Math.abs(gx*c+gz*s));
+        // On Mars the slower free boot needs its full lateral
+        // clearance until the toe has passed the supporting heel.
+        const pass=remote?(forward-.335)/.19:(forward-.38)/.145;
+        const clearance=spread*(1-smoothRamp(pass));
         if(width<clearance&&forward<.525){
           const adjust=stepping.side*(clearance-width);
           dxStep+=c*adjust;
           dzStep+=s*adjust;
         }
       }
-      const limit=(surface?8.8:5.2)*dt;
+      const limit=(surface?(remote?8.8:7.25):5.2)*dt;
       const distance=Math.hypot(dxStep,dzStep);
       const scale=distance>limit?limit/distance:1;
       f.x+=dxStep*scale;
@@ -10754,6 +11146,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       avatar.updateMatrixWorld(true);
       avatarInverse.copy(avatar.matrixWorld).invert();
       waistInverse.copy(waistSeal.matrixWorld).invert();
+      // Carry knee flexion through a direction change or the last step.
+      const bendBlend=remote?0:1-Math.exp(-dt*8);
       const hipX=hipWidth*Math.cos(pelvisYaw),hipZ=-hipWidth*Math.sin(pelvisYaw);
       for(const leg of legs){
         const boot=leg.boot,ankle=leg.ankle,bootWorldRotation=leg.contactRotation;
@@ -10774,10 +11168,21 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         // Approach full extension gradually. A hard clamp near a straight
         // knee turns a few millimetres of ankle motion into a visible snap.
         const active=phase==='surface'&&!braced;
-        const flexKnee=active&&remote&&!rampWalk;
+        const flexKnee=active&&!rampWalk;
         // Keep more bend in reserve while walking. Fade back to the
         // original standing pose as the last step settles.
-        const ease=active?(flexKnee?.132+(.11+.09*steepFace)*walkWeight:.035):0;
+        // Mars uses the original rest pose and adds bend as the
+        // astronaut takes a stride. Keep the existing low-gravity gait.
+        let motionBend=0;
+        if(!remote){
+          motionBend=leg.motionBend||0;
+          const motionTarget=flexKnee?Math.max(walkWeight,stepping ? (stepping===leg ? .62 : .45) : 0):0;
+          motionBend+=(motionTarget-motionBend)*bendBlend;
+          leg.motionBend=motionBend;
+        }
+        const reserve=remote?.132+(.11+.09*steepFace)*walkWeight:
+          .035+.21*walkWeight+(flexKnee ? .24*motionBend : 0);
+        const ease=active?(flexKnee?reserve:.035):0;
         const excess=targetDistance-maxReach;
         let shift=excess>=ease?excess:excess>-ease?(excess+ease)*(excess+ease)/(4*ease):0;
         // Smooth the change in hip-to-ankle distance while keeping the
@@ -10796,7 +11201,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const flexing=targetDistance-shift<prior;
           // Let the shin extend as the unloaded foot descends. This
           // spreads the change across the approach to the ground.
-          const rate=5.2+(flexing?3*highStep:3*smoothRamp((-riseSpeed-2)/3));
+          const rate=(remote?5.2:7.2)+(flexing?3*highStep:3*smoothRamp((-riseSpeed-2)/3));
           const limit=clamp(-leg.joint.rotation.x+(flexing?rate:-rate)*dt,0,Math.PI);
           const bound=targetDistance-Math.sqrt(a*a+b*b+2*a*b*Math.cos(limit));
           shift=Math.max(excess,flexing?Math.min(shift,bound):Math.max(shift,bound));
@@ -10880,8 +11285,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const drillActiveQuaternion = new T.Quaternion();
     const drillPathControlA = new T.Vector3();
     const drillPathControlB = new T.Vector3();
-    const drillPathControlALocal = new T.Vector3(0.535, 1.08, .24);
-    const drillPathControlBLocal = new T.Vector3(.84, .90, -.30);
+    const drillPathControlALocal = new T.Vector3(.49, .68, .16);
+    const drillPathControlBLocal = new T.Vector3(.75, .90, -.30);
     const drillTetherStart = new T.Vector3();
     const leadGuideA=new T.Vector3(),leadGuideB=new T.Vector3();
     const leadAxis=new T.Vector3(),leadAcross=new T.Vector3(),leadRadial=new T.Vector3();
@@ -11065,7 +11470,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 
       // Rotate about the shoulder-to-glove axis. Keep the elbow outside
       // the motor as it clears the pack without moving the glove.
-      const swing = reachWeight * (1 - smoothRamp(clamp((deployWeight - .69) / .31, 0, 1)));
+      const swing = smoothRamp(deployWeight/.195) * (1 - smoothRamp(clamp((deployWeight - .69) / .31, 0, 1)));
       if (carry && swing > 0) {
         const axis = reachDirection;
         const elbow = reachFrom.set(0,-1,0).applyQuaternion(arm.root.quaternion);
@@ -11086,7 +11491,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         supportShift=armSwing=stepRise=waistSeal.position.x=0;
         suitMotionTime = 0;
         pelvisYaw=pelvisPitch=0;
-        for(const leg of legs){leg.slopeX=leg.slopeZ=0;leg.groundX=undefined;}
+        for(const leg of legs){leg.slopeX=leg.slopeZ=0;leg.groundX=undefined;if(!remote)leg.motionBend=0;}
         waistSeal.rotation.set(0,0,0);
         drillAssembly.visible = false;
         drillTip.visible = false;
@@ -11337,6 +11742,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         rightArm.hand.getWorldPosition(drillRightHandPoint);
         leftArm.hand.getWorldPosition(drillLeftHandPoint);
         drillHandAxis.copy(drillRightHandPoint).sub(drillLeftHandPoint).normalize();
+        // Lift the outboard grip over the wrist as the barrel clears
+        // the elbow. Return to the two-hand axis before contact.
+        const carryTilt=smoothRamp((drillDeployWeight-.4)/.16)
+          *(1-smoothRamp((drillDeployWeight-.73)/.14));
+        drillHandAxis.y+=.36*carryTilt;
+        drillHandAxis.normalize();
         drillGripCenter.copy(drillRightHandPoint).add(drillLeftHandPoint).multiplyScalar(0.5);
         drillStowAnchor.getWorldPosition(drillStowWorldPosition);
         drillStowAnchor.getWorldQuaternion(drillStowWorldQuaternion);
@@ -11378,11 +11789,22 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         // towards the last contact only once the tool clears the shoulder.
         // Turn the retracted bit forward alongside the hip before extending
         // it across the front of the pressure suit.
-        const turnBit = smoothRamp(clamp(draw / 0.2, 0, 1));
-        const reach = smoothRamp(clamp((draw - .4) / .6, 0, 1));
-        drillTipTarget.copy(drillMotorTarget).addScaledVector(drillStowAxisWorld, .50);
-        drillPathControlA.set(-0.045 + 0.15 * draw, -.20, -.50).applyQuaternion(avatar.quaternion).add(drillMotorTarget);
-        drillTipTarget.lerp(drillPathControlA, turnBit);
+        // Swing the retracted bit around the motor. A straight line
+        // between the two tips cuts through the 380 mm drive housing.
+        const turnBit=smoothRamp((drillDeployWeight-.42)/.25);
+        const reach=smoothRamp((draw-.4)/.6);
+        const forward=drillPathControlA.set(-.045+.15*draw,-.20,-.50)
+          .normalize().applyQuaternion(avatar.quaternion);
+        if(turnBit<=0)drillTipTarget.copy(drillStowAxisWorld);
+        else if(turnBit>=1)drillTipTarget.copy(forward);
+        else{
+          const angle=drillStowAxisWorld.angleTo(forward);
+          const weight=angle>1e-5?Math.sin(turnBit*angle)/Math.sin(angle):turnBit;
+          drillTipTarget.copy(drillStowAxisWorld)
+            .multiplyScalar(Math.cos(turnBit*angle)-weight*drillStowAxisWorld.dot(forward))
+            .addScaledVector(forward,weight);
+        }
+        drillTipTarget.multiplyScalar(.50).add(drillMotorTarget);
         if (reach > 0) drillTipTarget.lerp(drillContactPoint, reach);
         advanceDrillTip(drillTipTarget, dt, true);
         motorSeated = drillAssembly.position.distanceTo(drillGripCenter) <= .001;
@@ -11462,12 +11884,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             drillTime = 0;
             if (clay >= 3 || mined >= deposit.total) {
               stopDrill();
-              showMessage(`${capitalResource} recovered. The seam is visibly worked. Return to the ship.`);
-            } else {
-              showMessage(clay === 1 && mined === 1
-                ? `First ${resource} secured. Return to the ship and board. More drilling is optional.`
-                : `One ${resource} secured. Hold to drill for more.`);
             }
+            showMessage(`+1 ${resource}`);
           } else {
             stopDrill(false);
             showMessage(cutFailed);
@@ -11477,6 +11895,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         suit?.drill(0,0);
         drillTime = 0;
       }
+      if (!remote && drillTime > 0) {
+        coreStrike.set(drillContactPoint.x - scanOrigin.x, drillContactPoint.y,
+          drillContactPoint.z - scanOrigin.y, Math.min(1, drillTime / contactSeconds));
+      } else coreStrike.w = 0;
       // Solve the shoulder before aligning the palm with the handle.
       if (drillDeployWeight > 0) {
         if(drillDeployWeight<1){
@@ -11595,8 +12017,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       if (phase !== 'surface') {
         fitDrillView(0);
         const t = smoothRamp((clock-approachEnd)/(touchdown-approachEnd));
-        camera.position.set(shipAt.x+13-6.6*t, ship.position.y+15-10.8*t, shipAt.z+20-11.2*t);
-        if(phase!=='egress')camera.lookAt(shipAt.x+1.95*t, ship.position.y+1.7+.3*t, shipAt.z);
+        marker.visible=scanRing.visible=false;
+        // The orbital handoff stays fixed. Widen the final approach on
+        // narrow displays and share the endpoint with the boarding camera.
+        const back=remote?1:Math.max(1.10,.77/camera.aspect);
+        const centre=remote?1.95:.35+.60*smoothRamp((camera.aspect-.60)/.60);
+        const eyeY=remote?4.2:4.95;
+        const aimY=remote?2:2.78;
+        camera.position.set(shipAt.x+lerp(13,6.4*back,t),ship.position.y+lerp(15,eyeY,t),shipAt.z+lerp(20,8.8*back,t));
+        if(phase!=='egress')camera.lookAt(shipAt.x+centre*t,ship.position.y+lerp(1.7,aimY,t),shipAt.z);
         if(clock<approachEnd){
           // Keep the ship at a fixed distance. A shallow arc shows the
           // landing site without pitching into an overhead view. The
@@ -11618,10 +12047,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const radius=lerp(rampWalk.radius,8.6,u);
           camera.position.set(player.x+Math.cos(azimuth)*radius,
             lerp(boardEye.y,4.2,u),player.z+Math.sin(azimuth)*radius);
-          camera.position.lerp(focusPoint.set(shipAt.x+6.4,4.2,shipAt.z+8.8),dock);
+          camera.position.lerp(focusPoint.set(shipAt.x+6.4*back,eyeY,shipAt.z+8.8*back),dock);
           aim.set(player.x,avatar.position.y+1.14,player.z);
           aim.addScaledVector(boardOffset,1-u);
-          aim.lerp(focusPoint.set(shipAt.x+1.95,2,shipAt.z),dock);
+          aim.lerp(focusPoint.set(shipAt.x+centre,aimY,shipAt.z),dock);
           camera.lookAt(aim);
         }
         if(phase!=='egress')return;
@@ -11646,7 +12075,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // drives the HUD and the landscape camera.
       const orbitBlend=portraitDrill?smoothRamp(focus):blend;
       const tight=blend>.1;
-      marker.visible=scanRing.visible=scanned&&!tight&&oxygen>10;
+      const returning = oxygen <= 10 || !!shipWalk ||
+        (Math.hypot(player.x-shipAt.x, player.z-shipAt.z) <= 2.9 &&
+          (isCinder || clay > 0 || mined >= deposit.total));
+      marker.visible=scanRing.visible=scanned&&clay<3&&mined<deposit.total&&phase==='surface'&&!returning&&!tight;
       ui.reticle.style.visibility=tight?'hidden':'';
       // On a wide display the HUD leaves less room above the boots.
       // Move the follow camera forward and down together. Return to the
@@ -11820,7 +12252,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const blend=smoothRamp((phaseTime-2.7)/(rampWalk.duration-2.7));
         const arc=smoothRamp((phaseTime-.08)/1.22);
         camera.position.lerp(groundEye,1-blend).addScaledVector(egressEyeOffset,arc*(1-blend));
-        egressAim.set(shipAt.x+1.95,ship.position.y+2,shipAt.z)
+        egressAim.set(shipAt.x+(remote?1.95:.35+.60*smoothRamp((camera.aspect-.60)/.60)),ship.position.y+(remote?2:2.78),shipAt.z)
           .lerp(focusPoint.set(player.x,py+1,player.z),arc).lerp(aim,blend);
         camera.lookAt(egressAim);
       }else {
@@ -11924,6 +12356,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     function updateHud(dt) {
       updateOxygenDisplay();
       ui.reportButton.disabled = phase !== 'surface';
+      ui.relayButton.hidden = phase !== 'surface' || typeof createMars.relay !== 'function';
+      ui.relayButton.disabled = phase !== 'surface' || typeof createMars.relay !== 'function';
       const target = facingDeposit();
       const shipD = distanceToShip();
       const inAim = target.angle <= 0.3;
@@ -11951,16 +12385,18 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const shipAngle = Math.atan2(shipAt.x - player.x, -(shipAt.z - player.z));
       ui.directionArrow.style.transform = 'rotate(' + (shipAngle - player.yaw) + 'rad)';
       root.classList.toggle('walkingHome', returning);
+      root.classList.toggle('cutting', !remote && drillActive && !returning && oxygen > 25);
       setHudText(ui.readoutLabel, returning ? 'RETURN ROUTE' : phase === 'surface' ? 'SURVEY TARGET' : 'FLIGHT');
       setHudText(ui.directionRange, shipD.toFixed(1) + ' m');
       root.classList.toggle('transit',phase!=='surface');
+      root.classList.toggle('orbitRetry',orbitRetry);
       setHudText(boardIcon, shipWalk ? '■' : phase === 'surface' && shipD <= 2.9 ? '⇧' : '↗');
       if (phase === 'descent') {
         setHudText(ui.phase, `${worldLabel} · LANDING`);
-        setHudText(ui.targetName, siteName.toUpperCase() + ' LANDING ZONE');
+        setHudText(ui.targetName, 'DESCENT');
         if (!orbitRetry) setHudText(ui.targetCopy, 'Touchdown sequence · tap abort to return to orbit');
         setHudText(ui.range, 'ALTITUDE ' + altitudeLabel);
-        setHudText(ui.aim, 'DESCENT');
+        setHudText(ui.aim, '');
         ui.meter.style.width = Math.min(100, clock / touchdown * 100) + '%';
         ui.scan.disabled = true;
         ui.drill.disabled = true;
@@ -11982,7 +12418,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const boarding=phase==='ascent';
         setHudText(ui.phase, boarding?`${worldLabel} · BOARDING`:`${worldLabel} · TOUCHDOWN`);
         setHudText(ui.targetName, boarding?'BOARDING LANDER':'DISEMBARKING');
-        if (!orbitRetry) setHudText(ui.targetCopy, boarding?'Preparing for lift-off':'Follow the ' + markerNoun + ' marker to survey the seam');
+        if (!orbitRetry) setHudText(ui.targetCopy, boarding?'Preparing for lift-off':'Leaving the lander.');
         setHudText(ui.range, siteName.toUpperCase());
         setHudText(ui.aim, '');
         ui.meter.style.width=100*clamp(phaseTime/rampWalk.duration,0,1)+'%';
@@ -12038,10 +12474,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           : !scanned && !aligned ? ((deposit.x-player.x)*Math.cos(player.yaw)+(deposit.z-player.z)*Math.sin(player.yaw) < 0
             ? '← Turn left to face the target.' : 'Turn right to face the target. →')
           : !scanned ? !inReach ? 'Move within 15 m to scan.' : 'Target aligned. Scan once.'
-          : localCargo && mined && !drillActive ? left + ` recoverable · extra ${resource} is optional`
+          : (drillActive || (localCargo && mined)) ? left + ' recoverable'
           : left + ' recoverable · ' +
             (!inRange ? 'move within 4.35 m' : !inAim ? 'face the marker'
-              : drillActive ? 'keep holding' : 'hold to drill');
+              : 'hold to drill');
         setHudText(ui.aim, action);
         if (!orbitRetry) setHudText(ui.targetCopy, instruction);
         const fill = scanActive ? Math.min(100, Math.floor(scanTime / scanSeconds * 100)) : (drillActive ? progress : 0);
@@ -12049,7 +12485,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         ui.scan.disabled = oxygen <= 10 || scanActive || scanned || target.distance > 15 || target.angle > scanLimit;
         ui.drill.disabled = oxygen <= 10 || !scanned || !ready;
         ui.board.disabled = false;
-        setHudText(boardLabel, shipD <= 2.9 ? 'BOARD & LIFT OFF' : 'WALK TO SHIP');
+        setHudText(boardLabel, shipD <= 2.9 ? pendingFlight ? 'BOARD · '+pendingFlight.name : 'BOARD & LIFT OFF' : 'WALK TO SHIP');
         setHudText(ui.help, oxygen <= 25 ? 'Oxygen low · return to the ship soon.'
           : clay >= 3 || mined >= deposit.total
             ? 'Select Walk to ship for a guided return. At the ramp, select Board & lift off.'
@@ -12111,6 +12547,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     }
 
     function tryLeave(aborted) {
+      const planned = pendingFlight;
       const result = leave(aborted);
       if (result === false) {
         // The abort or lift-off is already saved. Never replace it with
@@ -12120,6 +12557,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         return false;
       }
       leaving = true;
+      if(planned&&!aborted){pendingFlight=null;planned.go()}
       return true;
     }
 
@@ -12240,6 +12678,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         descentRetry-=dt;
         if(descentRetry<=0){
           if(commit({phase:'egress'})){
+            if(ui.message.textContent===touchdownFailure){
+              messageTime=0;
+              ui.message.classList.remove('is-visible');
+            }
             const landingOxygen = field.oxygen === undefined || field.oxygen === null || field.oxygen === ''
               ? NaN : Number(field.oxygen);
             oxygen = Number.isFinite(landingOxygen) ? clamp(landingOxygen, 0, 100) : 100;
@@ -12252,7 +12694,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             planWalk(false);
           }else{
             descentRetry=1.4;
-            showMessage('Touchdown save failed. Retrying. You can still abort.');
+            showMessage(touchdownFailure);
           }
         }
       }
@@ -12374,7 +12816,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 
     function frame(dt) {
       if (disposed || leaving) return;
-      if (ui.fieldDialog.open) {
+      if (courseMapOpen || relayOpen || ui.fieldDialog.open) {
         if(optics?.open)optics.draw();
         return;
       }
@@ -12393,6 +12835,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       if (leaving) return;
       if (phase === 'surface') {
         updatePlayer(dt);
+        paintOutpost?.();
         updatePebbles(player.x,player.z);
         if (scanActive) {
           const target = facingDeposit();
@@ -12479,6 +12922,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       landingWork=null;
       releaseBasin();
       releaseAll();
+      if(courseMapOpen)createMars.closeChart();
+      if (relayOpen) createMars.closeRelay?.();
+      relayOpen = false;
       if (ui.fieldDialog.open) ui.fieldDialog.close();
       suit?.dispose();
       for (const entry of listeners) entry[0].removeEventListener(entry[1], entry[2], entry[3]);

@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "36ad9523b6ad5d8f49f39f34531027a23d84aea9e1c78330dbfaabd9f505b53a",
+    "title": "Explore at your own pace",
+    "note": "Fly without mission prompts and return to your objectives at any time. Bring a core back to Aster and place it in your cabin. Select the stand to read the research or save a book to your shelf.",
+    "tip": "Open Quests and select Explore freely. After your first trip, select a core in Inventory. Learn the display recipe once for 25 credits. Each stand uses one core.",
+    "alt": "A Pluto core on a labelled stand in the Command cabin, with its survey data and research notes.",
+    "date": "2026-12-31",
+    "build": "36ad9523b6ad",
+    "number": 416,
+    "mb": 16.6,
+    "image": "36ad9523b6ad.jpg"
+  },
+  {
     "sha256": "0b277e9828717fc5c351bf2a0535be2c844d12e7b13267909887291e5d7fa35c",
     "title": "Missions from Earth",
     "note": "Ana Vale needs a sample from Mars or Europa. Recommend a rover or a sealed shelter. Then help Dr Imani Cole choose a planet for a telescope observation, or join Dr Leila Park’s study of Bennu.",
