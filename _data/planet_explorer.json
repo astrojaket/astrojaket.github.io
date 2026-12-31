@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "6f63e5a7d9dbad2d7cdb9e4104926725d5a10bc4b3e8930d168d23b96037c450",
+    "title": "Messages from Earth",
+    "note": "A new opening scene explains why Earth sent you. Visit the cabin computer to watch mission invitations from Ana, Dr Elias Cole and the crew. Your reply decides what happens next.",
+    "tip": "Choose Sound on for narration in the opening, Far Shore and Second Sun. Open Recordings at the computer to replay a message.",
+    "alt": "Mission director Ana Vale sends Aster a recorded invitation to choose the first sample for Earth.",
+    "date": "2026-12-31",
+    "build": "6f63e5a7d9db",
+    "number": 421,
+    "mb": 18.7,
+    "image": "6f63e5a7d9db.jpg"
+  },
+  {
     "sha256": "46eceb8b54ab56ef8ea0efb0eb08394780b334e7b36a8ffcc0aafb66a58b7d33",
     "title": "New Game and Continue Game",
     "note": "Start a separate expedition or continue your current one. Each game keeps its own discoveries, cabin, photos and quest progress in this browser.",
