@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "9e342128427a46bd58658f4062206ac9d4e7328934d2ed4b623be70435c29a52",
+    "title": "Pressure suit",
+    "note": "The suit now has a fuller jacket, woven safety straps, reinforced gloves and boots, and a brighter reflective visor.",
+    "tip": "Use the field camera to inspect the suit. The gauges on the chest and pack show how much oxygen you have left. Amber means the tank is at a quarter or less.",
+    "alt": "An explorer walks across Mars wearing a fitted teal pressure suit and a gold visor.",
+    "date": "2027-01-01",
+    "build": "9e342128427a",
+    "number": 446,
+    "mb": 19.0,
+    "image": "9e342128427a.jpg"
+  },
+  {
     "sha256": "4a972f8878d32305a3c39e49fd094cdb329e30548eb7707bce27b210f502e352",
     "title": "Field traces",
     "note": "Your boots leave tracks on Mars and the Moon and scuff the frost on Europa. Dust collects on your suit as you walk and drill.",

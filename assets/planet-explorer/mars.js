@@ -7829,7 +7829,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           float f2=fresnel*fresnel;
           float coat=.035+.965*f2*f2*fresnel;
           float clearEdge=smoothstep(.10,.84,fresnel);
-          vec3 metal=mix(vec3(.91,.56,.23),vec3(.63,.74,.86),clearEdge*.48);
+          vec3 metal=mix(vec3(.98,.62,.28),vec3(.59,.75,.87),clearEdge*.71);
           vec3 clearGlass=vec3(.76,.86,.97);
           vec3 response=metal*(1.-.70*coat)+clearGlass*(.70*coat);
           vec2 margin=min(lensUv,1.-lensUv);
@@ -7841,7 +7841,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           float horizon=1.-smoothstep(.0,.078+width,abs(ray.y));
           // Below the chin the near field is occluded by the suit yoke.
           float collar=smoothstep(.67,.93,-ray.y)*smoothstep(.02,.25,.52-lensUv.y);
-          vec3 skyReturn=incoming*(.49+.50*smoothstep(.05,.49,max(incoming.r,incoming.g)));
+          // Keep the dark horizon distinct from the ground on airless
+          // worlds. Compress the lift as soon as the sky or hull is bright.
+          float radiance=max(max(incoming.r,incoming.g),incoming.b);
+          vec3 skyReturn=incoming*(1.09+.93*(1.-smoothstep(.015,.32,radiance)));
+          float grazing=smoothstep(.08,.60,fresnel);
+          float sideLight=.48+.52*max(0.,dot(n,sunward));
+          float frame=1.-smoothstep(.005,.017+px,abs(edge-.073));
+          vec3 rimLight=mix(vec3(.43,.22,.082),vec3(.42,.54,.65),grazing);
           // The clear cover reflects light from the inner gold rim at
           // shallow angles. Let the bright terrain fade into the dark brow.
           float bevel=1.-smoothstep(.025,.27,margin.x);
@@ -7849,9 +7856,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           vec3 glass=(skyReturn*shield+vec3(.009,.006,.003))*response;
           glass+=response*bevel*(.046+.13*brow)*seat;
           glass+=horizon*response*min(incoming+vec3(.014,.021,.031),vec3(.32,.38,.44))*.48;
-          glass=mix(glass,vec3(.084,.057,.029),collar*.60);
-          glass+=f2*vec3(.16,.18,.20)+lip*vec3(.117,.068,.028);
-          glass*=.22+.78*seat;
+          glass=mix(glass,vec3(.090,.058,.029),collar*.58);
+          // The recessed seal casts a narrow line. The inner coating
+          // catches the nearby metal rim through the clear face shield.
+          glass+=f2*vec3(.18,.24,.31)+lip*vec3(.147,.082,.037);
+          glass+=rimLight*sideLight*frame*(.24+.29*grazing);
+          glass+=clearGlass*sideLight*(.008+.042*grazing)*brow;
+          glass*=.16+.84*seat;
           glass+=sunVisible*seat*(core*vec3(1.,.95,.82)+glow*vec3(.57,.37,.19));
           gl_FragColor=vec4(glass,1.);
           #include <tonemapping_fragment>
@@ -8048,16 +8059,23 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const waistDepth=1-.075*insert+.024*roll-.02*seamLine;
       const cinch=smoothRamp((y-.16)/.125)*smoothRamp((.536-y)/.225);
       const flank=Math.abs(x)/radius;
-      const fitBody=1-.173*cinch*(.68+.32*flank);
-      const fitFront=1-.129*cinch*smoothRamp(-z/.145);
-      const ripple=.011*cinch*Math.sin(73*y+4.2*frontAngle)*Math.min(1,flank*1.5);
+      // Leave ease in the pressure liner between the belt and the ribs.
+      // The shoulder and belt contacts use the original profile stations.
+      const fitBody=1-.066*cinch*(.68+.32*flank);
+      const fitFront=1-.092*cinch*smoothRamp(-z/.145);
+      const waistLoad=cinch*smoothRamp((y-.166)/.07)*(1-smoothRamp((y-.30)/.121));
+      const pull=frontAngle*3.2+.47*Math.sin(5.2*angle);
+      const ripple=(.009*cinch*Math.sin(73*y+4.2*frontAngle)
+         +waistLoad*(.022*Math.cos(79*y+pull)+.012*Math.sin(125*y-.67*pull)))
+         *Math.min(1,flank*1.5);
       const chestFit=fitBody+ripple;
       const anglePull=smoothRamp((y-.165)/.39)-.64;
       const tapeOut=.18*anglePull*smoothRamp(-z/.098)*(1-smoothRamp((y-.588)/.071))
         *smoothRamp((.33-Math.abs(x))/.12)*smoothRamp((y-.095)/.092);
       hullPosition.setXYZ(vertex,x*outer*width*neckTuck*chestFit*(1+tapeOut),y,z*outer*neckTuck*waistDepth*(fitFront+ripple-.36*tapeOut*flank)*(1-.08*smoothRamp((.425-y)/.27)));
 
-      const waistAO = Math.exp(-Math.pow((y - 0.17 - sway) / 0.036, 2));
+      const waistAO = Math.exp(-Math.pow((y - 0.17 - sway) / 0.036, 2))
+        +.27*waistLoad*(.5-.5*Math.cos(79*y+pull));
       const ribAO = Math.exp(-Math.pow((y - 0.345 + sway * 0.55) / 0.031, 2));
       const underarmAO = Math.exp(-Math.pow((y - 0.579) / 0.063, 2))
         * Math.pow(Math.abs(Math.cos(angle)), 5);
@@ -8193,7 +8211,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const tapeDye=dyeRGB(options.fieldDye?.tape);
     const harnessOrange = tapeDye&&options.fieldDye.tape.toLowerCase()!=='#d46a32'
       ?tapeDye.map(value=>Math.round(15+199*value)):[195,54,13];
-    const harnessEdgeTone = [.58, 1.02, .90, 1.02, .58];
+    // Dark bonded edges frame a warm face and the two inset stitch lanes.
+    const harnessEdgeTone = [.57, .87, 1.00, .87, .57];
     const hullNormal = pressureHullGeometry.attributes.normal;
     function harnessCourseSet(center) {
       return harnessOffsets.map(function (offset) {
@@ -8237,7 +8256,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const edge = Math.abs(column - 2) / 2;
           const boundRail = column === 1 || column === 3;
           // Crown the strap center and lift its two reinforced edge rails.
-          const lift = .001 + (.0022 + .0025 * (1 - edge) + .0007 * boundRail) * tuck;
+          // Keep the edge binding low, with a crowned face and raised stitch lanes.
+          const faceCrown = 1 - edge;
+          const lift = .001 + (.0014 + .0032 * faceCrown + .0010 * boundRail) * tuck;
           harnessPositions.push(
             x + nx * lift,
             y + ny * lift,
@@ -8248,15 +8269,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           // edge tint gives the existing webbing a quiet bound seam.
           const sourceTint = sourceIndex * 3;
           const edgeTone = harnessEdgeTone[column];
-          const warp = .962 + .023 * Math.sin(y * 265 + courseSet[column] * 1.71)
-            + .012 * Math.sin(y * 113 - courseSet[column] * .91);
+          const warp = .950 + .030 * Math.sin(y * 265 + courseSet[column] * 1.71)
+            + .015 * Math.sin(y * 113 - courseSet[column] * .91);
           const stitchRail = column === 1 || column === 3;
           const stitchPulse = stitchRail
-            ? .13 * Math.max(0, Math.sin(y * 455 + courseSet[column] * .37)) : 0;
+            ? .17 * Math.max(0, Math.sin(y * 455 + courseSet[column] * .37)) : 0;
           for (let channel = 0; channel < 3; channel++) {
             const hull = hullTint[sourceTint + channel];
             const strand = harnessOrange[channel] * edgeTone * warp;
-            const thread = harnessOrange[channel] * [1.08, 1.07, 1.04][channel];
+            const thread = harnessOrange[channel] * [1.08, 1.12, 1.10][channel];
             const woven = strand * (1 - stitchPulse) + thread * stitchPulse;
             harnessColors.push(Math.round(hull + (woven - hull) * webbingColorTuck));
           }
@@ -8451,22 +8472,37 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const height=z<0&&y>.17&&w<=.022?jacketLevel(y+h*.5)-jacketLevel(y-h*.5):h;
         parts.push([x,level,z,w,height,d,pitch,yaw,roll,tint]);
       }
-      // A close graphite controller carries the suit status lights.
-      plate(0x242c30,0,.472,-.276,.226,.147,.094);
-      plate(0x8d918a,0,.472,-.311,.211,.132,.046);
-      plate(0x313a3d,0,.472,-.337,.194,.116,.021);
-      plate(0x20292d,0,.472,-.349,.182,.104,.012);
+      // The pressure gauge sits inside a dark shock mount.
+      plate(0x202727,0,.472,-.277,.224,.141,.089);
+      plate(0x555752,0,.472,-.311,.216,.134,.039);
+      plate(0xb0aa98,0,.472,-.327,.209,.126,.013);
+      plate(0x232d30,0,.472,-.333,.201,.120,.015);
+      // Recess the window within the brushed bezel. The asymmetric
+      // guard keeps the illuminated scale clear of the edge catches.
+      plate(0x706f64,.003,.472,-.342,.146,.077,.010);
+      plate(0x111b1e,.003,.472,-.348,.140,.070,.009);
+      plate(0x1d292c,.003,.472,-.352,.130,.060,.005);
       for(const side of [-1,1]){
-        plate(black,.108*side,.470,-.314,.024,.084,.036);
-        plate(steel,.109*side,.476,-.331,.015,.052,.012);
-        for(const h of [-.039,.039])
-          plate(0x8d8c80,.073*side,.472+h,-.357,.009,.009,.005);
+        plate(black,.109*side,.470,-.308,.023,.084,.030);
+        plate(steel,.109*side,.475,-.324,.013,.052,.013);
+        plate(0x424544,.109*side,.475,-.331,.006,.035,.004);
+        for(const h of [-.039,.039]){
+          const px=.081*side,py=.472+h;
+          plate(0x131c1d,px,py,-.341,.016,.014,.005);
+          plate(0x989886,px,py,-.344,.010,.009,.004);
+          if(!mobile)plate(0x2a302f,px,py,-.3465,.008,.002,.0016,.4*side);
+        }
       }
-      // Both windows show the oxygen that is actually in the suit.
-      // Each illuminated segment covers a quarter of the tank.
+      // Four wells share the colour updates of the rear indicator.
+      for(let i=0;i<4;i++)plate(0x0b1216,-.0435+.031*i,.472,-.355,.024,.047,.004);
       const chestGauge=parts.length;
-      for(let i=0;i<4;i++)plate(black,-.051+.034*i,.472,-.357,.018,.044,.006);
-      plate(0x9faeab,0,.412,-.351,.058,.006,.003);
+      for(let i=0;i<4;i++)plate(black,-.0435+.031*i,.472,-.357,.014,.035,.005);
+      if(!mobile){
+        for(let i=-2;i<=2;i++)
+          plate(i?0x8b8c7e:0xd3cfbd,.003+.031*i,.517,-.341,.0028,i?.005:.009,.002);
+        for(let i=-3;i<=3;i++)
+          plate(0x0c1719,i*.014,.426,-.341,.009,.004,.003);
+      }
       for(const s of [-1,1]){
         // Short doubled keepers sit on top of the webbed belt.
         for(const angle of [.71,1.36,2.15,2.48]){
@@ -8486,7 +8522,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
       // A dark frame and tongue make the waist buckle easy to read.
       plate(black,0,.137,-.239,.181,.075,.032);
-      plate(steel,0,.137,-.257,.112,.051,.012);
+      plate(0x8b8a7f,0,.137,-.257,.112,.051,.012);
+      // A recessed tongue and narrow grip ribs at the latch.
+      plate(0x3d403b,0,.137,-.264,.093,.042,.006);
+      if(!mobile)for(const side of [-1,1])for(let n=0;n<3;n++)
+        plate(0x444948,side*(.064+n*.006),.137,-.255,.003,.038,.004);
       plate(black,-.006,.137,-.266,.060,.034,.010);
       plate(brass,.026,.137,-.273,.016,.024,.009);
       for(const side of [-1,1]){
@@ -8562,13 +8602,47 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         plate(0x343837,x,.553,.365,.071,.028,.009,0,Math.PI);
         plate(0x9d9a8d,x,.536,.370,.069,.008,.011,0,Math.PI);
       }
-      const finish=material(new T.MeshStandardMaterial({roughness:.63,metalness:.22}));
+      const finish=material(new T.MeshStandardMaterial({roughness:.52,metalness:.31}));
+      if(!mobile){
+        // Derive the brushed finish from each fitting's local dimensions.
+        // No texture fetches. Fade the grain as it falls below a pixel.
+        finish.onBeforeCompile=function suitFitting(shader){
+          shader.vertexShader='varying vec3 dieSurface;\n'+shader.vertexShader.replace(
+            '#include <begin_vertex>',`
+            #include <begin_vertex>
+            dieSurface=vec3(position.x*length(instanceMatrix[0].xyz),
+                            position.y*length(instanceMatrix[1].xyz),position.z);`);
+          shader.fragmentShader='varying vec3 dieSurface;\n'+shader.fragmentShader.replace(
+            '#include <roughnessmap_fragment>',`
+            #include <roughnessmap_fragment>
+            vec2 metalPoint=dieSurface.xy*vec2(84.,624.);
+            vec2 spread=fwidth(metalPoint);
+            float detail=1.-smoothstep(.44,2.1,max(spread.x,spread.y));
+            vec2 cell=floor(metalPoint);
+            float brush=fract(.1031*cell.x+.6127*cell.y+.1137*fract(dot(cell,vec2(.23,.57))));
+            float face=1.-smoothstep(-.48,-.31,dieSurface.z);
+            float rim=smoothstep(-.5,-.459,dieSurface.z)*(1.-smoothstep(-.33,-.27,dieSurface.z));
+            float unlitMetal=1.-smoothstep(.56,.94,max(diffuseColor.r,diffuseColor.g));
+            float wear=detail*(brush-.5)*face;
+            diffuseColor.rgb*=1.+unlitMetal*(.27*wear-.13*(1.-face));
+            diffuseColor.rgb+=unlitMetal*(.057+.032*wear)*rim;
+            roughnessFactor=clamp(roughnessFactor+.11*wear-.12*rim,.27,.66);`);
+        };
+      }
       // The oxygen gauge is readable from the walking camera even with
       // all three samples aboard and the drill stowed.
-      plate(0x9d978a,0,.220,.347,.207,.067,.036,0,Math.PI);
-      plate(black,0,.220,.367,.191,.055,.012,0,Math.PI);
+      plate(0x272b2c,0,.220,.347,.226,.076,.036,0,Math.PI);
+      plate(0xa9a494,0,.220,.365,.210,.066,.012,0,Math.PI);
+      plate(0x151f22,0,.220,.372,.195,.054,.009,0,Math.PI);
+      for(let i=0;i<4;i++)plate(0x444945,-.063+.042*i,.220,.377,.036,.038,.006,0,Math.PI);
       const packGauge=parts.length;
-      for(let i=0;i<4;i++)plate(black,-.063+.042*i,.220,.376,.032,.031,.008,0,Math.PI);
+      for(let i=0;i<4;i++)plate(black,-.063+.042*i,.220,.381,.029,.029,.005,0,Math.PI);
+      // Thin channel edges keep direct impacts off the filter louvers.
+      for(const side of [-1,1]){
+        plate(0x343737,.102*side,.389,.346,.010,.245,.019,0,Math.PI);
+        plate(0x86887c,.102*side,.389,.356,.005,.240,.007,0,Math.PI);
+        if(!mobile)for(const y of [.287,.488])plate(0x353837,.102*side,y,.360,.008,.008,.003,0,Math.PI);
+      }
       const fittings=addSuitInstances(jacket,finish,parts,die);
       const unlit=new T.Color(0x162124);
       const full=new T.Color(.105,1.38,1.45);
@@ -8637,6 +8711,30 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const harnessWebbing=mesh(jacket,joinIndexed([harnessGeometry,dyeTrim(waistWeb,0x55504a)]),harnessMaterial);
     harnessWebbing.scale.z=.82;
     harnessWebbing.name='mars-field-harness-webbing';
+    if(!mobile)harnessMaterial.onBeforeCompile=function wovenTape(shader){
+      // Use the existing map coordinates. The waist band occupies the
+      // lower part of the same draw and keeps its original finish.
+      shader.vertexShader='varying float loadTape;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>',`
+        #include <begin_vertex>
+        loadTape=smoothstep(.243,.262,position.y);`);
+      shader.fragmentShader='varying float loadTape;\n'+shader.fragmentShader.replace(
+        '#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 tape=vec2((vMapUv.x-.305)/.088,vMapUv.y*91.);
+        vec2 footprint=fwidth(tape);
+        float selvage=min(tape.x,1.-tape.x);
+        float aa=clamp(.5*footprint.x,.008,.28);
+        float binding=1.-smoothstep(.034-aa,.060+aa,selvage);
+        float thread=1.-smoothstep(.010,.022+aa,abs(selvage-.124));
+        float strand=1.-smoothstep(.14,.68,footprint.y);
+        float stitches=1.-smoothstep(.23,.34,abs(fract(tape.y)-.5));
+        float grain=abs(fract(tape.y*2.)-.5)-.25;
+        diffuseColor.rgb*=1.+loadTape*(-.55*binding+strand*grain*.33-.27*thread);
+        diffuseColor.rgb+=loadTape*thread*mix(.34,stitches,strand)
+          *vec3(.32,.215,.115)*(1.-smoothstep(.056,.22,aa));
+        `);
+    };
 
     // Loft the life support case from the padded harness to the
     // recessed filter. All dimensions share the jacket coordinate frame.
@@ -10435,8 +10533,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const toeCapSeam=Math.exp(-Math.pow((z-toeCapEdgeZ)/.007,2))*toeCapHeight*(.30+.70*side);
           const toeScuff=toe*clamp((.025-baseY)/.16,0,1)*(.28+.72*side);
           const heelScuff=heel*clamp((.025-baseY)/.15,0,1)*(.22+.78*side);
-          const scuffPattern=.48+.52*Math.max(0,Math.sin(i*4.7+profile*2.31+.8));
-          const abrasion=clamp((toeScuff*.42+heelScuff*.27)*scuffPattern,0,.42);
+          const toeEdgeWear=Math.exp(-Math.pow((z+.142-.010*side)/.012,2))*toe*upper*(.12+.20*side);
+          const heelEdgeWear=Math.exp(-Math.pow((z-.110)/.018,2))*heel*upper*(.10+.16*side);
+          const scuffPattern=.42+.24*Math.max(0,Math.sin(i*4.7+profile*2.31+.8))
+            +.18*Math.max(0,Math.sin(i*2.23-profile*1.37+1.1));
+          const abrasion=clamp((toeScuff*.36+heelScuff*.23+toeEdgeWear+heelEdgeWear)*scuffPattern,0,.34);
           const sideSeam=Math.exp(-Math.pow((side-.952)/.033,2))*upper;
           const tongueSpan=clamp((.125-z)/.25,0,1)*clamp((z+.155)/.04,0,1);
           const tonguePanel=tongueSpan*Math.exp(-Math.pow(side/.62,4))*upper;
@@ -10448,18 +10549,23 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const rail=clamp(toeRail+heelRail+cuffBand,0,1);
           const stitchPulse=Math.pow(Math.max(0,Math.sin(i*1.31+profile*1.77+.5)),10);
           const gussetStitch=gussetSeam*stitchPulse*.065;
-          const stitch=sideSeam*stitchPulse*.073+rail*Math.pow(Math.max(0,Math.sin(profile*1.71+.3)),10)*.045+gussetStitch*1.12;
+          const panelSpan=smoothRamp((z+.157)/.035)*(1-smoothRamp((z-.090)/.045))*upper;
+          const supportPanel=panelSpan*smoothRamp((side-.65)/.065)*(1-smoothRamp((side-.94)/.05));
+          const supportEdge=panelSpan*(Math.exp(-Math.pow((side-.705)/.018,2))
+            +Math.exp(-Math.pow((side-.905)/.018,2)));
+          const supportStitch=supportEdge*stitchPulse*.10;
+          const stitch=sideSeam*stitchPulse*.073+rail*Math.pow(Math.max(0,Math.sin(profile*1.71+.3)),10)*.045+gussetStitch*1.12+supportStitch;
           const rubberDust=clamp(.28*toe+.24*heel+.18*sideDust+.18*soleWear+.12*abrasion,0,1);
           // The moulded rubber midsole follows the existing sidewall mesh.
           const midsoleBand=clamp((soleProfile+.158)/.028,0,1)*(1-clamp((soleProfile+.108)/.016,0,1));
           const midsoleLip=Math.exp(-Math.pow((soleProfile+.119)/.006,2));
           const midsoleGroove=Math.exp(-Math.pow((soleProfile+.145)/.005,2));
           const rubberMix=clamp(Math.max(reinforcement*1.4,midsoleBand*.94,(1-upper)*.42),0,1)*(.97-.12*rubberDust);
-          const clothRed=.205*t*(1-soleWear*.10-sideDust*.045-rail*.065-.035*tonguePanel-.09*gussetSeam)+abrasion*.012+stitch*.16;
-          const clothGreen=.212*t*(1-soleWear*.16-sideDust*.115-rail*.075-.039*tonguePanel-.10*gussetSeam)+abrasion*.014+stitch*.18;
-          const clothBlue=.222*t*(1-soleWear*.24-sideDust*.175-rail*.055-.032*tonguePanel-.08*gussetSeam)+abrasion*.016+stitch*.19;
+          const clothRed=.205*t*(1-soleWear*.10-sideDust*.045-rail*.065-.035*tonguePanel-.09*gussetSeam-.048*supportPanel-.018*supportEdge)+abrasion*.015+stitch*.20;
+          const clothGreen=.212*t*(1-soleWear*.16-sideDust*.115-rail*.075-.039*tonguePanel-.10*gussetSeam-.054*supportPanel-.018*supportEdge)+abrasion*.017+stitch*.21;
+          const clothBlue=.222*t*(1-soleWear*.24-sideDust*.175-rail*.055-.032*tonguePanel-.08*gussetSeam-.060*supportPanel-.016*supportEdge)+abrasion*.019+stitch*.22;
           // Dust lies on the raised lip. The recessed channel stays dark.
-          const ledge=(1-.6*toe)*(.105*midsoleLip-.022*midsoleGroove)+.086*abrasion;
+          const ledge=(1-.6*toe)*(.072*midsoleLip-.039*midsoleGroove)+.055*abrasion;
           const rubberRed=.043+.102*rubberDust+ledge;
           const rubberGreen=.047+.075*rubberDust+.84*ledge;
           const rubberBlue=.052+.056*rubberDust+.69*ledge;
@@ -10485,13 +10591,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const shellRed=clothRed*(1-rubberMix)+rubberRed*rubberMix;
           const shellGreen=clothGreen*(1-rubberMix)+rubberGreen*rubberMix;
           const shellBlue=clothBlue*(1-rubberMix)+rubberBlue*rubberMix;
-          const dust=.144+.052*abrasion+.12*sideDust;
+          const dust=.084+.036*abrasion+.070*sideDust;
           if(layer<=2){
-            // Alternate the existing outsole rings to read as transverse
-            // lugs and shallow channels when a lifted foot exposes the tread.
-            const lug=(i>0&&i<stations.length-1?(i%2===0?.026:-.003):-.012)*(layer===0?.68:layer===1?1:.72);
-            tones.push(dust*.62+lug,dust*.55+lug*.80,dust*.49+lug*.66);
-          }else if(layer===3)tones.push(.31,.202,.109);     // tight graphite welt
+            // Dark rubber keeps the existing transverse lugs legible.
+            const lug=(i>0&&i<stations.length-1?(i%2===0?.028:-.015):-.016)*(layer===0?.55:layer===1?1:.58);
+            tones.push(dust*.57+lug,dust*.61+lug*.84,dust*.63+lug*.72);
+          }else if(layer===3)tones.push(.16,.14,.12);       // graphite welt
           else if(layer===4)tones.push(.027,.031,.033);     // moulded groove
           else if(layer===5)tones.push(.082,.085,.084);     // compressed midsole
           else if(layer===6)tones.push(.059,.067,.070);     // integrated outsole shoulder
@@ -10744,12 +10849,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const cuffStitch = new T.Color(0xb9aa8d);
       const cuffThread = new T.Color(0xe9d9b6);
       const rubber = new T.Color(0x11171b);
-      const wornLeather = new T.Color(0x605644);
+      const wornLeather = new T.Color(0x63513e);
       const palmBase = new T.Color(0x30383b);
-      const palmPanel = new T.Color(0xd1c7b7);
+      const palmPanel = new T.Color(0xb8ae9d);
       const fingerBase = new T.Color(0x26313d);
-      const fingerPanel = new T.Color(0xe6dac7);
-      const knuckleThread = new T.Color(0xf7f0df);
+      const fingerPanel = new T.Color(0xc7baa5);
+      const knuckleThread = new T.Color(0xd7cab2);
       const jointShadow = new T.Color(0x171e22);
 
       function pushVertex(point, color, u, v) {
@@ -10874,7 +10979,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         for (let row = 0; row <= longitudinal; row++) {
           const t = row / longitudinal;
           const center = curve.getPointAt(t);
-          const rest=restCurve && restCurve.getPointAt(t);
+          // A rounded cap needs depth between the rim and the tip.
+          // The grip still uses the original barrel contact profile.
+          const tipRow=row===longitudinal;
+          const rest=restCurve && restCurve.getPointAt(tipRow?.976:t);
           const frameNormal = frames.normals[row];
           const frameBinormal = frames.binormals[row];
           if(rest){
@@ -10903,8 +11011,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
               const firstFold=Math.exp(-Math.pow((t-.43)/.030,2));
               const secondFold=Math.exp(-Math.pow((t-.76)/.030,2));
               const jointShape=1+.038*(firstKnuckle+secondKnuckle)-.032*(firstFold+secondFold);
-              const openTaper=1.17-.18*smoothRamp((t-.49)/.51);
-              const relaxedRadius=thumb ? (1-.13*smoothRamp((t-.56)/.44)) : openTaper*jointShape;
+              const openTaper=1.16-.11*smoothRamp((t-.49)/.51);
+              const fingertip=tipRow?1.63:row===longitudinal-1?1.115:1;
+              const relaxedRadius=fingertip*(thumb ? (1.03-.035*smoothRamp((t-.56)/.44)) : openTaper*jointShape);
               restPoint[0]=rest.x+(restPoint[0]-rest.x)*relaxedRadius;
               restPoint[1]=rest.y+(restPoint[1]-rest.y)*relaxedRadius;
               restPoint[2]=rest.z+(restPoint[2]-rest.z)*relaxedRadius;
@@ -10945,6 +11054,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       appendEllipsoid([0, -.002, .0548], [.068, .055, .0304], function (nx, ny, nz) {
         const patch = Math.max(0, 1 - nx * nx - .8 * ny * ny);
         const dorsal = Math.max(0, Math.min(1, (nz + .12) / .88));
+        const gripFace = Math.max(0, Math.min(1, (-nz - .10) / .74));
+        const heelPad = Math.exp(-Math.pow((ny + .58) / .23, 2)) *
+          Math.exp(-Math.pow(nx / .70, 4));
+        const sidePads = Math.exp(-Math.pow((Math.abs(nx) - .37) / .17, 2)) *
+          Math.exp(-Math.pow((ny + .04) / .53, 4));
+        const gripPad = gripFace * patch * Math.max(heelPad, .70 * sidePads);
+        const gripRib = gripFace * patch * Math.max(
+          Math.exp(-Math.pow((ny + .36) / .075, 2)),
+          Math.exp(-Math.pow((ny - .02) / .075, 2)),
+          Math.exp(-Math.pow((ny - .34) / .075, 2)));
         const knuckles = Math.exp(-Math.pow((ny + .57) / .32, 2));
         const backPanel = Math.exp(-Math.pow(nx / .72, 4)) *
           Math.exp(-Math.pow((ny + .04) / .92, 4));
@@ -10959,7 +11078,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         // A stitched leather overlay covers the back of the hand.
         const margin=smoothRamp((Math.abs(nx)-.58)/.13);
         const band=smoothRamp((ny+.76)/.18)*(1-smoothRamp((ny-.36)/.19));
-        color.lerp(palmPanel,band*dorsal*(1-margin)*.78);
+        color.lerp(palmPanel,band*dorsal*(1-margin)*.62);
         // Four dorsal knuckle pads share a dark flex band. Scuff
         // the ridges where they carry the load on the handle.
         const pad=.5+.5*Math.cos((nx*side-.21)*14);
@@ -10967,10 +11086,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const returnEdge=smoothRamp((Math.abs(nx)-.48)/.20);
         color.lerp(jointShadow,dorsal*(.52*gusset+.38*knuckles*(1-pad)));
         color.lerp(wornLeather,.48*returnEdge*dorsal);
-        color.lerp(cuffThread,pad*knuckles*dorsal*.55);
-        color.lerp(jointShadow, .16 * plateSeam * dorsal);
-        color.lerp(cuffThread, .18 * plateSeam * dorsal);
-        color.lerp(cuffStitch, .22 * panelEdge * dorsal);
+        color.lerp(cuffThread,pad*knuckles*dorsal*.34);
+        color.lerp(jointShadow, .22 * plateSeam * dorsal);
+        color.lerp(cuffThread, .29 * plateSeam * dorsal);
+        color.lerp(cuffStitch, .30 * panelEdge * dorsal);
+        // Soft silicone pads and shallow ribs sit on the barrel-facing palm.
+        color.lerp(rubber, .48 * gripPad);
+        color.lerp(jointShadow, .12 * gripRib);
+        const gripScuff = Math.max(0, Math.sin(nx * 31 + ny * 17));
+        color.lerp(wornLeather, .10 * gripPad * gripScuff);
         color.lerp(wornLeather, .022 * Math.max(0, nx * nz));
         return color;
       }, 16, 12, function (point, nx, ny, nz) {
@@ -11080,7 +11204,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             Math.exp(-Math.pow((t - .70) / .018, 2)),
             Math.exp(-Math.pow((t - .94) / .020, 2)));
           // The dorsal pads read as separate shells over the flexible liner.
-          const fabricPanel = Math.min(.98, .055 + dorsal * (.77 + .12 * joint + .06 * padCenter));
+          const fabricPanel = Math.min(.88, .08 + dorsal * (.59 + .11 * joint + .05 * padCenter));
           const color = fingerBase.clone().lerp(fingerPanel, fabricPanel);
           color.lerp(fingerPanel, dorsal * armorPlate * .12);
           // Three rubber contact pads remain on the grip-facing surface.
@@ -11088,7 +11212,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const gripB = Math.exp(-Math.pow((t - .51) / .080, 2));
           const gripC = Math.exp(-Math.pow((t - .80) / .075, 2));
           const gripSegments = Math.min(1, Math.max(gripA, gripB, .86 * gripC));
-          const rubberPad = front * (.20 + .62 * gripSegments + .09 * ridge) * (.86 + .14 * padCenter);
+          const rubberPad = front * (.15 + .66 * gripSegments + .08 * ridge) * (.86 + .14 * padCenter);
           color.lerp(rubber, rubberPad);
           const outer=smoothRamp((Math.hypot(point[1],point[2])-.035)/.011);
           color.lerp(palmPanel,outer*(1-joint)*.18);
@@ -11099,14 +11223,19 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const across = Math.max(-1, Math.min(1, (point[0] - x) / fingerRadius[finger]));
           const panelEdge = Math.exp(-Math.pow((Math.abs(across) - .78) / .12, 2));
           color.lerp(cuffStitch, panelEdge * (.20 + .12 * dorsal));
-          color.lerp(cuffThread, plateBoundary * dorsal * .16);
-          const wear = Math.max(0, Math.sin(t * 23 + finger * 1.3) * Math.cos(angle * 2)) * .025;
+          color.lerp(jointShadow, plateBoundary * dorsal * .13);
+          color.lerp(cuffThread, plateBoundary * dorsal * .22);
+          const wear = Math.max(0, Math.sin(t * 23 + finger * 1.3) * Math.cos(angle * 2)) *
+            (.018 + .035 * front * gripSegments);
           color.lerp(wornLeather, wear);
           // Dark textile tips and a soft leather seam sit on the dorsal surface.
           const fingertip=smoothRamp((t-.80)/.20)*dorsal;
           const tipSeam=Math.exp(-Math.pow((t-.83)/.028,2))*dorsal;
           color.lerp(fingerBase,fingertip*.34);
           color.lerp(wornLeather,tipSeam*.20);
+          color.lerp(fingerBase,.61*smoothRamp((t-.72)/.19));
+          color.lerp(jointShadow,.34*crease);
+          color.lerp(cuffThread,.14*ridge*Math.exp(-Math.pow((t-.815)/.038,2)));
           return color;
         }, 12, 8, function (t) {
           const firstKnuckle = Math.exp(-Math.pow((t - .35) / .085, 2));
@@ -11160,24 +11289,30 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const dorsal = Math.max(0, Math.min(1, (point[2] + 0.005) / 0.052));
         const ridge = .5 + .5 * Math.cos(2 * angle);
         const thumbBase = Math.exp(-Math.pow((t - .13) / .17, 2));
-        const thumbPanel = Math.min(.97, .10 + dorsal * (.72 + .13 * joint + .08 * thumbBase) + .04 * pad);
+        const thumbPanel = Math.min(.84, .10 + dorsal * (.58 + .12 * joint + .06 * thumbBase) + .03 * pad);
         const color = fingerBase.clone().lerp(fingerPanel, thumbPanel);
         const proximalPlate = Math.exp(-Math.pow((t - .20) / .14, 2));
         const distalPlate = Math.exp(-Math.pow((t - .79) / .12, 2));
         const thumbPlate = Math.max(proximalPlate, distalPlate);
+        const plateEdge = Math.max(
+          Math.exp(-Math.pow((t - .38) / .030, 2)),
+          Math.exp(-Math.pow((t - .69) / .030, 2)));
         const flexBand = Math.exp(-Math.pow((t - .53) / .026, 2));
         color.lerp(fingerPanel, dorsal * thumbPlate * .12);
         const padA = Math.exp(-Math.pow((t - .49) / .12, 2));
         const padB = Math.exp(-Math.pow((t - .79) / .10, 2));
         const gripSegments = Math.max(padA, .84 * padB);
-        const rubberPad = front * (.28 + .56 * gripSegments + .10 * ridge);
+        const rubberPad = front * (.20 + .64 * gripSegments + .08 * ridge);
         color.lerp(rubber, rubberPad);
         color.lerp(jointShadow, Math.max(crease * .68,joint*.24));
         color.lerp(jointShadow, flexBand * (.40 + .26 * dorsal + .10 * front));
         color.lerp(knuckleThread, dorsal * joint * (.28 + .08 * ridge) + front * pad * .08);
         color.lerp(cuffStitch, Math.pow(ridge, 6) * (.065 + .055 * dorsal));
-        color.lerp(cuffThread, dorsal * distalPlate * .12);
-        color.lerp(wornLeather, front * pad * .025);
+        color.lerp(jointShadow, dorsal * plateEdge * .13);
+        color.lerp(cuffThread, dorsal * plateEdge * .20);
+        color.lerp(wornLeather, front * pad * .045);
+        color.lerp(fingerBase,.60*smoothRamp((t-.74)/.17));
+        color.lerp(jointShadow,.32*crease);
         return color;
       }, 12, 8, function (t) {
         const knuckle = Math.exp(-Math.pow((t - .39) / .10, 2));
