@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "4fe9072164efc1e48f337e6167b241d546ae447988b7b5b1b57eb252e54c36ee",
+    "title": "The Missing Minute",
+    "note": "Dr Cole needs two light readings on the Moon. Track a power drop, decide how the crew should adapt, and bring a reminder home. Your explorer now holds a working light meter.",
+    "tip": "Report Sunline at the ship computer. Open Dr Cole’s recording when you are ready. You can leave and come back between readings.",
+    "alt": "The explorer studies a handheld light meter on the Moon, with the relay behind them.",
+    "date": "2027-01-01",
+    "build": "4fe9072164ef",
+    "number": 442,
+    "mb": 19.0,
+    "image": "4fe9072164ef.jpg"
+  },
+  {
     "sha256": "07b69c9fcf1e455d0d813309838c51a63bdf0f2344dddf8b0b8ef419744364bc",
     "title": "Field weight",
     "note": "Each sample clips onto your pack. Your explorer leans into the load as the rack fills. A new expedition patch and reinforced panels catch the light in shadow.",

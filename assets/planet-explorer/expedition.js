@@ -726,6 +726,7 @@ const createSuitSound = (function () {
   // The focused flight button already shows the first planter action.
   // Announce the cargo without drawing a second label over that button.
   const site=window.MarsSites.active(field)
+  if(!abort&&site.body===301&&api.sunline?.()?.minute?.read()?.stage==='return')return tell('Readings saved · Report to Dr Cole')
   if(!abort&&site.body===301&&api.sunline?.()?.done())return tell('Relay online · Report to Sol')
   if(!abort&&site.body!==499){
    const messages={

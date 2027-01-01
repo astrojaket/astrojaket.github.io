@@ -833,8 +833,445 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
   return { update, dispose };
 }
 
+
+  function mountMinuteReward(ctx, choice) {
+    const {T,scene,ground,options} = ctx;
+    const ridge = {x:0,z:-6.5};
+    const relay = {x:-3,z:-3.5};
+    const relayOffset = 1/Math.sqrt(2)*.8;
+    const relayProp = {x:relay.x-relayOffset,z:relay.z-relayOffset};
+    const parked = options.sunline.east ? -20 : 20;
+    const group = new T.Group();
+    scene.add(group);
+    const geometries = new Set();
+    const materials = new Set();
+    function mesh(parent,geometry,material) {
+      geometries.add(geometry);
+      materials.add(material);
+      const object = new T.Mesh(geometry,material);
+      parent.add(object);
+      return object;
+    }
+    const base = new T.Group();
+    base.position.set(ridge.x,ground(ridge.x,ridge.z)+.04,ridge.z);
+    group.add(base);
+    const frame = mesh(base,new T.BoxGeometry(.66,.46,.035),
+      new T.MeshStandardMaterial({color:0xbcc4c8,roughness:.4,metalness:.64}));
+    frame.position.set(0,.48,0);
+    frame.rotation.x = parked*Math.PI/180;
+    const face = mesh(base,new T.BoxGeometry(.615,.415,.012),
+      new T.MeshStandardMaterial({color:0x263d55,roughness:.39,metalness:.35,emissive:0x111c2b,emissiveIntensity:.22}));
+    face.position.set(0,.48,.025);
+    face.rotation.x = parked*Math.PI/180;
+    const support = mesh(base,new T.BoxGeometry(.045,.42,.045),
+      new T.MeshStandardMaterial({color:0x9da8ad,roughness:.43,metalness:.58}));
+    support.position.set(0,.22,-.09);
+    const foot = mesh(base,new T.BoxGeometry(.42,.035,.22),
+      new T.MeshStandardMaterial({color:0x6d777b,roughness:.54,metalness:.44}));
+    foot.position.set(0,.025,-.08);
+    const cablePoints = [
+      new T.Vector3(relayProp.x,ground(relayProp.x,relayProp.z)+.035,relayProp.z),
+      new T.Vector3(-2.1,ground(-2.1,-4.4)+.035,-4.4),
+      new T.Vector3(-1.05,ground(-1.05,-5.45)+.035,-5.45),
+      new T.Vector3(ridge.x,ground(ridge.x,ridge.z)+.035,ridge.z)
+    ];
+    const curve = new T.CatmullRomCurve3(cablePoints,false,'centripetal');
+    mesh(group,new T.TubeGeometry(curve,28,.012,5,false),
+      new T.MeshStandardMaterial({color:0x3b4145,roughness:.6,metalness:.28}));
+    for (let i=1;i<4;i++) {
+      const at = curve.getPoint(i/4);
+      const clip = mesh(group,new T.BoxGeometry(.075,.025,.075),
+        new T.MeshStandardMaterial({color:0xb9c2c6,roughness:.42,metalness:.58}));
+      clip.position.set(at.x,ground(at.x,at.z)+.035,at.z);
+    }
+    group.visible = choice === 'move';
+    return {
+      update(nextChoice) { group.visible = nextChoice === 'move'; },
+      dispose() {
+        if (group.parent) group.parent.remove(group);
+        for (const geometry of geometries) geometry.dispose();
+        for (const material of materials) material.dispose();
+        geometries.clear();
+        materials.clear();
+      }
+    };
+  }
+
+  function mountMinuteDone(ctx,state) {
+    const legacy = mountLegacySunline(ctx);
+    const reward = mountMinuteReward(ctx,state.choice);
+    return {
+      tuning:()=>legacy.tuning(),
+      degrees:()=>legacy.degrees(),
+      aligned:()=>legacy.aligned(),
+      compose:camera=>legacy.compose(camera),
+      tick:state=>legacy.tick(state),
+      dispose(){ legacy.dispose(); reward.dispose(); }
+    };
+  }
+
+  function mountSunline(ctx) {
+    const job = ctx.options.sunline;
+    if (job.minute !== null && job.minute !== undefined) {
+      let state = {stage:'relay',choice:undefined};
+      try { state = job.minute.read(); } catch (_) {}
+      if (state?.stage === 'done') return mountMinuteDone(ctx,state);
+      return mountMinuteWalk(ctx);
+    }
+    return mountLegacySunline(ctx);
+  }
+
+  function mountMinuteWalk(ctx) {
+    const {T,scene,root,player,ground,options,releaseAll,showMessage,go,transfer,positionPatch} = ctx;
+    const job = options.sunline;
+    const minute = job.minute;
+    const stillView=matchMedia('(prefers-reduced-motion: reduce)');
+    const relay = {x:-3,z:-3.5};
+    const ridge = {x:0,z:-6.5};
+
+    const unitX = 1 / Math.sqrt(2);
+    const unitZ = -1 / Math.sqrt(2);
+    const parked = job.east ? -20 : 20;
+    const relayProp = {x:relay.x-unitX*.8,z:relay.z-unitX*.8};
+    const relayModel = makeSunlineBeacon(T,scene,relayProp.x,ground(relayProp.x,relayProp.z),relayProp.z,ground);
+    relayModel.update(parked,true);
+
+    const ownedGeometries = new Set();
+    const ownedMaterials = new Set();
+    const ownGeometry = geometry => { ownedGeometries.add(geometry); return geometry; };
+    const ownMaterial = material => { ownedMaterials.add(material); return material; };
+    function makeMesh(parent,geometry,material) {
+      const object = new T.Mesh(ownGeometry(geometry),ownMaterial(material));
+      parent.add(object);
+      return object;
+    }
+    const sim = (a,b,value) => {
+      const t = Math.max(0,Math.min(1,(value-a)/(b-a)));
+      return t*t*(3-2*t);
+    };
+    const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
+
+    const relayMid = {x:(relay.x+relayProp.x)/2,z:(relay.z+relayProp.z)/2};
+    const relayCable = makeMesh(scene,
+      new T.TubeGeometry(new T.CatmullRomCurve3([
+        new T.Vector3(relayProp.x,ground(relayProp.x,relayProp.z)+.035,relayProp.z),
+        new T.Vector3(relayMid.x,ground(relayMid.x,relayMid.z)+.03,relayMid.z),
+        new T.Vector3(relay.x,ground(relay.x,relay.z)+.03,relay.z)
+      ],false,'centripetal'),8,.011,5,false),
+      new T.MeshStandardMaterial({color:0x383d42,roughness:.62,metalness:.2}));
+
+    // Nested terrain-sampled rings soften the simulated shadow edge.
+    const shadowGroup = new T.Group();
+    scene.add(shadowGroup);
+    const rings=10,around=32;
+    const surface=[],rgba=[],indices=[];
+    for(let j=0;j<=rings;j++)for(let i=0;i<around;i++){
+      const angle=i*Math.PI*2/around,r=j/rings;
+      const along=.48+1.64*r*Math.cos(angle),across=1.43*r*Math.sin(angle);
+      const x=relay.x+unitX*(along+across),z=relay.z+unitZ*along+unitX*across;
+      surface.push(x,ground(x,z)+.009,z);
+      rgba.push(.010,.012,.024,.39*(1-sim(.32,1,r)));
+      if(j){
+        const a=(j-1)*around+i,b=(j-1)*around+(i+1)%around;
+        indices.push(a,b,a+around,b,b+around,a+around);
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(surface,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(rgba,4));
+    geo.setIndex(indices);
+    const shade=makeMesh(shadowGroup,geo,new T.MeshBasicMaterial({
+      vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide
+    }));
+    shade.material.forceSinglePass=true;shade.renderOrder=3;
+
+    // A small lit post marks the second field point.
+    const signal = new T.Group();
+    signal.position.set(ridge.x,ground(ridge.x,ridge.z)+.025,ridge.z);
+    signal.visible = false;
+    scene.add(signal);
+    const signalBody = makeMesh(signal,new T.CylinderGeometry(.016,.023,.09,8),
+      new T.MeshStandardMaterial({color:0xa6a4b0,roughness:.54,metalness:.32}));
+    signalBody.position.y = .045;
+    const signalCapMaterial = new T.MeshStandardMaterial({color:0xc4bddb,emissive:0x7663ae,emissiveIntensity:.28,roughness:.36});
+    const signalCap = makeMesh(signal,new T.SphereGeometry(.034,8,6),signalCapMaterial);
+    signalCap.position.y = .10;
+    const signalRing = makeMesh(signal,new T.TorusGeometry(.095,.0045,4,16),
+      new T.MeshStandardMaterial({color:0xbdb7cf,emissive:0x4c4562,emissiveIntensity:.14,roughness:.48}));
+    signalRing.rotation.x = -Math.PI/2;
+    signalRing.position.y = .015;
+
+
+
+    const dock = document.createElement('div');
+    dock.className = 'sunRoute minuteRoute';
+    dock.setAttribute('aria-label','Moon light meter and field route');
+    dock.innerHTML = '<div class="minute-card">'+
+      '<div class="minute-head"><div><b>SIMULATED OUTPUT</b><small data-minute-status role="status" aria-live="polite"></small></div><strong data-minute-watts>— W</strong></div>'+
+      '<div class="minute-meter" role="meter" aria-label="Simulated panel output" aria-valuemin="0" aria-valuemax="240" aria-valuenow="0"><i data-minute-fill></i></div>'+
+      '<div class="minute-foot" data-minute-foot hidden><div class="minute-locator" aria-hidden="true"><i data-minute-signal></i></div><small>To ridge</small><svg class="minute-trace" viewBox="0 0 52 14" aria-hidden="true"><path d="M1 12H51"></path><polyline data-minute-trace points="1,11 51,11"></polyline></svg></div>'+
+      '<div class="minute-actions"><button type="button" data-minute-walk>Walk to relay</button><button type="button" data-minute-read>Read</button><button type="button" data-minute-cancel hidden>Cancel read</button><button type="button" data-minute-service hidden>Use relay reserve</button></div>'+
+      '</div>';
+    const missionDock = root.querySelector('.px-mars-mission');
+    if (missionDock) missionDock.append(dock);
+    else root.append(dock);
+    const style = document.createElement('style');
+    style.textContent = '#expedition .px-mars.sunMinute [data-minute-service]{background:#ffffff0b;color:#e4e0ff;border-color:#e4e0ff4b}#expedition .px-mars.sunMinute .minuteRoute button[data-minute-service]{background:#ffffff0b;color:#e4e0ff;border-color:#e4e0ff4b}#expedition .px-mars.meterClose :is(.px-mars-scan,.px-mars-drill,.px-mars-board,.px-mars-help,.px-mars-readout){visibility:hidden}#expedition .px-mars.meterClose :is(.px-mars-reticle,.px-mars-direction){visibility:hidden}#expedition .px-mars.sunMinute .minuteRoute{box-sizing:border-box;width:min(252px,calc(100vw - 20px));padding:8px 9px;border:1px solid #d7d0ef62;border-radius:8px 14px 12px 12px;background:linear-gradient(135deg,#161621ed,#20202adf);color:#f1eef7;box-shadow:0 8px 24px #09091465;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);pointer-events:auto}'+
+      '#expedition .px-mars.sunMinute .minute-card{display:grid;gap:6px}'+
+      '#expedition .px-mars.sunMinute .minute-head{display:flex;align-items:center;justify-content:space-between;gap:9px}'+
+      '#expedition .px-mars.sunMinute .minute-head b{display:block;color:#d7ccff;font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.14em}'+
+      '#expedition .px-mars.sunMinute .minute-head small{display:block;margin-top:3px;color:#d0ced8;font:500 12px/1.25 system-ui,sans-serif;letter-spacing:.01em}'+
+      '#expedition .px-mars.sunMinute .minute-head strong{color:#f3f1f7;font:700 18px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}'+
+      '#expedition .px-mars.sunMinute .minute-meter{position:relative;height:5px;overflow:hidden;border-radius:5px;background:#aaa6b52e}'+
+      '#expedition .px-mars.sunMinute .minute-meter i{display:block;width:0;height:100%;border-radius:5px;background:linear-gradient(90deg,#8270b6,#d6d2df);transition:width .12s linear}'+
+      '#expedition .px-mars.sunMinute .minute-foot{display:flex;align-items:center;gap:6px;color:#c8c5d1;font:500 11px/1.1 system-ui,sans-serif}'+
+      '#expedition .px-mars.sunMinute .minute-foot[hidden]{display:none!important}'+
+      '#expedition .px-mars.sunMinute .minute-locator{position:relative;flex:0 0 20px;width:20px;height:20px;border:1px solid #c8c0e887;border-radius:50%;box-shadow:0 0 9px #ae9be65c}'+
+      '#expedition .px-mars.sunMinute .minute-locator i{position:absolute;left:7px;top:2px;width:5px;height:8px;background:#d4c9ff;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);transform-origin:3px 8px;filter:drop-shadow(0 0 3px #d4c9ff)}'+
+      '#expedition .px-mars.sunMinute .minute-trace{width:52px;height:14px;margin-left:auto;overflow:visible}'+
+      '#expedition .px-mars.sunMinute .minute-trace path{stroke:#b4b0bd4f;stroke-width:1;fill:none}'+
+      '#expedition .px-mars.sunMinute .minute-trace polyline{stroke:#d7ceff;stroke-width:1.5;fill:none;stroke-linejoin:round;stroke-linecap:round}'+
+      '#expedition .px-mars.sunMinute .minute-actions{display:flex;gap:5px;align-items:stretch}'+
+      '#expedition .px-mars.sunMinute .minuteRoute button{box-sizing:border-box;flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:44px;height:auto;min-height:44px;padding:5px 8px;border:1px solid #d1c8eea8;border-radius:9px;background:#d8d2e8;color:#211d2b;font:650 12px/1.15 system-ui,sans-serif;letter-spacing:.01em;white-space:normal;box-shadow:0 2px 10px #08070c55;touch-action:manipulation}'+
+      '#expedition .px-mars.sunMinute .minuteRoute button:focus-visible{outline:2px solid #fff;outline-offset:2px}'+
+      '#expedition .px-mars.sunMinute .minuteRoute button:disabled{opacity:.48;cursor:default}'+
+      '@media(max-width:400px){#expedition .px-mars.sunMinute .minuteRoute{width:min(224px,calc(100vw - 20px))}#expedition .px-mars.sunMinute .minute-head strong{font-size:16px}}';
+    root.append(style);
+    root.classList.add('sunMinute');
+    const walkButton = dock.querySelector('[data-minute-walk]');
+    const readButton = dock.querySelector('[data-minute-read]');
+    const cancelButton = dock.querySelector('[data-minute-cancel]');
+    const serviceButton = dock.querySelector('[data-minute-service]');
+    const status = dock.querySelector('[data-minute-status]');
+    const wattsLabel = dock.querySelector('[data-minute-watts]');
+    const meter = dock.querySelector('[role="meter"]');
+    const fill = dock.querySelector('[data-minute-fill]');
+    const sensorFoot = dock.querySelector('[data-minute-foot]');
+    const needle = dock.querySelector('[data-minute-signal]');
+    const trace = dock.querySelector('[data-minute-trace]');
+    const service = job.service;
+    let disposed = false;
+    let measuring = false;
+    let measureStage = '';
+    let settle = 0;
+    let previousX = player.x, previousZ = player.z;
+    let elapsed = 0;
+    let lastSampleStamp;
+    let oxygenNow = 100;
+
+    let lastWatts = NaN;
+
+    const readState=minute.read;
+    let lastHeading,displayKey;
+    function distanceTo(point) { return Math.hypot(player.x-point.x,player.z-point.z); }
+    function inRange(point) { return distanceTo(point) <= 1.25; }
+    function progressAt(x,z) { return ((x-relay.x)*unitX+(z-relay.z)*unitZ); }
+    function outputAt(x,z) {
+      const progress = progressAt(x,z);
+      const drift = 6*Math.sin(elapsed*.18);
+      return Math.round(clamp(96+22*clamp(progress/1.25,0,1)+74*sim(1.25,2.05,progress)+drift,0,240));
+    }
+    function setStatus(value) { if (status.textContent !== value) status.textContent = value; }
+    function cancelRead(message) {
+      if (!measuring) return;
+      measuring = false;
+      settle = 0;
+      if (message) setStatus(message);
+    }
+    function syncTrace(samples) {
+      if(samples===lastSampleStamp)return;
+      lastSampleStamp=samples;
+      if (!samples.length) { trace.setAttribute('points','1,11 51,11'); return; }
+      const points = samples.slice(0,2).map((item,index) => {
+        const watts = clamp(Number(item?.watts)||0,0,240);
+        return `${index?50:2},${11-watts/30}`;
+      });
+      if (points.length === 1) points.push(`50,${points[0].split(',')[1]}`);
+      trace.setAttribute('points',points.join(' '));
+    }
+
+    function currentPoint(stage) { return stage === 'relay' ? relay : stage === 'ridge' ? ridge : null; }
+    function startRead(state) {
+      const point = currentPoint(state.stage);
+      if (!point || !inRange(point) || oxygenNow <= 10) return;
+      releaseAll(true,false);
+      measuring = true;
+      cancelButton.hidden=false;
+      cancelButton.focus({preventScroll:true});
+      root.classList.add('meterClose');
+      measureStage = state.stage;
+      settle = 0;
+      previousX = player.x;
+      previousZ = player.z;
+      setStatus('Hold still');
+      readButton.hidden = true;
+      cancelButton.hidden = false;
+    }
+    walkButton.addEventListener('click',()=>{
+      if(disposed||measuring)return;
+      const point=currentPoint(readState().stage);
+      if(point)go(point.x,point.z);
+    });
+    readButton.addEventListener('click',() => startRead(readState()));
+    cancelButton.addEventListener('click',() => {
+      cancelRead('Read cancelled · move or try again');
+      cancelButton.hidden = true;
+      readButton.hidden = false;
+    });
+    serviceButton.addEventListener('click',() => {
+      if (disposed || measuring || !service || oxygenNow <= 10 || job.used?.()) {
+        if (oxygenNow <= 10) setStatus('Reserve unavailable · return to the ship');
+        return;
+      }
+      if (distanceTo(relay) > 2.1) {
+        if (go(relay.x,relay.z)) setStatus('Walk to the relay for reserve');
+        else setStatus('Relay route blocked · walk there manually');
+        return;
+      }
+      const supply = job.supply?.(oxygenNow);
+      if (!supply || (!supply.air && !supply.energy)) {
+        setStatus('Relay reserve is not needed');
+        return;
+      }
+      if (!transfer()) { setStatus('Reserve save failed · retry'); return; }
+      setStatus('Reserve transferred');
+      showMessage('Relay reserve transferred.');
+    });
+    dock.addEventListener('keydown',event => {
+      if (event.code === 'Escape' && measuring) {
+        event.preventDefault();
+        cancelRead('Read cancelled · move or try again');
+        cancelButton.hidden = true;
+        readButton.hidden = false;
+      }
+    });
+
+    function tick({busy,walking,oxygen,dt}) {
+      if (disposed) return;
+      if(!measuring&&root.classList.contains('meterClose'))root.classList.remove('meterClose');
+      dt = Math.max(0,Number(dt)||0);
+      elapsed += dt;
+      oxygenNow = Number.isFinite(Number(oxygen)) ? Number(oxygen) : 0;
+      const state = readState();
+      if(!state)return;
+      if(sensorFoot.hidden!==(state.stage!=='ridge'||measuring))sensorFoot.hidden=state.stage!=='ridge'||measuring;
+      signal.visible = state.samples.length > 0;
+      const point = currentPoint(state.stage);
+      const atPoint = !!point && inRange(point);
+      const watts = outputAt(player.x,player.z);
+      if (watts !== lastWatts) {
+        lastWatts = watts;
+        wattsLabel.textContent = `${watts} W`;
+        meter.setAttribute('aria-valuenow',String(watts));
+        fill.style.width = `${watts/2.4}%`;
+        signalCapMaterial.color.setHex(watts < 130 ? 0xb7a9ec : 0xd4d4df);
+        signalCapMaterial.emissive.setHex(watts < 130 ? 0x7d63cf : 0x9293b1);
+        needle.style.filter = watts < 130 ? 'drop-shadow(0 0 3px #ae96f7)' : 'drop-shadow(0 0 3px #e3e5ef)';
+      }
+      const bearing = Math.atan2(ridge.x-player.x,player.z-ridge.z)-player.yaw;
+      if(state.stage==='ridge'&&bearing!==lastHeading){
+        lastHeading=bearing;needle.style.transform='rotate('+bearing+'rad)';
+      }
+
+      syncTrace(state.samples);
+      root.classList.toggle('sunLow',oxygenNow <= 25);
+      root.classList.toggle('sunActive',true);
+      if(dock.hidden)dock.hidden=false;
+
+      if (measuring) {
+        const moved = Math.hypot(player.x-previousX,player.z-previousZ) > .008;
+        previousX = player.x;
+        previousZ = player.z;
+        if (busy || walking || moved || !inRange(currentPoint(measureStage)) || state.stage !== measureStage || oxygenNow <= 10) {
+          cancelRead('Reading cancelled');
+          cancelButton.hidden = true;
+          readButton.hidden = false;
+        } else {
+          settle += dt;
+          if (settle >= 1.6) {
+            const index = measureStage === 'relay' ? 0 : 1;
+            const sample = {x:player.x,z:player.z,angle:parked,watts:outputAt(player.x,player.z)};
+            let saved = false;
+            try { saved = minute.record(index,sample,positionPatch()) === true; } catch (_) { saved = false; }
+            measuring = false;
+            settle = 0;
+            cancelButton.hidden = true;
+            readButton.hidden = false;
+            if (saved) {
+              showMessage(index === 0 ? 'Relay reading saved · follow the light' : 'Ridge reading saved · return to the ship');
+              setStatus(index === 0 ? 'Relay trace saved · follow the light' : 'Both traces saved · return to the ship');
+            } else {
+              setStatus('Save failed · retry the reading');
+            }
+          }
+        }
+      }
+
+      const used=!!job.used?.(),nearRelay=distanceTo(relay)<=2.1;
+      const unavailable=!!(busy||walking||oxygenNow<=10);
+      const key=(state.stage==='ridge'?1:state.stage==='return'?2:0)+4*atPoint+8*measuring+
+        16*unavailable+32*nearRelay+64*used+128*(oxygenNow<=25);
+      if(key===displayKey)return;
+      displayKey=key;
+      const returning=state.stage==='return',first=state.stage==='relay';
+      walkButton.hidden=measuring||atPoint||returning;
+      walkButton.disabled=unavailable;
+      walkButton.textContent=first?'Walk to relay':'Walk to ridge';
+      readButton.hidden=returning||!atPoint||measuring;
+      readButton.disabled=unavailable;
+      readButton.textContent=first?'Read relay':'Read ridge';
+      if(returning)setStatus('Readings saved · Board ship');
+      else if(!measuring&&!atPoint)setStatus(first?'Relay':'Ridge');
+      else if(!measuring&&(status.textContent==='Relay'||status.textContent==='Ridge'||!status.textContent))setStatus('Hold still to read');
+      serviceButton.hidden=!service||measuring||used||!nearRelay&&oxygenNow>25;
+      serviceButton.disabled=unavailable;
+      serviceButton.textContent=nearRelay?'Use reserve':'Find reserve';
+    }
+
+    return {
+      tuning:()=>measuring,
+      allowFieldMovement:()=>true,
+      degrees:()=>parked,
+      aligned(){
+        if (!measuring) return false;
+        const point = currentPoint(readState().stage);
+        return !!point && inRange(point);
+      },
+      compose(camera){
+        // Hold a steady three-quarter view for this measurement only.
+        // No camera travel through the player or the relay during a cut.
+        if(!measuring||stillView.matches||settle<.085)return;
+        const sn=Math.sin(player.yaw),cs=Math.cos(player.yaw);
+        const up=ground(player.x,player.z);
+        const side=.96,ahead=1.09;
+        camera.position.set(player.x+cs*side+sn*ahead,up+1.69,player.z+sn*side-cs*ahead);
+        camera.lookAt(player.x+.12*cs+.19*sn,up+1.427,player.z+.12*sn-.19*cs);
+      },
+      tick,
+      dispose(){
+        if (disposed) return;
+        disposed = true;
+        cancelRead('');
+        if (root.classList.contains('sunMinute')) root.classList.remove('sunMinute');
+        root.classList.remove('sunActive','sunLow','meterClose');
+        relayModel.dispose();
+        if (relayCable.parent) relayCable.parent.remove(relayCable);
+        if (shadowGroup.parent) shadowGroup.parent.remove(shadowGroup);
+
+        if (signal.parent) signal.parent.remove(signal);
+
+        dock.remove();
+        style.remove();
+        for (const geometry of ownedGeometries) geometry.dispose();
+        for (const material of ownedMaterials) material.dispose();
+        ownedGeometries.clear();
+        ownedMaterials.clear();
+      }
+    };
+  }
+
   // The calibration uses the same relay and terrain as the walking view.
-  function mountSunline({T,scene,root,ui,player,ground,options,saveSurfacePose,releaseAll,showMessage,go,transfer}) {
+  function mountLegacySunline({T,scene,root,ui,player,ground,options,saveSurfacePose,releaseAll,showMessage,go,transfer,positionPatch}) {
     const job=options.sunline, x=-3, z=-3.5, y=ground(x,z);
     const model=makeSunlineBeacon(T,scene,x,y,z,ground);
     const dock=document.createElement('div'), box=document.createElement('dialog');
@@ -1522,8 +1959,8 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
 
     const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE']);
     addListener(window, 'keydown', function (event) {
-      if (sunline?.tuning() || event.target?.closest?.('.sunRoute')) {
-        if(sunline?.tuning() || event.code==='Space' || event.code==='Enter')return;
+      if ((sunline?.tuning() && !sunline?.allowFieldMovement?.()) || event.target?.closest?.('.sunRoute')) {
+        if((sunline?.tuning() && !sunline?.allowFieldMovement?.()) || event.code==='Space' || event.code==='Enter')return;
       }
       if (courseMapOpen || relayOpen || ui.fieldDialog.open) {
         event.stopImmediatePropagation();
@@ -6676,7 +7113,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const yarn = 1.35 * (warpCrown - 0.24) + 1.10 * (weftCrown - 0.24)
           + 0.72 * twill + 0.68 * crossing + 0.55 * slub;
         const lowerWear = Math.max(0, (v - 0.68) / 0.32);
-        const tone = 15 * cloud + 7 * fiber + 5 * yarn - 4 * lowerWear;
+        const tone = 19 * cloud + 9 * fiber + 6 * yarn - 4 * lowerWear;
         const value = Math.max(0, Math.min(255, 235 + tone));
         const index = (y * fabricWidth + x) * 4;
         fabricData[index] = value;
@@ -7101,9 +7538,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           // second interface reflects the bright inner edge of the seal.
           float fresnel=1.-mu;
           float f2=fresnel*fresnel;
-          float coat=.038+.962*f2*f2*fresnel;
-          vec3 metal=mix(vec3(.928,.595,.233),vec3(.93,.82,.68),f2);
-          vec3 response=vec3(coat)+metal*(1.-coat)*(1.-coat)/(1.-coat*metal);
+          float coat=.035+.965*f2*f2*fresnel;
+          float clearEdge=smoothstep(.10,.84,fresnel);
+          vec3 metal=mix(vec3(.91,.56,.23),vec3(.63,.74,.86),clearEdge*.48);
+          vec3 clearGlass=vec3(.76,.86,.97);
+          vec3 response=metal*(1.-.70*coat)+clearGlass*(.70*coat);
           vec2 margin=min(lensUv,1.-lensUv);
           float edge=min(margin.x,margin.y);
           float px=max(.002,min(.075,fwidth(edge)));
@@ -7113,16 +7552,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           float horizon=1.-smoothstep(.0,.078+width,abs(ray.y));
           // Below the chin the near field is occluded by the suit yoke.
           float collar=smoothstep(.67,.93,-ray.y)*smoothstep(.02,.25,.52-lensUv.y);
-          vec3 skyReturn=incoming*(.41+.58*smoothstep(.05,.49,max(incoming.r,incoming.g)));
+          vec3 skyReturn=incoming*(.49+.50*smoothstep(.05,.49,max(incoming.r,incoming.g)));
           // The clear cover reflects light from the inner gold rim at
           // shallow angles. Let the bright terrain fade into the dark brow.
           float bevel=1.-smoothstep(.025,.27,margin.x);
           float shield=1.-.34*smoothstep(.42,.92,lensUv.y);
           vec3 glass=(skyReturn*shield+vec3(.009,.006,.003))*response;
           glass+=response*bevel*(.046+.13*brow)*seat;
-          glass+=horizon*response*min(incoming+.012,vec3(.21))*.36;
+          glass+=horizon*response*min(incoming+vec3(.014,.021,.031),vec3(.32,.38,.44))*.48;
           glass=mix(glass,vec3(.084,.057,.029),collar*.60);
-          glass+=f2*vec3(.22,.18,.143)+lip*vec3(.117,.068,.028);
+          glass+=f2*vec3(.16,.18,.20)+lip*vec3(.117,.068,.028);
           glass*=.22+.78*seat;
           glass+=sunVisible*seat*(core*vec3(1.,.95,.82)+glow*vec3(.57,.37,.19));
           gl_FragColor=vec4(glass,1.);
@@ -8342,7 +8781,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         cap.lineJoin='round';cap.lineCap='round';
         const p=new Path2D(path);
         function draw(tone,width){cap.strokeStyle=tone;cap.lineWidth=width*weight;cap.stroke(p);}
-        draw('rgba(40,33,27,.23)',3.8);
+        draw('rgba(40,33,27,.18)',4.6);
         draw('rgba(30,25,22,.61)',1.30);
         draw('rgba(87,73,55,.42)',.38);
         cap.translate(.66,-.34);
@@ -10941,7 +11380,138 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const reachAlign = new T.Quaternion();
     const reachTorsoInverse = new T.Matrix4();
 
+
+    function makeMinuteOpticalHardware() {
+      // The relay and ridge readings use a small cordless light meter.
+      // The X axis passes through the closed glove. The 24 mm radius
+      // matches the drill grip. Both stays run outside the knuckle envelope.
+      const controller=group(rightArm.hand,0,0,0);
+      controller.scale.z=-1;controller.visible=false;
+      const shell=material(new T.MeshStandardMaterial({roughness:.46,metalness:.29,vertexColors:true}));
+      const lens=material(new T.MeshStandardMaterial({color:0x45526b,emissive:0x202a3e,emissiveIntensity:.25,roughness:.15,metalness:.46}));
+      const amber=material(new T.MeshStandardMaterial({color:0xf28c30,emissive:0xd05e20,emissiveIntensity:.6,roughness:.3}));
+      const green=material(new T.MeshStandardMaterial({color:0x8bffdb,emissive:0x5cf2cd,emissiveIntensity:1.28,roughness:.31}));
+      const ink=0x20282e,rubber=0x343e41,steel=0x989b94,ivory=0xcfc6af,orange=0xcc6026;
+      const shells=[];
+      function casePiece(g,tint,x,y,z){
+        shells.push(dyeTrim(g.translate(x,y,z),tint));
+      }
+      function block(x,y,z,w,h,d,r,colour){
+        const g=new T.BoxGeometry(w,h,d,3,3,3),pos=g.attributes.position,norm=g.attributes.normal;
+        const v=new T.Vector3(),p=new T.Vector3();
+        for(let i=0;i<pos.count;i++){
+          v.fromBufferAttribute(pos,i);
+          p.set(Math.sign(v.x)*(w*.5-r),Math.sign(v.y)*(h*.5-r),Math.sign(v.z)*(d*.5-r));
+          if(Math.abs(v.x)<w*.4)p.x=v.x;
+          if(Math.abs(v.y)<h*.4)p.y=v.y;
+          if(Math.abs(v.z)<d*.4)p.z=v.z;
+          v.sub(p).normalize();
+          norm.setXYZ(i,v.x,v.y,v.z);
+          pos.setXYZ(i,p.x+r*v.x,p.y+r*v.y,p.z+r*v.z);
+        }
+        casePiece(g,colour,x,y,z);
+      }
+      function axle(x,y,z,r,w,c){
+        casePiece(new T.CylinderGeometry(r,r,w,mobile?12:16).rotateZ(Math.PI/2),c,x,y,z);
+      }
+      axle(0,0,0,.0238,.172,rubber);
+      for(const sign of [-1,1]){
+        block(sign*.085,-.054,0,.016,.126,.034,.004,ink);
+        axle(sign*.084,0,0,.028,.021,steel);
+        axle(sign*.095,0,0,.022,.006,ink);
+        axle(sign*.099,0,0,.014,.004,orange);
+        axle(sign*.101,0,0,.006,.002,rubber);
+        block(sign*.094,-.058,0,.003,.041,.011,.001,steel);
+      }
+      // Cast housing, knurled focus bezel and a sealed lower battery.
+      block(0,-.122,-.004,.191,.081,.069,.012,ink);
+      block(0,-.123,.002,.195,.068,.058,.009,ivory);
+      block(0,-.119,-.032,.177,.067,.023,.006,rubber);
+      block(0,-.119,-.045,.143,.045,.005,.002,orange);
+      block(0,-.162,-.004,.15,.009,.045,.003,rubber);
+      block(0,-.167,-.003,.122,.003,.026,.001,steel);
+      for(const sign of [-1,1]){
+        block(sign*.098,-.12,.001,.004,.053,.035,.001,ink);
+        for(let j=0;j<3;j++)block(sign*.101,-.133+j*.013,.001,.002,.006,.016,.0008,steel);
+      }
+      const opticalHead=group(controller,0,-.12,.031);
+      for(const [z,r,h,c] of [[.033,.034,.008,ink],[.039,.031,.008,steel],[.044,.031,.003,orange],[.05,.031,.009,ink],[.056,.026,.004,rubber]]){
+        casePiece(new T.CylinderGeometry(r,r,h,mobile?14:20).rotateX(Math.PI/2),c,0,-.12,z);
+      }
+      for(const sign of [-1,1]){
+        block(sign*.061,-.12,.032,.042,.048,.005,.002,ink);
+        for(let j=0;j<3;j++)block(sign*.061,-.131+.011*j,.036,.025,.003,.002,.0006,steel);
+      }
+      mesh(controller,joinIndexed(shells),shell);
+      const glass=mesh(opticalHead,lowSphereGeo,lens,0,0,.028);
+      glass.scale.set(.020,.020,.007);
+      const statusLamp=mesh(controller,boxGeo,amber,0,-.169,.013);
+      statusLamp.scale.set(.066,.004,.004);
+      const opticalAim=group(opticalHead,0,0,.036);
+
+      const eyeAnchor=new T.Vector3(0,1.09,-.02);
+      const eyeWorld=new T.Vector3(), aimWorld=new T.Vector3();
+      const eyeLocal=new T.Vector3(), aimLocal=new T.Vector3(), lookDirection=new T.Vector3();
+      const handWorld=new T.Vector3();
+      const targetLocal=new T.Vector3(.25,.458,-.427);
+      const fromShoulder=new T.Vector3(), reachFrom=new T.Vector3();
+      const reachDirection=new T.Vector3(), reachOutside=new T.Vector3();
+      const reachAlign=new T.Quaternion(), reachTarget=new T.Quaternion();
+      let blend=0, previousAligned=null;
+      const diagnosticEnabled=typeof window!=='undefined' && new URLSearchParams(window.location.search).has('diagnostics');
+      const diagnostic=diagnosticEnabled?{
+        hand:[0,0,0],tool:[0,0,0],eye:[0,0,0],angle:0,blend:0,
+        aligned:false,elbow:0,headYaw:0,headPitch:0,breathing:0
+      }:null;
+      if(diagnostic)root.minuteOpticalContact=diagnostic;
+
+      function update(dt,active,degrees,aligned) {
+        const rate=1-Math.exp(-Math.max(0,dt)*(active?12:8));
+        blend=active?blend+(1-blend)*rate:blend*(1-rate);
+        if(blend<.001)blend=0;
+        controller.visible=blend>0;
+        const ready=!!active&&!!aligned;
+        if(ready!==previousAligned){
+          statusLamp.material=ready?green:amber;
+          previousAligned=ready;
+        }
+        if(diagnostic)diagnostic.aligned=ready;
+        return blend;
+      }
+
+      function draw(degrees,hand,pose) {
+        if(!diagnostic)return;
+        diagnostic.angle=Number.isFinite(degrees)?degrees:0;
+        diagnostic.blend=blend;
+        diagnostic.breathing=Number.isFinite(pose?.breathing)?pose.breathing:0;
+        diagnostic.elbow=Number.isFinite(pose?.elbow)?pose.elbow:0;
+        diagnostic.headYaw=Number.isFinite(pose?.headYaw)?pose.headYaw:0;
+        diagnostic.headPitch=Number.isFinite(pose?.headPitch)?pose.headPitch:0;
+        if(blend<=0)return;
+        hand.getWorldPosition(handWorld);
+        opticalAim.getWorldPosition(aimWorld);
+        helmet.localToWorld(eyeWorld.copy(eyeAnchor));
+        diagnostic.hand[0]=handWorld.x;diagnostic.hand[1]=handWorld.y;diagnostic.hand[2]=handWorld.z;
+        diagnostic.tool[0]=aimWorld.x;diagnostic.tool[1]=aimWorld.y;diagnostic.tool[2]=aimWorld.z;
+        diagnostic.eye[0]=eyeWorld.x;diagnostic.eye[1]=eyeWorld.y;diagnostic.eye[2]=eyeWorld.z;
+      }
+
+      function dispose() {
+        if(controller.parent)controller.parent.remove(controller);
+        if(diagnostic&&root.minuteOpticalContact===diagnostic)delete root.minuteOpticalContact;
+      }
+
+      return {
+        minute:true,update,draw,dispose,targetLocal,
+        fromShoulder,reachFrom,reachDirection,reachOutside,reachAlign,reachTarget,
+        get blend(){return blend},
+        getAimWorldPosition(target){return opticalAim.getWorldPosition(target)},
+        eyeAnchor,eyeWorld,aimWorld,eyeLocal,aimLocal,lookDirection
+      };
+    }
+
     function makeSunlineHardware() {
+      if(options.sunline.minute!==null&&options.sunline.minute!==undefined) return makeMinuteOpticalHardware();
       const relayX=-3, relayZ=-3.5, relayY=floorAt(relayX,relayZ);
       const relay=group(scene,relayX,relayY,relayZ);
       relay.visible=false;
@@ -11099,14 +11669,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       return {update,draw,dispose,get blend(){return blend},targetLocal,reachFrom,reachDirection,reachOutside,reachAlign,reachTarget,fromShoulder};
     }
 
-    function updateSunlineArm(dt) {
+    function updateSunlineArm(dt,breathing) {
       if(!sunlineHardware)return;
       const isTuning=sunline?.tuning()===true;
       const rawDegrees=isTuning?sunline.degrees():0;
       const aligned=isTuning&&sunline.aligned();
       const blend=sunlineHardware.update(dt,isTuning,rawDegrees,aligned);
       if(blend<=0){sunlineHardware.draw(rawDegrees,rightArm.hand);return;}
+      const minuteInstrument=sunlineHardware.minute===true;
+      const breath=minuteInstrument&&Number.isFinite(breathing)?breathing:0;
       rightArm.root.position.copy(shoulderRest);
+      if(minuteInstrument)rightArm.root.position.y+=.0035*breath;
       sunlineHardware.fromShoulder.copy(sunlineHardware.targetLocal).sub(rightArm.root.position);
       const upper=.34,handY=.355,handZ=.035,lower=Math.hypot(handY,handZ);
       const handAngle=Math.atan2(handZ,handY);
@@ -11133,9 +11706,30 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       sunlineHardware.reachAlign.setFromAxisAngle(axis,swivel);
       sunlineHardware.reachTarget.premultiply(sunlineHardware.reachAlign);
       rightArm.root.quaternion.slerp(sunlineHardware.reachTarget,blend);
-      rightArm.joint.rotation.x=lerp(rightArm.joint.rotation.x,elbowX,blend);
+      const heldElbow=elbowX+(minuteInstrument?.018*breath:0);
+      rightArm.joint.rotation.x=lerp(rightArm.joint.rotation.x,heldElbow,blend);
       avatar.updateMatrixWorld(true);
-      sunlineHardware.draw(rawDegrees,rightArm.hand);
+      if(minuteInstrument){
+        sunlineHardware.getAimWorldPosition(sunlineHardware.aimWorld);
+        helmet.localToWorld(sunlineHardware.eyeWorld.copy(sunlineHardware.eyeAnchor));
+        torso.worldToLocal(sunlineHardware.aimLocal.copy(sunlineHardware.aimWorld));
+        torso.worldToLocal(sunlineHardware.eyeLocal.copy(sunlineHardware.eyeWorld));
+        sunlineHardware.lookDirection.copy(sunlineHardware.aimLocal).sub(sunlineHardware.eyeLocal).normalize();
+        const look=sunlineHardware.lookDirection;
+        const horizontal=Math.hypot(look.x,look.z);
+        const aimYaw=clamp(-Math.atan2(look.x,-look.z),-.24,.24);
+        const aimPitch=clamp(Math.atan2(look.y,horizontal),-.40,.12);
+        helmetPoseYaw=lerp(helmetPoseYaw,aimYaw,blend);
+        helmetPosePitch=lerp(helmetPosePitch,aimPitch,blend);
+        const helmetRoll=helmet.rotation.z;
+        helmet.rotation.set(helmetPosePitch,helmetPoseYaw,helmetRoll);
+        helmet.position.set(0,collarPivot*helmet.scale.y,0).applyQuaternion(helmet.quaternion).negate();
+        helmet.position.y+=helmetBase;
+        helmet.updateMatrixWorld(true);
+      }
+      sunlineHardware.draw(rawDegrees,rightArm.hand,{
+        breathing:breath,elbow:heldElbow,headYaw:helmetPoseYaw,headPitch:helmetPosePitch
+      });
     }
 
     // A two-hand EVA rotary hammer has a balanced cross-grip and a protected drive body.
@@ -11452,14 +12046,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // the yarn before it gets narrower than a pixel to avoid flicker.
       if(!mobile)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
-        vec2 clothUV=vMapUv*vec2(181.,264.);
+        vec2 clothUV=vMapUv*vec2(152.,224.);
         vec2 textileWidth=fwidth(clothUV);
-        float clothScale=1.-smoothstep(.23,1.5,max(textileWidth.x,textileWidth.y));
-        float textile=1.-smoothstep(.10,.32,max(diffuseColor.r,diffuseColor.g));
+        float clothScale=1.-smoothstep(.29,1.72,max(textileWidth.x,textileWidth.y));
+        float textile=1.-smoothstep(.10,.34,max(diffuseColor.r,diffuseColor.g));
         vec2 warp=abs(fract(clothUV)-.5)*2.;
         float ridge=mix(warp.x,warp.y,step(.5,fract(dot(floor(clothUV),vec2(.25,.75)))));
         float nap=fract(.1031*floor(clothUV.x)+.2937*floor(clothUV.y));
-        diffuseColor.rgb*=1.+clothScale*textile*((ridge-.5)*.19+(nap-.5)*.15);
+        diffuseColor.rgb*=1.+clothScale*textile*((ridge-.5)*.16+(nap-.5)*.10);
       `);
       shader.uniforms.sunFrame={value:sunFrame};
       shader.uniforms.suitVolumes={value:suitVolumes};
@@ -11877,7 +12471,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         player.x = Number(field.x) || player.x;
         player.z = Number(field.z) || player.z;
         updateHud(0);
-        if (!freeExploreEnabled()) {
+        if (!freeExploreEnabled()&&!options.sunline?.minute) {
           showMessage('Touchdown at ' + siteName + '.' + (clay>=3 ? ' Cargo full.'
             : mined>=deposit.total ? ' This seam is empty.'
             : scanned ? ` Follow the ${resource} marker.` : ' Survey the ' + depositNoun + '.'), true);
@@ -14054,7 +14648,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const bodyPitch = -walkForward * .055 * gait - packLean + groundPitch - .012 * breathing * idleBlend;
         helmetPitchTarget = lerp(helmetPitchTarget, pitch - bodyPitch, scanPose);
       }
-      if(tuningWeight>0){
+      if(tuningWeight>0&&!sunlineHardware?.minute){
         helmetPitchTarget=lerp(helmetPitchTarget,-.345,tuningWeight);
         helmetPoseYaw=lerp(helmetPoseYaw,-.105,tuningWeight);
       }
@@ -14354,7 +14948,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         }
         closeGrip(braceHandle);
       }
-      updateSunlineArm(dt);
+      updateSunlineArm(dt,breathing);
       updateBootContact(dt,using,pose,feed,transfer,duck,hipRise);
       const carrying=1-smoothRamp((drillDeployWeight-.001)/.062);
       clearPocket(leftArm,legs[0],carrying*(1-scanPose)*(1-atHatch));
@@ -15491,14 +16085,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     if(phase==='descent'&&options.approach)landingWork=prepareLanding();
     updateHud(0);
     if (phase === 'surface' && oxygen <= 10) startOxygenReturn();
-    if (phase === 'surface' && !scanned && !freeExploreEnabled()) showMessage('Touchdown at ' + siteName + '. Survey the ' + depositNoun + '.', true);
+    if (phase === 'surface' && !scanned && !freeExploreEnabled()&&!options.sunline?.minute) showMessage('Touchdown at ' + siteName + '. Survey the ' + depositNoun + '.', true);
     if (phase === 'ascent') showMessage('Continuing lift-off from ' + siteName + '.');
 
     if (body === 301 && options.sunline) {
       sunline = mountSunline({
         T, scene, root, ui, player,
         ground(x, z) { return floorAt(x, z); },
-        options, saveSurfacePose, releaseAll, showMessage, go,
+        options, saveSurfacePose, releaseAll, showMessage, go, positionPatch,
         transfer() {
           if (disposed || leaving || phase !== 'surface' || oxygen <= 10) return false;
           if (!options.sunline.transfer(positionPatch())) return false;
