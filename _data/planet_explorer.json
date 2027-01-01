@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f7f6316db765beb7a4cab44ad7398524a7751dd12fcafdfea07854c1a7f8e169",
+    "title": "Suit Study",
+    "note": "The field suit has a higher waist, closer shoulder guards and a wider gold visor. The gloves relax when you put the drill away.",
+    "tip": "Land on a rocky world. Walk, turn and use the drill. Change your suit colour in the cabin wardrobe.",
+    "alt": "The explorer checks the solar relay on the Moon.",
+    "date": "2027-01-01",
+    "build": "f7f6316db765",
+    "number": 436,
+    "mb": 18.9,
+    "image": "f7f6316db765.jpg"
+  },
+  {
     "sha256": "f44e781c4e9ac97efb3d769951180ac1b905ce0f5e2533fc951e84c759c8debc",
     "title": "Field Motion",
     "note": "The explorer shifts weight with each step. The hands swing past the pockets and settle when you stop.",
