@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "2751f3309a998f6275995c64d4415e5af90ce745e09469ee86542139e18cf632",
+    "title": "Fieldwork",
+    "note": "The suit bends with your hips when you walk or lean into the drill. The helmet has a weathered finish and the gloves have slimmer fingertips.",
+    "tip": "Land on the Moon or Mars. Walk up the ramp or use the drill to see how the suit moves.",
+    "alt": "The explorer checks the solar relay on the Moon.",
+    "date": "2027-01-01",
+    "build": "2751f3309a99",
+    "number": 437,
+    "mb": 18.9,
+    "image": "2751f3309a99.jpg"
+  },
+  {
     "sha256": "f7f6316db765beb7a4cab44ad7398524a7751dd12fcafdfea07854c1a7f8e169",
     "title": "Suit Study",
     "note": "The field suit has a higher waist, closer shoulder guards and a wider gold visor. The gloves relax when you put the drill away.",

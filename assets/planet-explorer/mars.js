@@ -7579,79 +7579,117 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       color: 0xffffff, map:suitFabricMap, roughness: 0.90, metalness: 0.015, side: T.DoubleSide, vertexColors: true
     }));
 
-    // The seal belongs to the pelvis. Keep the two hip pivots inside
-    // the fabric as the upper body leans into the tool or shifts weight.
-    // The padded seat follows the pelvis and flattens toward the front.
-    const seat=geometry(new T.SphereGeometry(1,mobile?36:48,mobile?24:32));
-    const shell=seat.attributes.position, seatShade=new Uint8Array(shell.count*3);
-    for(let i=0;i<shell.count;i++){
-      const x=shell.getX(i), y=shell.getY(i), z=shell.getZ(i);
-      const absX=Math.abs(x);
-      const lower=smoothRamp((.28-y)/1.18);
-      const front=smoothRamp((-z-.04)/.56);
-      // Preserve the full hip sockets. Only lift the cloth between the
-      // thighs, with a shallow saddle where the front panels join.
-      const centrePanel=1-smoothRamp((absX-.06)/.32);
-      // The liner turns under the two hip openings. Shorten the middle
-      // of the saddle without changing the reach of either hip joint.
-      const seatY=y+Math.max(0,.08-y)*(.255+.25*centrePanel);
-      // The trouser yoke runs under the webbing across the back.
-      const back=smoothRamp((z-.02)/.47);
-      const hem=y-.21+.245*absX-.03*Math.sin(x*4.5);
-      const creaseY=Math.exp(-Math.pow(hem/.047,2));
-      const topstitch=Math.exp(-Math.pow((hem-.068)/.053,2));
-      const fly=Math.exp(-Math.pow(x/.036,2));
-      const foldY=y+.26+.43*absX+.055*Math.sin(10*x+1.5);
-      const diagonal=Math.exp(-Math.pow(foldY/.11,2));
-      const tension=Math.exp(-Math.pow((foldY+.12)/.13,2));
-      const gather=(1+.22*Math.sin(23*y+7*x))*(1-.30*lower);
-      const frontFlatten=1-front*(.18+.30*lower);
-      const fold=Math.exp(-Math.pow((y-.24+.16*absX)/.12,2));
-      const seam=Math.exp(-Math.pow((absX-.59+.14*y)/.10,2));
-      const gusset=smoothRamp((.58-absX)/.20)*smoothRamp((.52-y)/.50);
-      const upperJoin=Math.exp(-Math.pow((y-.56-.035*absX)/.11,2))*front;
-      const panelWidth=.72-.08*smoothRamp((.20-y)/.70);
-      const panelTop=.82-.18*absX;
-      const panelBottom=-.58+.12*absX;
-      const panelAcross=smoothRamp((panelWidth-absX)/.12);
-      const panelHeight=smoothRamp((y-(panelBottom-.045))/.09)
-        *(1-smoothRamp((y-(panelTop+.045))/.08));
-      const pelvicPanel=panelAcross*panelHeight*front;
-      const panelTopSeam=Math.exp(-Math.pow((y-panelTop)/.032,2))*panelAcross*front;
-      const panelBottomSeam=Math.exp(-Math.pow((y-panelBottom)/.040,2))*panelAcross*front;
-      const panelSide=Math.exp(-Math.pow((absX-panelWidth+.018)/.045,2))*panelHeight*front;
-      const panelEdge=Math.min(1,panelTopSeam+panelBottomSeam+panelSide);
-      const hipJoin=Math.exp(-Math.pow((y-(.58-.17*absX))/.040,2))
-        *front*smoothRamp((.78-absX)/.16);
-      const hipGusset=Math.exp(-Math.pow((absX-.63)/.15,2))
-        *smoothRamp((.12-y)/.58)*front;
-      const seamShadow=.18*seam+.16*fold+.12*gusset+.12*upperJoin
-        +.15*panelEdge+.19*hipJoin+.08*hipGusset;
-      // The darker load panel has a curved bound edge below the webbing.
-      // Broad diagonal folds converge at the inseams on each side.
-      const line=y-.26+.38*absX-.045*Math.sin(x*5);
-      const binding=Math.exp(-Math.pow(line/.082,2));
-      const lining=smoothRamp((.06-line)/.22);
-      const dart=y+.19+.51*absX-.04*Math.sin(x*8);
-      const crease=Math.exp(-Math.pow(dart/.085,2))*front;
-      const welt=Math.exp(-Math.pow((dart-.12)/.11,2))*front;
-      const hipPanel=clamp(.79+.06*y-.52*seamShadow-.11*lining-.25*binding
-        -.17*crease+.14*welt+back*(.07-.42*creaseY+.36*topstitch-.15*diagonal+.15*tension)
-        -.31*fly+.035*pelvicPanel-.045*panelEdge,.24,1.12);
-      const stitch=(topstitch*back+.42*fly+.34*welt);
-      seatShade.set([34*hipPanel+12*stitch,49*hipPanel+9*stitch,68*hipPanel+4*stitch],i*3);
-      // Flatten the pad into the proximal thigh. The original scale and
-      // hip sockets stay fixed, including while a raised leg flexes.
-      const backPanel=back*gather*(.028*topstitch-.031*creaseY-.043*diagonal+.025*tension);
-      const relaxed=1-.16*smoothRamp((-y+.045)/.74)*back;
-      shell.setXYZ(i,x*(1+.019*fold),seatY,
-        z*relaxed*frontFlatten*(1+.03*fold-.014*seam+.02*pelvicPanel-.014*panelEdge-.023*fly
-          -.012*hipJoin+.052*welt-.036*crease-.023*binding+backPanel));
+    // Cut the yoke and both trouser legs along the same curves. Each leg
+    // follows half the waistband for fourteen sectors. The remaining six
+    // sectors share a curved inseam running between the legs.
+    const hipScale=new T.Vector3(.195,.147,.130);
+    function trouserEdge(side,i,point){
+      const k=(side*i+22)%20;
+      if(k<=14){
+        const a=k*Math.PI/14,c=Math.cos(a),s=Math.sin(a);
+        return point.set(side*.199*s,.022-.016*c*c-.018*Math.max(0,c)**4,
+          (.116+.009*c)*c);
+      }
+      const t=(k-14)/6;
+      return point.set(0,.006-.018*t-.078*Math.sin(Math.PI*t),-.107+.232*t);
     }
-    seat.setAttribute('color',new T.BufferAttribute(seatShade,3,true));
-    seat.computeVertexNormals();
+    function trouserYoke(){
+      const g=geometry(new T.BufferGeometry()),p=[],c=[],uv=[],idx=[];
+      const q=new T.Vector3(),count=28;
+      // Shape the waist, a bound seam below the belt, and the two side darts.
+      const bands=[
+        [.130,.54,.52,.58],[.113,.78,.78,.64],[.084,.91,.87,.69],
+        [.056,.94,.91,.75],[.033,.974,.956,.79],[.024,.985,.970,.79],
+        [.019,.972,.956,.51],[.015,.989,.984,1.02],[.010,.996,.995,.84],
+        [0,1,1,.84]
+      ];
+      for(let r=0;r<bands.length;r++){
+        const [rise,w,d,tone]=bands[r];
+        for(let j=0;j<count;j++){
+          const side=j<=14?1:-1,sector=j<=14?j:28-j;
+          trouserEdge(side,side*(sector-2),q);
+          const back=q.z>0;
+          const gathers=Math.sin(5*sector+8*rise)*Math.sin(31*rise)*.0015;
+          const lift=rise+gathers+q.y*(1-smoothRamp(rise/.116));
+          const dart=(sector===7?.74:1)*(sector===0||sector===14?.85:1);
+          const seam=r===7&&back?1:0;
+          const crease=sector===10&&r>2?.83:sector===11&&r>2?1.08:1;
+          const t=(back?tone:.85-(r<4?.052*(4-r):0))*dart*crease;
+          const depth=back?d:r<=2?d+.054:1-.043*smoothRamp((rise-.018)/.04);
+          const flank=back?w:1-.095*smoothRamp((rise-.008)/.101)-.29*smoothRamp((rise-.079)/.061);
+          const panel=sector===10||sector===7?-.027:sector===11?.013:0;
+          const thread=1+panel*(r>2&&r<9?1:0);
+          p.push(q.x*flank*thread/hipScale.x,lift/hipScale.y,q.z*depth*thread/hipScale.z);
+          c.push(29*t+3*seam,46*t+2*seam,60*t);
+          // Place the centre of the closing flap on a double row of stitching.
+          uv.push((back?.346:.645)+q.x*1.29,.268+lift*2.45);
+          if(r){
+            const a=(r-1)*count+j,b=(r-1)*count+(j+1)%count;
+            idx.push(a,a+count,b,b,a+count,b+count);
+          }
+        }
+      }
+      for(let i=1;i<count-1;i++)idx.push(0,i,i+1);
+      g.setIndex(idx);
+      g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      g.setAttribute('color',new T.Uint8BufferAttribute(c,3,true));
+      g.computeVertexNormals();
+      return g;
+    }
+    const seat=trouserYoke();
     const waistSeal=mesh(avatar,seat,hullFabric,0,waistHeight+trouserRise-.015,0);
-    waistSeal.scale.set(.195,.147,.130);
+    waistSeal.scale.copy(hipScale);
+    // The upper courses follow the inside of the belt during a deep lean.
+    // The lower seam stays in the pelvis frame and joins both legs.
+    function bindWaist(){
+      const {position:p,normal:n}=seat.attributes;
+      const count=28,rows=6,span=count*rows;
+      const rest=p.array.slice(0,span*3);
+      const q=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3();
+      const inv=new T.Quaternion(),relative=new T.Quaternion(),offset=new T.Vector3();
+      const prior=new T.Vector3(0,1,0),prev=new T.Quaternion();
+      const fraction=[1,.836,.57,.319,.112,.037];
+      const rise=waistSeal.position.y-waistHeight;
+      p.setUsage(T.DynamicDrawUsage);n.setUsage(T.DynamicDrawUsage);
+      // The waist stretches toward the belt. Bound the displacement
+      // in local space so a close helmet view can cull it safely.
+      seat.computeBoundingSphere();
+      const radius=seat.boundingSphere.radius;
+      return function followBelt(){
+        inv.copy(waistSeal.quaternion).invert();
+        offset.subVectors(torso.position,waistSeal.position).applyQuaternion(inv);
+        relative.multiplyQuaternions(inv,torso.quaternion);
+        if(offset.distanceToSquared(prior)<1e-13&&Math.abs(relative.dot(prev))>1-1e-12)return;
+        prior.copy(offset);prev.copy(relative);
+        let travel2=0;
+        for(let i=0;i<count;i++){
+          // A ring inside the waistband defines the displacement field.
+          q.fromArray(rest,i*3).multiply(hipScale);
+          q.y+=rise;
+          q.applyQuaternion(relative).add(offset).divide(hipScale);
+          q.x-=rest[i*3];q.y-=rest[i*3+1];q.z-=rest[i*3+2];
+          // Do not compress the front below the lower piping.
+          q.y=Math.max(q.y,-.053/hipScale.y);
+          travel2=Math.max(travel2,q.lengthSq());
+          for(let r=0;r<rows;r++){
+            const j=i+r*count,k=3*j,w=fraction[r];
+            p.setXYZ(j,rest[k]+q.x*w,rest[k+1]+q.y*w,rest[k+2]+q.z*w);
+          }
+        }
+        seat.boundingSphere.radius=radius+Math.sqrt(travel2)+.00001;
+        for(let j=0;j<span;j++){
+          const i=j%count,base=j-i;
+          a.fromBufferAttribute(p,j+count).sub(q.fromBufferAttribute(p,j<count?j:j-count));
+          b.fromBufferAttribute(p,base+(i+1)%count).sub(q.fromBufferAttribute(p,base+(i+count-1)%count));
+          q.crossVectors(a,b).normalize();
+          n.setXYZ(j,q.x,q.y,q.z);
+        }
+        p.clearUpdateRanges();p.addUpdateRange(0,span*3);p.needsUpdate=true;
+        n.clearUpdateRanges();n.addUpdateRange(0,span*3);n.needsUpdate=true;
+      };
+    }
+    const fitWaist=bindWaist();
     // Dye the pressure garment before the moving cloth records its resting
     // colours. The folds then follow the same dye as the stationary mesh.
     const baseDye=dyeRGB(options.fieldDye?.base);
@@ -7836,7 +7874,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     // them only after the buckles have been fitted to the original hull.
     for(const g of [pressureHullGeometry,harnessGeometry]){
       const p=g.attributes.position;
-      for(let i=0;i<p.count;i++)p.setY(i,jacketLevel(p.getY(i)));
+      for(let i=0;i<p.count;i++){
+        const y=p.getY(i);
+        p.setY(i,jacketLevel(y));
+        // Tuck the lower edge of the shirt under the moving waistband.
+        if(g===pressureHullGeometry&&y<.125){
+          const taper=.64+.36*smoothRamp(y/.125);
+          p.setX(i,p.getX(i)*taper);
+          p.setZ(i,p.getZ(i)*taper);
+        }
+      }
       g.computeVertexNormals();
     }
     showSuitAir();
@@ -8176,30 +8223,56 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const cap=shellPrint.getContext('2d');
     cap.scale(density,density);
     const baseCoat=cap.createLinearGradient(0,0,0,128);
-    baseCoat.addColorStop(0,'#d9d5ca');
-    baseCoat.addColorStop(.18,'#eeeadf');
-    baseCoat.addColorStop(.52,'#e7e2d6');
-    baseCoat.addColorStop(.78,'#d6d0c3');
-    baseCoat.addColorStop(1,'#b0a99b');
+    baseCoat.addColorStop(0,'#cbc5b8');
+    baseCoat.addColorStop(.12,'#e8e3d7');
+    baseCoat.addColorStop(.38,'#f0ecdf');
+    baseCoat.addColorStop(.66,'#e3ddcf');
+    baseCoat.addColorStop(.88,'#d4cebf');
+    baseCoat.addColorStop(1,'#bcb4a7');
     cap.fillStyle=baseCoat;cap.fillRect(0,0,256,128);
-    // Fine seams follow the pressure shell. Their light and shadow stay
-    // close in value so the joins read as molded panels.
+
+    // Soft mineral variation gives the enamel a fired, satin surface.
+    const shellRng=seeded(43619);
+    const shellTone=cap.createLinearGradient(0,5,256,123);
+    shellTone.addColorStop(0,'rgba(85,73,59,.09)');
+    shellTone.addColorStop(.22,'rgba(255,248,231,.10)');
+    shellTone.addColorStop(.52,'rgba(255,250,238,.15)');
+    shellTone.addColorStop(.78,'rgba(112,91,68,.055)');
+    shellTone.addColorStop(1,'rgba(75,66,55,.10)');
+    cap.fillStyle=shellTone;cap.fillRect(0,0,256,128);
+    for(let i=0;i<11;i++){
+      const x=8+shellRng()*240,y=7+shellRng()*112;
+      const rx=14+shellRng()*22,ry=5+shellRng()*11;
+      const tint=i%4===0?'rgba(255,250,238,.12)':'rgba(105,84,62,.045)';
+      const haze=cap.createRadialGradient(x,y,0,x,y,rx);
+      haze.addColorStop(0,tint);haze.addColorStop(.56,tint);
+      haze.addColorStop(1,'rgba(105,84,62,0)');
+      cap.fillStyle=haze;cap.beginPath();
+      cap.ellipse(x,y,rx,ry,(shellRng()-.5)*.5,0,Math.PI*2);cap.fill();
+    }
+
+    // Shallow crown and lower-shell joins have a dark seat and a fine enamel lip.
     for(const edge of [25,101]){
-      cap.fillStyle='rgba(255,250,237,.25)';cap.fillRect(0,edge,256,.55);
-      cap.fillStyle='rgba(67,64,58,.12)';cap.fillRect(0,edge+1,256,.7);
+      cap.fillStyle='rgba(74,67,58,.18)';cap.fillRect(0,edge,256,.95);
+      cap.fillStyle='rgba(255,249,232,.46)';cap.fillRect(0,edge-.55,256,.48);
+      cap.fillStyle='rgba(126,106,81,.07)';cap.fillRect(0,edge+1.2,256,.55);
     }
-    // Fine mineral dust and small handling marks break up the enamel.
-    for(let i=0;i<72;i++){
-      const x=(i*73+19)%256,y=8+(i*37)%112;
-      cap.fillStyle=i%4?'rgba(94,78,59,.055)':'rgba(255,250,237,.16)';
-      cap.fillRect(x,y,i%5===0?1.4:.75,.7);
+
+    // Sparse pinpricks and edge chips break up the broad ivory panels.
+    for(let i=0;i<56;i++){
+      const x=2+shellRng()*252,y=5+shellRng()*118;
+      const r=.20+shellRng()*.45;
+      cap.fillStyle=i%5===0?'rgba(255,250,235,.22)':'rgba(92,75,56,.075)';
+      cap.beginPath();cap.ellipse(x,y,r*1.25,r*.72,shellRng()*.7,0,Math.PI*2);cap.fill();
     }
-    // Fine printed joints mark the service panels. The shallow, low-contrast
-    // ink follows the shell and leaves the molded plates to define the edges.
     cap.save();
     cap.lineJoin='round';cap.lineCap='round';
     function enamelJoin(path){
-      for(const [dy,width,colour] of [[.30,.50,'rgba(255,252,248,.25)'],[0,.34,'rgba(60,47,37,.14)']]){
+      for(const [dy,width,colour] of [
+        [.42,1.15,'rgba(75,65,54,.18)'],
+        [0,.58,'rgba(66,60,53,.32)'],
+        [-.43,.52,'rgba(255,251,238,.62)']
+      ]){
         cap.beginPath();
         for(const [i,[x,y]] of path.entries())i?cap.lineTo(x,y+dy):cap.moveTo(x,y+dy);
         cap.lineWidth=width;cap.strokeStyle=colour;cap.stroke();
@@ -8209,18 +8282,39 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       enamelJoin([[x-24,4],[x-23,23],[x-18,31],[x-18,39],[x-28,54],[x-28,77],[x-19,92],[x+15,96],[x+19,89]]);
       enamelJoin([[x-14,47],[x-8,41],[x+10,41],[x+17,50],[x+17,75],[x+10,81],[x-10,81],[x-14,75],[x-14,47]]);
       for(const [u,v] of [[-9,46],[10,46],[-10,76],[10,76]]){
-        cap.fillStyle='rgba(69,62,53,.56)';
-        cap.beginPath();cap.arc(x+u,v,.72,0,Math.PI*2);cap.fill();
-        cap.fillStyle='rgba(245,236,217,.78)';cap.fillRect(x+u-.35,v-.30,.55,.38);
+        const well=cap.createRadialGradient(x+u-.2,v-.2,.05,x+u,v,.98);
+        well.addColorStop(0,'rgba(53,51,47,.64)');
+        well.addColorStop(.68,'rgba(78,72,64,.48)');
+        well.addColorStop(1,'rgba(244,237,222,.78)');
+        cap.fillStyle=well;cap.beginPath();cap.arc(x+u,v,.98,0,Math.PI*2);cap.fill();
+        cap.fillStyle='rgba(48,47,43,.50)';cap.beginPath();
+        cap.arc(x+u+.08,v+.03,.31,0,Math.PI*2);cap.fill();
+        cap.fillStyle='rgba(255,249,232,.72)';cap.fillRect(x+u-.48,v-.50,.55,.22);
       }
-      cap.fillStyle='rgba(38,43,44,.56)';
-      for(let row=0;row<3;row++)cap.fillRect(x-4,65+2*row,8,.55);
-      cap.fillStyle='rgba(165,83,41,.58)';cap.fillRect(x-4.5,50,9,1.05);
+      for(let row=0;row<3;row++){
+        cap.fillStyle='rgba(52,54,52,.56)';cap.fillRect(x-4,65+2*row,8,.66);
+        cap.fillStyle='rgba(255,245,222,.26)';cap.fillRect(x-4,64.65+2*row,8,.28);
+      }
+      const marker=cap.createLinearGradient(x-4.5,0,x+4.5,0);
+      marker.addColorStop(0,'rgba(143,68,39,.48)');
+      marker.addColorStop(.45,'rgba(211,111,62,.62)');
+      marker.addColorStop(1,'rgba(125,59,35,.44)');
+      cap.fillStyle=marker;cap.fillRect(x-4.5,50,9,1.05);
+      cap.fillStyle='rgba(255,221,181,.40)';cap.fillRect(x-4,49.7,7,.22);
     }
     enamelJoin([[163,16],[170,24],[180,31],[204,31],[214,24],[221,16]]);
     enamelJoin([[152,88],[165,98],[180,104],[204,104],[219,98],[232,88]]);
-    cap.restore();
 
+    // A few broken enamel catches sit on exposed seam shoulders.
+    cap.lineCap='round';
+    for(let i=0;i<18;i++){
+      const x=4+shellRng()*248,edge=i<9?25:101;
+      const y=edge+(shellRng()-.5)*1.2,len=.5+shellRng()*1.45;
+      cap.strokeStyle=i%3===0?'rgba(255,248,226,.36)':'rgba(115,87,59,.13)';
+      cap.lineWidth=.32+shellRng()*.36;cap.beginPath();
+      cap.moveTo(x,y);cap.lineTo(x+len,y+(shellRng()-.5)*.35);cap.stroke();
+    }
+    cap.restore();
     // The helmet, pressure sleeves and two pieces of equipment share a
     // single mip chain. Each strip has a gutter for minified views.
     function equipmentUV(geo,top,bottom,left=0,right=256,flipU=false){
@@ -8307,10 +8401,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         cap.save();
         cap.beginPath();cap.rect(0,row,256,h);cap.clip();
         cap.translate(0,row);
-        cap.fillStyle='rgba(46,42,39,.065)';cap.fillRect(0,0,256,h);
-        cap.fillStyle='rgba(31,29,25,.09)';
-        for(let i=0;i<256;i+=1.25)cap.fillRect(i,0,.35,h);
-        for(let i=0;i<h;i+=1.25)cap.fillRect(0,i,256,.35);
+        cap.fillStyle='rgba(46,42,39,.045)';cap.fillRect(0,0,256,h);
+        const washX=row===128?69:row===256?126:183;
+        const wash=cap.createRadialGradient(washX,h*.46,8,washX,h*.46,142);
+        wash.addColorStop(0,'rgba(161,145,112,.075)');
+        wash.addColorStop(.52,'rgba(93,88,68,.035)');
+        wash.addColorStop(1,'rgba(50,43,35,0)');
+        cap.fillStyle=wash;cap.fillRect(0,0,256,h);
+        cap.fillStyle='rgba(31,29,25,.045)';
+        for(let i=0;i<256;i+=2.4)cap.fillRect(i,0,.28,h);
+        for(let i=0;i<h;i+=2.4)cap.fillRect(0,i,256,.28);
       }
       function lap(path,weight=1){
         cap.save();
@@ -8326,6 +8426,21 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         cap.setLineDash([1.14,.71]);draw('rgba(255,232,187,.96)',.73);
         cap.restore();
       }
+      function wovenSeam(path,weight=1){
+        cap.save();
+        cap.lineJoin='round';cap.lineCap='round';
+        const p=new Path2D(path);
+        function draw(tone,width){cap.strokeStyle=tone;cap.lineWidth=width*weight;cap.stroke(p);}
+        draw('rgba(40,33,27,.18)',3.0);
+        draw('rgba(30,25,22,.68)',.92);
+        draw('rgba(87,73,55,.42)',.38);
+        cap.translate(.66,-.34);
+        draw('rgba(219,206,177,.64)',.48);
+        cap.translate(.58,-.28);
+        cap.setLineDash([1.15,.82]);
+        draw('rgba(235,221,189,.86)',.62);
+        cap.restore();
+      }
       function dart(x,y,v,w,rotation,alpha){
         cap.save();cap.translate(x,y);cap.rotate(rotation);cap.scale(v,w);
         const r=cap.createRadialGradient(0,0,0,0,0,1);
@@ -8336,16 +8451,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         cap.restore();
       }
       function abrasion(x,y,w,h){
-        for(let i=0;i<100;i++){
+        for(let i=0;i<58;i++){
           const u=x+w*(rng()+rng()-1)*.5,v=y+h*(rng()+rng()-1)*.5;
-          bar(i%3?'rgba(105,74,48,.26)':'rgba(255,218,154,.34)',u,v,.4+1.2*rng(),.5);
+          bar(i%3?'rgba(105,74,48,.26)':'rgba(255,218,154,.34)',u,v,.6+1.6*rng(),.7);
         }
       }
       textile(128,70);
-      lap('M93 -2 Q103 17 99 29 L86 61 L89 73');
-      lap('M163 -2 Q153 17 157 29 L170 61 L167 73');
-      lap('M99 29 Q128 25 157 29',.81);
-      lap('M42 2 L45 37 Q36 52 32 66 M213 6 L211 37 Q214 49 223 68',.85);
+      wovenSeam('M93 -2 Q103 17 99 29 L86 61 L89 73');
+      wovenSeam('M163 -2 Q153 17 157 29 L170 61 L167 73');
+      wovenSeam('M99 29 Q128 25 157 29',.81);
+      wovenSeam('M42 2 L45 37 Q36 52 32 66 M213 6 L211 37 Q214 49 223 68',.85);
       dart(74,42,27,2.2,.22,.36);dart(182,43,26,1.4,-.20,.39);
       dart(88,53,21,1.8,-.30,.43);dart(173,54,17,1.5,.22,.43);
       dart(128,44,34,1.1,.26,.28);
@@ -8394,13 +8509,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       cap.restore();
       textile(256,69);
       // Shallow, paired knee-panel seams sit below the cargo pocket.
-      lap('M43 52 Q63 59 87 56 M169 56 Q193 59 213 52',.58);
-      lap('M46 55 Q65 62 87 59 M169 59 Q191 62 210 55',.42);
-      lap('M79 -1 C74 16 82 36 92 45 L92 70');
-      lap('M47 -2 L47 21 Q46 32 30 38 L19 44 L14 73',.87);
-      lap('M165 -2 L168 26 Q168 40 156 46 L158 70');
-      lap('M213 -2 Q219 24 209 36 L199 73');
-      lap('M92 46 Q118 38 156 46 M47 27 L9 35 L-3 35 M259 35 L209 36',.88);
+      wovenSeam('M43 52 Q63 59 87 56 M169 56 Q193 59 213 52',.58);
+      wovenSeam('M46 55 Q65 62 87 59 M169 59 Q191 62 210 55',.42);
+      wovenSeam('M79 -1 C74 16 82 36 92 45 L92 70');
+      wovenSeam('M47 -2 L47 21 Q46 32 30 38 L19 44 L14 73',.87);
+      wovenSeam('M165 -2 L168 26 Q168 40 156 46 L158 70');
+      wovenSeam('M213 -2 Q219 24 209 36 L199 73');
+      wovenSeam('M92 46 Q118 38 156 46 M47 27 L9 35 L-3 35 M259 35 L209 36',.88);
       dart(127,12,36,2.2,-.22,.34);dart(117,21,25,1.8,.24,.27);
       dart(102,52,33,2.6,-.17,.43);dart(152,56,33,1.6,.23,.34);
       dart(193,44,17,2,-.17,.43);dart(219,55,33,1.5,.19,.28);
@@ -8416,16 +8531,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       for(let i=0;i<27;i++)bar('rgba(44,33,26,.18)',181+i*.83,22,.28,18);
       cap.restore();
       textile(325,59);
-      lap('M55 -2 Q61 20 49 33 L43 62 M193 -3 Q197 25 207 32 L214 62');
-      lap('M88 -4 Q75 16 90 26 Q103 36 99 65 M165 -4 Q175 16 161 26 Q151 36 160 65',.84);
-      lap('M49 33 Q17 24 -5 25 M260 25 L207 32 M90 26 Q112 31 161 26',.82);
+      wovenSeam('M55 -2 Q61 20 49 33 L43 62 M193 -3 Q197 25 207 32 L214 62');
+      wovenSeam('M88 -4 Q75 16 90 26 Q103 36 99 65 M165 -4 Q175 16 161 26 Q151 36 160 65',.84);
+      wovenSeam('M49 33 Q17 24 -5 25 M260 25 L207 32 M90 26 Q112 31 161 26',.82);
       dart(31,18,25,3,-.28,.48);dart(77,32,22,1.9,.28,.35);
       dart(117,34,26,1.8,-.16,.36);dart(153,31,27,2.2,.26,.48);
       dart(217,23,22,1.4,-.28,.38);dart(215,37,29,2,.28,.4);
       abrasion(89,40,88,32);abrasion(188,45,70,22);
       // Two low-contrast stitch runs bind the lower-leg cloth above the boot.
-      lap('M4 51 Q64 54 128 52 Q192 50 252 53',.58);
-      lap('M5 54 Q64 57 128 55 Q192 53 251 56',.42);
+      wovenSeam('M4 51 Q64 54 128 52 Q192 50 252 53',.58);
+      wovenSeam('M5 54 Q64 57 128 55 Q192 53 251 56',.42);
       // A few short scuffs catch on the outer cuff without changing its dye.
       cap.save();
       cap.lineCap='round';
@@ -9869,11 +9984,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
               const restPoint=[rest.x+rowRadius*(n.x*cs+b.x*sn),
                 rest.y+rowRadius*(n.y*cs+b.y*sn),rest.z+rowRadius*(n.z*cs+b.z*sn)];
               if(shapePoint)shapePoint(restPoint,rest,t,angle);
-              // Taper only the relaxed distal pads. The closed grip stays fixed.
-              const openTaper=1-.12*smoothRamp((t-.63)/.37);
-              restPoint[0]=rest.x+(restPoint[0]-rest.x)*openTaper;
-              restPoint[1]=rest.y+(restPoint[1]-rest.y)*openTaper;
-              restPoint[2]=rest.z+(restPoint[2]-rest.z)*openTaper;
+              // Shape only the relaxed fingers. Closed grip vertices stay fixed.
+              const firstKnuckle=Math.exp(-Math.pow((t-.35)/.085,2));
+              const secondKnuckle=Math.exp(-Math.pow((t-.68)/.080,2));
+              const firstFold=Math.exp(-Math.pow((t-.43)/.030,2));
+              const secondFold=Math.exp(-Math.pow((t-.76)/.030,2));
+              const jointShape=1+.085*(firstKnuckle+secondKnuckle)-.055*(firstFold+secondFold);
+              const openTaper=1-.27*smoothRamp((t-.47)/.53);
+              const relaxedRadius=openTaper*jointShape;
+              restPoint[0]=rest.x+(restPoint[0]-rest.x)*relaxedRadius;
+              restPoint[1]=rest.y+(restPoint[1]-rest.y)*relaxedRadius;
+              restPoint[2]=rest.z+(restPoint[2]-rest.z)*relaxedRadius;
               relaxed.push(...restPoint);
             }
             // Follow each finger around the bent joint. Place the vertical
@@ -9901,6 +10022,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           indices.push(startCap, first + next, first + segment);
           indices.push(endCap, endRing + segment, endRing + next);
         }
+        return curve;
       }
 
       appendCuff();
@@ -10037,6 +10159,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           color.lerp(cuffStitch, panelEdge * (.15 + .10 * dorsal));
           const wear = Math.max(0, Math.sin(t * 23 + finger * 1.3) * Math.cos(angle * 2)) * .025;
           color.lerp(wornLeather, wear);
+          // Dark textile tips and a soft leather seam sit on the dorsal surface.
+          const fingertip=smoothRamp((t-.80)/.20)*dorsal;
+          const tipSeam=Math.exp(-Math.pow((t-.83)/.028,2))*dorsal;
+          color.lerp(fingerBase,fingertip*.34);
+          color.lerp(wornLeather,tipSeam*.20);
           return color;
         }, 12, 8, function (t) {
           const firstKnuckle = Math.exp(-Math.pow((t - .35) / .085, 2));
@@ -10062,11 +10189,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const thumbSide = side;
       relaxedPath=null;
       const thumbStart=positions.length;
-      appendTube([
+      const thumbPath=[
         [thumbSide * .040, .018, .057], [thumbSide * .062, .043, .026],
         [thumbSide * .059, .0404, -.003], [thumbSide * .039, .0334, -.0297],
         [thumbSide * .012, .017, -.042]
-      ], 0.0165, function (t, angle, point) {
+      ];
+      const thumbCurve=appendTube(thumbPath, 0.0165, function (t, angle, point) {
         const pad = Math.exp(-Math.pow((t - 0.58) / 0.20, 2));
         const joint = Math.exp(-Math.pow((t - 0.39) / 0.10, 2));
         const crease = Math.exp(-Math.pow((t - 0.53) / 0.040, 2));
@@ -10097,9 +10225,23 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Release the opposed thumb towards the index finger. Keep the
       // base fixed at the wrist and the closed pose on the handle.
       for(let i=thumbStart;i<positions.length;i+=3){
+        const vertex=(i-thumbStart)/3;
+        const row=vertex<104?Math.floor(vertex/8):vertex===104?0:12;
+        const t=row/12;
         const dy=positions[i+1]-.029,dz=positions[i+2]-.052;
         const w=Math.pow(smoothRamp(-dz/.094),1.45);
-        relaxed.push(positions[i]+thumbSide*.045*w,.029+.530*dy+.848*dz,.052-.848*dy+.530*dz);
+        const openX=positions[i]+thumbSide*.045*w;
+        const openY=.029+.530*dy+.848*dz;
+        const openZ=.052-.848*dy+.530*dz;
+        const center=thumbCurve.getPointAt(t);
+        const centerDy=center.y-.029,centerDz=center.z-.052;
+        const centerW=Math.pow(smoothRamp(-centerDz/.094),1.45);
+        const centerX=center.x+thumbSide*.045*centerW;
+        const centerY=.029+.530*centerDy+.848*centerDz;
+        const centerZ=.052-.848*centerDy+.530*centerDz;
+        const tipTaper=1-.20*smoothRamp((t-.58)/.42);
+        relaxed.push(centerX+(openX-centerX)*tipTaper,
+          centerY+(openY-centerY)*tipTaper,centerZ+(openZ-centerZ)*tipTaper);
       }
       const glove = new T.BufferGeometry();
       glove.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
@@ -10232,7 +10374,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     }
     // Worn ivory shells retain the suit's low-contrast surface grain.
     const guardFinish=material(new T.MeshStandardMaterial({
-      vertexColors:true,map:suitFabricMap,roughness:.82,metalness:.008,side:T.DoubleSide
+      color:0xf0e8db,vertexColors:true,roughness:.56,metalness:.025,side:T.DoubleSide
     }));
     // The small and full builds use the same seal path with distinct
     // profile resolutions. Only decode the plates for the current preset.
@@ -10255,7 +10397,19 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         p[3*i]=(coord(j)*(1+.026*lip+.088*crown)+.006*crown)*side;
         p[3*i+1]=y-.037*lip+.004*crown;
         p[3*i+2]=coord(j+4)*(1+.038*lip+.137*crown);
-        for(let k=0;k<3;k++)tint[3*i+k]=src.charCodeAt(j+6+k)/255;
+        const px=coord(j),pz=coord(j+4);
+        const edgeShape=knee
+          ?Math.max(Math.abs(px)/.084,Math.abs((y+.010)/.092))
+          :Math.max(Math.abs((px-.0255)/.0855),Math.abs((y-.053)/.064));
+        const rim=smoothRamp((edgeShape-.82)/.18);
+        const red=src.charCodeAt(j+6)/255,green=src.charCodeAt(j+7)/255,blue=src.charCodeAt(j+8)/255;
+        const pigment=smoothRamp(((.2126*red+.7152*green+.0722*blue)-.20)/.24);
+        const glaze=1+pigment*(.006+.018*Math.sin(px*17+y*23-pz*13));
+        for(let k=0;k<3;k++){
+          const value=src.charCodeAt(j+6+k)/255;
+          const enamel=Math.max(0,Math.min(1,(value-.26)*1.06+.26));
+          tint[3*i+k]=enamel*glaze*(1-.18*rim)+.045*.18*rim;
+        }
         uv[2*i]=src.charCodeAt(j+9)/255;uv[2*i+1]=src.charCodeAt(j+10)/255;
       }
       for(let i=0,j=first;i<faces.length;i+=3,j+=6){
@@ -10534,40 +10688,79 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       };
     }
     function bindHipSeam(part,root,side){
-      const g=part.geometry,p=g.attributes.position;
-      const xScale=part.scale.x,zScale=part.scale.z;
-      const ids=[],weights=[],base=[],target=new T.Vector3(),prior=new T.Vector3(0,1,0);
-      const inv=new T.Quaternion();
-      // Include the cap vertices, but leave the pocket and knee in the
-      // rigid thigh frame. The rim is tucked inside the waist lining.
-      const end=(kneeRows+1)*rowWidth+2*sectorCount+1;
-      for(let i=0;i<end;i++){
-        const y=p.getY(i)+part.position.y;
-        if(y<-.148)continue;
-        const blend=smoothRamp(1+y/.148);
-        const narrow=1-.52*smoothRamp(1+y/.071);
-        ids.push(i);weights.push(blend);
-        base.push(p.getX(i)*narrow,p.getY(i),p.getZ(i)*narrow);
+      const g=part.geometry,{position:p,normal:n,color:c}=g.attributes;
+      const sx=part.scale.x,sz=part.scale.z;
+      const depth=9,span=depth*rowWidth;
+      const anchor=new Float32Array(span*3),rest=new Float32Array(span*3);
+      const weight=new Float32Array(span);
+      const q=new T.Vector3(),edge=new T.Vector3(),leg=new T.Vector3();
+      const v=new T.Vector3(),u=new T.Vector3(),normal=new T.Vector3();
+      const inv=new T.Quaternion(),local=new T.Quaternion(),offset=new T.Vector3();
+      const prior=new T.Vector3(0,1,0),lastRotation=new T.Quaternion();
+      const rootY=hipHeight-waistSeal.position.y;
+      const lining=seat.attributes.color,hem=lining.count-28;
+      // Preserve each leg's own tapered section, knee and cargo pocket.
+      for(let i=0;i<rowWidth;i++){
+        const k=(side*i+22)%20;
+        trouserEdge(side,i,edge);
+        const collar=k<=14?hem+(side===1?k:(28-k)%28):hem;
+        const a=depth*rowWidth+i;
+        leg.fromBufferAttribute(p,a);
+        leg.set(side*hipWidth+leg.x*sx,rootY+part.position.y+leg.y,leg.z*sz);
+        for(let r=0;r<depth;r++){
+          const j=r*rowWidth+i,t=r/depth,curve=t*(1-t);
+          const back=clamp(edge.z/.125,0,1),front=clamp(-edge.z/.107,0,1);
+          const fold=.005*Math.sin(11*t+.10*k+side)*curve*(k>14?.2:1);
+          q.lerpVectors(edge,leg,t);
+          q.x+=curve*(edge.x*.076+side*fold);
+          q.z+=curve*(.049*back-.027*front)+fold;
+          q.y+=curve*(.005*Math.cos(k*.44)+fold);
+          q.toArray(anchor,j*3);
+          rest[j*3]=(q.x-side*hipWidth)/sx;
+          rest[j*3+1]=q.y-rootY-part.position.y;
+          rest[j*3+2]=q.z/sz;
+          weight[j]=1-lerp(smoothRamp(t),t,k>14?.86:k===14||k===0?.38:0);
+          const tint=1-smoothRamp(t*1.9);
+          c.setXYZ(j,lerp(c.getX(j),lining.getX(collar),tint),
+            lerp(c.getY(j),lining.getY(collar),tint),lerp(c.getZ(j),lining.getZ(collar),tint));
+        }
       }
-      p.setUsage(T.DynamicDrawUsage);
+      p.setUsage(T.DynamicDrawUsage);n.setUsage(T.DynamicDrawUsage);
       g.computeBoundingSphere();g.boundingSphere.radius+=.16;
       return function fitHip(){
         inv.copy(root.quaternion).invert();
-        target.copy(waistSeal.position);
-        target.x+=side*.101;target.y+=.019;
-        target.sub(root.position).applyQuaternion(inv);
-        // During a squat the end of the leg is already behind the seal.
-        // Never turn the fabric back on itself in deep flexion.
-        target.y=Math.max(-.008,target.y);
-        if(target.distanceToSquared(prior)<1e-9)return;
-        prior.copy(target);
-        for(let j=0;j<ids.length;j++){
-          const k=j*3,w=weights[j];
-          p.setXYZ(ids[j],base[k]+w*target.x/xScale,base[k+1]+w*target.y,base[k+2]+w*target.z/zScale);
+        offset.subVectors(waistSeal.position,root.position).applyQuaternion(inv);
+        local.multiplyQuaternions(inv,waistSeal.quaternion);
+        if(offset.distanceToSquared(prior)<1e-13&&Math.abs(local.dot(lastRotation))>1-1e-12)return;
+        prior.copy(offset);lastRotation.copy(local);
+        // Only the upper nine rows deform. The seam follows the pelvis
+        // exactly and the bottom row stays in the rigid thigh frame.
+        for(let j=0;j<span;j++){
+          const a=j*3,w=weight[j];
+          q.fromArray(anchor,a).applyQuaternion(local).add(offset);
+          p.setXYZ(j,lerp(rest[a],q.x/sx,w),lerp(rest[a+1],q.y-part.position.y,w),lerp(rest[a+2],q.z/sz,w));
         }
-        p.clearUpdateRanges();
-        p.addUpdateRange(0,end*3);
-        p.needsUpdate=true;
+        for(let r=0;r<depth;r++)for(let i=0;i<sectorCount;i++){
+          const base=r*rowWidth,j=base+i,k=(side*i+22)%20;
+          if(!r){
+            if(k<=14){
+              normal.fromBufferAttribute(seat.attributes.normal,hem+(side===1?k:(28-k)%28)).divide(hipScale);
+            }else{
+              normal.set(0,-1,-.078-1.05*Math.cos((k-14)*Math.PI/6));
+            }
+            normal.applyQuaternion(local);
+            normal.x*=sx;normal.z*=sz;
+          }else{
+            v.fromBufferAttribute(p,j+rowWidth).sub(q.fromBufferAttribute(p,j-rowWidth));
+            u.fromBufferAttribute(p,base+(i+1)%sectorCount).sub(q.fromBufferAttribute(p,base+(i+sectorCount-1)%sectorCount));
+            normal.crossVectors(v,u);
+          }
+          normal.normalize();
+          n.setXYZ(j,normal.x,normal.y,normal.z);
+          if(i===0)n.setXYZ(j+sectorCount,normal.x,normal.y,normal.z);
+        }
+        p.clearUpdateRanges();p.addUpdateRange(0,span*3);p.needsUpdate=true;
+        n.clearUpdateRanges();n.addUpdateRange(0,span*3);n.needsUpdate=true;
       };
     }
     function makeLimb(side, leg) {
@@ -10587,7 +10780,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         : fittedSleeve(true,side);
       dyePressureCloth(upperGeometry);
       if(leg){
-        trimJointFaces(upperGeometry,0,thighEnd,true,false);
+        trimJointFaces(upperGeometry,0,thighEnd,false,false);
         upperGeometry = joinIndexed([upperGeometry, thighPocketGeometry(side)]);
       }
       // Mirror the wrap so both pocket flaps stay on the outside.
@@ -13175,6 +13368,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     function updateBootContact(dt,braced,pose,feed,transfer,duck,hipRise) {
       avatar.updateMatrixWorld(true);
       avatarInverse.copy(avatar.matrixWorld).invert();
+      fitWaist();
       waistInverse.copy(waistSeal.matrixWorld).invert();
       // Carry knee flexion through a direction change or the last step.
       const bendBlend=remote?0:1-Math.exp(-dt*8);
