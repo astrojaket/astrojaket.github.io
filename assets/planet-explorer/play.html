@@ -8989,6 +8989,22 @@ body:has(.seedRide)>:is(header,main,#shade,#toast,#levelNote){visibility:hidden!
 #expedition .px-mars.sunTuning.sunLow .px-mars-pack{display:block!important}
 #expedition .px-mars.sunTuning.sunLow .px-field-oxygen{color:#ffe1a3}
 
+</style><style>
+#overlay .flightColours {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,1vw,10px);margin:16px 0 0}
+#overlay .flightColours button[data-suit-tone] {-webkit-tap-highlight-color:transparent;display:flex;position:relative;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;height:auto;min-width:0;min-height:44px;line-height:1.24;font-size:clamp(12px,1.45vw,15px);font-weight:500;padding:15px 0 10px;border:1px solid #bcbcdf33;border-radius:14px;color:#deddea;background:linear-gradient(145deg,#a0a6c41f,#56598212);box-shadow:none}
+#overlay .flightColours button[data-suit-tone] svg {display:block;width:80%;max-width:84px;height:auto;aspect-ratio:1;filter:drop-shadow(0 4px 3px #05031270)}
+#overlay .flightColours button[data-suit-tone]:hover {background-color:#c8bcfe16;border-color:#e2d9ffa8}
+#overlay .flightColours button[data-suit-tone][aria-pressed=true] {border-color:#c6baf8;color:white;background:linear-gradient(150deg,#b3a1f33a,#9887ef20);box-shadow:inset 0 0 0 1px #b699fa45}
+#overlay .flightColours button[data-suit-tone][aria-pressed=true]::after {content:"";position:absolute;right:10%;top:7%;width:5px;height:10px;border:solid #efe8ff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#overlay .flightColours button[data-suit-tone]:focus-visible {outline:2px solid white;outline-offset:2px}
+#overlay p[data-suit-message] {margin:12px 0 16px;font-size:14px;line-height:1.3;color:#c5c6d9}
+#overlay p[data-suit-message][data-error] {color:#ffcdad}
+@media (max-height:500px),(max-width:660px) {
+#overlay .flightColours {margin-top:6px}
+#overlay .flightColours button[data-suit-tone] {padding:8px 0 6px;gap:2px;border-radius:10px}
+#overlay .flightColours button[data-suit-tone] svg {width:min(75%,15vh,62px);filter:none}
+#overlay p[data-suit-message] {margin:7px 0;font-size:13px}
+}
 </style></head>
 <body>
 <dialog id="rotateDevice" aria-labelledby="rotateTitle">
@@ -87842,8 +87858,8 @@ boot.payload={branchTips,vectors,hyg,coast,motion,dataset,hygData,gaiaData,artDa
 })();
 document.getElementById('launch').stage('Preparing flight controls',83)
 </script>
-<script src="mars.js?v=6fafea9882db"></script>
-<script src="expedition.js?v=975b5909be70"></script>
+<script src="mars.js?v=7f30622255c1"></script>
+<script src="expedition.js?v=71109a5a48b4"></script>
 <script>
 (()=>{
 'use strict';
@@ -121745,7 +121761,7 @@ function hobbies(motif){
  ['Cabin jobs',pin?'Pinned · '+pin.name:'Make a home','projects','missions'],
  ['Coffee bar','Roast & pour','coffee','on'],['Kitchen','Cook with fruit','cook','cabin'],['Seed library','Cross flowers','grow','garden'],
  ['Hand loom','Weave your own cloth','loom','finish'],['Needlework','Stitch a pattern','knit','chart'],['Painting','Your target in colour','paint','photo'],['Reef care','Build a shoal','reef','focus'],
- ['Music room','Write a melody','radio','music'],['Mineral case','Your specimens','minerals','scan'],['Wardrobe','Change your portrait','bedroom','paw'],
+ ['Music room','Write a melody','radio','music'],['Mineral case','Your specimens','minerals','scan'],['Wardrobe','Flight suit','bedroom','paw'],
  ['Deck boots','Lace & dye','bootFitting','finish'],['Workshop','Make furniture','arrange','cabin'],['Research lab','Publish findings','papers','chart'],['Game table','Play pairs','pairs','game']
  ].map(([n,d,a,s],i)=>tile(n,d,()=>openApp(a),s,i))))
 }
@@ -145633,9 +145649,33 @@ function radio(){
 function bedroom(){
  const hasRoom=save.rooms.includes('bedroom')
  const options=hasRoom?
-  '<p>Tailor a jacket and gloves or try on a suit from your rails. Sew your discoveries into the quilt for new insignia.</p>'+
+  '<p>Your jacket colour and trim carry over to your surface suit. Sew discoveries into the quilt for insignia.</p>'+
   row(tap('Tailor flight suit',()=>tailor(),'primary'),tap('Outfit rails',()=>tailor(0)),tap('Field quilt',()=>backHome('patchwork'))):
-  '<p>Choose your flight suit colour. Look down at your sleeves or open your journal to see the change.</p>'+row(...stains.map((v,i)=>tap('<span style="color:'+filled(v)+'">◆</span> '+['Lagoon','Clay','Gold','Iris','Navy','Oat'][i],()=>{life.outfit=i;if(life.flightWear){life.flightWear.base=filled(v);life.flightWear.cloth=-1}refreshJacket();persist();notes()},i===life.outfit?'primary':'sub')))
+  '<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><linearGradient id="suitShine" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#fff" stop-opacity=".28"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#101423" stop-opacity=".35"/></linearGradient><symbol id="jacketPreview" viewBox="0 0 84 84"><path d="M32 9h20l2 6 13 5q6 2 7 10l5 31-12 3-7-24-2 31Q42 75 26 71l-2-31-7 24-12-3 5-31q1-8 7-10l13-5z" fill="currentColor" stroke="#f3e9d7" stroke-opacity=".24"/><path d="M22 24l6 8 3 26-4 4-4-24-6 23-5-2 9-28zM62 24l-6 8-3 26 4 4 4-24 6 23 5-2-9-28z" fill="#060c1f" opacity=".34"/><path d="M32 9h20l2 6 13 5q6 2 7 10l5 31-12 3-7-24-2 31Q42 75 26 71l-2-31-7 24-12-3 5-31q1-8 7-10l13-5z" fill="url(#suitShine)"/><path d="M31 12q11-4 22 0l2 5-6 9H35l-6-9zm-9 8q-10-2-12 11l9 2zm40 0q10-2 12 11l-9 2z" fill="#e2ddcd"/><rect x="31" y="8" width="22" height="8" rx="4" fill="#34404b" stroke="#dfdacc" stroke-width="2"/><path d="M42 22v48M5 61l12 3m62-3-12 3" stroke="#222936" stroke-width="3"/><path d="M6 58l12 3m60-3-12 3M29 16q6 19 4 50m22-50q-6 19-4 50" fill="none" stroke="#df823d" stroke-width="3"/><path d="M26 65q16 3 32 0" fill="none" stroke="#2a3039" stroke-width="6"/><g fill="#242a34" stroke="#bdc3c6"><rect x="36" y="31" width="12" height="11" rx="2"/><rect x="37" y="63" width="10" height="6" rx="1"/></g><path d="M40 34v5m4-5v5" stroke="#8de8e3" stroke-width="2"/></symbol></defs></svg><div class="flightColours" role="group" aria-label="Suit colour">'+stains.map((v,i)=>{
+   const selected=i===life.outfit
+   const name=['Lagoon','Clay','Gold','Iris','Navy','Oat'][i]
+   return tap('<svg aria-hidden="true" viewBox="0 0 84 84" style="color:'+filled(v)+'"><use href="#jacketPreview"/></svg><span>'+name+'</span>',()=>{
+    const message=overlay.querySelector('[data-suit-message]')
+    const old=life.outfit,previous=life.flightWear
+    life.outfit=i
+    if(previous)life.flightWear={...previous,base:filled(v),cloth:-1}
+    if(!persist(true)){
+     life.outfit=old
+     if(previous)life.flightWear=previous
+     message.setAttribute('data-error','')
+     message.textContent='Suit colour not saved. Check storage and try again.'
+    }else{
+     refreshJacket()
+     message.removeAttribute('data-error')
+     message.textContent=name+' equipped for the cabin and landings.'
+     for(const btn of overlay.querySelectorAll('[data-suit-tone]')){
+      const active=Number(btn.dataset.suitTone)===i
+      btn.setAttribute('aria-pressed',String(active))
+     }
+    }
+    overlay.querySelector('[data-suit-tone="'+i+'"]')?.focus({preventScroll:true})
+   },'suitTone','data-suit-tone="'+i+'" aria-pressed="'+selected+'"')
+  }).join('')+'</div><p data-suit-message role="status">Choose a suit colour for the cabin and landings.</p>'
  page('Wardrobe',options+row(tap('Rest',()=>backHome(hasRoom?'privateBed':'sleep')),tap('Bunk photographs',studio),tap('Needlework',knit)),hobbies)
 }
 Object.assign(apps,{coffee,cook,grow:growFruit,knit,paint:paintWorld,reef,radio,library,minerals,bedroom})
@@ -284660,6 +284700,8 @@ function makeApproach(){
 }
 const expedition=window.installExpedition({
  sunline:sunlineSurface,makeApproach,
+ // Read only the committed jacket. An unfinished fitting stays in the wardrobe.
+ fieldDye:()=>({base:life.flightWear?.base??filled(stains[life.outfit]??stains[4]),tape:life.flightWear?.tape}),
  T,renderer,field,mobile:mobileLite,tell,report:fieldReport,scaleJob:id=>{const m=earthLog();return m?.scaleTarget||m?.scale?.length?scaleJob(id):null},carbonReady:()=>carbonMission()?.carbonReturn==='active'&&carbonMined(),pendingLens:()=>!!earthLog()?.scalePending,steadyScan:scaleFitted,saveState:saveSurfaceStep,canLand,lookSpeed:()=>clamp((Number(save.lookSpeed)||100)/100,.5,1.8),
  soundEnabled:()=>!!save.sound,
  soundIcon:()=>icon(save.sound?'on':'off'),

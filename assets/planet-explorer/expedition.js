@@ -755,7 +755,7 @@ const createSuitSound = (function () {
    const sites=window.MarsSites,site=sites.active(field),seam=sites.read(field,site.id)
    const checkpoint=patch=>saveState(sites.patch(field,site,patch))
    const suit=surfaceAudio(site.body)
-   scene=window.createMars({suit,T,renderer,host,field,site,seam,sunline:site.body===301?api.sunline?.():null,scaleJob:api.scaleJob,steadyScan:api.steadyScan?.(),report:data=>api.report(site,data),saveState:checkpoint,leave,tell,mobile,lookSpeed:api.lookSpeed(),approach:api.makeApproach()})
+   scene=window.createMars({suit,T,renderer,host,field,site,seam,fieldDye:api.fieldDye?.(),sunline:site.body===301?api.sunline?.():null,scaleJob:api.scaleJob,steadyScan:api.steadyScan?.(),report:data=>api.report(site,data),saveState:checkpoint,leave,tell,mobile,lookSpeed:api.lookSpeed(),approach:api.makeApproach()})
    const controls=host.querySelector('.px-mars')
    if(controls){controls.focus({preventScroll:true});suit.attach(controls)}
   }catch(error){

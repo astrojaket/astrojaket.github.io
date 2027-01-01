@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "5535f218072bd42a9571f76f1d2366e2a888347dff85878248193f0e0c652f9e",
+    "title": "Pressure Suit",
+    "note": "The astronaut wears your jacket colour on landings. The new visor reflects the sun and the ground.",
+    "tip": "Open the centre of the circular menu in the cabin. Choose Hobbies, then Wardrobe.",
+    "alt": "The explorer checks the solar relay on the Moon.",
+    "date": "2027-01-01",
+    "build": "5535f218072b",
+    "number": 433,
+    "mb": 18.9,
+    "image": "5535f218072b.jpg"
+  },
+  {
     "sha256": "948889109979e030d85c2f31c9a797ccd8517ca622b6effbfae61471dfe40c09",
     "title": "Flight Suit",
     "note": "The suit bends at the hips, knees and ankles as you walk. The boots, gloves and drill now fit more closely.",

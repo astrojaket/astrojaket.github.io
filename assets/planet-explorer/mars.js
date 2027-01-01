@@ -6692,7 +6692,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const folds = vertical.drape * horizontal.strain
           + (7.6 * waistDistance - 5.8) * waistCrease + 1.15 * vertical.waistFold
           - (5.8 * ribDistance + 4.2) * ribCrease + 0.85 * vertical.ribFold;
-        const tone = cloud*1.9 + grain*6.1 + weave*9.6 + folds*1.55 - dust*2.15;
+        // The same yarn crosses the folds. Dye and dust vary along its length.
+        const slub = ((hash & 1023)/1023-.5)*horizontal.warp;
+        const tone = cloud*2.3 + grain*9.6 + weave*13.4 + folds*1.75 - dust*2.6 + slub*9.4;
         const index = (y * fabricWidth + x) * 4;
         fabricData[index] = Math.max(0, Math.min(255, 220 + tone));
         fabricData[index + 1] = Math.max(0, Math.min(255, 220 + tone));
@@ -6971,25 +6973,26 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     }
     // The horizon and rocks use the same longitude convention. Project
     // the visible boulders in the lower hemisphere of the fixed site map.
-    reflectionContext.fillStyle='#563c31';
+    const rockPaint=icy?['#495962','#73868c','#dae9e5']:
+      remote?['#1d1b1c','#35363a','#93918c']:['#452b23','#694337','#b47b5b'];
     for(const rock of rockRecords){
       const d=Math.hypot(rock.x,rock.z);
       const x=128+Math.atan2(rock.z,rock.x)*128/Math.PI;
       const y=64+Math.atan2(1.65-heightAt(rock.x,rock.z),d)*128/Math.PI;
       const w=rock.scaleX*128/(Math.PI*d),h=rock.top*128/(Math.PI*d);
       const sunSide=Math.cos((x-128)*Math.PI/128)*solar.z-Math.sin((x-128)*Math.PI/128)*solar.x;
-      reflectionContext.fillStyle='#452b23';
+      reflectionContext.fillStyle=rockPaint[0];
       reflectionContext.beginPath();
       reflectionContext.ellipse(x-.35*w*sunSide,y,w*1.2,h*.27,0,0,2*Math.PI);
       reflectionContext.fill();
-      reflectionContext.fillStyle='#694337';
+      reflectionContext.fillStyle=rockPaint[1];
       reflectionContext.beginPath();
       reflectionContext.moveTo(x-w,y);
       reflectionContext.lineTo(x-.56*w,y-.81*h);
       reflectionContext.lineTo(x+.30*w,y-h);
       reflectionContext.lineTo(x+w,y-.17*h);
       reflectionContext.fill();
-      reflectionContext.fillStyle='#b47b5b';
+      reflectionContext.fillStyle=rockPaint[2];
       reflectionContext.fillRect(x-.51*w+.35*w*sunSide,y-.89*h,.82*w,.24*h);
     }
     // Install alpha in plain bytes after the painting operations. Canvas
@@ -7056,7 +7059,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           vec4 p=modelMatrix*vec4(position,1.);
           sitePoint=p.xyz;
           lensUv=uv;
-          outerNormal=(vec4(normalMatrix*normal,0.)*viewMatrix).xyz;
+          // Polished outer dome. Use continuous slopes across the molded
+          // liner sections so the reflected horizon stays continuous.
+          vec2 r=position.xy-vec2(0.,-.032);
+          float depth=sqrt(max(.105,1.-dot(r*r,vec2(1.08,1.20))));
+          vec3 optic=normalize(vec3(r*vec2(1.01,1.19),-depth));
+          outerNormal=normalize((vec4(normalMatrix*optic,0.)*viewMatrix).xyz);
           gl_Position=projectionMatrix*viewMatrix*p;
         }`,
       fragmentShader:`
@@ -7075,16 +7083,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           // One filtered reflection serves both the inner gold film and the
           // rougher dielectric coat. The grazing-angle offset softens the
           // reflection without adding another texture read.
-          float mip=max(.34,log2(max(1.,width*38.)));
+          float mip=clamp(log2(max(1.,width*36.)),0.,5.);
           vec3 incoming=textureLod(environmentStrip,coord,mip).rgb;
-          float sunChord=length(ray-sunward);
-          // The gold film and clear outer coat soften the small solar source.
-          // Use the current pixel footprint to keep the highlight stable at distance.
-          float sourceRadius=${joveSite?'.0009':'.00305'};
-          float filmRoughness=.018;
-          float cone=sqrt(sourceRadius*sourceRadius+filmRoughness*filmRoughness+.30*width*width);
-          float solarLobe=exp(-sunChord*sunChord/(cone*cone));
-          incoming+=vec3(1.,.92,.79)*(5.5*(.015*.015/(cone*cone))*solarLobe);
+          // Use the source in the landing scene. Both lobes track the light.
+          // Integrate a small source over the projected pixel cone.
+          vec3 delta=ray-sunward;
+          float solarDistance=dot(delta,delta);
+          float spread=.00052+.28*width*width;
+          float core=exp(-solarDistance/spread)*(.011/spread);
+          float glow=.0015/(.003+solarDistance);
+          float sunVisible=1.;
           // Solve |p.xz + t*d.xz| = radius(p.y + t*d.y) for the first
           // forward intersection. Use a stable root for a grazing ray.
           vec3 p=sitePoint-bodyCenter;
@@ -7105,45 +7113,34 @@ vec3 jovianDisc(vec3 background, vec3 ray){
               vec3 hull=textureLod(hullPrint,hullUv,lod).rgb;
               if(hit.x>0. && abs(hit.z)<hit.x*.414214 && hit.y>1.04 && hit.y<3.05)
                 hull=vec3(.021,.023,.025);
-              incoming=hull*(vec3(.33,.27,.245)+vec3(1.12,1.,.88)*max(0.,dot(normalHull,sunward)));
+              float lambert=max(0.,dot(normalHull,sunward));
+              incoming=hull*(vec3(.20,.195,.19)+vec3(1.65,1.55,1.36)*lambert);
+              sunVisible=0.;
             }
           }
-          // Recover the etched ridge and rock contrast in the reflected ground.
-          float groundReflection=1.-smoothstep(-.08,.16,ray.y);
-          vec3 terrainDetail=max(vec3(0.),incoming-vec3(.055,.039,.027))*1.22
-                            +vec3(.055,.039,.027);
-          incoming=mix(incoming,terrainDetail,.12*groundReflection);
-          // Gold inner film and a cooler dielectric top coat. The coating
-          // shifts toward blue-grey at grazing angles.
-          // The deposited filter attenuates the diffuse horizon strongly.
-          // Retain the sun and the angle-dependent specular reflection.
-          incoming*=.48+.46*smoothstep(.10,.70,max(incoming.x,incoming.y));
-          float edge=pow(1.-mu,5.);
-          float coatF=.04+.96*edge;
-          vec3 filmF0=mix(vec3(.78,.56,.31),vec3(.52,.57,.57),.14*edge);
-          // Combine air-coat Fresnel reflection with the gold film below it.
-          vec3 reflectance=vec3(coatF)+(1.-coatF)*(1.-coatF)*filmF0
-                           /max(vec3(.001),vec3(1.)-coatF*filmF0);
-          float lip=.79+.21*smoothstep(.035,.22,mu);
-          // The second surface of the filter returns a soft, warm image of
-          // the ground and the top of the pale yoke under the chin.
-          float down=clamp(-ray.y,0.,1.);
-          float apron=smoothstep(.79,.98,down)*smoothstep(.03,.21,.48-lensUv.y);
-          float scatter=.018+.042*groundReflection;
-          vec3 glass=(incoming*(1.+.61*groundReflection)+vec3(.73,.45,.225)*scatter)*reflectance*lip;
-          glass+=apron*vec3(.12,.078,.032);
-          float bevel=pow(1.0-clamp(mu,0.0,1.0),2.);
-          glass+=bevel*vec3(.24,.183,.102);
-          float glint=max(0.,dot(ray,sunward));
-          float aureole=glint*glint; aureole*=aureole; aureole*=aureole;
-          glass+=aureole*aureole*vec3(.33,.196,.065);
-          // Shade the glass under the retaining lip, with a wider shadow
-          // beneath the brow. Keep distant highlights stable on a small visor.
+          // A selective gold layer under a clear abrasion shield. The
+          // second interface reflects the bright inner edge of the seal.
+          float fresnel=1.-mu;
+          float f2=fresnel*fresnel;
+          float coat=.038+.962*f2*f2*fresnel;
+          vec3 metal=mix(vec3(.928,.595,.233),vec3(.93,.82,.68),f2);
+          vec3 response=vec3(coat)+metal*(1.-coat)*(1.-coat)/(1.-coat*metal);
           vec2 margin=min(lensUv,1.-lensUv);
-          float inner=min(margin.x,margin.y);
-          float aa=min(.10,.5*fwidth(inner));
-          float brow=smoothstep(.67,.98,lensUv.y);
-          glass*=.48+.52*smoothstep(-aa,.048+.042*brow+aa,inner);
+          float edge=min(margin.x,margin.y);
+          float px=max(.002,min(.075,fwidth(edge)));
+          float brow=smoothstep(.64,.95,lensUv.y);
+          float seat=smoothstep(-px,.07+.055*brow+px,edge);
+          float lip=1.-smoothstep(.002,.017+px,abs(edge-.043));
+          float horizon=1.-smoothstep(.0,.078+width,abs(ray.y));
+          // Below the chin the near field is occluded by the suit yoke.
+          float collar=smoothstep(.67,.93,-ray.y)*smoothstep(.02,.25,.52-lensUv.y);
+          vec3 skyReturn=incoming*(.41+.58*smoothstep(.05,.49,max(incoming.r,incoming.g)));
+          vec3 glass=(skyReturn+vec3(.012,.009,.006))*response;
+          glass+=horizon*response*min(incoming+.009,vec3(.21))*.52;
+          glass=mix(glass,vec3(.084,.057,.029),collar*.60);
+          glass+=f2*vec3(.14,.112,.097)+lip*vec3(.042,.028,.016);
+          glass*=.22+.78*seat;
+          glass+=sunVisible*seat*(core*vec3(1.,.95,.82)+glow*vec3(.57,.37,.19));
           gl_FragColor=vec4(glass,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -7198,8 +7195,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     // Extra profile stations carry shallow cloth compression around the waist,
     // ribs and shoulder roots without changing the suit's overall proportions.
     const torsoAnchors = [
-      new T.Vector2(0.232, 0), new T.Vector2(0.248, 0.06), new T.Vector2(0.259, 0.13),
-      new T.Vector2(0.279, 0.18), new T.Vector2(0.291, 0.205), new T.Vector2(0.307, 0.235),
+      new T.Vector2(0.232, 0), new T.Vector2(0.239, 0.06), new T.Vector2(0.247, 0.13),
+      new T.Vector2(0.266, 0.18), new T.Vector2(0.282, 0.205), new T.Vector2(0.302, 0.235),
       new T.Vector2(0.324, 0.265), new T.Vector2(0.339, 0.305), new T.Vector2(0.348, 0.335),
       new T.Vector2(0.353, 0.37), new T.Vector2(0.356, 0.405), new T.Vector2(0.354, 0.455),
       new T.Vector2(0.347, 0.495), new T.Vector2(0.335, 0.545), new T.Vector2(0.319, 0.585),
@@ -7276,6 +7273,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // pressure layer without changing its fitted shoulder and arm joins.
       const chestPad = Math.exp(-Math.pow((y - .417) / .18, 2));
       const pectoralContour = Math.exp(-Math.pow((frontAngle - .315) / .235, 2)) * chestPad;
+      const frontChest = Math.exp(-Math.pow(frontAngle / .62, 4)) * chestPad;
       const sternumChannel = Math.exp(-Math.pow(frontAngle / .105, 2)) * chestPad;
       // A short chest tape joins both shoulder runs behind the instrument.
       // Its ends remain visible beside the housing and tie the load into the yoke.
@@ -7317,22 +7315,22 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const panelRelief = 0.030 * sternumPanel + 0.010 * panelRidge - 0.019 * panelEdge - 0.010 * sideJoin
         + .012 * abdomenPanel - .008 * abdomenEdge;
       const yokeRelief = 0.026 * yoke - 0.008 * yokeSeam + 0.003 * yokePiping;
-      const scale = 1 + frontBack * (0.024 * waistGather - 0.038 * waistCrease
-        + 0.018 * midGather - 0.026 * midCrease + 0.015 * ribGather - 0.032 * ribCrease
+      const scale = 1 + frontBack * (0.028 * waistGather - 0.046 * waistCrease
+        + 0.021 * midGather - 0.032 * midCrease + 0.015 * ribGather - 0.032 * ribCrease
         + 0.017 * shoulderGather - 0.025 * shoulderCrease + 0.008 * clothDrape
         + panelRelief + yokeRelief - .004 * abdomenHem + 0.009 * pelvisRoll - 0.016 * pelvisContact
-        + 0.018 * pectoralContour - 0.007 * sternumChannel
+        + 0.018 * pectoralContour + 0.016 * frontChest - 0.007 * sternumChannel
         + 0.008 * chestTape - 0.003 * chestTapeEdge)
         + 0.014 * axillaRidge - 0.022 * axillaCrease - 0.014 * axillaCreaseLow;
-      const strapRelief = .024 * strapCrown + .005 * strapBinding - .006 * strapEdgePress
-        + .0035 * keeperHeight + .002 * anchorHeight - .0035 * compressionBand;
+      const strapRelief = .024 * strapCrown + .005 * strapBinding - .010 * strapEdgePress
+        + .0035 * keeperHeight + .002 * anchorHeight - .006 * compressionBand;
       const outer = scale + strapRelief / radius;
       const ribVolume=Math.exp(-Math.pow((y-.405)/.235,2));
       const waistTaper=Math.exp(-Math.pow((y-.155)/.135,2));
       const shoulderTaper=Math.exp(-Math.pow((y-.645)/.115,2));
       // Keep the ribs broad enough to read as a pressure garment, while the
       // tapered waist and shoulder root stay inside the fitted controls.
-      const width=.951-.138*ribVolume-.031*waistTaper-.051*shoulderTaper;
+      const width=.951-.138*ribVolume-.050*waistTaper-.051*shoulderTaper;
       // End the raised straps beneath the collar. Leave the shoulder
       // profile unchanged below the joint and roll the coat inward above it.
       const neckTuck=1-.118*smoothRamp((y-.645)/.05);
@@ -7472,7 +7470,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const harnessColors = [];
     const harnessIndices = [];
     const harnessOffsets = [-0.111, -0.084, 0, 0.084, 0.111];
-    const harnessOrange = [195, 54, 13];
+    // The fasteners and the oxygen displays keep their safety colours.
+    // Sample the saved dye once. Reject malformed old swatches before
+    // passing a value to the renderer or using it to tint a vertex.
+    const dyeRGB=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)
+      ? new T.Color(value).toArray() : null;
+    const tapeDye=dyeRGB(options.fieldDye?.tape);
+    const harnessOrange = tapeDye&&options.fieldDye.tape.toLowerCase()!=='#d46a32'
+      ?tapeDye.map(value=>Math.round(15+199*value)):[195,54,13];
     const harnessEdgeTone = [0.23, 1.12, .87, 1.12, 0.23];
     const hullNormal = pressureHullGeometry.attributes.normal;
     function harnessCourseSet(center) {
@@ -7639,6 +7644,24 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     seat.computeVertexNormals();
     const waistSeal=mesh(avatar,seat,hullFabric,0,waistHeight-.015,0);
     waistSeal.scale.set(.207,.15,.132);
+    // Dye the pressure garment before the moving cloth records its resting
+    // colours. The folds then follow the same dye as the stationary mesh.
+    const baseDye=dyeRGB(options.fieldDye?.base);
+    function dyePressureCloth(geometry){
+      if(!baseDye||options.fieldDye.base.toLowerCase()==='#293f4c')return;
+      const c=geometry.attributes.color;
+      const [dr,dg,db]=baseDye;
+      for(let i=0;i<c.count;i++){
+        const r=c.getX(i),g=c.getY(i),b=c.getZ(i);
+        const w=smoothRamp(((b-r)/Math.max(.01,b)-.12)/.32);
+        if(!w)continue;
+        const scale=Math.min(1.2,(r*.21+g*.72+b*.07)*5.95);
+        c.setXYZ(i,lerp(r,(.028+.76*dr)*scale,w),
+          lerp(g,(.030+.76*dg)*scale,w),lerp(b,(.034+.76*db)*scale,w));
+      }
+    }
+    dyePressureCloth(pressureHullGeometry);
+    dyePressureCloth(seat);
 
     // Chamfered shells, fasteners and catches. They all move with the
     // pressure hull. Reuse one die and one set of normals in a single draw.
@@ -7803,8 +7826,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     // A curved webbing band follows the lower pressure hull. Use the
     // existing seam draw instead of forcing a box through the cloth.
     const waistWeb=geometry(new T.LatheGeometry([
-      new T.Vector2(.252,.105),new T.Vector2(.281,.108),new T.Vector2(.291,.117),
-      new T.Vector2(.294,.166),new T.Vector2(.286,.174),new T.Vector2(.257,.176)
+      new T.Vector2(.232,.105),new T.Vector2(.237,.108),new T.Vector2(.240,.117),
+      new T.Vector2(.247,.166),new T.Vector2(.245,.174),new T.Vector2(.239,.176)
     ],32));
     const beltOffset=waistWeb.attributes.position,beltUv=waistWeb.attributes.uv;
     for(let i=0;i<beltOffset.count;i++){
@@ -7978,7 +8001,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       [.191,.748,0x474b4c],[.177,.752,0x20282b],[.179,.758,0x252b2c],
       [.187,.762,0x474c4f],[.184,.768,0x55595b],[.174,.772,0x1d2426],
       [.169,.786,0x282d30],[.164,.824,0x141a1b]];
-    const neckSeal=geometry(new T.LatheGeometry(neckRings.map(([r,y])=>new T.Vector2(.87*r,.80+(y-.80)*.82)),32));
+    const neckSeal=geometry(new T.LatheGeometry(neckRings.map(([r,y])=>new T.Vector2(.87*r,.6975+(y-.675)*(y < .675 ? .82 : .68))),32));
     const neckPosition=neckSeal.attributes.position;
     const neckTints=new T.Uint8BufferAttribute(new Uint8Array(3*neckPosition.count),3,true);
     const lockTint=new T.Color();
@@ -7991,7 +8014,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       if(key)lockTint.multiplyScalar(.44);
       neckTints.setXYZ(i,lockTint.r,lockTint.g,lockTint.b);
       neckPosition.setZ(i,z*(1-.072*fitted));
-      neckPosition.setY(i,y+Math.min(0,z)*.32*fitted);
+      neckPosition.setY(i,y+Math.min(0,z)*.30*fitted);
     }
     neckSeal.setAttribute('color',neckTints);
     neckSeal.computeVertexNormals();
@@ -7999,8 +8022,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     // Inset guard at the chest. Sample the fitted pressure hull, then
     // turn both edges back below the fabric. The rim shares the collar draw.
     function breastplate(){
-      const pos=[],tex=[],indices=[],tints=[];
-      const heights=[0,.035,.073,.098,.119,.14,.175,.24,.40,.63,.84,1];
+      const pos=[],tex=[],indices=[],tints=[],surface=[];
+      const heights=[0,.035,.073,.098,.119,.14,.175,.24,.40,.52,.63,.71,.79,.84,.91,.96,1];
       const angles=[-.579,-.553,-.54,-.52,-.493,-.46,-.374,-.27,-.18,-.135,-.09,0,
         .09,.135,.18,.27,.374,.46,.493,.52,.54,.553,.579];
       const cols=angles.length;
@@ -8014,18 +8037,23 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         for(let j=0;j<cols;j++){
           const u=angles[j],q=Math.abs(u),theta=Math.PI-u;
           const low=.516+.031*smoothRamp((.31-q)/.19)+.037*smoothRamp((q-.40)/.15);
-          const y=lerp(low,.688+.029*q,v);
+          const y=lerp(low,.708+.016*q,v);
           const row=torsoProfile.findIndex(p=>p.y>y)-1;
           const t=(y-torsoProfile[row].y)/(torsoProfile[row+1].y-torsoProfile[row].y);
           const c=courses.findIndex(a=>a[0]>theta)-1;
           const s=(theta-courses[c][0])/(courses[c+1][0]-courses[c][0]);
           const x=lerp(coordinate(c,row,t,0),coordinate(c+1,row,t,0),s);
           const z=lerp(coordinate(c,row,t,2),coordinate(c+1,row,t,2),s);
-          const edge=Math.min(i,j,cols-1-j);
+          const verticalEdge=Math.min(i,heights.length-1-i);
+          const lateralEdge=Math.min(j,cols-1-j);
+          const edge=Math.min(verticalEdge,lateralEdge);
           const inner=(i===4||j===4||j===cols-5)&&edge>=4;
           const emboss=1-smoothRamp((q-.296)/.114);
-          const offset=edge===0?-.012:edge===1?.011:edge===2?.015:inner?.014:.019+.006*emboss;
-          pos.push(x+offset*Math.sin(u),y,.005+.82*z-offset*Math.cos(u));
+          const offset=edge===0?.002:edge===1?.005:edge===2?.009:edge===3?.012:inner?.009:.014+.003*emboss;
+          const bevelY=i===0?.004:i===1?.002:i===heights.length-1?.006:i===heights.length-2?-.002:0;
+          const sealLap=.020*smoothRamp((v-.32)/.48)*(1-smoothRamp((v-.84)/.16));
+          surface.push(x,y,z);
+          pos.push(x+offset*Math.sin(u),y+bevelY,.005+.82*z-offset*Math.cos(u)-sealLap);
           tex.push(.5+u*.77,v);
           shade.setHex(edge<2?0x383936:edge===2?0xbab4a7:inner?0xa89d8c:edge===3?0xf3ebdc:0xdcd4c3);
           const age=.98+.025*Math.cos(38*u-7*v)-.16*smoothRamp((v-.75)/.24);
@@ -8033,6 +8061,24 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const a=i*cols+j;
           if(i&&j)indices.push(a-cols-1,a-1,a-cols,a-1,a,a-cols);
         }
+      }
+      const perimeter=[];
+      for(let j=0;j<cols;j++)perimeter.push((heights.length-1)*cols+j);
+      for(let i=heights.length-2;i>=0;i--)perimeter.push(i*cols+cols-1);
+      for(let j=cols-2;j>=0;j--)perimeter.push(j);
+      for(let i=1;i<heights.length-1;i++)perimeter.push(i*cols);
+      const backStart=pos.length/3;
+      shade.setHex(0x292d2e);
+      for(const vertex of perimeter){
+        const k=vertex*3;
+        pos.push(surface[k],surface[k+1],.82*surface[k+2]+.002);
+        tex.push(tex[vertex*2],tex[vertex*2+1]);
+        tints.push(255*shade.r,255*shade.g,255*shade.b);
+      }
+      for(let i=0;i<perimeter.length;i++){
+        const next=(i+1)%perimeter.length;
+        const a=perimeter[i],b=perimeter[next],c=backStart+i,d=backStart+next;
+        indices.push(a,c,b,b,c,d);
       }
       const section=geometry(new T.BufferGeometry());
       section.setIndex(indices);
@@ -8043,12 +8089,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       return section;
     }
     mesh(jacket,joinIndexed([neckSeal,breastplate()]),collarFinish,0,0,-.005);
-    suitRing(jacket, 0.15, 0.017, hoseMat, 0, 0.793, -0.005, 1, 1);
-    suitRing(jacket, 0.165, 0.005, portMat, 0, 0.756, -0.005, 1, 1);
+    suitRing(jacket, 0.15, 0.017, hoseMat, 0, 0.769, -0.005, 1, 1);
+    suitRing(jacket, 0.165, 0.005, portMat, 0, 0.737, -0.005, 1, 1);
     // Scale around the collar datum, keeping the seal joined as the torso pivots.
-    const collarPivot=.8, helmetBase=.753;
-    const helmet=group(torso,0,helmetBase-collarPivot*.626,0);
-    helmet.scale.set(.447,.626,.562);
+    const collarPivot=.8, helmetBase=.728;
+    const helmet=group(torso,0,helmetBase-collarPivot*.621,0);
+    helmet.scale.set(.472,.621,.570);
     // A single shell print wraps the crown, rear air manifold and visor
     // hinges. On the sphere the rear is u=.25 and the visor is at u=.75.
     const shellPrint=document.createElement('canvas');
@@ -8200,13 +8246,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         cap.lineJoin='round';
         const p=new Path2D(path);
         function draw(tone,width){cap.strokeStyle=tone;cap.lineWidth=width*weight;cap.stroke(p);}
-        draw('rgba(41,34,27,.17)',4);
-        draw('rgba(22,18,15,.52)',1.6);
+        draw('rgba(41,34,27,.27)',4.2);
+        draw('rgba(22,18,15,.78)',1.72);
         draw('rgba(64,51,41,.80)',.52);
-        cap.translate(.58,-.32);
-        draw('rgba(255,245,222,.84)',.54);
+        cap.translate(.83,-.38);
+        draw('rgba(255,245,222,.92)',.79);
         cap.translate(.84,-.42);
-        cap.setLineDash([1.12,.74]);draw('rgba(255,232,187,.96)',.54);
+        cap.setLineDash([1.14,.71]);draw('rgba(255,232,187,.96)',.73);
         cap.restore();
       }
       function dart(x,y,v,w,rotation,alpha){
@@ -8290,7 +8336,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       bar('#b9b3a3',178,10,28,35);
       bar('#e9e4db',179,11,26,33);bar('#807666',179,19,26,2);
       bar('#c9c2b2',180,22,24,21);
-      lap('M181 13 L181 41 L203 41 L203 13 M181 17 L203 17',.66);
+      lap('M181 13 L181 41 L203 41 L203 13 M181 17 L203 17',.86);
+      bar('#3d3531',179,21.3,26,1.25);bar('#efe2c9',179,19.1,26,.62);
+      bar('#413a36',195,22,1,19);bar('#faf0d2',196,22,.8,19);
       for(let i=0;i<27;i++)bar('rgba(44,33,26,.18)',181+i*.83,22,.28,18);
       cap.restore();
       textile(325,59);
@@ -8336,10 +8384,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     }
     function helmetSurfacePoint(y,angle,lift){
       const front=Math.max(0,-Math.cos(angle));
+      const side=Math.abs(Math.sin(angle));
       const chin=smoothRamp((-y-.52)/.34)*Math.pow(front,6);
-      const radius=helmetRadiusAt(y)+lift;
-      return [radius*Math.sin(angle)*(1-.055*chin*front),y,
-        radius*Math.cos(angle)*(1+.14*chin)];
+      const jawGuard=.105*smoothRamp((-y-.60)/.31)*Math.pow(side,4);
+      const crown=smoothRamp((y-.66)/.19);
+      const exponent=2+1.12*crown;
+      const sin=Math.sin(angle),cos=Math.cos(angle);
+      const sx=Math.sign(sin)*Math.pow(Math.abs(sin),2/exponent);
+      const cz=Math.sign(cos)*Math.pow(Math.abs(cos),2/exponent);
+      const radius=helmetRadiusAt(y)+lift+jawGuard;
+      return [radius*sx*(1-.055*chin*front),y,
+        radius*cz*(1+.14*chin)];
     }
     // A single flexible supply line connects the equipment case to the
     // helmet. Both hard collars and all the rubber ribs share this draw.
@@ -8469,15 +8524,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       appendMoldedPanel(centre,innerWidths,panelYs,.026,cheekFace);
     }
     const browYs=[.635,.700,.780,.860,.930,.975];
-    const browOuter=[.34,.47,.53,.51,.39,.14];
-    const browInner=[.27,.40,.46,.44,.32,.08];
-    appendMoldedPanel(Math.PI,browOuter,browYs,.010,cheekOuter,6);
-    appendMoldedPanel(Math.PI,browInner,browYs,.024,cheekFace,6);
-    const chinYs=[-.980,-.945,-.890,-.820,-.735];
-    const chinOuter=[.08,.27,.42,.47,.25];
-    const chinInner=[.04,.20,.36,.40,.17];
-    appendMoldedPanel(Math.PI,chinOuter,chinYs,.010,cheekOuter,6);
-    appendMoldedPanel(Math.PI,chinInner,chinYs,.024,cheekFace,6);
+    const browOuter=[.52,.65,.70,.63,.45,.19];
+    const browInner=[.46,.59,.64,.57,.39,.13];
+    appendMoldedPanel(Math.PI,browOuter,browYs,.004,cheekOuter,6);
+    appendMoldedPanel(Math.PI,browInner,browYs,.011,cheekFace,6);
+    // The jaw edge is formed by the graphite band in the joined mount mesh.
     helmetShape.setIndex(helmetFaces);
     helmetShape.setAttribute('position',new T.Float32BufferAttribute(helmetPositions,3));
     helmetShape.setAttribute('uv',new T.Float32BufferAttribute(helmetUvs,2));
@@ -8555,25 +8606,24 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const points=[],tints=[],faces=[],tint=new T.Color();
       const rubber=0x222a2d,graphite=0x454e50,edge=0x9da39f,bronze=0xb97845;
       const lock=[
-        [.214,.030,rubber],[.220,.038,graphite],[.230,.039,rubber],
-        [.236,.037,edge],[.241,.034,graphite],[.247,.032,rubber],
-        [.251,.027,bronze],[.253,.022,bronze],[.254,.015,0xe5e0d4],
-        [.255,.008,edge],[.255,0,rubber]
+        [.198,.030,rubber],[.208,.042,graphite],[.220,.051,edge],
+        [.230,.055,bronze],[.239,.055,graphite],[.246,.051,edge],
+        [.254,.048,bronze],[.260,.046,graphite],[.271,.049,edge],
+        [.279,.051,graphite],[.282,.051,rubber]
       ];
       function fitting(side,n){
         const first=points.length/3;
-        // Keep the cheek cam small on touch while retaining its rim.
-        const rows=mobile?[0,2,4,6,8,10]:[0,2,4,5,6,8,10];
+        // The stepped profile makes a deep, chamfered metal hinge.
+        const rows=mobile?[0,2,4,6,8,10]:[0,1,2,3,4,5,6,7,8,9,10];
+        const yScale=1.62,zScale=1.80,faceDepth=.282+.095;
         for(let i=0;i<rows.length;i++){
           const k=rows[i];
           const [depth,r,colour]=lock[k];
           for(let j=0;j<n;j++){
-            const a=j*2*Math.PI/n,x=1.44*r*Math.cos(a),z=1.42*r*Math.sin(a);
-            // Seat the hinge on the temple, clear of the optical opening.
-            points.push(side*(depth+.111),1.09-side*x,-.136+z);
-            const mark=k>=6&&k<=8&&j%(n/2)===0;
-            tint.setHex(mark?(j===0?0xe88a4c:rubber):colour);
-            tints.push(tint.r,tint.g,tint.b);
+            const a=j*2*Math.PI/n;
+            const yOffset=yScale*r*Math.cos(a),zOffset=zScale*r*Math.sin(a);
+            points.push(side*(depth+.095),1.09-side*yOffset,-.136+zOffset);
+            tint.setHex(colour);tints.push(tint.r,tint.g,tint.b);
             if(i){
               const v=first+i*n+j,w=first+i*n+(j+1)%n;
               if(r>0)faces.push(v-n,v,w);
@@ -8581,9 +8631,63 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             }
           }
         }
+        function faceDisk(y,z,radius,colour,offset,sides=8){
+          const start=points.length/3,x=side*(faceDepth+offset);
+          tint.setHex(colour);tints.push(tint.r,tint.g,tint.b);
+          points.push(x,y,z);
+          for(let j=0;j<=sides;j++){
+            const a=j*2*Math.PI/sides;
+            points.push(x,y-side*radius*yScale*Math.cos(a),z+radius*zScale*Math.sin(a));
+            tints.push(tint.r,tint.g,tint.b);
+          }
+          for(let j=0;j<sides;j++)faces.push(start,start+j+1,start+j+2);
+        }
+        function faceRing(y,z,outer,inner,colour,offset,sides=8){
+          const start=points.length/3,x=side*(faceDepth+offset);
+          tint.setHex(colour);
+          for(let j=0;j<=sides;j++){
+            const a=j*2*Math.PI/sides,ca=Math.cos(a),sa=Math.sin(a);
+            points.push(x,y-side*outer*yScale*ca,z+outer*zScale*sa);
+            tints.push(tint.r,tint.g,tint.b);
+            points.push(x,y-side*inner*yScale*ca,z+inner*zScale*sa);
+            tints.push(tint.r,tint.g,tint.b);
+          }
+          for(let j=0;j<sides;j++){
+            const a=start+j*2,b=a+1,c=a+2,d=a+3;
+            faces.push(a,c,b,c,d,b);
+          }
+        }
+        function faceSlot(y,z,angle,length,width,offset){
+          const start=points.length/3,x=side*(faceDepth+offset);
+          const alongY=Math.cos(angle)*length*.5,alongZ=Math.sin(angle)*length*.5;
+          const acrossY=-Math.sin(angle)*width*.5,acrossZ=Math.cos(angle)*width*.5;
+          for(const [along,across] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+            const dy=along*alongY+across*acrossY,dz=along*alongZ+across*acrossZ;
+            points.push(x,y-side*dy*yScale,z+dz*zScale);
+            tint.setHex(0x171d20);tints.push(tint.r,tint.g,tint.b);
+          }
+          faces.push(start,start+1,start+2,start,start+2,start+3);
+        }
+        // Octagonal face steps catch a clean highlight around the hinge.
+        faceDisk(1.09,-.136,.051,0x252d30,0);
+        faceRing(1.09,-.136,.050,.045,0xa4aaa4,.002);
+        faceDisk(1.09,-.136,.045,0x434b4d,.004);
+        faceRing(1.09,-.136,.044,.030,bronze,.005);
+        faceDisk(1.09,-.136,.029,0x343c3f,.006);
+        faceRing(1.09,-.136,.028,.019,edge,.008);
+        faceDisk(1.09,-.136,.018,0x252d30,.010);
+        // Small socket rings and slotted heads sit close to the face.
+        for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+          const radius=.037;
+          const y=1.09-side*radius*yScale*Math.cos(angle);
+          const z=-.136+radius*zScale*Math.sin(angle);
+          faceRing(y,z,.007,.0042,0x192125,.006,8);
+          faceDisk(y,z,.0036,0x887456,.005,8);
+          faceSlot(y,z,angle+.42,.0055,.00125,.006);
+        }
       }
       for(const side of [-1,1]){
-        fitting(side,mobile?10:12);
+        fitting(side,mobile?8:10);
       }
       // Walk the perimeter of the actual lens once, including the four
       // corners. Start on the glass edge. The outer flange
@@ -8597,8 +8701,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const seal=[
         [1,0,0x11191c],[.992,-.009,0x263136],
         [1.026,-.012,0x272728],[1.055,-.009,0x8d6845],
-        [1.082,-.004,0xe5dfd2],[1.119,.014,0x30383a],
-        [1.137,.035,0x182125]
+        [1.082,-.004,0xe5dfd2],[1.109,.022,0x30383a],
+        [1.114,.055,0x182125]
       ];
       for(const index of boundary){
         const u=visorPositions[3*index],v=visorPositions[3*index+1];
@@ -8617,22 +8721,62 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           faces.push(a+k,b+k,a+k+1,b+k,b+k+1,a+k+1);
         }
       }
-      // Place the lamp bezels against the local shell curvature.
-      for(const side of [-1,1]){
-        for(let i=0;i<3;i++){
-        const centreX=side*(.497+.071*i),centreY=-.515+.088*i;
-        for(const [halfW,halfH,colour,depth] of [[.064,.054,0x333b3e,.016],[.045,.026,0xfff2d2,.019]]){
-          const first=points.length/3;
-          for(const [dx,dy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
-            const x=centreX+side*(dx*.665*halfW-dy*.746*halfH),y=centreY+dx*.746*halfW+dy*.665*halfH;
-            const z=-Math.sqrt(helmetRadiusAt(y)**2-x*x);
-            points.push(x*.36,1.09+y*.285,-.02+.30*z-depth);
-            tint.setHex(colour);tints.push(tint.r,tint.g,tint.b);
+      // A chamfered graphite band runs from each visor corner under the jaw.
+      const jawSteps=16,jawRows=3,jawStart=points.length/3;
+      const jawColours=[0x58605e,0x2a3336,0x171f22];
+      for(let i=0;i<=jawSteps;i++){
+        const t=2*i/jawSteps-1,absT=Math.abs(t);
+        const angle=Math.PI+t*.58;
+        const upperY=-.705+.20*absT;
+        const lowerDepth=.082-.022*absT;
+        const ys=[upperY,upperY-.014,upperY-lowerDepth];
+        for(let row=0;row<jawRows;row++){
+          const point=helmetSurfacePoint(ys[row],angle,.030);
+          points.push(point[0]*.36,1.09+point[1]*.285,-.02+point[2]*.30-.002);
+          tint.setHex(jawColours[row]);tints.push(tint.r,tint.g,tint.b);
+          if(i){
+            const a=jawStart+(i-1)*jawRows+row,b=jawStart+i*jawRows+row;
+            if(row<jawRows-1)faces.push(a,b,a+1,b,b+1,a+1);
           }
-          faces.push(first,first+1,first+2,first,first+2,first+3);
-        }
         }
       }
+      // Place the lamp bezels against the local shell curvature.
+      function cheekLight(side){
+        const centreAngle=Math.PI-side*.815,centreY=-.436,rotation=-side*.94;
+        const sides=12,halfAngle=.149,halfY=.046;
+        function lightPoint(scale,j,lift,colour){
+          const q=j*2*Math.PI/sides,c=Math.cos(q)*halfAngle*scale,d=Math.sin(q)*halfY*scale;
+          const da=c*Math.cos(rotation)-d*Math.sin(rotation);
+          const dy=c*Math.sin(rotation)+d*Math.cos(rotation);
+          const p=helmetSurfacePoint(centreY+dy,centreAngle+da,lift);
+          points.push(p[0]*.36,1.09+p[1]*.285,-.02+p[2]*.30);
+          tint.setHex(colour);tints.push(tint.r,tint.g,tint.b);
+        }
+        const rimStart=points.length/3;
+        for(let j=0;j<sides;j++){
+          lightPoint(1,j,.014,0x222b2e);
+          lightPoint(.70,j,.008,0x58615f);
+        }
+        for(let j=0;j<sides;j++){
+          const a=rimStart+j*2,b=rimStart+((j+1)%sides)*2;
+          faces.push(a,b,a+1,b,b+1,a+1);
+        }
+        const coreStart=points.length/3;
+        const centre=helmetSurfacePoint(centreY,centreAngle,.009);
+        points.push(centre[0]*.36,1.09+centre[1]*.285,-.02+centre[2]*.30);
+        tint.setHex(0xe8f6ff);tints.push(tint.r,tint.g,tint.b);
+        for(let j=0;j<sides;j++){
+          const q=j*2*Math.PI/sides,c=Math.cos(q)*halfAngle*.59,d=Math.sin(q)*halfY*.59;
+          const da=c*Math.cos(rotation)-d*Math.sin(rotation);
+          const dy=c*Math.sin(rotation)+d*Math.cos(rotation);
+          const p=helmetSurfacePoint(centreY+dy,centreAngle+da,.009);
+          points.push(p[0]*.36,1.09+p[1]*.285,-.02+p[2]*.30);
+          tint.setHex(0x96c3cd);tints.push(tint.r,tint.g,tint.b);
+        }
+        for(let j=0;j<sides;j++)faces.push(coreStart,coreStart+j+1,coreStart+(j+1)%sides+1);
+      }
+      // A frosted lamp on each cheek follows the shell surface.
+      for(const side of [-1,1])cheekLight(side);
       // Keep the vent lips shallow and follow the actual polygonal shell
       // under the rear print. Share the fitting batch and existing material.
       if(!mobile)for(let row=0;row<5;row++){
@@ -8686,7 +8830,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     // The shared atlas carries both the weave and the stitched panels.
     // Keep that UV region and make its finish fully matte.
     upperCloth.map=upperCloth.bumpMap=shellMap;
-    upperCloth.bumpScale=.022;
+    upperCloth.bumpScale=.038;
     // Place the binding on the articulated shin. Reuse its lowest eight
     // rings so the lock band cannot separate as the foot rolls. Each row
     // gives distance below the knee, outer radius and linear fabric colour.
@@ -8969,8 +9113,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             +.064*drapeFold(h-.248+.02*across-.022*s,.013);
           fitted*=1-.077*smoothRamp((h-.19)/.111)+.062*s*s;
         }
+        if(thighForm||shinForm||forearm){
+          crease*=1.25;
+          if(thighForm)crease+=.061*drapeFold(h-.198-.053*across+.022*s,.018);
+          if(shinForm)crease+=.059*drapeFold(h-.220+.031*across+.024*s,.021);
+        }
         fitted*=1+crease;
-        const relief=clamp(1+crease*3.8,.63,1.22);
+        const relief=clamp(1+crease*4.7,.52,1.28);
         for(let j=i*3;j<i*3+3;j++)shade[j]=Math.min(255,Math.round(shade[j]*relief));
         const crossX=1+.021*Math.cos(angle*2+phase)+.007*Math.sin(angle*3-phase);
         const crossZ=1-.016*Math.cos(angle*2+phase)+.008*Math.sin(angle*3-phase);
@@ -9016,7 +9165,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const shoulder = Math.exp(-Math.pow((t - 0.19) / 0.20, 2));
         const shoulderBlend = Math.min(1, t / 0.29);
         const shoulderGate = shoulderBlend * shoulderBlend * (3 - 2 * shoulderBlend);
-        const taper = (0.34 + 0.66 * Math.sqrt(shoulderGate * (2 - shoulderGate))) * (1.0 - 0.10 * t + 0.03 * shoulder);
+        const taper = (0.34 + 0.66 * Math.sqrt(shoulderGate * (2 - shoulderGate))) * (1.0 - 0.14 * t + 0.022 * shoulder);
         const centerX = -side * 0.045 * (1 - shoulderGate);
         const elbowGather = Math.exp(-Math.pow((t - 0.9) / 0.105, 2));
         for (let segment = 0; segment <= radialSegments; segment++) {
@@ -9064,8 +9213,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const turnIn=smoothRamp((t-.875)/.125);
           const radial = radius * taper * (1-.26*turnIn) * (1 + 0.016 * shoulderRidge * shoulderLoad - 0.040 * shoulderCrease * shoulderLoad
             + 0.020 * ridge * elbowLoad - 0.060 * crease * elbowLoad - 0.012 * fine * elbowLoad - 0.007 * bicepGather
-            + 0.032 * shoulderFold + 0.024 * bicepFold + 0.004 * bend
-            + 0.055 * deltoidMass + 0.040 * bicepMass + 0.015 * tricepMass + 0.004 * clothWave + 0.018 * sleeveTension
+            + 0.024 * shoulderFold + 0.018 * bicepFold + 0.004 * bend
+            + 0.022 * deltoidMass + 0.018 * bicepMass + 0.010 * tricepMass + 0.004 * clothWave + 0.018 * sleeveTension
             + 0.012 * cuffLip - 0.012 * cuffChannel
             + 0.016 * yokePanel + 0.018 * shoulderCap - 0.005 * shoulderCapEdge + 0.014 * armpitRidge - 0.028 * armpitCrease);
           const y = roundedTop - fullHeight * t + skew * 0.007 * elbowGather - .015*turnIn;
@@ -9074,7 +9223,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const elbowSlack=.075*drapeFold(t-.63+.088*s-.071*c*side,.055)
             +.104*drapeFold(t-.775-.072*s-.065*c*side,.038)
             +.073*drapeFold(t-.891-.056*s+.071*c*side,.043);
-          const fit=1-.15*smoothRamp((t-.27)/.63)+elbowSlack;
+          const fit=1-.17*smoothRamp((t-.27)/.63)+elbowSlack;
           const radialX=radial*fit*(1+.021*Math.cos(angle*2+phase)+creaseWave);
           const radialZ=radial*fit*(1-.015*Math.cos(angle*2+phase)+.006*Math.sin(angle*3-phase)+creaseWave);
           positions[cursor] = centerX + c * radialX;
@@ -9955,36 +10104,48 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const normal = pocket.attributes.normal;
       const colour = new Uint8Array(position.count * 3);
       const halfX = .064, halfY = .102, corner = .017;
-      const coreX = halfX - corner, coreY = halfY - corner;
       const pocketYaw=side*1.085;
+      const atlasU=side>0?.25:.75;
       for (let vertex = 0; vertex < position.count; vertex++) {
         const unitX = position.getX(vertex), unitY = position.getY(vertex), unitZ = position.getZ(vertex);
-        const rawX = unitX * halfX, rawY = unitY * halfY;
+        const topTaper=1-.055*smoothRamp((unitY+.15)/1.15);
+        const localHalfX=halfX*topTaper;
+        const coreX = localHalfX - corner, coreY = halfY - corner;
+        const rawX = unitX * localHalfX, rawY = unitY * halfY;
         const qx = Math.max(0, Math.abs(rawX) - coreX);
         const qy = Math.max(0, Math.abs(rawY) - coreY);
         const cornerLength = Math.hypot(qx, qy) || 1;
         const roundedX = qx ? Math.sign(rawX) * (coreX + corner * qx / cornerLength) : rawX;
         const roundedY = qy ? Math.sign(rawY) * (coreY + corner * qy / cornerLength) : rawY;
         const a=pocketYaw+roundedX/.117;
-        // A folded lip projects beyond the pocket. Shape its side
-        // faces with the same offsets so the binding stays closed.
         const edge=Math.max(Math.abs(unitX),Math.abs(unitY));
-        const binding=edge>.99, trim=edge>.82&&edge<.99;
-        const lip=unitY===.5,flap=unitY>.5;
+        const binding=edge>.975, trim=edge>.79&&edge<=.975;
         const front=normal.getZ(vertex)<-.45;
-        const key=Math.abs(unitX)<.08&&unitY>=0&&unitY<=.375;
-        const gusset=(binding?-.005:trim?.002:0)+.0018*Math.cos(9*unitX+.5*unitY)
-          +.001*Math.sin(7*unitY+unitX*9)+(lip?.0035:flap?.0012:0)+(key?.0028:0);
-        const r=.106+.012*unitY+(1-unitZ)*(.022+gusset);
+        const flap=smoothRamp((unitY-.30)/.17);
+        const flapHem=Math.exp(-Math.pow((unitY-.375)/.052,2));
+        const outerZip=Math.exp(-Math.pow((unitX-side*.72)/.14,2));
+        const zipLine=outerZip*smoothRamp((unitY+.72)/.18)*(1-smoothRamp((unitY-.49)/.15));
+        const pull=outerZip*Math.exp(-Math.pow((unitY+.12)/.16,2));
+        const gusset=(binding?-.004:trim?.0015:0)
+          +.0012*Math.cos(9*unitX+.5*unitY)+.0008*Math.sin(7*unitY+unitX*9)
+          +.002*flap-.002*flapHem+.0018*zipLine;
+        const faceLift=(1-unitZ)*.5*(.0025*flap+.002*flapHem);
+        const r=.106+.011*unitY+(1-unitZ)*(.022+gusset)+faceLift;
         position.setXYZ(vertex,r*Math.sin(a),roundedY-.006+side*unitX*.007,-r*Math.cos(a));
-        const tone=binding?[14,17,19]:trim?[86,83,68]:!front?[27,31,32]:
-          key?(unitY===.375?[170,143,94]:[194,57,17]):
-          lip?[113,106,90]:flap?[55,56,52]:unitY===.375?[9,11,12]:[39,43,43];
+        let tone;
+        if(binding) tone=[13,16,18];
+        else if(trim) tone=[104,91,78];
+        else if(!front) tone=[28,33,36];
+        else if(pull>.45) tone=[228,105,48];
+        else if(zipLine>.43) tone=[42,48,50];
+        else if(flapHem>.46) tone=[126,115,95];
+        else if(flap>.45) tone=[60,62,60];
+        else tone=[36,39,40];
         colour.set(tone,vertex*3);
-        // Reuse the stitched reinforcement in the thigh strip. A
-        // single texel on the face erased the edge tapes at every LOD.
-        if(front)pocket.attributes.uv.setXY(vertex,
-          .75+unitX*13/256,(320-(283-unitY*17))/61);
+        // The pocket uses the binding in the thigh print, below the drill.
+        // Mirroring the input UV keeps the orange zipper on the outer edge.
+        if(front) pocket.attributes.uv.setXY(vertex,
+          atlasU+unitX*13/256,(320-(283-unitY*17))/61);
         else pocket.attributes.uv.setXY(vertex,.90,.50);
       }
       pocket.setAttribute('color', new T.BufferAttribute(colour, 3, true));
@@ -9996,8 +10157,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Shared vertices and UVs keep the fabric closed under the hard shoulder shell.
       const ringStride=25,rows=10;
       const columns=side>0?[8,9,10,11]:[13,14,15,16];
-      const rowTone=[.86,.93,.985,1,1,1,1,.985,.93,.86];
-      const columnTone=[.84,1.035,1.015,.84];
+      const rowTone=[.98,.99,1,1,1,1,1,1,.99,.98];
+      const columnTone=[1,1,1,1];
       const colour=source.attributes.color;
       const values=colour.array;
       for(let row=0;row<rows;row++){
@@ -10032,7 +10193,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const margin=Math.min(v,1-v,(1-edge)*.29);
           const rim=smoothRamp(margin/.042);
           const flange=Math.min(1,Math.abs(v-.5)*2);
-          const ridge=1-smoothRamp((Math.abs(v-.92)-.005)/.038);
+          const ridge=knee?1-smoothRamp((Math.abs(v-.92)-.005)/.038):0;
           // Two lines of movement, one on each side of the knee cup.
           const foldLine=knee?(v<.5?.260+.014*edge:.728-.015*edge):0;
           const gap=knee?foldLine:.803-.105*edge*edge;
@@ -10056,19 +10217,19 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             y=.082-.184*v+(.033*v-.013)*edge*edge;
             z=-(.38+.62*Math.cos(angle))*radius+.006*flange*flange+.007*(1-smoothRamp(v/.052));
           }else{
-            const theta=u*(1.64-.27*flange*flange-.08*corner);
+            const theta=u*(1.73-.28*flange*flange-.08*corner);
             const ease=Math.sqrt(1-Math.pow(1-Math.min(1,v*1.34),2));
-            const radius=.012+.096*ease+.006*rim-.005*ridge-.003*corner+bevel+.0012*bolt;
-            x=side*(Math.cos(theta)*radius-.062*(1-ease));
-            y=.118-.181*v-.018*edge*edge-.026*(1-smoothRamp(v/.062));
-            z=Math.sin(theta)*radius;
+            const radius=.014+.097*ease+.0045*rim-.004*ridge-.0028*corner+bevel+.001*bolt;
+            x=side*(Math.cos(theta)*radius-.054*(1-ease));
+            y=.116-.165*v-.013*edge*edge-.020*(1-smoothRamp(v/.062));
+            z=1.02*Math.sin(theta)*radius;
           }
           p.push(x,y,z);
           uv.push(.345+.118*u,.56+.36*v);
           const scuff=.97+.029*Math.sin(i*21+j*8)+.017*Math.cos(i-j*3);
           const tone=scuff*(.72+.28*rim)*(1-.20*ridge)*(1-.62*joint)*(1-.15*corner)*(1-.18*insetSeam);
           if(margin<.022)tint.push(.075,.082,.086);
-          else if(knee&&joint>.45)tint.push(.055,.052,.047);
+          else if(joint>.45)tint.push(.055,.052,.047);
           else if(insetSeam>.62)tint.push(.39,.385,.36);
           else if(bolt>.64)tint.push(.43,.415,.37);
           else if(bolt>.30)tint.push(.66,.625,.55);
@@ -10477,6 +10638,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       let upperGeometry = leg
         ? pressureSleeveGeometry(radius, lengthA, -1, side * 0.8 + 0.9, width / radius, true)
         : pressureArmGeometry(radius, lengthA, side * 0.8, width / radius, side);
+      dyePressureCloth(upperGeometry);
       if(leg){
         trimJointFaces(upperGeometry,0,thighEnd,true,false);
         upperGeometry = joinIndexed([upperGeometry, thighPocketGeometry(side)]);
@@ -10500,6 +10662,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         trimJointFaces(lower,shinStart,kneeRows,false,true);
       }
       const lowerMesh=mesh(joint,joinIndexed([bellows,lower]),upperCloth);
+      dyePressureCloth(lowerMesh.geometry);
       let handAnchor = null, glove = null;
       let boot = null;
       if (leg) {
@@ -11050,6 +11213,19 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
     }
     function suitSun(shader){
+      // A small two-direction twill spans the dark textile panels. Fade
+      // the yarn before it gets narrower than a pixel to avoid flicker.
+      if(!mobile)shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 clothUV=vMapUv*vec2(181.,264.);
+        vec2 textileWidth=fwidth(clothUV);
+        float clothScale=1.-smoothstep(.23,1.5,max(textileWidth.x,textileWidth.y));
+        float textile=1.-smoothstep(.10,.32,max(diffuseColor.r,diffuseColor.g));
+        vec2 warp=abs(fract(clothUV)-.5)*2.;
+        float ridge=mix(warp.x,warp.y,step(.5,fract(dot(floor(clothUV),vec2(.25,.75)))));
+        float nap=fract(.1031*floor(clothUV.x)+.2937*floor(clothUV.y));
+        diffuseColor.rgb*=1.+clothScale*textile*((ridge-.5)*.19+(nap-.5)*.15);
+      `);
       shader.uniforms.sunFrame={value:sunFrame};
       shader.uniforms.suitVolumes={value:suitVolumes};
       shader.vertexShader='uniform mat3 sunFrame; varying vec3 suitLightPoint;\n'+shader.vertexShader.replace(
@@ -11071,6 +11247,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           float r2=a.w*a.w;
           eclipse=max(eclipse,ahead*(1.-smoothstep(r2-edge*a.w,r2+edge*a.w,dot(v.xy,v.xy))));
         }
+        reflectedLight.indirectDiffuse*=1.-.21*eclipse;
         reflectedLight.directDiffuse*=1.-.94*eclipse;
         reflectedLight.directSpecular*=1.-.94*eclipse;`);
     }
@@ -11111,8 +11288,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           float ink=1.-smoothstep(.016,.26,dot(diffuseColor.rgb,vec3(.23,.67,.10)));
           // The open weave scatters more at grazing angles. A brushed rim
           // reflects the floor most clearly on the lower bevels of hardware.
-          outgoingLight+=returnRGB*diffuseColor.rgb*(.64+ink*(.64+.29*fabric));
-          outgoingLight+=(.001+.0032*horizon+.030*fibre)*mix(vec3(.88,.95,1.),fieldBounce,below)*ink*(.76+.35*fabric);
+          // Dark cloth takes colour from the site, with less direct
+          // return at compressed edges. Use a broad fibre sheen on folds.
+          outgoingLight+=returnRGB*diffuseColor.rgb*(.52+ink*(.40+.17*fabric));
+          float clothDye=fabric*ink*smoothstep(.002,.031,diffuseColor.b-diffuseColor.r);
+          vec3 muted=vec3(dot(outgoingLight,vec3(.21,.72,.07)));
+          outgoingLight=mix(outgoingLight,muted,clothDye*.31);
+          outgoingLight+=clothDye*fibre*vec3(.012,.013,.014);
+          outgoingLight+=(.0005+.0019*horizon+.022*fibre)*mix(vec3(.88,.95,1.),fieldBounce,below)*ink*(.76+.35*fabric);
           vec3 returnRay=reflect(-inverseTransformDirection(towardEye,viewMatrix),suitN);
           float floorImage=1.-smoothstep(-.47,.18,returnRay.y);
           float satin=(.10+.90*metalnessFactor)*(1.-.81*roughnessFactor);
