@@ -87858,7 +87858,7 @@ boot.payload={branchTips,vectors,hyg,coast,motion,dataset,hygData,gaiaData,artDa
 })();
 document.getElementById('launch').stage('Preparing flight controls',83)
 </script>
-<script src="mars.js?v=fb15de6b3e54"></script>
+<script src="mars.js?v=ec83de5891e8"></script>
 <script src="expedition.js?v=7eab31575ef0"></script>
 <script>
 (()=>{
@@ -232701,8 +232701,8 @@ function restoreGlass(){
 // Reproject short steps along the command aisle and inside a wing. The real camera and the
 // virtual one retain separate poses. The original frame is always the
 // source so neither reprojection error nor filtering can accumulate.
-function stepReflection(pane,q,c,d,side){
- const cam=reflectionEye,old=cam.position
+function stepReflection(pane,q,c,d,side,cam=reflectionEye){
+ const old=cam.position
  const prior=side*(old.z-c.z)
  const {width,height}=pane.geometry.parameters
  const scale=(prior-d)/d
@@ -233571,7 +233571,14 @@ function reflectPort(){
  // infinity. Use the same bound as the depth correction in the shader.
  const separate=steadyPane&&film.coating.value>=.42
  const edgeMotion=fullPort?1-(cam.near-.016)/cam.far:1
- const withinPane=advance<(fullPort?.084:.061)*d&&
+ // At the far end of the command aisle, keep live subjects in
+ // front of the depth-corrected room. Bound both edges against the
+ // original off-axis lens. Leave a margin for the filter footprint.
+ const tracking=!!(separate&&quality===1&&!directCabin&&!panel&&!refit&&!gesture&&
+   !staging&&!silver&&save.rate<=60&&d>4.6&&explorer.gait&&explorer.pace>.095&&
+   lastPane===pane&&Math.abs(q.x-c.x)<1.15&&lateralStep<.045&&
+   lastGlassLens.equals(cabinEye.projectionMatrix))
+ const withinPane=advance<(fullPort?(tracking?.15:.084):.061)*d&&
     (lateralStep+advance*(Math.abs(q.x)+2.48)/d)*edgeMotion<.245&&
     (Math.abs(q.y-cam.position.y)+advance*(Math.abs(q.y-c.y)+1.18)/d)*edgeMotion<.118
  if(restingGlass&&separate&&d>2.4&&explorer.gait&&explorer.pace>.095&&
@@ -233581,6 +233588,18 @@ function reflectPort(){
   // The last part of a straight step can exhaust the window border.
   // Give the wall picture a chance to update before the next capture.
   portStepDue=fullPort&&advance>.069*d&&lateralStep<.04
+  // The moving layer has its own depth and eye. Carry that view through
+  // a short forward step, never through a crop, side step or change of lens.
+  // The next subject refresh always samples the original room texture.
+  if(tracking&&fullPort&&walkingMirror&&!walkingMirror.cropped&&
+     film.image.value===walkingMirror.target.texture&&t-lastSubject<138&&
+     Math.abs(lastCrewGaze.dot(cabinEye.quaternion))>.99994){
+   const eye=walkingMirror.eye,old=eye.position
+   if(Math.abs(old.x-q.x)<.028&&Math.abs(old.y-q.y)<.029&&old.distanceToSquared(q)<.075){
+    stepReflection(pane,q,c,d,-1,eye)
+    return
+   }
+  }
   walkReflection(pane,q,c,d,reach)
   lastSubject=t
   return
@@ -233592,7 +233611,7 @@ function reflectPort(){
   !staging&&!silver&&save.rate<=60&&!splitPort&&!!explorer.gait?.stop&&
   explorer.pace<=.55&&Math.abs(q.y-explorer.previous.y)<.01&&lastPane===pane&&
   lastGlassLens.equals(cabinEye.projectionMatrix)&&Number.isFinite(lastGlint)&&t-lastGlint>=242
- const settled=landing||steadyPane&&d>2.4&&explorer.pace<=.095&&lastPane===pane&&
+ const settled=tracking||landing||steadyPane&&d>2.4&&explorer.pace<=.095&&lastPane===pane&&
   Number.isFinite(lastGlint)&&cam.position.distanceToSquared(q)<.000025&&
   // A turn at the end of a walk can invalidate the combined image
   // faster than the still timer expires. Once the eye is fixed, use
@@ -284129,6 +284148,18 @@ function showRelay(button,model){
  if(button===relayCabin)dlg.className='deckWheel'
  dlg.setAttribute('aria-label','Quick menu')
  dlg.innerHTML=relayMarkup(model.items,model.hub,model.report)
+ if(model.fieldCamera){
+  const snap=document.createElement('button')
+  snap.type='button'
+  snap.className='relay-corner'
+  snap.dataset.relay='camera'
+  snap.setAttribute('aria-label','Field camera')
+  snap.setAttribute('aria-keyshortcuts','C')
+  snap.title='Field camera · C'
+  snap.style.cssText='inset-inline-end:max(14px,env(safe-area-inset-right));inset-block-end:max(14px,env(safe-area-inset-bottom))'
+  snap.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 10h5l2.7-4h8.6l2.7 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2Z"/><circle cx="16" cy="17" r="5.5"/></svg>'
+  dlg.querySelector('.relay-corners').prepend(snap)
+ }
  stopThumb();keys.clear();drag=null
  lunaMenu(false)
  relaySession={button,model,dlg}
@@ -284174,6 +284205,7 @@ window.addEventListener('keydown',e=>{
  if(e.repeat)return
  const active=document.activeElement?.closest('[data-relay]')
  if(e.key==='Escape'||e.code==='KeyV')return closeRelay()
+ if(e.code==='KeyC'&&held.model.fieldCamera)return closeRelay('camera')
  if(e.key==='Enter'||e.key===' '){if(active)closeRelay(active.dataset.relay);return}
  if(!e.key.startsWith('Arrow'))return
  const items=held.model.items.map(i=>held.dlg.querySelector('[data-relay="'+i.id+'"]'))

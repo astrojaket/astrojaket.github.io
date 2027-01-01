@@ -793,6 +793,7 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
   statusBeacon.scale.setScalar(0.024);
   statusBeacon.castShadow = true;
   root.add(statusBeacon);
+  root.userData.fieldRelay = true;
 
   scene.add(root);
 
@@ -1568,6 +1569,33 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
             <button class="px-field-route" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20 20 4M6 4h14v14"/></svg><span>Walk to ship</span></button></div>
         </div>
       </dialog>
+      <dialog class="px-frame" aria-label="Field camera">
+        <div class="px-frame-drag" role="group" aria-label="Drag to turn. Tap or press H to hide or show controls."></div>
+        <div class="px-frame-controls">
+          <div class="px-frame-rail px-frame-rail-left" role="group" aria-label="Turn camera">
+            <button type="button" data-camera="left" aria-label="Turn camera left" title="Turn left">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 5 3.5 12l6.5 7M4 12h9a7 7 0 0 1 7 7"/></svg>
+            </button>
+            <button type="button" data-camera="right" aria-label="Turn camera right" title="Turn right">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5 6.5 7-6.5 7M20 12h-9a7 7 0 0 0-7 7"/></svg>
+            </button>
+          </div>
+          <div class="px-frame-rail px-frame-rail-right" role="group" aria-label="Camera view">
+            <button type="button" data-camera="closer" aria-label="Zoom closer" title="Zoom closer">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3 21 21M10.5 7v7M7 10.5h7"/></svg>
+            </button>
+            <button type="button" data-camera="farther" aria-label="Zoom farther" title="Zoom farther">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3 21 21M7 10.5h7"/></svg>
+            </button>
+            <button type="button" data-camera="reset" aria-label="Reset camera pose" title="Reset pose">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4.5 8.5A8 8 0 1 1 4 14"/><path d="M4.5 3.5v5h5"/></svg>
+            </button>
+          </div>
+          <button class="px-frame-close" type="button" data-camera="close" aria-label="Close field camera" title="Close">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+      </dialog>
     `;
     host.appendChild(root);
 
@@ -1695,6 +1723,27 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
         .px-mars-pad button:active{background:#633323e8;border-color:#ffbb8b91}
         .px-mars-look{inset:7% 0 31%;}
         .px-mars-message{top:max(72px,calc(env(safe-area-inset-top) + 65px));font-size:11px}
+      }
+      .px-mars.framing>:not(.px-frame){visibility:hidden!important;pointer-events:none!important}
+      .px-frame{display:block;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;overflow:hidden;border:0;background:transparent;color:#e9e7f0;pointer-events:none}
+      .px-frame:not([open]){display:none}
+      .px-frame::backdrop{background:transparent}
+      .px-frame.is-clear .px-frame-controls{visibility:hidden}
+      .px-frame-drag{position:absolute;z-index:0;inset:0;touch-action:none;cursor:grab;pointer-events:auto;outline:none}
+      .px-frame-drag:active{cursor:grabbing}
+      .px-frame-controls{position:absolute;z-index:1;inset:0;pointer-events:none}
+      .px-frame-rail{position:absolute;top:50%;display:flex;flex-direction:column;gap:8px;transform:translateY(-50%);pointer-events:none}
+      .px-frame-rail-left{left:max(12px,env(safe-area-inset-left))}
+      .px-frame-rail-right{right:max(12px,env(safe-area-inset-right))}
+      .px-frame button{display:grid;place-items:center;width:46px;height:46px;min-width:44px;min-height:44px;padding:0;border:1px solid rgba(205,197,224,.5);border-radius:14px;background:rgba(28,30,39,.43);color:#e4ddf1;box-shadow:0 3px 14px rgba(8,9,15,.16);cursor:pointer;touch-action:manipulation;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+      .px-frame button:hover{border-color:rgba(230,222,248,.82);background:rgba(49,48,62,.58)}
+      .px-frame button:active{background:rgba(74,69,91,.65)}
+      .px-frame button:focus-visible{outline:2px solid #f1eaff;outline-offset:2px}
+      .px-frame button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+      .px-frame-close{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));border-radius:50%!important}
+      @media(max-width:430px){
+        .px-frame-rail{gap:6px}
+        .px-frame button{width:44px;height:44px;border-radius:13px}
       }
       @media(max-width:390px){
         .px-mars-readout{width:158px}
@@ -1957,8 +2006,179 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
       addListener(button, 'lostpointercapture', release);
     });
 
+    const fieldFrame = $('.px-frame');
+    const frameDrag = $('.px-frame-drag');
+    let framePointer = null;
+    function endFrameDrag(event) {
+      if (!framePointer || (event && framePointer.id !== event.pointerId)) return;
+      const pointerId = framePointer.id;
+      framePointer = null;
+      if (frameDrag.hasPointerCapture && frameDrag.hasPointerCapture(pointerId)) frameDrag.releasePointerCapture(pointerId);
+    }
+    addListener(frameDrag, 'pointerdown', function (event) {
+      if ((event.button !== undefined && event.button !== 0) || event.isPrimary === false || framePointer) return;
+      framePointer = { id: event.pointerId, travel: 0, x: event.clientX, y: event.clientY };
+      if (frameDrag.setPointerCapture) frameDrag.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    addListener(frameDrag, 'pointermove', function (event) {
+      if (!framePointer || framePointer.id !== event.pointerId) return;
+      const dx = event.clientX - framePointer.x;
+      const dy = event.clientY - framePointer.y;
+      framePointer.travel += Math.abs(dx) + Math.abs(dy);
+      framePointer.x = event.clientX;
+      framePointer.y = event.clientY;
+      if (dx || dy) rotateField(dx * 0.005, dy * 0.005);
+    });
+    addListener(frameDrag, 'pointerup', function (event) {
+      if (framePointer?.id === event.pointerId && framePointer.travel < 6) fieldFrame.classList.toggle('is-clear');
+      endFrameDrag(event);
+    });
+    addListener(frameDrag, 'pointercancel', endFrameDrag);
+    addListener(frameDrag, 'lostpointercapture', endFrameDrag);
+    addListener(fieldFrame, 'wheel', function (event) {
+      if (!event.deltaY) return;
+      event.preventDefault();
+      zoomField(event.deltaY < 0 ? 1 : -1);
+    });
+    addListener(fieldFrame, 'click', function (event) {
+      const button = event.target.closest && event.target.closest('[data-camera]');
+      if (!button || !fieldFrame.contains(button)) return;
+      switch (button.dataset.camera) {
+        case 'left': rotateField(-Math.PI/6, 0); break;
+        case 'right': rotateField(Math.PI/6, 0); break;
+        case 'closer': zoomField(1); break;
+        case 'farther': zoomField(-1); break;
+        case 'reset': resetField(); break;
+        case 'close': closeField(); break;
+      }
+    });
+
+    // A paused surface portrait. The lens is separate from the shoulder
+    // camera, so a new angle cannot steer a step or change the next scan.
+    let frameLens=null,frameAngle=0,frameTilt=0,frameZoom=0;
+    let frameDirty=false,frameWidth=0,frameHeight=0,frameReturn=null;
+    function cameraAvailable(){
+      return phase==='surface'&&assembled&&!disposed&&!leaving&&!pendingFlight&&!orbitRetry&&
+        !shipWalk&&!rampWalk&&!scanActive&&!drillActive&&!sunline?.tuning();
+    }
+    function resetField(){
+      // Choose the cheek that puts the lander off the shoulder.
+      const side=(avatar.position.x-shipAt.x)*Math.cos(player.yaw)+(avatar.position.z-shipAt.z)*Math.sin(player.yaw);
+      frameAngle=side>0?-.63:.63;
+      frameTilt=.033;
+      frameZoom=0;
+      frameDirty=true;
+    }
+    function rotateField(dx,dy){
+      frameAngle=wrapAngle(frameAngle+dx);
+      frameTilt=clamp(frameTilt+dy,-.23,.81);
+      frameDirty=true;
+    }
+    function zoomField(delta){
+      frameZoom=clamp(frameZoom+delta,0,1);
+      frameDirty=true;
+    }
+    function openFieldCamera(){
+      if(!cameraAvailable()||fieldFrame.open||relayOpen||courseMapOpen||
+         ui.fieldDialog.open||document.querySelector('dialog[open]'))return;
+      frameReturn=root.contains(document.activeElement)?document.activeElement:root;
+      releaseAll(true,false);
+      saveSurfacePose();
+      resetField();
+      fieldFrame.classList.remove('is-clear');
+      fieldFrame.showModal();
+      root.classList.add('framing');
+      fieldFrame.querySelector('[data-camera="close"]')?.focus({preventScroll:true});
+    }
+    addListener(fieldFrame,'cancel',event=>{event.preventDefault();closeField();});
+    function closeField(){
+      if(!fieldFrame.open)return;
+      endFrameDrag();
+      fieldFrame.close();
+      root.classList.remove('framing');
+      keys.clear();heldButtons.clear();lastPointer=null;
+      if(!disposed&&!leaving)(frameReturn?.isConnected?frameReturn:root).focus({preventScroll:true});
+      frameReturn=null;
+    }
+    function drawField(){
+      const w=Math.max(1,host.clientWidth||innerWidth),h=Math.max(1,host.clientHeight||innerHeight);
+      if(mobile&&h>w){closeField();return;}
+      if(!frameDirty&&w===frameWidth&&h===frameHeight)return;
+      frameWidth=w;frameHeight=h;frameDirty=false;
+      // Fit the standing figure at the wide end. The near end frames the
+      // helmet and upper chest. Use a fresh view, without a survey offset.
+      const lens=frameLens??=new T.PerspectiveCamera(38,w/h,.04,310);
+      const axis=frameAngle+player.yaw,dx=Math.sin(axis),dz=-Math.cos(axis);
+      const targetY=avatar.position.y+lerp(.94,1.455,frameZoom);
+      const extent=lerp(1.147,.497,frameZoom);
+      const reach=lerp(3.34,1.63,frameZoom);
+      const x=avatar.position.x,z=avatar.position.z;
+      let range=reach*Math.cos(frameTilt);
+      let rise=reach*Math.sin(frameTilt);
+      // Shorten the boom on the near side of the lander. Raise it over
+      // rocks and slopes using the same site heights as the walking camera.
+      const ox=x-shipAt.x,oz=z-shipAt.z;
+      const along=-(dx*ox+dz*oz),across=ox*dz-oz*dx;
+      if(along>0&&Math.abs(across)<2.14){
+        range=Math.min(range,Math.max(.83,along-Math.sqrt(2.14**2-across**2)-.08));
+      }
+      for(let i=1;i<=10;i++){
+        const t=i/10;
+        rise=Math.max(rise,(floorAt(x+dx*range*t,z+dz*range*t)+.2-targetY)/t);
+      }
+      for(const rock of rockRecords){
+        const rx=rock.x-x,rz=rock.z-z;
+        const ahead=rx*dx+rz*dz,r=Math.max(rock.scaleX,rock.scaleZ)+.10;
+        if(ahead<=0||ahead>range+r||Math.abs(rx*dz-rz*dx)>r)continue;
+        const top=heightAt(rock.x,rock.z)+rock.top+.13;
+        rise=Math.max(rise,(top-targetY)*range/clamp(ahead+(top>targetY?-r:r),.36,range));
+      }
+      const distance=Math.hypot(range,rise);
+      lens.aspect=w/h;
+      lens.fov=clamp(2*Math.atan(extent/distance)*180/Math.PI,22,84);
+      lens.updateProjectionMatrix();
+      lens.position.set(x+range*dx,targetY+rise,z+range*dz);
+      lens.lookAt(x,targetY,z);
+      // Suppress the relay only when the lens has crossed behind it.
+      // Restore it immediately after this single render, even on error.
+      const relay=scene.children.find(obj=>obj.visible&&obj.userData.fieldRelay);
+      const rx=relay?relay.position.x-x:0,rz=relay?relay.position.z-z:0;
+      const near=rx*dx+rz*dz;
+      const blocked=relay&&near>.04&&near<range+.51&&Math.abs(rx*dz-rz*dx)<.94;
+      if(blocked)relay.visible=false;
+      const pin=marker.visible,circle=scanRing.visible;
+      marker.visible=scanRing.visible=false;
+      skyDome.position.copy(lens.position);
+      try{drawSurface(lens);}
+      finally{
+        if(blocked)relay.visible=true;
+        marker.visible=pin;scanRing.visible=circle;
+        skyDome.position.copy(camera.position);
+      }
+    }
+    function fieldKey(event){
+      event.stopImmediatePropagation();
+      if(event.key==='Tab')fieldFrame.classList.remove('is-clear');
+      if(event.metaKey||event.ctrlKey||event.altKey||event.key==='Tab')return;
+      if((event.key==='Enter'||event.code==='Space')&&event.target?.closest?.('button'))return;
+      event.preventDefault();
+      const step=event.repeat ? .056 : .262;
+      switch(event.code){
+        case 'KeyH':if(!event.repeat)fieldFrame.classList.toggle('is-clear');break;
+        case 'Escape':case 'KeyC':if(!event.repeat)closeField();break;
+        case 'ArrowLeft':rotateField(-step,0);break;
+        case 'ArrowRight':rotateField(step,0);break;
+        case 'ArrowUp':rotateField(0,step*.42);break;
+        case 'ArrowDown':rotateField(0,-step*.42);break;
+        case 'NumpadAdd':case 'Equal':zoomField(.25);break;
+        case 'NumpadSubtract':case 'Minus':zoomField(-.25);break;
+        case 'Home':case 'Digit0':resetField();break;
+      }
+    }
     const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE']);
     addListener(window, 'keydown', function (event) {
+      if(fieldFrame.open){fieldKey(event);return;}
       if ((sunline?.tuning() && !sunline?.allowFieldMovement?.()) || event.target?.closest?.('.sunRoute')) {
         if((sunline?.tuning() && !sunline?.allowFieldMovement?.()) || event.code==='Space' || event.code==='Enter')return;
       }
@@ -1971,6 +2191,11 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
       if (disposed || leaving || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target;
       if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName || '')) return;
+      if(event.code==='KeyC'&&phase==='surface'){
+        event.preventDefault();event.stopImmediatePropagation();
+        if(!event.repeat)openFieldCamera();
+        return;
+      }
       if (event.code === 'KeyJ' && phase === 'surface') {
         event.preventDefault();
         if (!event.repeat) runRelayAction('quests');
@@ -2048,6 +2273,7 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
       }
     }, true);
     addListener(window, 'keyup', function (event) {
+      if(fieldFrame.open){event.stopImmediatePropagation();return;}
       if (courseMapOpen || relayOpen || ui.fieldDialog.open) {
         event.stopImmediatePropagation();
         return;
@@ -6350,6 +6576,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       saveSurfacePose();
       suit?.interrupt();
       const opened = createMars.relay(ui.relayButton, {
+        fieldCamera:cameraAvailable(),
         report: true,
         items: [
           {id: 'vitals', label: 'Vitals', icon: 'vitals'},
@@ -6374,6 +6601,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 // Use the existing field report and live cargo. Only render the requested section.
     function runRelayAction(id) {
       if (disposed || leaving || phase !== 'surface') return;
+      if (id === 'camera') return openFieldCamera();
       if (id === 'map') return ui.direction.querySelector('.outpost')?.click();
       if (id === 'hub') {
         if (shipWalk || oxygen <= 10 || mined >= deposit.total || clay >= 3) id = 'ship';
@@ -8418,6 +8646,63 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           else faces.push(anchor,a,b);
         }
       }
+      // Two webbing runs either side of the cartridge. Sample the case
+      // at the seam height, including the taper and the rear bevel.
+      // This keeps both edges in contact. No strap crosses the vents.
+      const seamTones=[0x252825,0x998b70,0x4c504a,0x545650,0x9b9177,0x222628]
+        .map(tone=>new T.Color(tone));
+      const seamRows=[-.5,-.416,-.305,.305,.416,.50];
+      const packTint=new T.Color();
+      function strapPoint(x,y,z,tint){
+        pos.push(x,y,z);
+        colors.push(tint.r,tint.g,tint.b);
+        uv.push(21.5/256,1-50.5/384);
+      }
+      function strapLatch(side,y,w,h,z,depth,tone) {
+        const start=pos.length/3;
+        packTint.setHex(tone);
+        for(let ring=0;ring<2;ring++){
+          for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+            const x=side*.564+u*(w-.006*ring);
+            strapPoint(x,y+v*(h-.006*ring),z+depth*ring-.041*(Math.abs(x)-.564),packTint);
+          }
+        }
+        for(let i=0;i<4;i++){
+          const a=start+i,b=start+(i+1)%4;
+          faces.push(a,b,a+4,b,b+4,a+4);
+        }
+        faces.push(start+4,start+5,start+6,start+4,start+6,start+7);
+      }
+      for(const side of [-1,1])for(const y of [.475,-.411]){
+        const start=pos.length/3;
+        const n=seamRows.length;
+        // Travel from the harness, around the flank, onto the filter surround.
+        for(let k=-1;k<=17;k++){
+          const lift=smoothRamp((k-9)/6);
+          for(let row=0;row<n;row++){
+            const v=y+seamRows[row]*.107;
+            const proud=row===0||row===n-1?.006:.018;
+            let x=.625,z=-1.36;
+            if(k>=0){
+              const i=(k*stride+(v>0?27:25))*3,j=k*stride*3+(v>0?0:26*3);
+              const t=clamp((v-pos[i+1])/(pos[j+1]-pos[i+1]),0,1);
+              x=lerp(pos[i],pos[j],t)+proud*(1-lift);
+              z=lerp(pos[i+2],pos[j+2],t)+proud*(1+lift);
+            }
+            strapPoint(x*side,v,z,seamTones[row]);
+          }
+          if(k<0)continue;
+          for(let row=0;row<n-1;row++){
+            const a=start+k*n+row,b=a+n;
+            if(side>0)faces.push(a,a+1,b,b,a+1,b+1);
+            else faces.push(a,b,a+1,b,b+1,a+1);
+          }
+        }
+        strapLatch(side,y,.091,.075,.982,.047,0x282d30);
+        strapLatch(side,y,.076,.06,1.028,.019,0xbbaa91);
+        strapLatch(side,y,.053,.038,1.046,.016,0x252b31);
+        strapLatch(side,y,.028,.017,1.061,.011,0xd67639);
+      }
       supportCaseGeometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
       supportCaseGeometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
       supportCaseGeometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
@@ -8584,9 +8869,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     mesh(jacket,joinIndexed([neckSeal,breastplate(),
       neckRing(.15,.017,.769,0x31393b),neckRing(.165,.005,.737,0xb5885e)]),collarFinish,0,0,-.005);
     // Scale around the collar datum, keeping the seal joined as the torso pivots.
-    const collarPivot=.8, helmetBase=.746;
-    const helmet=group(torso,0,helmetBase-collarPivot*.590,0);
-    helmet.scale.set(.442,.590,.553);
+    const collarPivot=.8, helmetBase=.714;
+    const helmet=group(torso,0,helmetBase-collarPivot*.615,0);
+    helmet.scale.set(.509,.615,.596);
     // A single shell print wraps the crown, rear air manifold and visor
     // hinges. On the sphere the rear is u=.25 and the visor is at u=.75.
     const shellPrint=document.createElement('canvas');
@@ -9035,7 +9320,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     // tapered chin. Keep the collar seat and crown datum on the existing rig.
     const helmetProfileAnchors=[
       [-.995,.065],[-.965,.245],[-.900,.465],[-.790,.655],
-      [-.620,.764],[-.380,.896],[-.080,.968],[.250,.974],
+      [-.620,.819],[-.380,.933],[-.080,.984],[.250,.978],
       [.520,.889],[.720,.728],[.870,.521],[.960,.293],[.995,.055]
     ];
     const helmetProfileCurve=new T.CatmullRomCurve3(
@@ -9235,8 +9520,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const centre=Math.max(0,1-x*x-y*y);
       return -Math.sqrt(Math.max(.0001,radius*radius-x*x))-.068-.068*centre;
     }
-    const visorProfileAnchors=[[-.671,.146],[-.61,.264],[-.37,.482],[-.10,.699],
-      [.145,.788],[.365,.75],[.489,.573],[.530,.293]];
+    const visorProfileAnchors=[[-.654,.213],[-.599,.373],[-.37,.625],[-.10,.780],
+      [.145,.820],[.365,.756],[.500,.573],[.546,.293]];
     const visorCurve=new T.CatmullRomCurve3(
       visorProfileAnchors.map(function(point){return new T.Vector3(point[1],point[0],0);}),
       false,'centripetal'
@@ -13554,13 +13839,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     // On a steep face keep the ankles below the hips. The boot's
     // ankle is above its sole along the normal, which points downhill.
     let uphillX=0,uphillZ=0,steepFace=0;
-    function footprint(out, leg, x, z, yaw, braced) {
-      const side = leg.side * (hipWidth + (braced ? .154 : .012));
-      const ahead = -bootSoleLocal.z + (braced ? .045 : 0);
+    function footprint(out, leg, x, z, yaw, braced, resting=false) {
+      // Open the stance only when placing a boot. Never rotate or
+      // translate a supporting foot to achieve the resting pose.
+      const settle=resting&&!braced&&phase==='surface'&&!rampWalk&&
+        (Math.abs(x-shipAt.x)>5||Math.abs(z-shipAt.z)>2)?1-steepFace:0;
+      const side = leg.side * (hipWidth + (braced ? .154 : .012+.040*settle));
+      const ahead = -bootSoleLocal.z + (braced ? .045 : -.066*leg.side*settle);
       const c = Math.cos(yaw), s = Math.sin(yaw);
       out.x = x + c * side + s * ahead + uphillX;
       out.z = z + s * side - c * ahead + uphillZ;
-      out.yaw = yaw;
+      out.yaw = yaw + (leg.side>0?.143:-.086)*settle;
     }
     function placeFeet(dt, braced) {
       const {x,z,yaw} = player;
@@ -13582,7 +13871,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         stepping = null;
         for (const leg of legs) {
           leg.footprint = {goal:{}, lift:0};
-          footprint(leg.footprint, leg, x, z, yaw, false);
+          footprint(leg.footprint, leg, x, z, yaw, false, true);
           leg.bendReady=false;
           if(!remote)leg.motionBend=0;
           leg.planX=undefined;
@@ -13616,7 +13905,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const width=(outside.x-inside.x)*Math.cos(yaw)+(outside.z-inside.z)*Math.sin(yaw);
         for(const leg of legs){
           const f=leg.footprint, goal=f.goal;
-          footprint(goal,leg,x,z,yaw,braced&&!moving);
+          footprint(goal,leg,x,z,yaw,braced&&!moving,!moving&&!turning);
           if(!braced&&!moving)chooseFooting(goal,leg);
           const gap=Math.hypot(goal.x-f.x,goal.z-f.z);
           const angle=Math.abs(wrapAngle(goal.yaw-f.yaw));
@@ -13691,7 +13980,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Only adjust the free foot. Never drag the supporting boot.
       goal.x=tx;goal.z=tz;
       if(surface&&moving)walkRocks.resolve(goal,x,z);
-      footprint(goal,stepping,goal.x,goal.z,angle,braced&&!moving);
+      footprint(goal,stepping,goal.x,goal.z,angle,braced&&!moving,!moving&&!turning);
       // On steep ground, select a foothold after limiting leg reach.
       // Keep that choice through the swing, even if the grade changes.
       if(firstPose)f.onGrade=phase==='surface'&&remote&&steepFace>0&&!braced&&moving;
@@ -13700,7 +13989,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const steer=firstPose?1:1-Math.exp(-dt*32*(1-smoothRamp((u-.35)/.59)));
       f.endX=lerp(f.endX??goal.x,goal.x,steer);
       f.endZ=lerp(f.endZ??goal.z,goal.z,steer);
-      f.endYaw=(f.endYaw??angle)+wrapAngle(angle-(f.endYaw??angle))*steer;
+      f.endYaw=(f.endYaw??goal.yaw)+wrapAngle(goal.yaw-(f.endYaw??goal.yaw))*steer;
       // A sudden stop can leave the predicted step beyond the leg.
       // Redirect the unloaded foot while its position is still free.
       const home=f.goal;
@@ -14737,8 +15026,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const surfaceBlend=phase==='surface'&&!rampWalk?1:0;
       const surfaceFree=surfaceBlend*(1-Math.max(pose,drillDeployWeight));
       const surfaceIdle=surfaceBlend*idleBase;
-      const restLoad = .21*Math.sin(suitMotionTime*.34+.4)
-        + .07*Math.sin(suitMotionTime*.17+2);
+      // Keep a mild right-side support bias. The existing slow sway
+      // carries it into and out of the stance without adding another clock.
+      const restLoad = .24 + .065*Math.sin(suitMotionTime*.34+.4)
+        + .025*Math.sin(suitMotionTime*.17+2);
       const idleGazeYaw = .055*Math.sin(suitMotionTime*.42+.7)
         + .025*Math.sin(suitMotionTime*.19+1.8);
       const idleGazePitch = .012*Math.sin(suitMotionTime*.27+1.1)
@@ -14849,8 +15140,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const carryMotion = carriedSampleWeight > 0
         ? carriedSampleWeight * surfaceFree * (1 - atHatch) * (1 - scanPose) * (1 - tuningWeight) : 0;
       const carryLean = carryMotion * (.022 + .010 * gait + .006 * stepActivity);
+      // Fade the resting shape with the same walk, scan, tool and tuning
+      // weights as the existing pose. This also lets it return as a step settles.
+      const restPose = surfaceBlend * idleBlend * (1-atHatch) * (1-scanPose) * (1-tuningWeight);
+      const idlePackLean = .052 * restPose;
       let helmetPitchTarget = -drillFocus * (.155 + .020 * feed) - gaitSway * gait * .012
-        + walkForward * .040 * gait - groundPitch*.62 + idleGazePitch*idleBlend + .72*packLean + .68*carryLean;
+        + walkForward * .040 * gait - groundPitch*.62 + idleGazePitch*idleBlend + .72*packLean + .68*carryLean
+        + .40*idlePackLean - .018*restPose;
       if (scanPose > 0) {
         // Aim at the middle of the exposed rock face, allowing for slope.
         const eyeHeight = waistHeight - lowerBy + trunkScale * (helmetBase + (1.09 - collarPivot) * helmet.scale.y);
@@ -14871,17 +15167,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const toolTransfer = clamp(targetYaw * .045, -.014, .014) * drillFocus;
       // Narrow the arm swing as the pack passes between the hatch seals.
       const baseTorsoX = (.030+.008*unloadedWalk) * gaitSway * supportEnvelope + .014 * walkRight * gait
-        + (.016+.012*surfaceBlend)*restLoad*idleBlend + turnTransfer * (1 - .5 * pose);
+        + (.016+.012*surfaceBlend)*restLoad*idleBlend + .014*restPose + turnTransfer * (1 - .5 * pose);
       // Lower the pelvis at the lintel. The feet continue to solve
       // against the deck, so the knees take up the change in height.
       const duck=rampWalk?smoothRamp((2.73-(player.x-shipAt.x))/.57):0;
       waistSeal.position.y=waistHeight+trouserRise-.015-.052*duck+supportLift+hipRise;
       const baseTorsoY = waistHeight + (.25 * stepRise - .015) * gait - cushion - .06*duck + .006*breathing*idleBlend + supportLift-flex;
       const baseTorsoZ = -.006 * walkForward * gait - .004*breathing*idleBlend;
-      const baseRotX = -.074*tuningWeight-walkForward * 0.055 * gait - packLean - carryLean - .085*duck + groundPitch - .012*breathing*idleBlend;
+      const baseRotX = -.074*tuningWeight-walkForward * 0.055 * gait - packLean - carryLean - idlePackLean - .085*duck + groundPitch - .012*breathing*idleBlend;
       const carrySway = carryMotion * (.006 * weightRoll * gait + .004 * turnLoad);
       const baseRotZ = -walkRight * 0.06 * gait + (.010*gaitSway-.021*weightRoll*unloadedWalk) * supportEnvelope
-        - carrySway -(.028+.012*surfaceBlend)*restLoad*idleBlend;
+        - carrySway -(.028+.012*surfaceBlend)*restLoad*idleBlend - .038*restPose;
       // Shoulder swing is centred behind the wrist. On the forward
       // stroke the elbow folds while the forearm clears the thigh.
       const free=(1-.66*atHatch)*(1-.86*scanPose)*(1-tuningWeight)*(1-drillFocus);
@@ -14925,19 +15221,19 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Start each solve at the neutral shoulder position. A cancelled
       // pickup must not carry any reach offset into the next step.
       rightArm.root.position.copy(shoulderRest);
-      rightArm.root.position.y+=carryShoulderLift-shoulderRise;
-      leftArm.root.position.y=shoulderRest.y+carryShoulderLift+shoulderRise;
-      rightArm.root.rotation.x = lerp(rightSwing + (-.021 + .076*freeAsym + .018*breathing + (.025+.025*surfaceBlend)*restLoad)*idleBlend, .69 + .12 * feed + .025 * transfer, pose) + carryShoulderSet;
+      rightArm.root.position.y+=carryShoulderLift-shoulderRise-.010*restPose;
+      leftArm.root.position.y=shoulderRest.y+carryShoulderLift+shoulderRise+.003*restPose;
+      rightArm.root.rotation.x = lerp(rightSwing + (-.021 + .076*freeAsym + .018*breathing + (.025+.025*surfaceBlend)*restLoad)*idleBlend + .026*restPose, .69 + .12 * feed + .025 * transfer, pose) + carryShoulderSet;
       const pivotCounter=gaitSway*supportEnvelope*(1-gait);
-      rightArm.root.rotation.z = lerp(.177-.084*atHatch-.024*freeAsym + .010*restLoad*idleBlend - .022*pivotCounter + free*(.051*freeArm*freeArm-.058*rightFlex), -0.07 - .012 * feed, pose);
+      rightArm.root.rotation.z = lerp(.177-.084*atHatch-.024*freeAsym + .010*restLoad*idleBlend - .022*pivotCounter - .030*restPose + free*(.051*freeArm*freeArm-.058*rightFlex), -0.07 - .012 * feed, pose);
       // Clear the previous IK yaw before the native hand is sampled.
       rightArm.root.rotation.y = 0;
-      rightArm.joint.rotation.x = lerp(.272 + .065*gait + rampFlex + .075*freeAsym + (.262*rightFlex-.087*leftFlex)*free + .025*restLoad*idleBlend,
+      rightArm.joint.rotation.x = lerp(.272 + .065*gait + rampFlex + .075*freeAsym + (.262*rightFlex-.087*leftFlex)*free + .025*restLoad*idleBlend + .16*restPose,
         .28 + .12 * feed - .025 * transfer, pose);
       leftArm.root.rotation.y = 0;
-      leftArm.root.rotation.x = lerp(leftSwing + (-.049 + .044*freeAsym + .012*breathing - (.018+.024*surfaceBlend)*restLoad)*idleBlend, .69 + .12 * feed - .025 * transfer, pose) + carryShoulderSet;
-      leftArm.root.rotation.z = lerp(-.177+.084*atHatch-.016*freeAsym - .008*restLoad*idleBlend - .022*pivotCounter - free*(.051*freeArm*freeArm-.058*leftFlex), 0.07 + .012 * feed, pose);
-      leftArm.joint.rotation.x = lerp(.309 + .063*gait + rampFlex + .065*freeAsym + (.262*leftFlex-.089*rightFlex)*free - .018*restLoad*idleBlend,
+      leftArm.root.rotation.x = lerp(leftSwing + (-.049 + .044*freeAsym + .012*breathing - (.018+.024*surfaceBlend)*restLoad)*idleBlend - .012*restPose, .69 + .12 * feed - .025 * transfer, pose) + carryShoulderSet;
+      leftArm.root.rotation.z = lerp(-.177+.084*atHatch-.016*freeAsym - .008*restLoad*idleBlend - .022*pivotCounter + .012*restPose - free*(.051*freeArm*freeArm-.058*leftFlex), 0.07 + .012 * feed, pose);
+      leftArm.joint.rotation.x = lerp(.309 + .063*gait + rampFlex + .065*freeAsym + (.262*leftFlex-.089*rightFlex)*free - .018*restLoad*idleBlend + .085*restPose,
         .31 + .09 * feed + .025 * transfer, pose);
       if (scanPose > 0) {
         // Flare the elbow clear of the pack as the forearm rises.
@@ -14951,11 +15247,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // so the carry hand stays on the tool all the way to the rack.
       const takeHandle=smoothRamp((drillDeployWeight-.085)/.15);
       const braceHandle=smoothRamp((drillDeployWeight-.62)/.23);
-      const wristBias=free*(.19*wristFollow+.075*turnLoad)+.035*surfaceFree*wristFollow;
+      const wristBias=free*(.19*wristFollow+.075*turnLoad)+.035*surfaceFree*wristFollow
+        + .038*restPose*(.75+.25*breathing);
       const wristLag=free*(elbowFollow-wristFollow);
       rightArm.glove.geometry.setGrip(Math.max(takeHandle,sunlineHardware ? sunlineHardware.blend : 0),rightArm.glove,
-        wristBias,-.121*wristLag,.085*freeArm*free);
-      leftArm.glove.geometry.setGrip(braceHandle,leftArm.glove,-wristBias,.121*wristLag,-.085*freeArm*free);
+        wristBias,-.121*wristLag-.030*restPose,.085*freeArm*free);
+      leftArm.glove.geometry.setGrip(braceHandle,leftArm.glove,-wristBias,.121*wristLag+.014*restPose,-.085*freeArm*free);
       const draw = smoothRamp(clamp((drillDeployWeight - handleReach) / (1 - handleReach), 0, 1));
       let len = .50;
       let toolLength = .50;
@@ -16131,6 +16428,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 
     function frame(dt) {
       if (disposed || leaving) return;
+      if(fieldFrame.open){drawField();return;}
       if (courseMapOpen || relayOpen || ui.fieldDialog.open) {
         if(optics?.open)optics.draw();
         return;
@@ -16213,7 +16511,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       drawSurface();
     }
 
-    function drawSurface(){
+    function drawSurface(portraitLens=null){
       // The expedition shares the parent renderer. Clear its color and depth buffers
       // because the parent keeps autoClear disabled during this scene.
       renderer.clear(true, true, true);
@@ -16223,7 +16521,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       try{
         renderer.toneMapping=T.ACESFilmicToneMapping;
         renderer.toneMappingExposure=1.04;
-        renderer.render(scene,camera);
+        if(portraitLens)renderer.render(scene,portraitLens);
+        else {
+          renderer.render(scene,camera);
+        }
       }finally{
         renderer.toneMapping=mapping;
         renderer.toneMappingExposure=exposure;
@@ -16243,6 +16544,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       releaseBasin();
       releaseAll();
       if(courseMapOpen)createMars.closeChart();
+      if(fieldFrame.open)closeField();
       if (relayOpen) createMars.closeRelay?.();
       relayOpen = false;
       if (ui.fieldDialog.open) ui.fieldDialog.close();

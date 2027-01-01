@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "fa77f5ba71769d283c182c6a1889193c55d01bfbd440fcb48df271e7b0b730ee",
+    "title": "Field camera",
+    "note": "See your explorer on the surface. The suit has a wider visor, a fitted collar and a secured pack. The new stance shifts weight onto one boot.",
+    "tip": "Press C or select the camera in the surface menu. Drag to turn. Tap the view or press H to hide the controls. Oxygen use pauses while you look.",
+    "alt": "An explorer in a navy suit on the Moon with sunlight on the helmet and boots.",
+    "date": "2027-01-01",
+    "build": "fa77f5ba7176",
+    "number": 444,
+    "mb": 19.0,
+    "image": "fa77f5ba7176.jpg"
+  },
+  {
     "sha256": "8116cf31ce479d4b073dfb72f96fb3aa329261ac57a8c77e812c6f9dc60a1051",
     "title": "Field kit",
     "note": "Your explorer has a fitted harness, reinforced gloves and field pockets. A closer camera follows you across open ground and pulls back when you drill.",
