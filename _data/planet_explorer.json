@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "e45964538b76d236778101293ffad3c8168773985c4393e7a58c9a873670dc6f",
+    "title": "Surface Crew",
+    "note": "The explorer has a fitted pressure suit, new helmet and gloves, and a more natural stance. Watch the boots flex as you board the ship.",
+    "tip": "Continue your save and land on a rocky world. Walk to a seam and hold the drill control to see the two-handed grip.",
+    "alt": "An explorer in a fitted suit and gold visor checks a portable Moon relay.",
+    "date": "2027-01-01",
+    "build": "e45964538b76",
+    "number": 430,
+    "mb": 18.9,
+    "image": "e45964538b76.jpg"
+  },
+  {
     "sha256": "8769230434003b6f07a9de106cf0aa691a6b6fe3fe46f30d857f1b2750411af2",
     "title": "Field Suit",
     "note": "The astronaut has a new pressure suit for surface trips. A curved visor, fitted pack and reinforced boots change how the suit looks in sunlight and shadow.",
