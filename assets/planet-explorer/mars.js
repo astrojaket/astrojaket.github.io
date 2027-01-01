@@ -6613,8 +6613,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const avatarShadow = mesh(scene,planeGeo,palette.shadow);
     avatarShadow.position.y = 0.04;
 
-    // A tileable ripstop weave, top-stitched panel joins and settled dust.
-    // This one map stays shared by the existing cloth meshes.
+    // A tileable twill with soft yarn variation, worn panel joins and fine dust.
+    // Keep one map for the existing cloth materials and the equipment atlas.
     const fabricCanvas = document.createElement('canvas');
     fabricCanvas.width = 256;
     fabricCanvas.height = 256;
@@ -6625,90 +6625,67 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const fabricData = fabricPixels.data;
     const fabricRandom = seeded(91207);
     const fabricTau = Math.PI * 2;
-    const fabricU = [];
-    const fabricV = [];
-    for (let x = 0; x < fabricWidth; x++) {
-      const u = x / (fabricWidth - 1);
-      const foldA = Math.sin(fabricTau * (2 * u + 0.08));
-      const foldB = Math.cos(fabricTau * (3 * u - 0.13));
-      fabricU.push({
-        warp: Math.cos(fabricTau * 64 * u),
-        cloudA: Math.sin(fabricTau * (2 * u + 0.17)),
-        cloudB: Math.sin(fabricTau * (5 * u - 0.11)),
-        weaveCos: Math.cos(fabricTau * 32 * u),
-        weaveSin: Math.sin(fabricTau * 32 * u),
-        drift: 0.035 * foldA + 0.018 * foldB,
-        strain: 1.45 * foldA + 0.78 * foldB,
-        hashX: x === fabricWidth - 1 ? 0 : x
-      });
+
+    // Periodic value fields add dye variation without a harsh pixel-noise pass.
+    function fabricField(size) {
+      const values = new Float32Array(size * size);
+      for (let i = 0; i < values.length; i++) values[i] = fabricRandom() * 2 - 1;
+      return values;
     }
-    for (let y = 0; y < fabricHeight; y++) {
-      const v = y / (fabricHeight - 1);
-      fabricV.push({
-        weft: Math.cos(fabricTau * 64 * v),
-        cloudA: Math.cos(fabricTau * (3 * v + 0.31)),
-        cloudB: Math.sin(fabricTau * (2 * v + 0.23)),
-        weaveCos: Math.cos(fabricTau * 32 * v),
-        weaveSin: Math.sin(fabricTau * 32 * v),
-        drape: Math.pow(Math.max(0, 1 - Math.pow((v - 0.48) / 0.23, 2)), 2),
-        waistFold: Math.pow(Math.max(0, 1 - Math.pow((v - 0.37) / 0.07, 2)), 2),
-        ribFold: Math.pow(Math.max(0, 1 - Math.pow((v - 0.535) / 0.085, 2)), 2),
-        dust: Math.max(0, (v - 0.57) / 0.43),
-        hashY: y === fabricHeight - 1 ? 0 : y
-      });
+    function sampleFabricField(field, size, u, v) {
+      const x = u * size, y = v * size;
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const sx = ix & (size - 1), sy = iy & (size - 1);
+      const sx1 = (sx + 1) & (size - 1), sy1 = (sy + 1) & (size - 1);
+      const tx = fx * fx * (3 - 2 * fx), ty = fy * fy * (3 - 2 * fy);
+      const a = field[sy * size + sx], b = field[sy * size + sx1];
+      const c = field[sy1 * size + sx], d = field[sy1 * size + sx1];
+      const top = a + (b - a) * tx, bottom = c + (d - c) * tx;
+      return top + (bottom - top) * ty;
     }
-    // A thread has the same profile along its full length.
-    for(const thread of fabricU)thread.crown=Math.pow(Math.max(0,thread.warp),2.2);
-    for(const thread of fabricV)thread.crown=Math.pow(Math.max(0,thread.weft),2.2);
-    // Periodic thread tones meet cleanly at the cylindrical UV seam.
+    const fabricCloud4 = fabricField(4);
+    const fabricCloud8 = fabricField(8);
+    const fabricCloud16 = fabricField(16);
+    const fabricFiber32 = fabricField(32);
+    const fabricWarpCount = 40;
+    const fabricWeftCount = 40;
+
+    // Warp, weft and a muted diagonal twill give the cloth a woven read.
+    // Low amplitudes keep the pattern quiet after texture filtering.
     for (let y = 0; y < fabricHeight; y++) {
-      if(split&&y===fabricHeight/2)yield;
-      const vertical = fabricV[y], v = y / (fabricHeight - 1);
+      if (split && y === fabricHeight / 2) yield;
+      const v = y / fabricHeight;
       for (let x = 0; x < fabricWidth; x++) {
-        const horizontal = fabricU[x];
-        let hash = Math.imul(horizontal.hashX + 1, 374761393) ^ Math.imul(vertical.hashY + 1, 668265263);
-        hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
-        hash ^= hash >>> 16;
-        const grain = (((hash >>> 8) & 65535) / 32767.5 - 1) * 1.2;
-        const cloud = 2.05 * horizontal.cloudA * vertical.cloudA
-          + 1.22 * horizontal.cloudB * vertical.cloudB;
-        const overUnder = horizontal.weaveCos * vertical.weaveCos - horizontal.weaveSin * vertical.weaveSin;
-        // Rounded warp and weft crowns keep the fine relief textile-like.
-        // Their overlap adds small thread crossings without a printed grid.
-        const warpCrown = horizontal.crown;
-        const weftCrown = vertical.crown;
+        const u = x / fabricWidth;
+        const cloud = 0.60 * sampleFabricField(fabricCloud4, 4, u, v)
+          + 0.28 * sampleFabricField(fabricCloud8, 8, u, v)
+          + 0.12 * sampleFabricField(fabricCloud16, 16, u, v);
+        const fiber = sampleFabricField(fabricFiber32, 32, u, v);
+        const warpPhase = fabricTau * fabricWarpCount * u;
+        const weftPhase = fabricTau * fabricWeftCount * v;
+        const warpYarn = Math.max(0,Math.cos(warpPhase+.10*fiber));
+        const warpCrown = warpYarn*warpYarn;
+        const weftYarn = Math.max(0,Math.cos(weftPhase-.08*fiber));
+        const weftCrown = weftYarn*weftYarn;
+        const twill = Math.cos(warpPhase - 0.25 * weftPhase + 0.16 * fiber);
         const crossing = warpCrown * weftCrown;
-        const brokenFiber = 0.34 * horizontal.weaveSin * vertical.weaveCos
-          + 0.22 * horizontal.weaveCos * vertical.weaveSin;
-        const weave = 0.32 * horizontal.warp + 0.24 * vertical.weft + 0.08 * overUnder
-          + 0.12 * warpCrown + 0.10 * weftCrown + 0.06 * crossing + 0.12 * brokenFiber;
-        const dust = vertical.dust * (0.5 + (hash & 65535) / 65535 * 1.4);
-        // Large, low-contrast strain folds arc across the torso panels. Their
-        // centres drift around the body so they read as tension, not stripes.
-        const foldDrift = horizontal.drift;
-        const waistDistance = (v - (0.37 + foldDrift)) / 0.055;
-        const ribDistance = (v - (0.535 - foldDrift * 0.62)) / 0.072;
-        const waistCore = Math.max(0, 1 - waistDistance * waistDistance);
-        const ribCore = Math.max(0, 1 - ribDistance * ribDistance);
-        const waistCrease = waistCore * waistCore;
-        const ribCrease = ribCore * ribCore;
-        const folds = vertical.drape * horizontal.strain
-          + (7.6 * waistDistance - 5.8) * waistCrease + 1.15 * vertical.waistFold
-          - (5.8 * ribDistance + 4.2) * ribCrease + 0.85 * vertical.ribFold;
-        // The same yarn crosses the folds. Dye and dust vary along its length.
-        const slub = ((hash & 1023)/1023-.5)*horizontal.warp;
-        const tone = cloud*2.3 + grain*9.6 + weave*14.8 + folds*1.75 - dust*2.6 + slub*9.4;
+        const slub = fiber * (0.45 + 0.28 * Math.sin(warpPhase + weftPhase * 0.13));
+        const yarn = 1.35 * (warpCrown - 0.24) + 1.10 * (weftCrown - 0.24)
+          + 0.72 * twill + 0.68 * crossing + 0.55 * slub;
+        const lowerWear = Math.max(0, (v - 0.68) / 0.32);
+        const tone = 15 * cloud + 7 * fiber + 5 * yarn - 4 * lowerWear;
+        const value = Math.max(0, Math.min(255, 235 + tone));
         const index = (y * fabricWidth + x) * 4;
-        fabricData[index] = Math.max(0, Math.min(255, 220 + tone));
-        fabricData[index + 1] = Math.max(0, Math.min(255, 220 + tone));
-        fabricData[index + 2] = Math.max(0, Math.min(255, 214 + tone * 0.94));
+        fabricData[index] = value;
+        fabricData[index + 1] = Math.max(0, value - 0.4);
+        fabricData[index + 2] = Math.max(0, value - 1.2);
         fabricData[index + 3] = 255;
       }
     }
     fabricContext.putImageData(fabricPixels, 0, 0);
 
-    // Low-profile joins follow the lathe and cylinder vertical UVs. Dark
-    // seam troughs, raised edges and double needle rows define each panel.
+    // Low seams follow the existing vertical UV wrap and sit above the weave.
     fabricContext.save();
     fabricContext.lineCap = 'round';
     function fabricSeamRail(x1, y1, x2, y2, curveX) {
@@ -6729,33 +6706,29 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         }
         fabricContext.stroke();
       }
-      // A shallow trough, soft turn-under and two low-contrast tension edges
-      // make the panel join read as compressed cloth after texture filtering.
-      strokeRail(0, 'rgba(57,54,48,.25)', 0.98);
-      strokeRail(-0.72, 'rgba(255,255,255,.27)', 0.52);
-      strokeRail(-2.15, 'rgba(255,252,241,.11)', 0.55);
-      strokeRail(2.15, 'rgba(78,72,62,.10)', 0.58);
+      strokeRail(0, 'rgba(48,45,40,.23)', 1.45);
+      strokeRail(-0.95, 'rgba(255,255,255,.24)', 0.84);
+      strokeRail(-2.45, 'rgba(255,252,242,.10)', 0.58);
+      strokeRail(2.20, 'rgba(67,61,52,.10)', 0.66);
       let stitchIndex = 0;
-      for (let y = y1 + 5; y < y2 - 3; y += 7.1 + 0.7 * (0.5 + 0.5 * Math.sin(stitchIndex * 1.91 + curveX))) {
+      for (let y = y1 + 5; y < y2 - 3; y += 7.4 + 0.65 * (0.5 + 0.5 * Math.sin(stitchIndex * 1.91 + curveX))) {
         const t = (y - y1) / (y2 - y1);
         const stitchY = y + Math.sin(y * 0.19 + curveX) * 0.42;
-        const stitchAlpha = 0.26 + 0.06 * (0.5 + 0.5 * Math.cos(stitchIndex * 1.37 + curveX));
-        // Paired needle rows follow the curved join. Small highlights sit
-        // above the darker thread and preserve the ivory cloth value.
-        for (let offset = -1.72; offset <= 1.72; offset += 3.44) {
+        const stitchAlpha = 0.29 + 0.06 * (0.5 + 0.5 * Math.cos(stitchIndex * 1.37 + curveX));
+        for (let offset = -1.65; offset <= 1.65; offset += 3.30) {
           const sx = railX(t, offset);
           const lean = 0.12 * Math.sin(stitchIndex * 1.61 + offset);
-          fabricContext.strokeStyle = 'rgba(86,79,68,' + stitchAlpha.toFixed(3) + ')';
-          fabricContext.lineWidth = 0.56;
+          fabricContext.strokeStyle = 'rgba(73,67,58,' + stitchAlpha.toFixed(3) + ')';
+          fabricContext.lineWidth = 0.82;
           fabricContext.beginPath();
-          fabricContext.moveTo(sx - 0.62 + lean, stitchY - 0.42);
-          fabricContext.lineTo(sx + 0.62 + lean, stitchY + 0.32);
+          fabricContext.moveTo(sx - 0.72 + lean, stitchY - 0.48);
+          fabricContext.lineTo(sx + 0.70 + lean, stitchY + 0.38);
           fabricContext.stroke();
-          fabricContext.strokeStyle = 'rgba(255,250,235,.28)';
-          fabricContext.lineWidth = 0.42;
+          fabricContext.strokeStyle = 'rgba(255,250,235,.30)';
+          fabricContext.lineWidth = 0.54;
           fabricContext.beginPath();
-          fabricContext.moveTo(sx - 0.42 + lean, stitchY - 0.58);
-          fabricContext.lineTo(sx + 0.46 + lean, stitchY - 0.12);
+          fabricContext.moveTo(sx - 0.48 + lean, stitchY - 0.62);
+          fabricContext.lineTo(sx + 0.52 + lean, stitchY - 0.08);
           fabricContext.stroke();
         }
         stitchIndex++;
@@ -6763,16 +6736,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     }
     fabricSeamRail(91, 35, 88, 178, 5);
     fabricSeamRail(165, 35, 168, 178, -5);
-    // Continue the paired panel seams through the lower cloth panels.
     fabricSeamRail(91, 184, 90, 246, 4);
     fabricSeamRail(165, 184, 166, 246, -4);
 
     function fabricCircumferentialJoin(top) {
       const band = fabricContext.createLinearGradient(0, top - 4, 0, top + 8);
       band.addColorStop(0, 'rgba(91,84,75,0)');
-      band.addColorStop(0.28, 'rgba(91,84,75,.11)');
-      band.addColorStop(0.53, 'rgba(240,237,228,.08)');
-      band.addColorStop(0.82, 'rgba(91,84,75,.12)');
+      band.addColorStop(0.28, 'rgba(91,84,75,.12)');
+      band.addColorStop(0.53, 'rgba(240,237,228,.10)');
+      band.addColorStop(0.82, 'rgba(91,84,75,.13)');
       band.addColorStop(1, 'rgba(91,84,75,0)');
       fabricContext.fillStyle = band;
       fabricContext.fillRect(0, top - 4, fabricWidth, 12);
@@ -6781,16 +6753,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         return 0.56 * Math.sin(around * 2 + top * 0.017) + 0.24 * Math.sin(around * 5 - top * 0.013);
       }
       for (const edgeY of [top - 1.2, top + 5.2]) {
-        fabricContext.strokeStyle = 'rgba(65,63,58,.23)';
-        fabricContext.lineWidth = 0.82;
+        fabricContext.strokeStyle = 'rgba(65,63,58,.24)';
+        fabricContext.lineWidth = 1.12;
         fabricContext.beginPath();
         for (let x = 0; x <= fabricWidth; x += 8) {
           if (!x) fabricContext.moveTo(x, edgeY + joinWave(x));
           else fabricContext.lineTo(x, edgeY + joinWave(x));
         }
         fabricContext.stroke();
-        fabricContext.strokeStyle = 'rgba(255,255,255,.26)';
-        fabricContext.lineWidth = 0.55;
+        fabricContext.strokeStyle = 'rgba(255,255,255,.28)';
+        fabricContext.lineWidth = 0.70;
         fabricContext.beginPath();
         for (let x = 0; x <= fabricWidth; x += 8) {
           if (!x) fabricContext.moveTo(x, edgeY - 1.35 + joinWave(x));
@@ -6799,49 +6771,46 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         fabricContext.stroke();
       }
       let stitch = 0;
-      for (let x = 4; x < fabricWidth; x += 7.1 + 1.1 * (0.5 + 0.5 * Math.sin(stitch * 1.73 + top))) {
+      for (let x = 4; x < fabricWidth; x += 7.4 + 0.9 * (0.5 + 0.5 * Math.sin(stitch * 1.73 + top))) {
         const stagger = (stitch % 2) * 0.4 + joinWave(x) * 0.28;
-        fabricContext.strokeStyle = 'rgba(55,54,49,' + (0.22 + 0.07 * (0.5 + 0.5 * Math.sin(stitch * 2.1))).toFixed(3) + ')';
-        fabricContext.lineWidth = 0.58 + 0.14 * (0.5 + 0.5 * Math.cos(stitch * 1.4));
+        fabricContext.strokeStyle = 'rgba(55,54,49,' + (0.24 + 0.07 * (0.5 + 0.5 * Math.sin(stitch * 2.1))).toFixed(3) + ')';
+        fabricContext.lineWidth = 0.78;
         fabricContext.beginPath();
         fabricContext.moveTo(x, top + 0.5 + stagger);
-        fabricContext.lineTo(x + 2.2 + 0.7 * Math.sin(stitch * 1.2), top + 1.05 + stagger);
+        fabricContext.lineTo(x + 2.3 + 0.6 * Math.sin(stitch * 1.2), top + 1.05 + stagger);
         fabricContext.stroke();
         stitch++;
       }
     }
-    // The two joins sit at the torso waist and lower-rib UV heights.
     fabricCircumferentialJoin(74);
     fabricCircumferentialJoin(169);
-    // A quiet binding line finishes the lower sleeve and trouser panels.
     fabricCircumferentialJoin(228);
 
-    // Fine dust gathers on lower fabric, with a few worn fibers near the hem.
-    for (let i = 0; i < 104; i++) {
+    // A few soft worn marks collect near lower hems without a noisy dirt layer.
+    for (let i = 0; i < 72; i++) {
       const x = fabricRandom() * fabricWidth;
-      const y = 174 + fabricRandom() * 80;
-      const radius = 0.55 + fabricRandom() * 1.05;
-      const alpha = 0.13 + fabricRandom() * 0.15;
+      const y = 178 + fabricRandom() * 76;
+      const radius = 0.55 + fabricRandom() * 0.90;
+      const alpha = 0.08 + fabricRandom() * 0.11;
       fabricContext.fillStyle = 'rgba(125,91,67,' + alpha.toFixed(3) + ')';
       fabricContext.beginPath();
-      fabricContext.ellipse(x, y, radius * 2.15, radius * 0.42, (fabricRandom() - 0.5) * 0.42, 0, Math.PI * 2);
+      fabricContext.ellipse(x, y, radius * 2.0, radius * 0.44, (fabricRandom() - 0.5) * 0.42, 0, Math.PI * 2);
       fabricContext.fill();
     }
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 12; i++) {
       const x = fabricRandom() * fabricWidth;
-      const y = 224 + fabricRandom() * 30;
-      fabricContext.strokeStyle = i % 3 ? 'rgba(104,73,51,.31)' : 'rgba(244,239,225,.38)';
-      fabricContext.lineWidth = 0.65 + fabricRandom() * 0.55;
+      const y = 226 + fabricRandom() * 28;
+      fabricContext.strokeStyle = i % 3 ? 'rgba(104,73,51,.23)' : 'rgba(244,239,225,.30)';
+      fabricContext.lineWidth = 0.60 + fabricRandom() * 0.45;
       fabricContext.beginPath();
       fabricContext.moveTo(x, y);
-      fabricContext.lineTo(x + (fabricRandom() - 0.5) * 14, y + (fabricRandom() - 0.5) * 2.6);
+      fabricContext.lineTo(x + (fabricRandom() - 0.5) * 12, y + (fabricRandom() - 0.5) * 2.2);
       fabricContext.stroke();
     }
     fabricContext.restore();
     const suitFabricMap = texture(new T.CanvasTexture(fabricCanvas));
     suitFabricMap.wrapS = T.RepeatWrapping;
     suitFabricMap.wrapT = T.RepeatWrapping;
-    // One map pass keeps the weave broad enough to read at astronaut scale.
     suitFabricMap.repeat.set(1, 1);
     if (T.SRGBColorSpace) suitFabricMap.colorSpace = T.SRGBColorSpace;
     suitFabricMap.needsUpdate = true;
@@ -7047,7 +7016,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 
     if(split)yield;
     const suitFabric = material(new T.MeshStandardMaterial({
-      color: 0xced3de, map: suitFabricMap, bumpMap: suitFabricMap, bumpScale: 0.014, roughness: 0.96, metalness: 0
+      color: 0xced3de, map: suitFabricMap, bumpMap: suitFabricMap, bumpScale: 0.021, roughness: 0.985, metalness: 0
     }));
     const suitShell = material(new T.MeshStandardMaterial({ color: 0xd5d1c7, roughness: 0.76, metalness: 0.02 }));
     const gloveMat = material(new T.MeshStandardMaterial({
@@ -7822,32 +7791,30 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         catchPlate(black,.023,.067,.026,.007);
         catchPlate(brass,.029,.059,.009,.006,-.003);
       }
-      const rear=(c,x,y,z,w,h,d)=>plate(c,x*.92,.38+(y-.34)*.76,.228+(z-.205)*.92,w*.92,h*.76,d*.92,0,Math.PI);
-      // Side rails run into two lower belt anchors. They secure the case.
-      for(const s of [-1,1]){
-        rear(rubber,s*.184,.354,.337,.026,.440,.042);
-        rear(steel,s*.184,.354,.359,.009,.390,.007);
-        rear(black,s*.164,.165,.343,.076,.058,.034);
-        rear(brass,s*.164,.165,.366,.019,.040,.013);
-        // Narrow amber catches lock the lower webbing to the frame.
-        rear(black,s*.164,.416,.375,.034,.118,.027);
-        rear(brass,s*.164,.416,.395,.018,.084,.013);
+      // Two captive levers release the scrubber cartridge. The dark
+      // seats and worn rims sit directly on the compound shell.
+      for(const side of [-1,1]){
+        const x=.142*side;
+        plate(0x51483a,x,.395,.349,.042,.123,.022,0,Math.PI);
+        plate(0x272929,x,.395,.362,.034,.113,.012,0,Math.PI);
+        plate(0xd67a35,x,.394,.371,.024,.096,.012,0,Math.PI);
+        plate(0xf6b663,x,.425,.378,.019,.005,.002,0,Math.PI);
+        plate(0x76391d,x,.365,.378,.019,.004,.002,0,Math.PI);
       }
-      // Recessed radiator face. The short ribs read as open cooling slots.
-      rear(0x747b77,0,.407,.353,.258,.320,.028);
-      rear(black,0,.407,.370,.228,.286,.014);
-      for(let i=0;i<6;i++)rear(i%2?0x56605f:0x6b7471,0,.294+i*.043,.387,.166,.006,.006);
-      // A low tray holds the earned samples inside the case line.
-      rear(black,0,.558,.357,.288,.060,.027);
-      rear(steel,0,.526,.376,.286,.010,.010);
-      rear(steel,0,.590,.376,.286,.010,.010);
-      for(const x of [-.043,.043])rear(0x687270,x,.558,.382,.004,.052,.007);
+      // Keep each specimen tube in contact with the back of its clamp.
+      // Three low saddles allow the radiator to show through an empty rack.
+      for(const x of [-.080,0,.080]){
+        plate(0x81796c,x,.553,.356,.079,.040,.020,0,Math.PI);
+        plate(0x343837,x,.553,.365,.071,.028,.009,0,Math.PI);
+        plate(0x9d9a8d,x,.536,.370,.069,.008,.011,0,Math.PI);
+      }
       const finish=material(new T.MeshStandardMaterial({roughness:.63,metalness:.22}));
-      // Keep the rear gauge below the sample tray and clear of the drill.
-      plate(steel,0,.186,.362,.200,.062,.021,0,Math.PI);
-      plate(black,0,.186,.376,.191,.055,.012,0,Math.PI);
+      // The oxygen gauge is readable from the walking camera even with
+      // all three samples aboard and the drill stowed.
+      plate(0x9d978a,0,.220,.347,.207,.067,.036,0,Math.PI);
+      plate(black,0,.220,.367,.191,.055,.012,0,Math.PI);
       const packGauge=parts.length;
-      for(let i=0;i<4;i++)plate(black,-.063+.042*i,.186,.385,.032,.031,.008,0,Math.PI);
+      for(let i=0;i<4;i++)plate(black,-.063+.042*i,.220,.376,.032,.031,.008,0,Math.PI);
       const fittings=addSuitInstances(jacket,finish,parts,die);
       const unlit=new T.Color(0x162124);
       const full=new T.Color(.105,1.38,1.45);
@@ -7917,148 +7884,90 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     harnessWebbing.scale.z=.82;
     harnessWebbing.name='mars-field-harness-webbing';
 
-    // A rounded rectangular case replaces the former oval shell. The flat
-    // faces seat the vent plate and keep the compact pack clear of the arms.
-    const supportCaseGeometry = geometry(new T.BoxGeometry(2, 2, 2, 12, 12, 4));
-    const supportCasePosition = supportCaseGeometry.attributes.position;
-    const supportCaseUV = supportCaseGeometry.attributes.uv;
-    const supportCaseTint = new Uint8Array(supportCasePosition.count * 3);
-    const caseCorner = 0.31;
-    const caseCore = 1 - caseCorner;
-    for (let vertex = 0; vertex < supportCasePosition.count; vertex++) {
-      const x = supportCasePosition.getX(vertex);
-      const y = supportCasePosition.getY(vertex);
-      const z = supportCasePosition.getZ(vertex);
-      const qx = Math.max(0, Math.abs(x) - caseCore);
-      const qy = Math.max(0, Math.abs(y) - caseCore);
-      const qz = Math.max(0, Math.abs(z) - caseCore);
-      const cornerLength = Math.hypot(qx, qy, qz) || 1;
-      const roundedX = qx ? Math.sign(x) * (caseCore + caseCorner * qx / cornerLength) : x;
-      const roundedY = qy ? Math.sign(y) * (caseCore + caseCorner * qy / cornerLength) : y;
-      const roundedZ = qz ? Math.sign(z) * (caseCore + caseCorner * qz / cornerLength) : z;
-      const shoulder = Math.exp(-Math.pow((y - 0.53) / 0.46, 2));
-      const lowerTaper = 1 - 0.19 * clamp((-y + 0.08) / 1.08, 0, 1);
-      const upperTaper = 1 - 0.125 * smoothRamp((y - 0.30) / 0.70);
-      const centreDome = Math.exp(-Math.pow(x / 0.56, 2) - Math.pow((y - 0.02) / 0.72, 2));
-      const rear = clamp((z + 0.05) / 1.05, 0, 1);
-      const moldedRail = Math.exp(-Math.pow((Math.abs(x) - 0.79) / 0.052, 2)) * rear;
-
-      const backFace = rear;
-      // Keep the inset below the fins. Its shallow face follows the atlas panel ratio.
-      const serviceShape = Math.max(Math.abs(x) / 0.926, Math.abs(y + 0.417) / 0.347);
-      const serviceFace = (1 - smoothRamp((serviceShape - 0.72) / 0.055)) * backFace;
-      const softenedX = roundedX * lowerTaper * upperTaper * (1 - 0.083 * serviceFace);
-      const softenedY = roundedY;
-      const softenedZ = roundedZ
-        * (1 + 0.055 * shoulder + 0.035 * centreDome + 0.018 * moldedRail);
-      const sideRail = Math.exp(-Math.pow((Math.abs(x) - 0.77) / 0.065, 2)) * backFace;
-      const panelEdge = Math.exp(-Math.pow((Math.abs(x) - 0.78) / 0.045, 2)) * backFace;
-      const panelTop = Math.exp(-Math.pow((y - 0.51) / 0.045, 2)) * backFace
-        * Math.exp(-Math.pow(x / 0.83, 8));
-      const panelBottom = Math.exp(-Math.pow((y + 0.51) / 0.045, 2)) * backFace
-        * Math.exp(-Math.pow(x / 0.83, 8));
-      const topJoin = Math.exp(-Math.pow((y - 0.74 + 0.10 * Math.abs(x)) / 0.09, 2)) * backFace;
-      const lowerScuff = clamp((-y - 0.10) / 0.9, 0, 1) * backFace;
-      const serviceField = Math.exp(-Math.pow(x / 0.58, 4) - Math.pow((y + 0.417) / 0.46, 6)) * backFace;
-      const loadRib = Math.exp(-Math.pow((Math.abs(x) - 0.34) / 0.055, 2))
-        * Math.exp(-Math.pow((y + 0.04) / 0.78, 4)) * backFace;
-      // Shallow channels carry the shoulder webbing down into the pack frame.
-      // The raised outer lips keep the channels legible in a three-quarter view.
-      const harnessBed = Math.exp(-Math.pow((Math.abs(x) - 0.54) / 0.060, 2))
-        * Math.exp(-Math.pow((y - 0.025) / 0.77, 4)) * backFace;
-      const harnessLip = Math.exp(-Math.pow((Math.abs(x) - 0.625) / 0.043, 2))
-        * Math.exp(-Math.pow((y - 0.02) / 0.78, 4)) * backFace;
-      const loadCrown = Math.exp(-Math.pow((y - 0.55) / 0.065, 2))
-        * Math.exp(-Math.pow(x / 0.78, 8)) * backFace;
-      // Form a shallow inset hatch in the existing shell vertices. The raised
-      // lip and darker gasket remain readable at the current mesh density.
-      const serviceLip = Math.exp(-Math.pow((serviceShape - 0.78) / 0.035, 2)) * backFace;
-      const serviceGasket = Math.exp(-Math.pow((serviceShape - 0.84) / 0.02, 2)) * backFace;
-      const panelFastener = Math.exp(-Math.pow((Math.abs(x) - 0.61) / 0.035, 2)
-        - Math.pow((Math.abs(y + 0.417) - 0.205) / 0.035, 2)) * backFace;
-      // Keep the rest of the case on a single light area of the atlas.
-      // The two 4 x 12 side faces share the helmet vent and fastener strip.
-      // Keep the white enamel sample for the rest of the case.
-      if (vertex < 2 * 5 * 13) {
-        supportCaseUV.setXY(vertex, (31 + z * 11) / 256, 1 - (62 - y * 30) / 384);
-      } else supportCaseUV.setXY(vertex, 22.5 / 256, 1 - 50.5 / 384);
-      const contactShadow = Math.min(1, 0.95 * panelEdge + 0.64 * panelTop + 0.70 * panelBottom);
-      const edgeAO = Math.min(0.43, 0.17 * sideRail + 0.14 * topJoin + 0.10 * panelEdge
-        + 0.03 * panelTop + 0.04 * panelBottom);
-      const caseShade = 0.055 * serviceField + 0.065 * loadRib + 0.090 * harnessBed
-        + 0.105 * contactShadow + 0.12 * serviceGasket + 0.035 * serviceFace;
-      const caseDepth = 0.014 * serviceLip - 0.014 * serviceFace
-        + 0.009 * sideRail + 0.006 * panelTop + 0.006 * panelBottom
-        - 0.006 * harnessBed + 0.005 * harnessLip + 0.004 * loadCrown;
-      supportCasePosition.setXYZ(vertex, softenedX, softenedY, softenedZ + caseDepth);
-      supportCaseTint[vertex * 3] = Math.max(0, Math.min(255, Math.round(255 * (0.97 - edgeAO - caseShade + 0.034 * lowerScuff
-        + 0.015 * serviceLip + 0.035 * panelFastener))));
-      supportCaseTint[vertex * 3 + 1] = Math.max(0, Math.min(255, Math.round(255 * (0.97 - edgeAO - caseShade * 0.77 + 0.006 * lowerScuff
-        + 0.02 * serviceLip + 0.035 * panelFastener))));
-      supportCaseTint[vertex * 3 + 2] = Math.max(0, Math.min(255, Math.round(255 * (0.965 - edgeAO - caseShade * 0.52 - 0.030 * lowerScuff
-        + 0.02 * serviceLip + 0.045 * panelFastener + 0.012 * serviceFace + 0.012 * loadCrown))));
-    }
-    supportCasePosition.needsUpdate = true;
-    supportCaseGeometry.setAttribute('color', new T.BufferAttribute(supportCaseTint, 3, true));
-    supportCaseGeometry.computeVertexNormals();
-    compactSuitNormals(supportCaseGeometry);
-    // Give the service cover its own UV seam. Share the original normals
-    // across the seam so light stays continuous. Keep one indexed draw.
+    // Loft the life support case from the padded harness to the
+    // recessed filter. All dimensions share the jacket coordinate frame.
+    const supportCaseGeometry = geometry(new T.BufferGeometry());
     {
-      const index = supportCaseGeometry.index.array;
-      const panel = new Map();
-      const rearStart = supportCasePosition.count - 2 * 13 * 13;
-      const rearEnd = rearStart + 13 * 13;
-      function panelPoint(i) {
-        if (i < rearStart || i >= rearEnd) return false;
-        const col = (i - rearStart) % 13, row = Math.floor((i - rearStart) / 13);
-        return col >= 2 && col <= 10 && row >= 7 && row <= 10;
-      }
-      for (let i = 0; i < index.length; i += 3) {
-        if (!panelPoint(index[i]) || !panelPoint(index[i+1]) || !panelPoint(index[i+2])) continue;
-        for (let j = i; j < i + 3; j++) {
-          const src = index[j];
-          if (!panel.has(src)) panel.set(src, supportCasePosition.count + panel.size);
-          index[j] = panel.get(src);
+      // Depth, half width, half height, corner radius and enamel shade.
+      // A gasket at the parting line separates the two castings. The last
+      // six sections fold back into the opening for the graphite insert.
+      const profile=[
+        [-1,.74,.78,.27,.20],[-.94,.83,.86,.26,.37],[-.67,.94,.94,.33,.65],
+        [-.39,.982,.98,.33,.87],[-.30,.992,.986,.33,.85],
+        [-.273,.980,.978,.32,.25],[-.232,.980,.978,.32,.20],
+        [-.208,.994,.988,.33,.87],[-.13,1,1,.33,1.03],
+        [.385,1,1,.33,1],[.592,.985,.998,.33,1.02],
+        [.742,.946,.982,.32,1.04],[.844,.892,.950,.29,1.02],
+        [.893,.837,.917,.27,.91],[.897,.822,.908,.26,.54],
+        [.912,.807,.900,.26,.98],[.955,.720,.846,.24,.99],
+        [1,.469,.772,.187,1.04],[1,.429,.744,.166,1.12],
+        [.966,.394,.719,.148,.86],[.917,.376,.709,.137,.57],
+        [.907,.348,.694,.120,.85],[.921,.337,.683,.109,1]
+      ];
+      const pos=[],colors=[],uv=[],faces=[],stride=28;
+      const corners=[];
+      for(let q=0;q<4;q++){
+        const sx=q===0||q===3?1:-1,sy=q<2?1:-1;
+        for(let j=0;j<5;j++){
+          const a=(q+j/4)*Math.PI*.5;
+          corners.push([sx,sy,Math.cos(a),Math.sin(a)]);
+        }
+        for(const f of [.36,-.36]){
+          if(q%2)corners.push([sx,f*sy,sx,0]);
+          else corners.push([f*sx,sy,0,sy]);
         }
       }
-      for (const [name, attr] of Object.entries(supportCaseGeometry.attributes)) {
-        const n = attr.itemSize;
-        const array = new attr.array.constructor(attr.array.length + n * panel.size);
-        array.set(attr.array);
-        for (const [src, dst] of panel) {
-          if (name === 'uv') {
-            const u = ((src - rearStart) % 13 - 2) / 8;
-            const v = (Math.floor((src - rearStart) / 13) - 7) / 3;
-            array[dst * 2] = (1 + 126 * u) / 256;
-            array[dst * 2 + 1] = 1 - (199 + 56 * v) / 384;
-          } else {
-            for (let c = 0; c < n; c++) array[dst*n+c] = attr.array[src*n+c];
+      for(let i=0;i<profile.length;i++){
+        const [z,w,h,r,paint]=profile[i];
+        for(let j=0;j<stride;j++){
+          const [cx,cy,dx,dy]=corners[j];
+          const v=cy*(h-r)+r*dy, u=cx*(w-r)+r*dx;
+          const outer=smoothRamp((w-.41)/.47);
+          const taper=1-outer*(.098*smoothRamp((v-.27)/.68)+.151*smoothRamp((-v-.10)/.87));
+          const x=u*taper;
+          // Lower corners turn into the belt. Keep the air socket seat
+          // flat at the crown and leave both edges clear of the armpits.
+          const y=v-.050*outer*x*x*(v>.0?1:-.72)*Math.abs(v);
+          const depth=z-.045*x*x*outer*smoothRamp((z+.15)/.9);
+          pos.push(x,y,depth);
+          const soil=.097*smoothRamp(-y+.07);
+          const shade=paint*(1-.23*smoothRamp((-depth+.31)/1.2));
+          colors.push(shade*(1-soil*.38),shade*(1-soil*.81),shade*(1-soil));
+          // Orthographic projection keeps the perimeter paint in
+          // register when the sections step down into the recess.
+          uv.push((64-59*y)/256,1-(227-25*x)/384);
+          if(i){
+            const a=(i-1)*stride+j,b=(i-1)*stride+(j+1)%stride;
+            faces.push(a,b,a+stride,b,b+stride,a+stride);
           }
         }
-        supportCaseGeometry.setAttribute(name, new T.BufferAttribute(array, n, attr.normalized));
       }
+      for(const enter of [true,false]){
+        const start=enter?0:(profile.length-1)*stride;
+        const anchor=pos.length/3;
+        pos.push(0,0,enter?-1:.921);
+        colors.push(1,1,1);uv.push(.25,1-227/384);
+        for(let j=0;j<stride;j++){
+          const a=start+j,b=start+(j+1)%stride;
+          if(enter)faces.push(anchor,b,a);
+          else faces.push(anchor,a,b);
+        }
+      }
+      supportCaseGeometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      supportCaseGeometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+      supportCaseGeometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      supportCaseGeometry.setIndex(faces);
+      supportCaseGeometry.computeVertexNormals();
+      compactSuitArrays(supportCaseGeometry);
     }
     const supportCaseMaterial = material(suitShell.clone());
     supportCaseMaterial.vertexColors = true;
-    supportCaseMaterial.roughness = 0.74;
-    supportCaseMaterial.metalness = 0.025;
-    const supportCase = mesh(jacket, supportCaseGeometry, supportCaseMaterial, 0, 0.38, 0.228);
-    supportCase.scale.set(0.210, 0.254, 0.126);
+    supportCaseMaterial.color.setHex(0xfaf5ed);
+    supportCaseMaterial.roughness = .58;
+    supportCaseMaterial.metalness = .08;
+    const supportCase = mesh(jacket, supportCaseGeometry, supportCaseMaterial, 0, 0.390, 0.225);
+    supportCase.scale.set(0.250, 0.248, 0.130);
 
-    // Keep the internal tanks under the fitted ivory shell.
-    const bottleGeometry = geometry(new T.CylinderGeometry(0.052, 0.058, 0.24, 10));
-    const bottles = new T.InstancedMesh(bottleGeometry, packDark, 2);
-    const bottleTransform = new T.Object3D();
-    for (let i = 0; i < 2; i++) {
-      bottleTransform.position.set(i ? 0.155 : -0.155, 0.35, 0.260);
-      bottleTransform.rotation.z = i ? -0.06 : 0.06;
-      bottleTransform.scale.set(.48,.68,.50);
-      bottleTransform.updateMatrix();
-      bottles.setMatrixAt(i, bottleTransform.matrix);
-    }
-    bottles.instanceMatrix.needsUpdate = true;
-    jacket.add(bottles);
     // Keep the torso, helmet artwork, limbs and drill in separate
     // approach frames. An already landed save still builds in one pass.
     if(split)yield;
@@ -8431,14 +8340,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         cap.lineJoin='round';cap.lineCap='round';
         const p=new Path2D(path);
         function draw(tone,width){cap.strokeStyle=tone;cap.lineWidth=width*weight;cap.stroke(p);}
-        draw('rgba(40,33,27,.18)',3.0);
-        draw('rgba(30,25,22,.68)',.92);
+        draw('rgba(40,33,27,.23)',3.8);
+        draw('rgba(30,25,22,.61)',1.30);
         draw('rgba(87,73,55,.42)',.38);
         cap.translate(.66,-.34);
-        draw('rgba(219,206,177,.64)',.48);
+        draw('rgba(247,231,211,.90)',.85);
         cap.translate(.58,-.28);
         cap.setLineDash([1.15,.82]);
-        draw('rgba(235,221,189,.86)',.62);
+        draw('rgba(249,238,218,.88)',.88);
         cap.restore();
       }
       function dart(x,y,v,w,rotation,alpha){
@@ -8448,6 +8357,20 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         r.addColorStop(.34,'rgba(38,31,26,'+alpha*.64+')');
         r.addColorStop(1,'rgba(59,51,42,0)');
         cap.fillStyle=r;cap.fillRect(-1,-1,2,2);
+        cap.restore();
+      }
+      // A double fold rounds the cloth above each compressed joint.
+      // Let the return light catch the lip, then shade its undercut.
+      function tuck(x,y,w,h,tilt,bend){
+        cap.save();cap.translate(x,y);cap.rotate(tilt);cap.scale(w,h);
+        for(const [offset,width,rgb,opacity] of [[0,.98,'33,27,20',.23],
+          [-.39,.43,'255,246,225',.39],[.21,.48,'39,30,22',.28]]){
+          const grad=cap.createLinearGradient(-1,0,1,0);
+          for(const k of [0,.26,.5,.74,1])grad.addColorStop(k,'rgba('+rgb+','+(4*k*(1-k)*opacity)+')');
+          cap.strokeStyle=grad;cap.lineWidth=width;
+          cap.beginPath();cap.moveTo(-1,offset);
+          cap.quadraticCurveTo(.1,offset+bend,1,offset);cap.stroke();
+        }
         cap.restore();
       }
       function abrasion(x,y,w,h){
@@ -8464,6 +8387,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       dart(74,42,27,2.2,.22,.36);dart(182,43,26,1.4,-.20,.39);
       dart(88,53,21,1.8,-.30,.43);dart(173,54,17,1.5,.22,.43);
       dart(128,44,34,1.1,.26,.28);
+      tuck(42,49,21,1.8,.17,1.2);tuck(62,54,24,2,-.13,1.1);
+      tuck(219,52,21,1.8,-.17,1.2);tuck(196,57,19,2,.18,-1.3);
+      tuck(128,16,35,1.4,-.12,.93);tuck(142,19,21,1.2,.01,.6);
       abrasion(125,40,50,26);
       cap.restore();
       for(let i=0;i<1450;i++){
@@ -8472,42 +8398,79 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const length=1+2*rng();
         bar(wear,x,y,length,.8);
       }
-      // Compact the pack print into one inset radiator and service strip.
+      // Turn the existing narrow atlas tile through 90 degrees. The
+      // full rear shell shares this print, including the countersunk grille.
       cap.save();
-      const caseWash = cap.createLinearGradient(0, 198, 0, 256);
-      caseWash.addColorStop(0, '#e5e0d4');caseWash.addColorStop(.48, '#d4d0c4');
-      caseWash.addColorStop(1, '#aaa69c');
-      cap.fillStyle = caseWash;cap.fillRect(0, 198, 128, 58);
-      roundedPanel(26, 207, 76, 43, 6);cap.fillStyle = '#7b7d75';cap.fill();
-      roundedPanel(29, 210, 70, 37, 4);cap.fillStyle = caseWash;cap.fill();
-      roundedPanel(32, 213, 64, 31, 4);cap.fillStyle = '#3a4445';cap.fill();
-      roundedPanel(34, 215, 60, 27, 3);cap.fillStyle = '#192326';cap.fill();
-      for (let y = 218; y < 239; y += 4) {
-        bar('#131b1e', 38, y, 52, 2.4);bar('#8a9691', 38, y + 2.4, 52, .8);
-        for (let x = 41; x < 88; x += 6) bar('#303a3b', x, y + .4, 1.6, 1.5);
-      }
-      for (const x of [21, 102]) for (const y of [213, 238]) {
-        roundedPanel(x, y, 5, 8, 1.5);cap.fillStyle = '#313a3a';cap.fill();
-        bar('#b85e32', x + 1.5, y + 1.5, 2, 5);
-      }
-      // The drill print uses graphite panels, short vents, and one amber index.
-      const driveWash = cap.createLinearGradient(0, 198, 0, 256);
-      driveWash.addColorStop(0, '#414b4d');driveWash.addColorStop(.52, '#293235');
-      driveWash.addColorStop(1, '#171f22');
-      cap.fillStyle = driveWash;cap.fillRect(128, 198, 128, 58);
-      for (const x of [130, 194]) {
-        roundedPanel(x + 2, 202, 55, 50, 6);cap.fillStyle = '#65706e';cap.fill();
-        roundedPanel(x + 4, 204, 51, 46, 5);cap.fillStyle = driveWash;cap.fill();
-        roundedPanel(x + 9, 210, 42, 31, 4);cap.fillStyle = '#202a2d';cap.fill();
-        for (let y = 213; y < 237; y += 4) {
-          bar('#11191c', x + 13, y, 34, 2);bar('#89938f', x + 13, y + 2, 34, .7);
+      cap.save();
+      cap.translate(0,256);
+      cap.rotate(-Math.PI/2);
+      const wash=cap.createLinearGradient(0,0,0,128);
+      for(const [k,c] of [[0,'#bab4a7'],[.14,'#eeeade'],[.45,'#e3ddd0'],[.81,'#d5cfc1'],[1,'#b2a797']])
+        wash.addColorStop(k,c);
+      cap.fillStyle=wash;cap.fillRect(0,0,58,128);
+      const hatch=(x,y,w,h,r,c)=>{
+        roundedPanel(x,y,w,h,r);cap.fillStyle=c;cap.fill();
+      };
+      // Restrained panel lines, integral side shields and exposed latches.
+      for(const side of [-1,1]){
+        cap.save();cap.translate(29,0);cap.scale(side,1);
+        cap.strokeStyle='#837b70';cap.lineWidth=.46;
+        cap.beginPath();cap.moveTo(5,6);cap.lineTo(5,10);
+        cap.lineTo(13.9,18);cap.lineTo(13.9,94);cap.lineTo(7,114);cap.stroke();
+        bar('#fff7e4',14.3,20,.35,74);
+        hatch(11.23,47,6.4,32,2.3,'#93877a');
+        hatch(11.9,48,5,29.8,1.8,'#5d5347');
+        for(const y of [24,41,85,97]){
+          hatch(11.3,y,1.95,2.65,.92,'#776d61');
+          bar('#e3dace',11.9,y+.45,.8,.8);
         }
-        bar('#b45c32', x + 10, 245, 12, 2);
-        bar('#78817d', x + 25, 245, 25, 1.5);
-        for (const y of [207, 246]) for (const dx of [5, 50]) rivet(x + dx, y);
+        cap.restore();
+      }
+      hatch(18.4,20,21.2,88,4.7,'#9d9386');
+      hatch(19.3,21,19.4,86,4.35,'#242627');
+      const spine=cap.createLinearGradient(20,0,38,0);
+      spine.addColorStop(0,'#444445');spine.addColorStop(.4,'#65625f');spine.addColorStop(1,'#494749');
+      hatch(20,22.8,18,82.4,3.5,spine);
+      for(const y of [31,37.5,44,78,84.5,91]){
+        hatch(21.65,y,14.7,5.1,1.85,'#88847b');
+        hatch(21.65,y-.48,14.7,4.8,1.85,'#16191b');
+        hatch(22.3,y+.15,13.4,1.45,.6,'#0d1011');
+      }
+      for(const x of [21.6,35.35])for(const y of [54,70]){
+        bar('#272a29',x,y,1.1,1.65);bar('#8d8d83',x,y,1,.6);
+      }
+      bar('#868077',25,61,8,.8);bar('#494845',26,63,6,.8);
+      const grit=seeded(467315);
+      for(let n=0;n<420;n++){
+        const x=4+grit()*50,y=4+grit()*120;
+        bar(n%3?'rgba(68,54,38,.135)':'rgba(255,245,225,.24)',x,y,.19+grit()*.59,.38+grit()*.94);
       }
       cap.restore();
+      // One continuous shroud around the motor. Two flush access
+      // ports, a copper index and a narrow milled ring remain legible
+      // when the motor is stowed against the white filter housing.
+      const driveWash=cap.createLinearGradient(0,198,0,256);
+      for(const [v,c] of [[0,'#383936'],[.19,'#776e61'],[.28,'#c9bea7'],[.4,'#eee8d8'],
+          [.70,'#d9ceba'],[.82,'#ab9f8f'],[1,'#483e35']])driveWash.addColorStop(v,c);
+      cap.fillStyle=driveWash;cap.fillRect(128,198,128,58);
+      for(const x of [131,195]){
+        roundedPanel(x+16,215,29,23,5);cap.fillStyle='#94897a';cap.fill();
+        roundedPanel(x+17,216,27,21,4);cap.fillStyle='#313434';cap.fill();
+        for(let y=219;y<235;y+=4){
+          bar('#131615',x+20,y,20,2.6);bar('#66645e',x+20,y+2.4,20,.58);
+        }
+        for(const dx of [11,49])for(const y of [216,236])rivet(x+dx,y);
+        bar('#70675d',x+4,211,.73,30);
+        bar('#f9eeda',x+5,211,.58,30);
+        bar('#b25f28',x+53,228,5,11);
+      }
+      bar('#504537',128,212,128,.76);bar('#fff4e4',128,213,128,.59);
+      bar('#8a532e',128,240,128,1.5);bar('#e1934c',128,241.5,128,.65);
+      cap.restore();
       textile(256,69);
+      // Give the rear of the knees a different fold from the front.
+      tuck(22,43,29,1.7,.13,1.7);tuck(236,46,18,1.6,-.18,-1.5);
+      tuck(109,38,27,1.55,-.12,1.1);tuck(144,41,25,1.85,.20,-1.42);
       // Shallow, paired knee-panel seams sit below the cargo pocket.
       wovenSeam('M43 52 Q63 59 87 56 M169 56 Q193 59 213 52',.58);
       wovenSeam('M46 55 Q65 62 87 59 M169 59 Q191 62 210 55',.42);
@@ -8515,7 +8478,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       wovenSeam('M47 -2 L47 21 Q46 32 30 38 L19 44 L14 73',.87);
       wovenSeam('M165 -2 L168 26 Q168 40 156 46 L158 70');
       wovenSeam('M213 -2 Q219 24 209 36 L199 73');
-      wovenSeam('M92 46 Q118 38 156 46 M47 27 L9 35 L-3 35 M259 35 L209 36',.88);
+      wovenSeam('M92 46 Q118 38 156 46 M47 27 Q29 34 9 32 L-3 32 M259 32 Q234 30 209 36',.88);
       dart(127,12,36,2.2,-.22,.34);dart(117,21,25,1.8,.24,.27);
       dart(102,52,33,2.6,-.17,.43);dart(152,56,33,1.6,.23,.34);
       dart(193,44,17,2,-.17,.43);dart(219,55,33,1.5,.19,.28);
@@ -8531,6 +8494,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       for(let i=0;i<27;i++)bar('rgba(44,33,26,.18)',181+i*.83,22,.28,18);
       cap.restore();
       textile(325,59);
+      tuck(36,16,29,1.7,-.12,.9);tuck(216,20,26,2,.13,1.2);
+      tuck(23,43,26,2,.08,1.32);tuck(229,40,31,1.9,-.2,-1.4);
+      tuck(126,37,37,2,-.17,.96);tuck(130,42,24,1.6,.14,-1.2);
       wovenSeam('M55 -2 Q61 20 49 33 L43 62 M193 -3 Q197 25 207 32 L214 62');
       wovenSeam('M88 -4 Q75 16 90 26 Q103 36 99 65 M165 -4 Q175 16 161 26 Q151 36 160 65',.84);
       wovenSeam('M49 33 Q17 24 -5 25 M260 25 L207 32 M90 26 Q112 31 161 26',.82);
@@ -9031,12 +8997,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     // The weave and bump map remain shared with the body.
     const upperCloth = material(suitFabric.clone());
     // Keep the pressure limbs matte and let the shared weave catch a little light.
-    upperCloth.roughness=.93;
+    upperCloth.roughness=.985;
     upperCloth.vertexColors=true;
     // The shared atlas carries both the weave and the stitched panels.
-    // Keep that UV region and make its finish fully matte.
+    // Keep its fine relief soft at normal camera distance.
     upperCloth.map=upperCloth.bumpMap=shellMap;
-    upperCloth.bumpScale=.038;
+    upperCloth.bumpScale=.031;
     // Place the binding on the articulated shin. Reuse its lowest eight
     // rings so the lock band cannot separate as the foot rolls. Each row
     // gives distance below the knee, outer radius and linear fabric colour.
@@ -10102,19 +10068,25 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Four separate curved tubes form the curled digits around the grip.
       // Their joint ridges are shallow changes in baked vertex colour.
       const digitsStart=positions.length;
-      const fingerX = [0.044, 0.015, -0.014, -0.042];
-      const fingerRadius = [0.0115, 0.0128, 0.0123, 0.0106];
+      const fingerX = [.044, .015, -.014, -.042];
+      const fingerRadius = [.0108, .0116, .0112, .0100];
       const fingerTipY = [.004, .010, .007, -.002];
-      // The open pose has a small anatomical fan. The clenched paths below
-      // stay fixed so the existing grip fit remains stable.
-      const relaxedSplay = [.0052, .0018, -.0018, -.0052];
+      // Leave a narrow, readable channel between the digits. The open hand
+      // fans gently, while the closed paths stay on the handle axis.
+      const relaxedSplay = [.007, .003, -.003, -.007];
       for (let finger = 0; finger < 4; finger++) {
         const x = side * fingerX[finger];
-        const r = .0249 + fingerRadius[finger];
+        // The handle radius is 24 mm. Allow for the padded knuckle profile
+        // and keep a small running clearance through the wrist rotation.
+        const r = .024 + 1.065 * fingerRadius[finger] + .00075;
+        const digitDrift = side * [.0014, .0006, -.0006, -.0014][finger];
         const points = [
-          [x, -.024, .048], [x, -.036, .025],
-          [x, -r, 0], [x, -r * .77, -r * .68],
-          [x, -.012, -r], [x, fingerTipY[finger], -r]
+          [x, -.021, .050],
+          [x + digitDrift * .16, -.037, .035],
+          [x + digitDrift * .35, -r * .94, -r * .34],
+          [x + digitDrift * .57, -r * .70, -r * .72],
+          [x + digitDrift * .82, -.009, -r * .98],
+          [x + digitDrift, fingerTipY[finger], -r * .96]
         ];
         // The middle finger extends furthest. Keep some curl in the pressure
         // glove and a progressively shorter reach towards the little finger.
@@ -10122,11 +10094,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const fan=side*relaxedSplay[finger];
         // Relaxed fingers descend in a soft fan with shorter outer digits.
         relaxedPath=[
-          [x,-.024,.048],[x+fan*.18,-.051,.045],
-          [x+fan*.38,-.078+curl*.12,.041],
-          [x+fan*.58,-.102+curl*.20,.034-curl*.12],
-          [x+fan*.81,-.120+curl*.42,.024-curl*.20],
-          [x+fan,-.130+curl*.62,.014-curl*.32]
+          [x,-.021,.050],[x+fan*.18,-.048,.047],
+          [x+fan*.38,-.071+curl*.12,.041],
+          [x+fan*.60,-.095+curl*.20,.032-curl*.12],
+          [x+fan*.82,-.112+curl*.42,.021-curl*.20],
+          [x+fan,-.124+curl*.62,.010-curl*.32]
         ];
         appendTube(points, fingerRadius[finger], function (t, angle, point) {
           const front = Math.max(0, Math.min(1, (-point[2] - 0.002) / 0.058));
@@ -10170,14 +10142,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const secondKnuckle = Math.exp(-Math.pow((t - .68) / .080, 2));
           const firstFold = Math.exp(-Math.pow((t - .43) / .030, 2));
           const secondFold = Math.exp(-Math.pow((t - .76) / .030, 2));
-          return 1 + .065 * (firstKnuckle + secondKnuckle) - .045 * (firstFold + secondFold);
+          return 1 + .055 * (firstKnuckle + secondKnuckle) - .055 * (firstFold + secondFold);
         }, function (point, center, t) {
           const firstKnuckle = Math.exp(-Math.pow((t - .35) / .085, 2));
           const secondKnuckle = Math.exp(-Math.pow((t - .68) / .080, 2));
           const padCenter = Math.exp(-Math.pow((t - .52) / .19, 2));
           const digitWidth = [.008, .014, .011, .003][finger];
           const reinforcement = .026 * (firstKnuckle + secondKnuckle) + .014 * padCenter;
-          const distalTaper = 1 - .08 * smoothRamp((t-.68)/.32);
+          const distalTaper = 1 - .12 * smoothRamp((t-.62)/.38);
           const acrossFinger = (.94 + digitWidth + reinforcement) * distalTaper;
           // Add padding across the hand only. Keep the grip-facing depth fixed.
           point[0] = center.x + (point[0] - center.x) * acrossFinger;
@@ -10190,11 +10162,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       relaxedPath=null;
       const thumbStart=positions.length;
       const thumbPath=[
-        [thumbSide * .040, .018, .057], [thumbSide * .062, .043, .026],
-        [thumbSide * .059, .0404, -.003], [thumbSide * .039, .0334, -.0297],
-        [thumbSide * .012, .017, -.042]
+        [thumbSide * .050, .016, .055], [thumbSide * .063, .040, .030],
+        [thumbSide * .058, .039, .003], [thumbSide * .037, .029, -.0260],
+        [thumbSide * .016, .0144, -.0362]
       ];
-      const thumbCurve=appendTube(thumbPath, 0.0165, function (t, angle, point) {
+      const thumbCurve=appendTube(thumbPath, 0.0132, function (t, angle, point) {
         const pad = Math.exp(-Math.pow((t - 0.58) / 0.20, 2));
         const joint = Math.exp(-Math.pow((t - 0.39) / 0.10, 2));
         const crease = Math.exp(-Math.pow((t - 0.53) / 0.040, 2));
@@ -11070,7 +11042,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       part.scale.set(radius*2,depth,radius*2);
       return part;
     }
-    mesh(drillAssembly,equipmentUV(cylGeo.clone(),200,254,129,255),helmetCoat,0,.128,0).scale.set(.152,.26,.152);
+    mesh(drillAssembly,equipmentUV(cylGeo.clone(),200,254,129,255),helmetCoat,0,.128,0).scale.set(.133,.206,.133);
     // One indexed profile per moving part. The motor rings used to need
     // four separate cylinder draws. Keep the collars inside the glove
     // clearance envelope, including while the tool slides into the rack.
@@ -11100,8 +11072,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const darkDrive=0x3a4648,steelDrive=0x858f8d,trimDrive=0xa85b32,boreDrive=0x172125;
     // The housing print remains visible between the two lock rings.
     driveProfile([
-      [.012,.068,boreDrive],[.014,.075,darkDrive],[.048,.075,darkDrive],[.054,.062,boreDrive],
-      [.213,.062,boreDrive],[.216,.075,darkDrive],[.244,.075,darkDrive],[.251,.069,boreDrive],
+      [.012,.068,boreDrive],[.014,.075,darkDrive],[.022,.075,steelDrive],[.025,.075,darkDrive],
+      [.046,.075,darkDrive],[.048,.075,steelDrive],[.051,.071,steelDrive],[.054,.062,boreDrive],
+      [.206,.062,boreDrive],[.210,.071,steelDrive],[.214,.075,steelDrive],[.217,.075,darkDrive],
+      [.238,.075,darkDrive],[.241,.075,steelDrive],[.244,.074,steelDrive],[.251,.069,boreDrive],
       [.254,.069,steelDrive],[.286,.069,steelDrive],[.290,.068,trimDrive],[.304,.068,trimDrive],
       [.313,.065,boreDrive],[.313,.053,boreDrive],[.322,.053,darkDrive],[.363,.053,darkDrive],
       [.377,.045,steelDrive],[.380,.039,boreDrive],[.380,.025,boreDrive]
@@ -11120,7 +11094,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const drillFeedSleeve=driveProfile([
       [-.5,.034,boreDrive],[-.49,.054,darkDrive],[-.42,.057,darkDrive],[-.30,.057,steelDrive],
       [-.27,.057,boreDrive],[.19,.057,darkDrive],[.22,.057,trimDrive],[.25,.057,trimDrive],
-      [.38,.057,darkDrive],[.45,.052,darkDrive],[.5,.034,boreDrive]
+      [.43,.057,darkDrive],[.464,.057,steelDrive],[.49,.056,darkDrive],[.5,.049,boreDrive]
     ]);
     const drillTip=group(drillAssembly);
     sleeve(drillTip,-.20,.046,.035,palette.copper);
@@ -11218,9 +11192,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           2,6,3,3,6,7,0,4,2,2,4,6,1,3,5,5,3,7])indices.push(start+k);
       }
       // Foot, channel and wear strip, built in pack coordinates.
-      block(.136,.345,.257,.022,.44,.035,darkDrive);
-      block(.108,.345,.286,.014,.42,.020,steelDrive);
-      block(.164,.345,.286,.014,.42,.020,steelDrive);
+      block(.139,.432,.250,.054,.315,.043,darkDrive);
+      block(.116,.432,.275,.010,.309,.015,steelDrive);
+      block(.160,.432,.275,.010,.309,.015,steelDrive);
       for(const y of [.323,.547]){
         block(.162,y,rackZ,.082,.055,.078,darkDrive);
         block(.168,y,rackZ+.040,.055,.028,.009,trimDrive);
@@ -11432,8 +11406,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           // return at compressed edges. Use a broad fibre sheen on folds.
           outgoingLight+=returnRGB*diffuseColor.rgb*(.52+ink*(.40+.17*fabric));
           float clothDye=fabric*ink*smoothstep(.002,.031,diffuseColor.b-diffuseColor.r);
+          float weaveEdge=ink*fabric*(.0015+.016*edgeCos*edgeCos);
+          outgoingLight+=weaveEdge*mix(vec3(.76,.87,1.),fieldBounce,below);
           vec3 muted=vec3(dot(outgoingLight,vec3(.21,.72,.07)));
-          outgoingLight=mix(outgoingLight,muted,clothDye*.31);
+          outgoingLight=mix(outgoingLight,muted,clothDye*.40);
           outgoingLight+=clothDye*fibre*vec3(.012,.013,.014);
           outgoingLight+=(.0005+.0019*horizon+.022*fibre)*mix(vec3(.88,.95,1.),fieldBounce,below)*ink*(.76+.35*fabric);
           vec3 returnRay=reflect(-inverseTransformDirection(towardEye,viewMatrix),suitN);
@@ -13804,6 +13780,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const gait = walkWeight;
       const breathing = Math.sin(suitMotionTime * 1.12 + .35);
       const idleBase = (1-gait) * (1-Math.max(pose,drillDeployWeight));
+      const surfaceBlend=phase==='surface'&&!rampWalk?1:0;
+      const surfaceFree=surfaceBlend*(1-Math.max(pose,drillDeployWeight));
+      const surfaceIdle=surfaceBlend*idleBase;
       const restLoad = .21*Math.sin(suitMotionTime*.34+.4)
         + .07*Math.sin(suitMotionTime*.17+2);
       const idleGazeYaw = .055*Math.sin(suitMotionTime*.42+.7)
@@ -13825,7 +13804,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const swingPhase=stepping?clamp(stepping.footprint.t/stepping.footprint.duration,0,1):0;
       // Begin the load transfer at toe-off, then ease it through the first part of the swing.
       const stepPreload=stepping?-stepping.side*.24*(1-smoothRamp(swingPhase/.28)):0;
-      const load=clamp((leftFoot.lift-rightFoot.lift)/.10+stepPreload,-1,1);
+      const idleSupportLoad=!stepping ? .78*restLoad*surfaceIdle : 0;
+      const load=clamp((leftFoot.lift-rightFoot.lift)/.10+stepPreload+idleSupportLoad,-1,1);
       const supportRate=((Math.abs(load)>.001 && Math.abs(load)>Math.abs(supportShift))
         || load*supportShift<0) ? 12 : 7;
       supportShift+=(load-supportShift)*(1-Math.exp(-dt*supportRate));
@@ -13834,14 +13814,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // shoulder rotation carries the downward arm toward the astronaut's forward -Z.
       const armTarget=advance/Math.sqrt(.30+advance*advance);
       armSwing+=(armTarget-armSwing)*(1-Math.exp(-dt*28));
-      const armPhase=stepping?-stepping.side*walkForward*Math.sin(Math.PI*swingPhase):0;
+      const easedSwing=lerp(swingPhase,smoothRamp(swingPhase),surfaceFree);
+      const armPhase=stepping?-stepping.side*walkForward*Math.sin(Math.PI*easedSwing):0;
       // The foot that is about to land leads the opposing shoulder.
       // Use the swing arc for anticipation, without holding at a hard limit.
-      const armGoal=(armSwing+.21*armPhase)*gait;
-      freeArm+=(armGoal-freeArm)*(1-Math.exp(-dt*25));
-      elbowFollow+=(freeArm-elbowFollow)*(1-Math.exp(-dt*14));
-      wristFollow+=(elbowFollow-wristFollow)*(1-Math.exp(-dt*12));
-      const armMotion=armSwing+.14*armPhase;
+      const armGoal=(armSwing+(.21+.04*surfaceFree)*armPhase)*gait;
+      freeArm+=(armGoal-freeArm)*(1-Math.exp(-dt*(25-3*surfaceFree)));
+      elbowFollow+=(freeArm-elbowFollow)*(1-Math.exp(-dt*(14-2*surfaceFree)));
+      wristFollow+=(elbowFollow-wristFollow)*(1-Math.exp(-dt*(12-4*surfaceFree)));
+      const armMotion=armSwing+(.14+.04*surfaceFree)*armPhase;
       stepRise+=((leftFoot.lift+rightFoot.lift)-stepRise)*settle;
       // Keep the breathing pose out of a turn, even during the brief
       // double support between steps. Ease it back as the boot settles.
@@ -13884,9 +13865,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const levelRise=(.278*stepRise-.014)*travelLoad-flex-cushion;
       pelvisYaw+=(clamp(-stepTwist*.12+turnRate*.022,-.14,.14)-pelvisYaw)*(1-Math.exp(-dt*18));
       pelvisPitch+=(groundPitch*.72-pelvisPitch)*(1-Math.exp(-dt*8));
-      waistSeal.position.x=(.022+.006*unloadedWalk)*gaitSway*supportEnvelope+.032*restLoad*idleBlend;
+      waistSeal.position.x=(.022+.006*unloadedWalk)*gaitSway*supportEnvelope
+        +(.032+.018*surfaceBlend)*restLoad*idleBlend;
       const hipRoll=(.047*weightRoll*unloadedWalk-.009*supportShift*(1-unloadedWalk))*supportEnvelope;
-      waistSeal.rotation.set(pelvisPitch,pelvisYaw,hipRoll-.025*restLoad*idleBlend);
+      waistSeal.rotation.set(pelvisPitch,pelvisYaw,
+        hipRoll-(.025+.018*surfaceBlend)*restLoad*idleBlend);
       sampleBootContacts(using);
       const lowerBy=followSlope(dt,levelRise,pose,feed,transfer);
       const hipRise=levelRise-lowerBy;
@@ -13930,7 +13913,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const toolTransfer = clamp(targetYaw * .045, -.014, .014) * drillFocus;
       // Narrow the arm swing as the pack passes between the hatch seals.
       const baseTorsoX = (.030+.008*unloadedWalk) * gaitSway * supportEnvelope + .014 * walkRight * gait
-        + .016*restLoad*idleBlend + turnTransfer * (1 - .5 * pose);
+        + (.016+.012*surfaceBlend)*restLoad*idleBlend + turnTransfer * (1 - .5 * pose);
       // Lower the pelvis at the lintel. The feet continue to solve
       // against the deck, so the knees take up the change in height.
       const duck=rampWalk?smoothRamp((2.73-(player.x-shipAt.x))/.57):0;
@@ -13938,11 +13921,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const baseTorsoY = waistHeight + (.25 * stepRise - .015) * gait - cushion - .06*duck + .006*breathing*idleBlend + supportLift-flex;
       const baseTorsoZ = -.006 * walkForward * gait - .004*breathing*idleBlend;
       const baseRotX = -.074*tuningWeight-walkForward * 0.055 * gait - packLean - .085*duck + groundPitch - .012*breathing*idleBlend;
-      const baseRotZ = -walkRight * 0.06 * gait + (.010*gaitSway-.021*weightRoll*unloadedWalk) * supportEnvelope - .028*restLoad*idleBlend;
+      const baseRotZ = -walkRight * 0.06 * gait + (.010*gaitSway-.021*weightRoll*unloadedWalk) * supportEnvelope
+        -(.028+.012*surfaceBlend)*restLoad*idleBlend;
       // Shoulder swing is centred behind the wrist. On the forward
       // stroke the elbow folds while the forearm clears the thigh.
       const free=(1-.66*atHatch)*(1-.86*scanPose)*(1-tuningWeight)*(1-drillFocus);
-      const shoulderDrive=freeArm*.392*(1-.5*atHatch);
+      const shoulderDrive=freeArm*(.392+.052*surfaceFree)*(1-.5*atHatch);
       const centreSwing=.52*packLean-.118*unloadedWalk;
       const rightSwing=shoulderDrive+centreSwing;
       const leftSwing=-shoulderDrive+centreSwing;
@@ -13961,7 +13945,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const shoulderSettle = -.016 * drillFocus * (.45 + .55 * feed);
       torso.rotation.z = lerp(baseRotZ, -.065 * transfer + .012 * stroke, pose)
         + turnLean * (1 - .6 * pose) + shoulderSettle * pose;
-      torso.rotation.y = torsoPoseYaw + (.11 * armMotion * gait - .28 * pelvisYaw)
+      torso.rotation.y = torsoPoseYaw + ((.11+.055*surfaceFree) * armMotion * gait - .28 * pelvisYaw)
         * (1-pose) * (1-.6*atHatch);
       helmet.rotation.set(helmetPosePitch, helmetPoseYaw,
         clamp(-torso.rotation.z * .36 - turnLoad * .008, -.04, .04));
@@ -13977,7 +13961,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       rightArm.root.position.copy(shoulderRest);
       rightArm.root.position.y-=shoulderRise;
       leftArm.root.position.y=shoulderRest.y+shoulderRise;
-      rightArm.root.rotation.x = lerp(rightSwing + (-.021 + .018*breathing + .025*restLoad)*idleBlend, .69 + .12 * feed + .025 * transfer, pose);
+      rightArm.root.rotation.x = lerp(rightSwing + (-.021 + .018*breathing + (.025+.025*surfaceBlend)*restLoad)*idleBlend, .69 + .12 * feed + .025 * transfer, pose);
       const pivotCounter=gaitSway*supportEnvelope*(1-gait);
       rightArm.root.rotation.z = lerp(.177-.084*atHatch + .010*restLoad*idleBlend - .022*pivotCounter + free*(.051*freeArm*freeArm-.058*rightFlex), -0.07 - .012 * feed, pose);
       // Clear the previous IK yaw before the native hand is sampled.
@@ -13985,7 +13969,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       rightArm.joint.rotation.x = lerp(.272 + .065*gait + rampFlex + (.262*rightFlex-.087*leftFlex)*free + .025*restLoad*idleBlend,
         .28 + .12 * feed - .025 * transfer, pose);
       leftArm.root.rotation.y = 0;
-      leftArm.root.rotation.x = lerp(leftSwing + (-.049 + .012*breathing - .018*restLoad)*idleBlend, .69 + .12 * feed - .025 * transfer, pose);
+      leftArm.root.rotation.x = lerp(leftSwing + (-.049 + .012*breathing - (.018+.024*surfaceBlend)*restLoad)*idleBlend, .69 + .12 * feed - .025 * transfer, pose);
       leftArm.root.rotation.z = lerp(-.177+.084*atHatch - .008*restLoad*idleBlend - .022*pivotCounter - free*(.051*freeArm*freeArm-.058*leftFlex), 0.07 + .012 * feed, pose);
       leftArm.joint.rotation.x = lerp(.309 + .063*gait + rampFlex + (.262*leftFlex-.089*rightFlex)*free - .018*restLoad*idleBlend,
         .31 + .09 * feed + .025 * transfer, pose);
@@ -14001,7 +13985,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // so the carry hand stays on the tool all the way to the rack.
       const takeHandle=smoothRamp((drillDeployWeight-.085)/.15);
       const braceHandle=smoothRamp((drillDeployWeight-.62)/.23);
-      const wristBias=free*(.19*wristFollow+.075*turnLoad);
+      const wristBias=free*(.19*wristFollow+.075*turnLoad)+.035*surfaceFree*wristFollow;
       const wristLag=free*(elbowFollow-wristFollow);
       rightArm.glove.geometry.setGrip(Math.max(takeHandle,sunlineHardware ? sunlineHardware.blend : 0),rightArm.glove,
         wristBias,-.121*wristLag,.085*freeArm*free);
@@ -14143,8 +14127,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       drillBody.scale.y = Math.max(.001, toolLength - .36);
       drillBody.position.y = .36 + drillBody.scale.y * .5;
       const extension = clamp((toolLength - .36) / .54, .08, 1);
-      drillFeedSleeve.scale.y = .21 * extension;
-      drillFeedSleeve.position.y = toolLength - (.38 - stroke * .042) * extension;
+      // Slide the dust guard over the bit when it returns to the
+      // rack. Leave the tip datum on the drill axis for targeting.
+      const guard=1-smoothRamp((drillDeployWeight-.26)/.46);
+      const sleeveLength=lerp(.21*extension,Math.max(.01,toolLength-.354)+.010,guard);
+      drillFeedSleeve.scale.y=sleeveLength;
+      drillFeedSleeve.position.y=toolLength-lerp((.38-stroke*.042)*extension,sleeveLength*.5-.010,guard);
+      // When fully enclosed the flutes and copper collet need no draw.
+      drillTip.children[0].visible=drillTip.children[1].visible=guard<1;
       drillTip.scale.y = extension;
       drillTip.position.y = toolLength;
       if (pose > .01) drillTip.rotation.y += dt * 38 * pose;

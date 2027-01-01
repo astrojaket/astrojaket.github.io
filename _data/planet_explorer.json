@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "dace1f8685e2e575af4c907f8d6d762769b88551b4b09479f55cd33f32b5c387",
+    "title": "Traverse",
+    "note": "The explorer shifts weight between steps. A new life support pack carries your samples and shows the air supply. The bit slides inside a protective sleeve when you stow the drill.",
+    "tip": "Land on Mars. Watch the case as you drill, then walk back with your first sample.",
+    "alt": "The explorer checks the solar relay on the Moon.",
+    "date": "2027-01-01",
+    "build": "dace1f8685e2",
+    "number": 438,
+    "mb": 18.9,
+    "image": "dace1f8685e2.jpg"
+  },
+  {
     "sha256": "2751f3309a998f6275995c64d4415e5af90ce745e09469ee86542139e18cf632",
     "title": "Fieldwork",
     "note": "The suit bends with your hips when you walk or lean into the drill. The helmet has a weathered finish and the gloves have slimmer fingertips.",
