@@ -1331,6 +1331,8 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
     let walkWorldX = 0;
     let walkWorldZ = -1;
     let drillPoseWeight = 0;
+    // Recovered samples ease into the suit pose. Zero cargo keeps the base pose unchanged.
+    let carriedSampleWeight = 0;
     let scanPoseWeight = 0;
     let drillDeployWeight = 0;
     let poseYawSample = 0;
@@ -7128,8 +7130,6 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           #include <colorspace_fragment>
         }`
     }));
-    const packDark = material(new T.MeshStandardMaterial({ color: 0x30383a, roughness: 0.54, metalness: 0.22 }));
-    const portMat = material(new T.MeshStandardMaterial({ color: 0xd69660, roughness: 0.28, metalness: 0.58 }));
 
     function addSuitInstances(parent, mat, entries, shape=boxGeo) {
       const instanced = new T.InstancedMesh(shape, mat, entries.length);
@@ -8393,6 +8393,29 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       tuck(219,52,21,1.8,-.17,1.2);tuck(196,57,19,2,.18,-1.3);
       tuck(128,16,35,1.4,-.12,.93);tuck(142,19,21,1.2,.01,.6);
       abrasion(125,40,50,26);
+      // The expedition crest shares the sleeve weave and its mip chain.
+      // The two curved paths show the ship leaving the Earth limb.
+      cap.save();
+      cap.translate(128,46);cap.scale(1,.356);
+      function disc(x,y,r,c){
+        cap.fillStyle=c;cap.beginPath();cap.arc(x,y,r,0,Math.PI*2);cap.fill();
+      }
+      disc(0,0,28.5,'#2c3438');
+      cap.strokeStyle='#cab497';cap.lineWidth=.88;cap.setLineDash([1.8,1.6]);
+      cap.beginPath();cap.arc(0,0,26.2,0,Math.PI*2);cap.stroke();cap.setLineDash([]);
+      disc(0,0,25,'#232528');
+      disc(0,0,23.8,'#da8e52');
+      disc(0,0,21.3,'#253042');
+      cap.beginPath();cap.arc(0,0,20,0,Math.PI*2);cap.clip();
+      disc(-6,38,39,'#fff0cc');
+      disc(-6,40,38,'#708895');
+      disc(-6,46,40,'#364450');
+      cap.strokeStyle='#f8eee0';cap.lineWidth=2.3;
+      cap.beginPath();cap.moveTo(-12,13);cap.quadraticCurveTo(-3,10,7,-10);cap.stroke();
+      cap.fillStyle='#fff9e8';
+      cap.fill(new Path2D('M10 -17 L10 -5 L6 -8 L1 -9 Z'));
+      disc(-9,-9,3.35,'#ed995a');
+      cap.restore();
       cap.restore();
       for(let i=0;i<1450;i++){
         const x=Math.floor(rng()*256),y=Math.floor(rng()*256);
@@ -8981,16 +9004,69 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       mesh(helmet,mount,driveMetal);
     }
     // The samples seat in a rack fixed to the life-support case.
-    const sampleCanGeo = geometry(new T.CylinderGeometry(0.032, 0.035, 0.125, 10));
-    const sampleBandGeo = geometry(new T.TorusGeometry(0.032, 0.004, 5, 10));
-    const sampleCapGeo = geometry(new T.CylinderGeometry(0.018, 0.018, 0.012, 8));
+    // One indexed shell carries the silvery can, dark seal, and swaged lid.
+    // A second shared shell carries the opaque site-specific identification band.
+    function sampleProfile(rows, closeEnds) {
+      const positions = [], colors = [], indices = [], sides = mobile ? 8 : 10;
+      for (let row = 0; row < rows.length; row++) {
+        const [y, radius, tint] = rows[row];
+        for (let j = 0; j < sides; j++) {
+          const angle = j * Math.PI * 2 / sides;
+          positions.push(radius * Math.cos(angle), y, radius * Math.sin(angle));
+          // Shade the recessed barrel nearer the slot, with narrow ribs
+          // on the lower sleeve. Keep the centre of the label at full tint.
+          const front=Math.sin(angle);
+          const shade=closeEnds
+            ? (.49+.51*Math.max(0,front))*(row>=5&&row<=6&&j%2===0 ? .33 : 1)
+            : (front>.25 ? 1 : .48);
+          colors.push(tint.r*shade,tint.g*shade,tint.b*shade);
+          if (!row) continue;
+          const a = row * sides + j, b = row * sides + (j + 1) % sides;
+          indices.push(a - sides, a, b, b, b - sides, a - sides);
+        }
+      }
+      if (closeEnds) {
+        const bottom = positions.length / 3;
+        positions.push(0, rows[0][0], 0);
+        colors.push(rows[0][2].r, rows[0][2].g, rows[0][2].b);
+        for (let j = 0; j < sides; j++) indices.push(bottom, j, (j + 1) % sides);
+        const top = positions.length / 3, last = (rows.length - 1) * sides;
+        positions.push(0, rows[rows.length - 1][0], 0);
+        colors.push(rows[rows.length - 1][2].r, rows[rows.length - 1][2].g, rows[rows.length - 1][2].b);
+        for (let j = 0; j < sides; j++) indices.push(top, last + (j + 1) % sides, last + j);
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      compactSuitArrays(geo);
+      return geometry(geo);
+    }
+    const clayTint = palette.clay.color.clone();
+    const canDark = new T.Color(0x626d6c);
+    const canSilver = new T.Color(0x929c99);
+    const canBright = new T.Color(0xd7d8ce);
+    const canSeal = new T.Color(0x22292b);
+    const canLid = new T.Color(0xaab5b1);
+    // The contact lands and the gasket remain dark when the pack is backlit.
+    const sampleCanGeo = sampleProfile([
+      [-.0625,.026,canSeal], [-.060,.033,canDark], [-.055,.035,canBright],
+      [-.051,.034,canSeal], [-.047,.030,canSeal], [-.044,.030,canSilver],
+      [-.017,.030,canSilver], [-.015,.035,canBright], [-.008,.035,canLid],
+      [-.006,.032,canSeal],
+      [.036,.032,canSeal], [.039,.034,canBright], [.046,.034,canLid],
+      [.050,.031,canSeal], [.054,.023,canSeal], [.057,.022,canBright],
+      [.066,.022,canLid], [.072,.016,canDark]
+    ], true);
+    const sampleBandGeo = sampleProfile([
+      [-.019,.0327,clayTint], [.019,.0327,clayTint]
+    ], false);
     const cargoSlots = [];
     for (let i = 0; i < 3; i++) {
       const x = (i - 1) * 0.08;
-      const can = mesh(jacket, sampleCanGeo, palette.clay, x, 0.54, 0.397);
-      const canBand = mesh(jacket, sampleBandGeo, portMat, x, 0.572, 0.397);
-      canBand.rotation.x = Math.PI / 2;
-      mesh(can, sampleCapGeo, packDark, 0, 0.066, 0);
+      const can = mesh(jacket, sampleCanGeo, driveMetal, x, 0.54, 0.397);
+      const canBand = mesh(jacket, sampleBandGeo, driveMetal, x, 0.554, 0.397);
       can.visible = i < clay;
       canBand.visible = i < clay;
       cargoSlots.push([can, canBand]);
@@ -9338,6 +9414,21 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const legFoldTone=(thighForm||shinForm)
           ? clamp(1-.19*legFoldShadow+.061*legFoldRidge,.72,1.09) : 1;
         for(let j=i*3;j<i*3+3;j++)shade[j]=Math.min(255,Math.round(shade[j]*relief*legFoldTone*(1-pocketShade)));
+        // A bias-cut seat panel wraps towards each side pocket. The facing
+        // runs with the leg, leaving the stretch cloth clear of the knee.
+        if(thighForm){
+          const seam=s-.30+.43*across-.10*t;
+          const turn=t+.49+.24*across-.13*s;
+          const edge=Math.min(seam,turn);
+          const yoke=smoothRamp((.93-t)/.28);
+          const insert=smoothRamp((edge+.07)/.18)*yoke;
+          const stitch=(1-smoothRamp(Math.abs(edge)/.14))*yoke;
+          const wear=insert*smoothRamp((.25-t)/.52)*smoothRamp((across+.33)/.96);
+          const trim=1-.52*stitch;
+          shade[i*3]*=trim*(1-.49*insert+.29*wear);
+          shade[i*3+1]*=trim*(1-.57*insert+.24*wear);
+          shade[i*3+2]*=trim*(1-.55*insert+.19*wear);
+        }
         const crossX=1+.021*Math.cos(angle*2+phase)+.007*Math.sin(angle*3-phase);
         const crossZ=1-.016*Math.cos(angle*2+phase)+.008*Math.sin(angle*3-phase);
         position.setXYZ(i, x * fitted * crossX, sleeveY, shapedZ * fitted * crossZ);
@@ -9391,6 +9482,23 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const shade=src.charCodeAt(j+6)/170;
         pos[i*3]=signed(j)*side;pos[i*3+1]=signed(j+2);pos[i*3+2]=signed(j+4);
         tint[i*3]=Math.round(31*shade);tint[i*3+1]=Math.round(46*shade);tint[i*3+2]=Math.round(60*shade);
+        // Dark articulated elbow pads and an off-white recognition panel
+        // on the upper arms. The ochre border echoes the shoulder harness.
+        const outside=smoothRamp((signed(j)+.006)/.059);
+        const back=smoothRamp((pos[i*3+2]+.024)/.069);
+        if(!up){
+          const pad=smoothRamp((row-2)/4)*(1-smoothRamp((row-14+outside*3)/4));
+          const bound=Math.max(.28*outside,.83*back);
+          const hem=1-smoothRamp(Math.abs(row-17+outside*3)/1.55);
+          const scale=1-(.68*pad+.34*hem)*bound;
+          for(let k=0;k<3;k++)tint[i*3+k]*=scale;
+        }else if(row>=10 && row<=17){
+          // Leave the thread colours visible over every suit dye.
+          const radial=Math.hypot((col-12)*10.667,(row-13.35)*9.27);
+          const panel=1-smoothRamp((radial-21)/10);
+          const tone=Math.min(245,Math.round(201*shade));
+          for(let k=0;k<3;k++)tint[i*3+k]=Math.round(lerp(tint[i*3+k],tone,panel));
+        }
         uv[i*2]=cap?.5:col/steps;uv[i*2+1]=1-row/(rows-1);
         if(!cap&&row&&col){
           tri(i-stride-1,i-stride,i-1);tri(i-stride,i,i-1);
@@ -11417,7 +11525,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           // reflects the floor most clearly on the lower bevels of hardware.
           // Dark cloth takes colour from the site, with less direct
           // return at compressed edges. Use a broad fibre sheen on folds.
-          outgoingLight+=returnRGB*diffuseColor.rgb*(.43+ink*(.21+.08*fabric));
+          // Unlit textile picks up broad reflected light from the site.
+          // Taper the effect under direct sun, and keep seams dark.
+          float shade=1.-smoothstep(.012,.085,dot(outgoingLight,vec3(.21,.72,.07)));
+          float fill=ink*shade*(.51+.94*fabric);
+          outgoingLight+=returnRGB*diffuseColor.rgb*(.43+ink*(.21+.08*fabric)+fill);
           float clothDye=fabric*ink*smoothstep(.002,.031,diffuseColor.b-diffuseColor.r);
           float weaveEdge=ink*fabric*(.0006+.034*edgeCos*edgeCos);
           outgoingLight+=weaveEdge*mix(vec3(.76,.87,1.),fieldBounce,below);
@@ -13749,6 +13861,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         lastFootX=undefined;
         supportShift=armSwing=stepRise=waistSeal.position.x=0;
         freeArm=elbowFollow=wristFollow=settlingKnees=weightRoll=0;
+        carriedSampleWeight=0;
         suitMotionTime = 0;
         pelvisYaw=pelvisPitch=0;
         for(const leg of legs){leg.slopeX=leg.slopeZ=0;leg.groundX=undefined;if(!remote)leg.motionBend=0;}
@@ -13774,6 +13887,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         return;
       }
       suitMotionTime += dt;
+      // Ease each recovered sample into the rack pose after a successful cut.
+      // The load changes the pose only. Leave movement speed and controls alone.
+      const sampleLoadTarget = phase === 'surface' ? clay / 3 : 0;
+      if (sampleLoadTarget !== carriedSampleWeight) {
+        const sampleLoadRate = sampleLoadTarget > carriedSampleWeight ? 3.2 : 4.2;
+        carriedSampleWeight += (sampleLoadTarget - carriedSampleWeight) * (1 - Math.exp(-dt * sampleLoadRate));
+        if (Math.abs(sampleLoadTarget - carriedSampleWeight) < .001) carriedSampleWeight = sampleLoadTarget;
+      }
       const target = facingDeposit();
       const canContact = scanned && target.distance <= 4.35 && target.angle <= 0.3 && mined < deposit.total && clay < 3;
       if (drillActive && !canContact) stopDrill();
@@ -13919,8 +14040,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // and release the extra pitch at the hatch and when using a tool.
       const packLean=(.047+.042*Math.max(0,walkForward)+.010*stepRise/.085)
         *travelLoad*(1-atHatch)*(1-scanPose);
+      const tuningWeight=sunlineHardware?.blend||0;
+      const carryMotion = carriedSampleWeight > 0
+        ? carriedSampleWeight * surfaceFree * (1 - atHatch) * (1 - scanPose) * (1 - tuningWeight) : 0;
+      const carryLean = carryMotion * (.022 + .010 * gait + .006 * stepActivity);
       let helmetPitchTarget = -drillFocus * (.155 + .020 * feed) - gaitSway * gait * .012
-        + walkForward * .040 * gait - groundPitch*.62 + idleGazePitch*idleBlend + .72*packLean;
+        + walkForward * .040 * gait - groundPitch*.62 + idleGazePitch*idleBlend + .72*packLean + .68*carryLean;
       if (scanPose > 0) {
         // Aim at the middle of the exposed rock face, allowing for slope.
         const eyeHeight = waistHeight - lowerBy + trunkScale * (helmetBase + (1.09 - collarPivot) * helmet.scale.y);
@@ -13929,7 +14054,6 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const bodyPitch = -walkForward * .055 * gait - packLean + groundPitch - .012 * breathing * idleBlend;
         helmetPitchTarget = lerp(helmetPitchTarget, pitch - bodyPitch, scanPose);
       }
-      const tuningWeight=sunlineHardware?.blend||0;
       if(tuningWeight>0){
         helmetPitchTarget=lerp(helmetPitchTarget,-.345,tuningWeight);
         helmetPoseYaw=lerp(helmetPoseYaw,-.105,tuningWeight);
@@ -13949,9 +14073,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       waistSeal.position.y=waistHeight+trouserRise-.015-.052*duck+supportLift+hipRise;
       const baseTorsoY = waistHeight + (.25 * stepRise - .015) * gait - cushion - .06*duck + .006*breathing*idleBlend + supportLift-flex;
       const baseTorsoZ = -.006 * walkForward * gait - .004*breathing*idleBlend;
-      const baseRotX = -.074*tuningWeight-walkForward * 0.055 * gait - packLean - .085*duck + groundPitch - .012*breathing*idleBlend;
+      const baseRotX = -.074*tuningWeight-walkForward * 0.055 * gait - packLean - carryLean - .085*duck + groundPitch - .012*breathing*idleBlend;
+      const carrySway = carryMotion * (.006 * weightRoll * gait + .004 * turnLoad);
       const baseRotZ = -walkRight * 0.06 * gait + (.010*gaitSway-.021*weightRoll*unloadedWalk) * supportEnvelope
-        -(.028+.012*surfaceBlend)*restLoad*idleBlend;
+        - carrySway -(.028+.012*surfaceBlend)*restLoad*idleBlend;
       // Shoulder swing is centred behind the wrist. On the forward
       // stroke the elbow folds while the forearm clears the thigh.
       const free=(1-.66*atHatch)*(1-.86*scanPose)*(1-tuningWeight)*(1-drillFocus);
@@ -13964,6 +14089,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const rightSwing=shoulderDrive*(1-.08*freeAsym)+centreSwing+.026*swingLead;
       const leftSwing=-shoulderDrive*(1+.08*freeAsym)+centreSwing-.018*swingLead;
       const shoulderRise=.0065*weightRoll*unloadedWalk;
+      const carryShoulderLift = carryMotion * (.005 + .004 * stepActivity);
+      const carryShoulderSet = carryMotion * (.010 + .010 * stepActivity + .006 * Math.abs(turnLoad));
       const rightFlex=Math.max(0,elbowFollow),leftFlex=Math.max(0,-elbowFollow);
       const deployLoad = smoothRamp(clamp(drillDeployWeight / .65, 0, 1));
       const braceDepth = .022 + .014 * feed + .006 * deployLoad;
@@ -13974,7 +14101,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       );
       torso.rotation.x = lerp(baseRotX, -.205 - .07 * feed - .025 * stroke + (using ? Math.sin(drillTime * 90) * .003 : 0), pose)
         - .012 * deployLoad;
-      const turnLean = -turnLoad * .025;
+      const turnLean = -turnLoad * (.025 + .009 * carryMotion);
       const shoulderSettle = -.016 * drillFocus * (.45 + .55 * feed);
       torso.rotation.z = lerp(baseRotZ, -.065 * transfer + .012 * stroke, pose)
         + turnLean * (1 - .6 * pose) + shoulderSettle * pose;
@@ -13993,9 +14120,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Start each solve at the neutral shoulder position. A cancelled
       // pickup must not carry any reach offset into the next step.
       rightArm.root.position.copy(shoulderRest);
-      rightArm.root.position.y-=shoulderRise;
-      leftArm.root.position.y=shoulderRest.y+shoulderRise;
-      rightArm.root.rotation.x = lerp(rightSwing + (-.021 + .076*freeAsym + .018*breathing + (.025+.025*surfaceBlend)*restLoad)*idleBlend, .69 + .12 * feed + .025 * transfer, pose);
+      rightArm.root.position.y+=carryShoulderLift-shoulderRise;
+      leftArm.root.position.y=shoulderRest.y+carryShoulderLift+shoulderRise;
+      rightArm.root.rotation.x = lerp(rightSwing + (-.021 + .076*freeAsym + .018*breathing + (.025+.025*surfaceBlend)*restLoad)*idleBlend, .69 + .12 * feed + .025 * transfer, pose) + carryShoulderSet;
       const pivotCounter=gaitSway*supportEnvelope*(1-gait);
       rightArm.root.rotation.z = lerp(.177-.084*atHatch-.024*freeAsym + .010*restLoad*idleBlend - .022*pivotCounter + free*(.051*freeArm*freeArm-.058*rightFlex), -0.07 - .012 * feed, pose);
       // Clear the previous IK yaw before the native hand is sampled.
@@ -14003,7 +14130,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       rightArm.joint.rotation.x = lerp(.272 + .065*gait + rampFlex + .075*freeAsym + (.262*rightFlex-.087*leftFlex)*free + .025*restLoad*idleBlend,
         .28 + .12 * feed - .025 * transfer, pose);
       leftArm.root.rotation.y = 0;
-      leftArm.root.rotation.x = lerp(leftSwing + (-.049 + .044*freeAsym + .012*breathing - (.018+.024*surfaceBlend)*restLoad)*idleBlend, .69 + .12 * feed - .025 * transfer, pose);
+      leftArm.root.rotation.x = lerp(leftSwing + (-.049 + .044*freeAsym + .012*breathing - (.018+.024*surfaceBlend)*restLoad)*idleBlend, .69 + .12 * feed - .025 * transfer, pose) + carryShoulderSet;
       leftArm.root.rotation.z = lerp(-.177+.084*atHatch-.016*freeAsym - .008*restLoad*idleBlend - .022*pivotCounter - free*(.051*freeArm*freeArm-.058*leftFlex), 0.07 + .012 * feed, pose);
       leftArm.joint.rotation.x = lerp(.309 + .063*gait + rampFlex + .065*freeAsym + (.262*leftFlex-.089*rightFlex)*free - .018*restLoad*idleBlend,
         .31 + .09 * feed + .025 * transfer, pose);

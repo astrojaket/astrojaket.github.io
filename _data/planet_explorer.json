@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "07b69c9fcf1e455d0d813309838c51a63bdf0f2344dddf8b0b8ef419744364bc",
+    "title": "Field weight",
+    "note": "Each sample clips onto your pack. Your explorer leans into the load as the rack fills. A new expedition patch and reinforced panels catch the light in shadow.",
+    "tip": "Collect clay on Mars or ice on Europa. Look for the colour bands on your pack as you walk back to the ship.",
+    "alt": "An explorer on Mars with a clay canister clipped to the backpack beside the drill.",
+    "date": "2027-01-01",
+    "build": "07b69c9fcf1e",
+    "number": 441,
+    "mb": 18.9,
+    "image": "07b69c9fcf1e.jpg"
+  },
+  {
     "sha256": "c74f00b57ae4415d41ec5789063e4b3258fab3cc9c39c6abbbb056e70d7a663d",
     "title": "In hand",
     "note": "Your explorer now relaxes their hands between tasks and shifts their shoulders with each step. The suit has a new fabric finish. A flexible power lead connects the drill to the pack.",
