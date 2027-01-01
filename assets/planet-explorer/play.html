@@ -8794,16 +8794,16 @@ body:has(#cinema[open]) :is(#home,#toast,#clock,#shade,#flight,#relayCabin,.util
 #cinema.reading #filmLine{overscroll-behavior:contain}
 @media(max-height:370px){#cinema section{bottom:24%}#cinema #filmLine{font-size:15px}}
 /* The stills are staged Earth tests. Fit the 16:9 shots inside the recording. */
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage{container-type:size}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=harvest],[data-film=seedRun],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage{container-type:size}
 #cinema .labShot{position:absolute;z-index:-2;top:50%;left:50%;transform:translate(-50%,-50%);width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);background-size:201% 201%;background-repeat:no-repeat}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmShade{background:linear-gradient(0deg,#060713f5,#060912ad 22%,transparent 48%,transparent 74%,#03050ec7 100%)}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) section{inset:auto 6% max(16%,73px);text-align:center;align-items:center;text-shadow:0 1px 5px #000,0 1px 12px #000}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmID{display:none}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{text-wrap:balance;max-width:49ch}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]).reading #filmLine{text-wrap:pretty}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmLive:before{display:none}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmTitle{color:#f4f3ff}
-@media(max-height:375px){#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{font-size:16px;line-height:1.3}}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=harvest],[data-film=seedRun],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmShade{background:linear-gradient(0deg,#060713f5,#060912ad 22%,transparent 48%,transparent 74%,#03050ec7 100%)}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=harvest],[data-film=seedRun],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) section{inset:auto 6% max(16%,73px);text-align:center;align-items:center;text-shadow:0 1px 5px #000,0 1px 12px #000}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=harvest],[data-film=seedRun],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmID{display:none}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=harvest],[data-film=seedRun],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{text-wrap:balance;max-width:49ch}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=harvest],[data-film=seedRun],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]).reading #filmLine{text-wrap:pretty}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=harvest],[data-film=seedRun],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmLive:before{display:none}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=harvest],[data-film=seedRun],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmTitle{color:#f4f3ff}
+@media(max-height:375px){#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=harvest],[data-film=seedRun],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{font-size:16px;line-height:1.3}}
 
 
 .deskMessageAction[hidden]{display:none!important}
@@ -8924,6 +8924,41 @@ body #overlay .deckChoices svg{height:20px;width:20px;color:var(--mint)}
  body #home #location #cabinTrack:not([hidden]){font-size:14px}
  body #overlay .deckChoices button{font-size:13px;min-height:44px}
 }
+
+#overlay .seedRun .seedResearch{font-size:14px;line-height:1.45;margin-top:12px}
+#overlay .seedRun .seedResearch a{color:#bde7ff;text-decoration:underline}
+#overlay .seedRun .seedResearch summary{cursor:pointer;padding:10px 0}
+#overlay .seedRun [data-spare-error]:not(:empty){color:#ffdec1;padding:10px;background:#211b28;border:1px solid #dbb79966;border-radius:12px}
+body:has(.seedRide)>:is(header,main,#shade,#toast,#levelNote){visibility:hidden!important}
+#overlay:has(.seedRide){inset:0!important;width:100%!important;height:100%!important;max-height:none!important;display:block!important;background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;padding:0!important;overflow:hidden!important}
+#overlay .dialog.nearDoor:has(.seedRide){--edge:max(18px,env(safe-area-inset-left),env(safe-area-inset-right));position:absolute!important;inset:0!important;padding:0!important;margin:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:none!important;border-radius:0!important;box-shadow:none!important;overflow:hidden!important;transform:none!important;background:linear-gradient(#02071988,transparent 21%,transparent 68%,#0207198a)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#overlay .nearDoor:has(.seedRide)>.heading{position:absolute;inset:14px var(--edge) auto var(--edge);padding:0;margin:0;z-index:3;background:none!important;border:0;display:flex;align-items:center;justify-content:space-between}
+#overlay .nearDoor:has(.seedRide) .heading .tiny{font-size:11px;color:#ccc7ed;letter-spacing:.13em;display:block}
+#overlay .nearDoor:has(.seedRide) #panelTitle{font-size:clamp(19px,3.6vh,27px);margin:0!important;color:#f5f4ff}
+#overlay .nearDoor:has(.seedRide) .heading .close{margin:0!important;min-width:44px;min-height:44px;background:#0c1124c7}
+#overlay .nearDoor .seedRide{position:absolute;inset:0;display:block!important;max-width:none!important;max-height:none!important;width:100%!important;height:100%!important;overflow:hidden!important;margin:0!important;padding:0!important;background:none!important;border:0!important;outline:0}
+#overlay .seedRide .seedPad{--key:clamp(44px,6.8vh,56px);position:absolute;left:var(--edge);bottom:max(16px,env(safe-area-inset-bottom));display:grid;grid-template:repeat(3,var(--key))/repeat(3,var(--key));gap:2px}
+#overlay .seedRide .seedPad button{margin:0!important;padding:0!important;width:var(--key);height:var(--key);min-width:44px!important;min-height:44px!important;background:#0d152ce5;color:#eeebff;border-radius:50%;border:1px solid #e4dcff7a;display:grid;place-items:center;touch-action:manipulation}
+#overlay .seedRide [data-burn=left]{grid-area:2/1}
+#overlay .seedRide [data-burn=right]{grid-area:2/3}
+#overlay .seedRide [data-burn=up]{grid-area:1/2}
+#overlay .seedRide [data-burn=down]{grid-area:3/2}
+#overlay .seedRide .seedPad svg{width:24px;height:24px;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8;fill:none}
+#overlay .seedRide .seedVector,#overlay .seedRide [data-approach]{position:absolute;bottom:max(20px,env(safe-area-inset-bottom));min-height:48px;display:flex;justify-content:center;align-items:center;white-space:nowrap;padding:0 18px;border-radius:28px;margin:0;background:#0b1123e8;border:1px solid #ded6fb66;color:#f6f3ff;font:600 clamp(14px,1.9vh,17px)/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#overlay .seedRide .seedVector{left:50%;transform:translateX(-50%);letter-spacing:.025em}
+#overlay .seedRide [data-approach]{right:var(--edge);width:clamp(110px,17vw,170px);touch-action:manipulation}
+#overlay .seedRide.seedReady [data-approach]{color:#10182a;background:#d9cbff}
+#overlay .seedRide.seedReady .seedVector{color:#94ffd8}
+#overlay .seedRide button:active{filter:brightness(1.5)}
+#overlay .seedRide .seedMark{position:absolute;top:50%;left:50%;width:7vh;height:7vh;transform:translate(-50%,-50%);filter:drop-shadow(0 0 3px #020617);pointer-events:none;background:linear-gradient(90deg,#fff 24%,transparent 24% 76%,#fff 76%) center/100% 2px no-repeat,linear-gradient(#fff 24%,transparent 24% 76%,#fff 76%) center/2px 100% no-repeat}
+#overlay .seedRide .seedMark i{position:absolute;inset:36%;border-radius:50%;border:1px solid #fff}
+#overlay .seedRide [data-spare-error]:not(:empty){position:absolute;top:47%;left:50%;transform:translate(-50%,-50%);max-width:min(400px,70vw);z-index:5}
+@media(max-height:440px){
+ #overlay .nearDoor:has(.seedRide)>.heading{top:8px}
+ #overlay .seedRide .seedVector,#overlay .seedRide [data-approach]{font-size:14px;min-height:44px;bottom:max(10px,env(safe-area-inset-bottom));padding:0 12px}
+ #overlay .seedRide .seedPad{bottom:max(8px,env(safe-area-inset-bottom))}
+}
+
 </style></head>
 <body>
 <dialog id="rotateDevice" aria-labelledby="rotateTitle">
@@ -136000,7 +136035,8 @@ function sampleDisplay(g,o,c){
  }
  g.userData.setCoreOrigin(o.origin)
 }
-function pieceName(o){if(o.kind==='core')return coreName(o.origin)+' sample display'
+function pieceName(o){if(o.kind==='plant'&&o.seedRun)return 'Seed nursery'
+ if(o.kind==='core')return coreName(o.origin)+' sample display'
  return o.reader&&o.backrest?'Reading chair':o.vessel?.name||designs[o.kind][0]}
 function furniture(o){
  const g=node(deck),k=o.kind
@@ -136496,6 +136532,7 @@ function clearDraft(){
  if(reset)lighting()
 }
 function acquireFurniture(o,price,useClay=false,sampleKind=null){
+ if(o.seedRun&&(o.kind!=='plant'||earthLog()?.seedRun?.stage!=='done'||seedRunPlaced()))return false
  if(!cabinHasDiscovery()&&!(useClay&&o.kind==='mars'&&field.starter)&&!sampleKind)return cabinDiscoveryGate()
  if(sampleKind&&(!sampleCraftAvailable(sampleKind)||sampleRecipes[sampleKind].output!==o.kind)){
   if(sampleKind==='core')tell('That world sample is no longer aboard.')
@@ -136525,7 +136562,7 @@ function acquireFurniture(o,price,useClay=false,sampleKind=null){
  const patch={...(resource?{[resource]:field[resource]-1}:{}),...(reward?{planted:true,starter:false}:{})}
  if(resource==='core')patch.coreSources=nextCoreSources
  if(clay&&field.claySources!==undefined)patch.claySources=clay.slice(1)
- if((reward||useClay||sample||cabinKitData)&&!commitField(patch)){
+ if((reward||useClay||sample||cabinKitData||o.seedRun)&&!commitField(patch)){
   if(source)delete o.sampleBody
   if(o.kind==='mars')delete o.sampleSite
   life.furniture.pop();life.next--;save.credits+=price
@@ -136551,8 +136588,8 @@ function planner(o,direct=false,useClay=false,sampleKind=null){
   closePanel();summon()
   return tell('Calling '+companion().name+' down. Edit once the seat is clear.')
  }
- const old=life.furniture.find(q=>q.id===o.id),sample=sampleKind&&sampleRecipes[sampleKind],price=old||useClay||sample||cabinKitData?0:designs[o.kind][1]
- if(cabinKitData&&!old&&!useClay&&!sample&&cabinPattern(cabinFurnitureId(o))&&!learnedFurniture(cabinFurnitureId(o))){
+ const old=life.furniture.find(q=>q.id===o.id),sample=sampleKind&&sampleRecipes[sampleKind],price=old||useClay||sample||cabinKitData||o.seedRun?0:designs[o.kind][1]
+ if(cabinKitData&&!old&&!useClay&&!sample&&!o.seedRun&&cabinPattern(cabinFurnitureId(o))&&!learnedFurniture(cabinFurnitureId(o))){
   if(draft)clearDraft()
   cabinFurnitureRecipes(cabinFurnitureId(o))
   return tell('Learn this recipe first.')
@@ -136584,7 +136621,7 @@ function planner(o,direct=false,useClay=false,sampleKind=null){
    const i=life.furniture.indexOf(old)
    if(i<0)return
    life.furniture[i]={...o}
-   if(cabinKitData&&!persist(true)){
+   if((cabinKitData||o.seedRun)&&!persist(true)){
     life.furniture[i]=old;o.room=intendedRoom
     return tell('Cannot save. The original position is unchanged.')
    }
@@ -145385,11 +145422,22 @@ function cook(initialRecipe,after){
 function saveFlowerHue(hue){
  if(!life.flowers.includes(hue)){if(life.flowers.length>=14)life.flowers.splice(3,1);life.flowers.push(hue)}
 }
-function harvestCross(hue){
- if(voyage.water<1)return
+function harvestCross(hue,library=false){
+ const water=crossingWater()
+ if(voyage.water<water)return false
+ const old={cross:life.seedCross,flowers:life.flowers.slice(),fruit:life.fruit,flax:save.loom.flax,water:voyage.water}
+ if(library)delete life.seedCross
  saveFlowerHue(hue)
- save.loom.flax+=save.rooms.includes('park')?2:1;voyage.crops++;voyage.water-=1;life.fruit+=(save.rooms.includes('park')?4:2)+(cleared(2)?1:0)
- save.seeds++;persist();tell('Harvested · '+life.fruit+' fruit · '+save.loom.flax+' flax')
+ save.loom.flax+=save.rooms.includes('park')?2:1;voyage.crops++;voyage.water-=water;life.fruit+=crossingFruit()
+ save.seeds++
+ if(!persist(true)){
+  if(old.cross)life.seedCross=old.cross
+  life.flowers=old.flowers;life.fruit=old.fruit;save.loom.flax=old.flax;voyage.water=old.water;voyage.crops--;save.seeds--
+  tell('Could not save. Water again to retry.')
+  return false
+ }
+ tell('Harvested · '+life.fruit+' fruit · '+save.loom.flax+' flax')
+ return true
 }
 // A botanical plate is a sketch of the next colour, independent of the
 // physical cuttings in the cabin. Its parent colours survive shelf rotation.
@@ -145445,10 +145493,11 @@ function growFruit(){
  }
  function tend(){
   if(parents.length!==2)return
-  if(voyage.water<1)return stores()
+  if(voyage.water<crossingWater())return stores()
   if(step===2){
-   delete life.seedCross
-   harvestCross(mix());growFruit()
+   if(!harvestCross(mix(),true))return
+   if(seedRunTracked()&&earthLog().seedRun.stage==='pack')return seedRunBrief()
+   growFruit()
   }else{
    life.seedCross={parents:[...parents],step:++step}
    ping(486+step*86,.14);persist();draw()
@@ -145467,7 +145516,7 @@ function growFruit(){
   $('#seedPigment').style.setProperty('--pigment',colour)
   $('#seedPair').textContent=parents.map(c=>c.toUpperCase()).join('  ×  ')||'Select a flower to preview its colour.'
   $('#seedSteps').innerHTML=[0,1,2].map(i=>'<i class="'+(step>i?'filled':'')+'"></i>').join('')
-  $('#seedProgress').textContent=step===2?'Water once more to harvest.':step?'Progress saved · 1 of 3':'Water three times. Harvest uses 1 L.'
+  $('#seedProgress').textContent=step===2?'Water once more to harvest.':step?'Progress saved · 1 of 3':'Water three times. Harvest uses '+crossingWater()+' L.'
   $('#seedWater').disabled=!ready
  }
  const park=save.rooms.includes('park')
@@ -145476,8 +145525,8 @@ function growFruit(){
    tap('<canvas width="124" height="124" aria-hidden="true"></canvas>',()=>choose(tint),'sub','aria-label="Flower '+(i+1)+'" data-parent="'+tint+'" title="'+tint.toUpperCase()+'"')).join('')+'</div>'+
   '<div class="seedLine"><h3 id="seedStatus"></h3><b id="seedPigment"></b></div><small id="seedPair"></small>'+
   '<div id="seedSteps"></div><small id="seedProgress" aria-live="polite"></small>'+
-  row(tap('Water',tend,'primary','id="seedWater"'),tap('Start again',restart),'<small>'+num(voyage.water,1)+' L left</small>')+
-  '<small>Harvest · '+((park?4:2)+(cleared(2)?1:0))+' fruit · '+(park?2:1)+' flax · 1 seed</small></div></div>'+
+  row(tap('Water',tend,'primary','id="seedWater"'),tap('Start again',restart),'<small>'+num(voyage.water,2)+' L left</small>')+
+  '<small>Harvest · '+crossingFruit()+' fruit · '+(park?2:1)+' flax · 1 seed</small></div></div>'+
   row(tap('Loom',loom),tap('Desk planter',()=>openBench()),tap('Supplies',stores),tap('Cook',cook),tap('Window garden',()=>backHome('garden')),tap('Reef care',reef)),hobbies,'Aster  /  Botany')
  for(const el of overlay.querySelectorAll('[data-parent]')){
   const tint=el.dataset.parent
@@ -222410,9 +222459,9 @@ function pantryPanel(){
    '<small>Tap a tray to edit it. Cancel restores the layout and colours. Harvests and meals are saved immediately.</small>'
  }else if(tab==='grow'){
   const parents=state.parents??=[],stage=state.stage||0
-  controls='<div class="tiny">Seed library · '+num(voyage.water,1)+' L water</div><small>Choose two flowers. Water three times for fruit, flax and a new colour. Each crop uses 1 L.</small>'+
-   swatches(life.flowers,'seed')+'<div class="refitNav">'+btn('clear','Start over')+btn('water',['Water seed','Water shoot','Water blooms'][stage],voyage.water<1||parents.length!==2?'disabled':'','primary')+'</div>'+
-   (voyage.water<1?'<small>Mine an asteroid for more water.</small>':'')
+  controls='<div class="tiny">Seed library · '+num(voyage.water,2)+' L water</div><small>Choose two flowers. Water three times for fruit, flax and a new colour. Each crop uses '+crossingWater()+' L.</small>'+
+   swatches(life.flowers,'seed')+'<div class="refitNav">'+btn('clear','Start over')+btn('water',['Water seed','Water shoot','Water blooms'][stage],voyage.water<crossingWater()||parents.length!==2?'disabled':'','primary')+'</div>'+
+   (voyage.water<crossingWater()?'<small>Mine an asteroid for more water.</small>':'')
  }else{
   const [name,f,m,steps]=galleyRecipes[state.recipe??0]
   const ready=counts[0]>=f&&counts[1]>=m
@@ -222469,11 +222518,11 @@ function pantryPanel(){
    else{if(pair.length===2)pair.shift();pair.push(i)}
    state.stage=0
   }
-  if(cmd==='water'&&state.parents?.length===2&&voyage.water>=1){
+  if(cmd==='water'&&state.parents?.length===2&&voyage.water>=crossingWater()){
    state.stage=(state.stage||0)+1
    if(state.stage===3){
     const [a,b]=state.parents.map(i=>new T.Color(life.flowers[i]))
-    harvestCross('#'+a.lerp(b,.5).getHexString())
+    if(!harvestCross('#'+a.lerp(b,.5).getHexString())){state.stage=2;return}
     state.parents=[];state.stage=0;state.tab='stock'
    }
   }
@@ -272197,7 +272246,9 @@ function recordings(){
  if(correction)seen.unshift('correction')
  const double=doubleFilm()
  if(double)seen.unshift('double')
- const entry=(k,fresh,f=k==='double'?double:k==='correction'?correction:k==='heater'?heater:k==='clearance'?clearance:k==='dispatch'?report:films[k])=>tap(icon(fresh?'mail':'play')+'<span><small>'+cast[f.who][0]+'</small><strong>'+f.title+'</strong></span>'+icon('chev'),()=>playFilm(k,!fresh),'questRow','data-recording="'+k+'"')
+ const harvest=harvestFilm()
+ if(harvest)seen.unshift('harvest')
+ const entry=(k,fresh,f=k==='harvest'?harvest:k==='double'?double:k==='correction'?correction:k==='heater'?heater:k==='clearance'?clearance:k==='dispatch'?report:films[k])=>tap(icon(fresh?'mail':'play')+'<span><small>'+cast[f.who][0]+'</small><strong>'+f.title+'</strong></span>'+icon('chev'),()=>playFilm(k,!fresh),'questRow','data-recording="'+k+'"')
  page('Recordings',queue.map(k=>entry(k,true)).join('')+seen.concat('intro').map(k=>entry(k,false)).join(''),desktop,'Aster  /  '+queue.length+' new')
 }
 'use strict'
@@ -272288,6 +272339,11 @@ function missionArt(kind){
   <rect x="63" y="9" width="18" height="72" rx="4" fill="#c8b6ff" fill-opacity=".14" stroke="#bba4ef" stroke-dasharray="2 3"/>
   <path d="M18 15h26l4 5h5l4-5h9l4 10h4l4-10h84M18 39h48l4 10h4l4-10h45l3 6h6l3-6h27M18 63h48l4 10h4l4-10h19l5 4h7l3-4h50" stroke="#cbbaff"/>
   <path d="M66 15l4 10h4l4-10M66 39l4 10h4l4-10M66 63l4 10h4l4-10" stroke="#ffd59c"/></g>`,
+  seedRun:`<g fill="none" stroke="#cbbfff" stroke-width="2">
+   <ellipse cx="145" cy="80" rx="114" ry="33" transform="rotate(-18 145 80)" opacity=".4"/>
+   <circle cx="145" cy="80" r="58"/><circle cx="246" cy="42" r="5" fill="#f0eacb"/>
+   <path stroke="#a1e3cf" stroke-width="4" d="M146 116V76Q148 43 179 46Q178 77 146 76M146 95Q143 65 114 66Q114 95 146 95"/>
+  </g>`,
   grid:`<g fill="none" stroke="#cbbfff" stroke-width="2">
    <path d="M16 30h148M16 60h148M51 22v16m78 14v16M91 14v62" stroke-linecap="round"/>
    <rect x="80" y="19" width="22" height="52" rx="4" stroke="#d8eeee"/>
@@ -272335,9 +272391,9 @@ function showQuestArt(hero,key,plan){
 
 function playFilm(k,replay=false,returnTo=null){
  if(currentFilm||portraitPause||boarding||expedition.active)return
- const dispatch=k==='dispatch'||k==='clearance'||k==='heater'||k==='correction'||k==='double',intro=k==='intro'
+ const dispatch=k==='dispatch'||k==='clearance'||k==='heater'||k==='correction'||k==='double'||k==='harvest',intro=k==='intro'
  if((!intro||replay)&&!atComputer())return dispatch?recordings():requestFilm(k)
- const f=k==='double'?doubleFilm():k==='correction'?correctionFilm():k==='heater'?heaterFilm():k==='clearance'?clearanceFilm():dispatch?reportFilm():films[k]
+ const f=k==='harvest'?harvestFilm():k==='double'?doubleFilm():k==='correction'?correctionFilm():k==='heater'?heaterFilm():k==='clearance'?clearanceFilm():dispatch?reportFilm():films[k]
  if(!f||(dispatch&&!replay)||(!intro&&!replay&&!needsFilm(k)))return
  const speaker=cast[f.who]
  if(panel)closePanel()
@@ -272664,6 +272720,7 @@ function laterInvites(m){
  if(m.nearest?.stage==='done'&&!m.spare)keys.push('spare')
  if(m.spare?.stage==='done'&&!m.tape)keys.push('tape')
  if(m.tape?.stage==='done'&&!m.twin)keys.push('twin')
+ if(m.twin?.stage==='done'&&!m.seedRun)keys.push('seedRun')
  if(m.twin?.stage==='done'&&!m.grid)keys.push('grid')
  return keys
 }
@@ -272693,6 +272750,7 @@ function laterFilms(){
   spare:{"title":"The Spare Minute","who":2,"lines":["They told me to close the launch log. I kept a copy.","Five minutes in, the heater cuts out.","Sol needs a steady star to test the circuit against.","Can you get us a reading from Barnard’s Star?"],"times":[0,2.67,6.89,10.78,14.27],"shots":[null,3,0,null],"photo":"proxima-48cd385f7df4.jpg","audio":"proxima-a91995ad9735.m4a",open:()=>spareBrief()},
   tape:{...{"title":"No Names on the Tape","who":1,"lines":["Aster, I need a second pair of eyes.","The builders have my map up on the wall.","I drew a coastline. All I had was a dip in the light.","Check the three recordings before they print it."],"times":[0,3.3,7,12.2,16.6],"photo":"ross-9fcf8e682ed3.jpg","shots":[0,1,3,0]},open:()=>tapeBrief()},
   twin:{...{"title":"Two Lights in One Frame","who":1,"lines":["My sister sent me these two rings.","She lost a whole row of seedlings last night.","One lamp got brighter as the other faded. Her meter missed it.","Try the rings on the two brown dwarfs. Can you separate their light?"],"times":[0,3.4,7.47,13.02,18.81],"photo":"luhman-e2d8782127c9.jpg","shots":[0,1,2,0],"audio":"luhman-f763ffe0b85b.m4a"},open:()=>twinBrief()},
+  seedRun:{...{"title":"Seed Run","who":0,"lines":["Do you remember the night you left?","I saved the last packet of seeds from our school garden.","It's empty now. But you have a harvest up there.","Pack the seeds from one fruit. I'll meet your capsule in Earth orbit."],"times":[0,2.91,8.22,12.74,18.39],"photo":"seedrun-a5d8bf40bcdc.jpg","shots":[0,null,0,1],"audio":"seedrun-3aa7c4f2c7ef.m4a"},open:()=>seedRunBrief()},
   grid:{title:'Night Circuit',who:3,lines:[
    'I tried the greenhouse test on Aster.',
    'Your twin reading lamp has the same fault.',
@@ -272776,8 +272834,11 @@ function earthHUD(){
  const m=earthLog(),sun=secondSunLog(m)
  let title,action,hint,steps,symbol,go=false
  const observing=watchTracked(m),following=nearestTracked(m),timing=spareTracked(m),comparing=tapeTracked(m),resolving=twinTracked(m)
- const measuring=scaleTracked(m),grid=gridTracked(m)
- if(grid){
+ const measuring=scaleTracked(m),grid=gridTracked(m),seedJob=seedRunTracked(m)
+ if(seedJob){
+  title='Seed Run';steps=seedRunProgress()
+  action=steps.action;hint=action;symbol=['seedling','flight','scan','mail'][steps.n]
+ }else if(grid){
   title='Night Circuit';steps=gridProgress(m)
   action=steps.action;hint=action;symbol=steps.n===2?'mail':'cabin'
  }else if(measuring){
@@ -272829,7 +272890,7 @@ function earthHUD(){
  }
  const link=$('#missionRibbon > button:first-child')
  link.classList.remove('expeditionLink')
- const key=grid?'gridBrief':measuring?'scaleNext':resolving?'twinBrief':comparing?'tapeBrief':timing?'spareMinute':following?'nearDoor':observing?'nightWatch':go?'earthNext':'earth'
+ const key=seedJob?'seedRun':grid?'gridBrief':measuring?'scaleNext':resolving?'twinBrief':comparing?'tapeBrief':timing?'spareMinute':following?'nearDoor':observing?'nightWatch':go?'earthNext':'earth'
  if(link.dataset.a!==key)link.dataset.a=key
  delete link.dataset.id
  const put=(el,t)=>{if(el&&el.textContent!==t)el.textContent=t}
@@ -272839,6 +272900,7 @@ function earthHUD(){
  if(cabin){
   cabin.hidden=false
   const offer=!m?.route&&key==='earth'
+  if(seedJob)cabin.dataset.a='seedRun'
   if(offer)cabin.dataset.a='firstLetter'
   put(cabin.querySelector('span'),offer?(needsFilm('shore')?'Message from Ana':'Reply to Ana'):action)
  }
@@ -274013,14 +274075,31 @@ function expeditionTransaction(root,m,after,chapter='spare'){
    const rest=oldFit.filter(id=>id!=='foldout')
    cabinKitData.equipped=equip?[...rest,'foldout']:rest
   }
+  const packing=chapter==='seedRun'&&q?.stage==='pack'&&next.stage==='fly'
+  let stock
+  if(packing){
+   if(life.fruit<1)return
+   stock={fruit:life.fruit,spots:life.boardSpots,berries:life.berries}
+   if(Array.isArray(life.boardSpots))life.boardSpots=life.boardSpots.slice()
+   useFruit(1)
+  }
   save.earthMission={...m,[chapter]:next}
+  const other=chapter==='seedRun'?'grid':chapter==='grid'?'seedRun':null
+  if(other&&!next.paused&&next.stage!=='done'&&m[other]&&m[other].stage!=='done'&&!m[other].paused)
+   save.earthMission[other]={...m[other],paused:true}
   save.credits+=credit;voyage.energy-=cost
   if(!saveStoryStep(!q)){
+   if(packing){
+    life.fruit=stock.fruit
+    if(stock.spots===undefined)delete life.boardSpots;else life.boardSpots=stock.spots
+    if(stock.berries===undefined)delete life.berries;else life.berries=stock.berries
+    refreshBoardFruit()
+   }
    save.earthMission=m;voyage.energy=power;save.credits=before
    if(cabinKitData)cabinKitData.equipped=oldFit
    $('#credits').textContent=num(before)
    const warning=root.querySelector('[data-spare-error]')
-   warning.innerHTML='Save failed. No change was made. '+(chapter==='twin'||chapter==='grid'?twinButton:chapter==='tape'?tapeButton:spareButton)('retry','Retry')
+   warning.innerHTML='Save failed. No change was made. '+(chapter==='twin'||chapter==='grid'||chapter==='seedRun'?twinButton:chapter==='tape'?tapeButton:spareButton)('retry','Retry')
    const retry=warning.querySelector('button')
    retry.onclick=()=>{if(retry.isConnected)commit(next,credit,cost,equip)}
    retry.focus()
@@ -274035,6 +274114,10 @@ function expeditionTransaction(root,m,after,chapter='spare'){
   if(chapter==='spare'&&q?.stage==='test'&&next.stage==='done'){
    // The payment and power draw are already durable before the clip.
    playFilm('heater',true,after)
+   if(currentFilm)return
+  }
+  if(chapter==='seedRun'&&q?.stage==='report'&&next.stage==='done'){
+   playFilm('harvest',true,after)
    if(currentFilm)return
   }
   if(chapter==='twin'&&q?.stage==='report'&&next.stage==='done'){
@@ -275552,6 +275635,364 @@ function twinBrief(){
 }
 // A separate, opt-in cabin job. The night circuit never changes the lamp settings
 // the player saved. Only a successful report changes the survival power budget.
+// Seed Run. The capsule holds the packed fruit through free flight and reloads.
+// Delivery transfers custody. The player still chooses who receives it at the desk.
+function validSeedRun(data){
+ const m=data.earthMission
+ if(!('seedRun' in m))return true
+ const q=m.seedRun
+ if(m.twin?.stage!=='done'||!q||typeof q!=='object'||Array.isArray(q))return false
+ const done=q.stage==='done'
+ if(!['pack','fly','report','done'].includes(q.stage))return false
+ if('paused' in q&&(done||q.paused!==true))return false
+ if(done&&!['school','flight'].includes(q.recipient))return false
+ return Object.keys(q).every(k=>k==='stage'||k==='paused'||k==='recipient'&&done)
+}
+function seedRunPlaced(){return life.furniture.find(o=>o.kind==='plant'&&o.seedRun===true)}
+function harvestBenefit(){
+ const q=earthLog()?.seedRun
+ return q?.stage==='done'&&seedRunPlaced()?.room>=0?q.recipient:null
+}
+function crossingWater(){return harvestBenefit()==='flight'?0.75:1}
+function crossingFruit(){return (save.rooms.includes('park')?4:2)+(cleared(2)?1:0)+(harvestBenefit()==='school'?1:0)}
+function seedRunOutcome(q){
+ return q.recipient==='school'?'The school garden has its first shoots.':'Jo woke up to a row of green leaves.'
+}
+function seedRunSite(m){
+ if(m.route===499)return m.report==='robot'?'Our test rover found a fault in the clay. We fitted its camera to the capsule.':
+  'The brick bench held twelve trays in our shelter. Only one has peas.'
+ return m.report==='robot'?'Our test rover ran out of power after half a cup of water. We kept its guidance camera.':
+  'Our shelter test watered six bean plants. We have room for another row.'
+}
+function seedRunNear(){
+ return mode==='flight'&&!travel&&!scan&&target?.id===399&&inRange()
+}
+function seedRunTracked(m=earthLog()){
+ const q=m?.seedRun
+ return !!q&&q.stage!=='done'&&!q.paused&&voyage.pin==null&&!voyage.trackMars&&!cabinKitData?.goal&&!scaleTracked(m)&&!chooseAfterPlanter()
+}
+function seedRunProgress(){
+ const q=earthLog().seedRun
+ const n=q.stage==='pack'?0:q.stage==='fly'?(seedRunNear()?2:1):3
+ const action=travel?'Finish flight':scan?'Finish survey':n===0?(life.fruit>0?'Pack one fruit':'Grow fruit'):n===1?'Fly to Earth':n===2?'Dock the capsule':atComputer()?'Report to Ana':'Return to ship computer'
+ return {n,action,labels:['Pack','Earth','Dock','Report']}
+}
+function seedRunRow(){
+ const m=earthLog()
+ if(m?.twin?.stage!=='done')return ''
+ const q=m.seedRun,done=q?.stage==='done'
+ const label=!q?'Invitation':done?'Complete':q.paused?'Paused':seedRunProgress().action
+ return tap(icon(done?'check':'mail')+'Seed Run <span>'+esc(label)+'</span>'+icon('chev'),()=>seedRunBrief(),'questRow','data-seedrun-open')
+}
+function seedRunCard(){
+ const {n,action,labels}=seedRunProgress()
+ return {main:'<article class="questHero"><div class="questLine">'+icon('mail')+'Ana Vale · Earth</div><h3>Seed Run</h3>'+
+  stepStrip('Seed Run',labels.map((s,i)=>[['seedling','flight','scan','mail'][i],s,i<n]),n)+
+  row(tap(icon(n===3?'mail':'flight')+esc(action),()=>seedRunBrief(),'primary','data-seedrun-open'))+'</article>',other:questCard(null).other}
+}
+function seedRunReward(){
+ const q=earthLog()?.seedRun
+ if(q?.stage!=='done')return
+ openRecipeCabin(()=>{
+  const prior=seedRunPlaced()
+  if(prior)return planner({...structuredClone(prior),room:prior.room<0?cabinDestination('plant'):prior.room})
+  const school=q.recipient==='school'
+  const o={id:life.next,kind:'plant',seedRun:true,tint:2,color:school?'#92aa89':'#79739d',room:cabinDestination('plant'),angle:1}
+  o.sprays=bowerStems(o).map((s,i)=>({...s,kind:school?1:2,tint:(school?['#efd9ac','#ffad49','#d97941']:['#eee0ff','#a28bda','#fee6e5'])[i%3]}))
+  planner(o)
+ })
+}
+function seedRunStudy(){
+ return '<details class="seedResearch"><summary>Food in orbit · Research</summary>'+
+ '<p>Astronauts grew red romaine lettuce on the International Space Station. The researchers compared the leaves with lettuce grown on Earth. Some mineral levels differed. A crop can add fresh food to a menu. The trial did not show a crew could feed itself.</p>'+
+ '<a target="_blank" rel="noopener noreferrer" href="https://doi.org/10.3389/fpls.2020.00199">Khodadad et al. · 2020 ↗</a>'+
+ '<p>The garden, capsule and yields are fictional. The docking distances and thrust controls are simplified. The docking camera uses a NASA composite of Earth. Its clouds and colours were adjusted for display.</p>'+
+ '<a target="_blank" rel="noopener noreferrer" href="https://svs.gsfc.nasa.gov/3615/">Earth · Greg Shirah, NASA/GSFC ↗</a></details>'
+}
+function seedRunBrief(docking=false){
+ const m=earthLog()
+ if(m?.twin?.stage!=='done'||draft||refit||boarding||field.phase!=='orbit')return
+ const q=m.seedRun,stage=q?.stage,done=stage==='done'
+ if(!q&&needsFilm('seedRun'))return requestFilm('seedRun')
+ if(!q&&!atComputer())return deskPrompt('Seed Run',()=>seedRunBrief())
+ if(stage==='report'&&!q.paused&&!atComputer())return deskPrompt('Seed Run',()=>seedRunBrief(),true)
+ const btn=(k,label,sub=false)=>'<button type="button" data-seedrun="'+k+'" class="'+(sub?'sub':'primary')+'">'+label+'</button>'
+ let text='',buttons='',note=''
+ const ride=docking===true&&stage==='fly'&&!q.paused&&seedRunNear()
+ if(ride)text=seedCameraMarkup()
+ else if(travel||scan){text='Your capsule will wait.';buttons=btn('later',travel?'Continue flight':'Continue survey')}
+ else if(!q){
+  text=seedRunSite(m)+' Take seeds from Aster to Earth orbit.'
+  note='200 CR · Seed nursery'
+  buttons=btn('accept','Accept mission')
+ }else if(q.paused){
+  text='Seed Run paused. '+(stage==='fly'?'The seeds are safe aboard.':'Your progress is safe.')
+  buttons=btn('resume','Resume')
+ }else if(stage==='pack'){
+  if(life.fruit>0){
+   text='Seal the seeds from one fruit in the return capsule.'
+   note=life.fruit+' fruit aboard'
+   buttons=btn('pack','Pack 1 fruit')
+  }else{
+   text='Grow fruit aboard Aster. Choose two flowers in the seed library, then water them three times.'
+   buttons=voyage.water>=crossingWater()?btn('grow','Grow fruit · '+crossingWater()+' L'):btn('supplies','Find water')
+  }
+ }else if(stage==='fly'){
+  text=seedRunNear()?'Guide the capsule to the receiving port. You can stop and try again.':'The capsule is sealed. Take it to the receiving station in Earth orbit.'
+  buttons=seedRunNear()?btn('dock','Dock the capsule'):btn('fly','Fly to Earth')
+ }else if(stage==='report'){
+  text='The seeds arrived. My old school has an empty garden. Jo wants to grow food on her test flight. Who gets the first packet?'
+  buttons=btn('school','School · Extra fruit')+btn('flight','Jo · Save water',true)
+ }else if(done){
+  const placed=seedRunPlaced()
+  text=seedRunOutcome(q)+' '+(q.recipient==='school'?'Your nursery adds one fruit per harvest.':'Your nursery saves 0.25 L per harvest.')
+  note='200 CR received · '+(placed?.room>=0?'Nursery active':'Place the nursery to use it')
+  buttons=btn('place',placed?.room>=0?'Move nursery':'Place nursery')+btn('quests','Quests',true)
+ }
+ const allowPause=q&&!q.paused&&!done&&!travel&&!scan
+ const extras=ride?'':(!done?'<div class="nearButtons">'+(allowPause?btn('pause','Pause mission',true):'')+btn('quests','Quests',true)+'</div>':'')+seedRunStudy()
+ const root=tapePanel('Seed Run',ride?'Orbital camera · Simulation':'Ana Vale · Earth',ride?text:'<p>'+text+'</p>'+(note?'<div class="nearGrant">'+note+'</div>':''),buttons,extras)
+ root.classList.add('seedRun')
+ const {live,commit}=expeditionTransaction(root,m,()=>seedRunBrief(),'seedRun')
+ if(ride){
+  root.classList.add('seedRide')
+  nearestPanelTool=makeSeedCamera(root,m,()=>{if(live()&&seedRunNear())commit({stage:'report'})})
+ }
+ root.addEventListener('click',e=>{
+  const k=e.target.closest('[data-seedrun]')?.dataset.seedrun
+  if(!k||!live())return
+  if(k==='later'||travel||scan)return closePanel()
+  if(k==='quests')return ui(missions)
+  if(k==='accept'&&!q&&atComputer())return commit({stage:'pack'})
+  if(k==='pause'&&allowPause)return commit({...q,paused:true})
+  if(k==='resume'&&q?.paused){const next={...q};delete next.paused;return commit(next)}
+  if(k==='grow'&&stage==='pack')return growFruit()
+  if(k==='supplies'&&stage==='pack')return stores()
+  if(k==='pack'&&stage==='pack'&&life.fruit>=1)return commit({stage:'fly'})
+  if(k==='fly'&&stage==='fly'){return routeTo(byId.get(399))}
+  if(k==='dock'&&stage==='fly'&&seedRunNear())return seedRunBrief(true)
+  if((k==='school'||k==='flight')&&stage==='report'&&!q.paused&&atComputer())return commit({stage:'done',recipient:k},200)
+  if(k==='place'&&done)return seedRunReward()
+ })
+}
+
+// The pilot looks down the -Z axis of the capsule. One thruster pulse moves
+// the camera by one guide mark. The station does not move with the overlay.
+function seedCameraMarkup(){
+ const directions=[['left',-90],['up',0],['down',180],['right',90]]
+ return '<div class="seedMark" aria-hidden="true"><i></i></div>'+
+  '<div class="seedVector" role="status" aria-live="polite"></div>'+
+  '<div class="seedPad" role="group" aria-label="Move capsule">'+directions.map(([key,deg])=>
+  '<button type="button" data-burn="'+key+'" aria-label="Move '+key+'"><svg viewBox="0 0 24 24" style="transform:rotate('+deg+'deg)" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>').join('')+'</div>'+
+  '<button type="button" data-approach>Approach</button>'
+}
+function makeSeedCamera(root,m,finish){
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(47,1,.06,620)
+ const disposable=new Set(),keep=o=>(disposable.add(o),o)
+ const mesh=(geo,mat)=>{const obj=new T.Mesh(keep(geo),keep(mat));scene.add(obj);return obj}
+ let dirty=true,alive=true
+ // The Earth composite and the camera are never created during ordinary flight.
+ scene.background=new T.Color(0x040915)
+ const earthMat=new T.MeshPhongMaterial({color:0x224477,shininess:7,specular:0x13141b})
+ const earth=mesh(new T.SphereGeometry(109,72,48),earthMat)
+ earth.position.set(-49,-101,-141);earth.rotation.set(.48,-.50,-.29)
+ keep(new T.TextureLoader().load('seedrun-80c08eb0ae0d.jpg',image=>{
+  if(!alive)return
+  image.colorSpace=T.SRGBColorSpace
+  earthMat.map=image;earthMat.color.set(0xf5faff);earthMat.needsUpdate=true
+  dirty=true
+ }))
+ const air=mesh(earth.geometry,new T.ShaderMaterial({
+  vertexShader:'varying float rim;void main(){vec4 p=modelViewMatrix*vec4(position,1.);rim=1.-abs(dot(normalize(-p.xyz),normalMatrix*normal));gl_Position=projectionMatrix*p;}',
+  fragmentShader:'varying float rim;void main(){float f=pow(max(0.,rim),5.);gl_FragColor=vec4(.23,.62,1.,min(.96,f*1.6));}',
+  blending:T.AdditiveBlending,transparent:true,depthWrite:false
+ }))
+ air.position.copy(earth.position);air.rotation.copy(earth.rotation);air.scale.setScalar(1.006)
+ const random=seed(3615),stars=[]
+ for(let i=0;i<1450;i++)stars.push((random()-.5)*640,(random()-.5)*300,-300)
+ const fieldGeo=keep(new T.BufferGeometry())
+ fieldGeo.setAttribute('position',new T.Float32BufferAttribute(stars,3))
+ scene.add(new T.Points(fieldGeo,keep(new T.PointsMaterial({size:1.15,color:0xceddff,sizeAttenuation:false,transparent:true,opacity:.65}))))
+ const sun=new T.DirectionalLight(0xfff1dc,3.9)
+ sun.position.set(-7,5,2.9);scene.add(sun,new T.HemisphereLight(0xa4b3db,0x6e96d8,1.05))
+ const edge=new T.DirectionalLight(0x83ceff,2.2)
+ edge.position.set(2,-1,-2);scene.add(edge)
+ // Assemble the fixed hull as a single vertex-colour draw. Each component
+ // reuses the unit primitive. Temporary geometry never reaches the GPU.
+ const station=new T.Group()
+ // The solar wings track the Sun independently of the docking axis.
+ station.rotation.z=.197;scene.add(station)
+ const unitBox=new T.BoxGeometry(),cyl=new T.CylinderGeometry(1,1,1,64),parts=[],normals=[],colours=[]
+ const mat=new T.Matrix4(),nm=new T.Matrix3(),pos=V(),norm=V(),c=new T.Color(),transform=new T.Object3D()
+ let wing=false
+ function piece(geo,tint,x,y,z,w,h,d,angle=0,upright=false){
+  if(wing){
+   const tilt=-.38
+   transform.position.set(x,y*Math.cos(tilt)-(z+2)*Math.sin(tilt),y*Math.sin(tilt)+(z+2)*Math.cos(tilt)-2)
+  }else transform.position.set(x,y,z)
+  transform.scale.set(w,h,d)
+  transform.rotation.set(upright?pi/2:wing?-.38:0,0,angle,'ZXY');transform.updateMatrix()
+  mat.copy(transform.matrix);nm.getNormalMatrix(mat);c.set(tint)
+  const a=geo.attributes
+  for(let j=0;j<geo.index.count;j++){
+   const k=geo.index.getX(j)
+   pos.fromBufferAttribute(a.position,k).applyMatrix4(mat)
+   norm.fromBufferAttribute(a.normal,k).applyNormalMatrix(nm)
+   // Bake the soft falloff from the service bays into the plate corners.
+   const contact=wing?(.63+Math.abs(pos.x)*.044+pos.y*.105):clamp(.88-.075*pos.x+.068*pos.y+.15*norm.z,.48,1.12)
+   parts.push(pos.x,pos.y,pos.z);normals.push(norm.x,norm.y,norm.z);colours.push(c.r*contact,c.g*contact,c.b*contact)
+  }
+ }
+ const block=(...p)=>piece(unitBox,...p),disk=(r,z,d,col)=>piece(cyl,col,0,0,z,r,d,r,0,true)
+ function rim(r,t,z,col){
+  const g=new T.TorusGeometry(r,t,10,72)
+  piece(g,col,0,0,z,1,1,1);g.dispose()
+ }
+ function radial(n,r,w,h,z,d,col,phase=0){
+  for(let i=0;i<n;i++){
+   const a=i*tau/n+phase
+   block(col,Math.cos(a)*r,Math.sin(a)*r,z,w,h,d,a)
+  }
+ }
+ const deep=0x101825,iron=0x424c60,silver=0xc9d0d6,cream=0xeee5cd,gold=0xd5a04e
+ // Solar blankets, bus bars, radiator spars and two illuminated service bays.
+ for(const side of [-1,1]){
+  for(const s of [-1,1]){
+   block(silver,side*4.75,s*.25,-1.9,7.5,.065,.15)
+   block(iron,side*2.7,s*.47,-1.98,3.7,.09,.16)
+  }
+  for(let i=0;i<7;i++)block(silver,side*(1.6+i*.33),0,-1.95,.060,.64,.12,side*(i%2?.54:-.54))
+  wing=true
+  for(let i=0;i<3;i++){
+   const x=side*(4.49+i*2.23)
+   block(iron,x,0,-2.05,2.17,4.38,.15)
+   for(const s of [-1,1]){
+    const y=s*1.23
+    block(0x101731,x,y,-1.955,2.08,1.84,.06)
+    for(let v=-4;v<=4;v++)for(let u=-2;u<=2;u++)
+     block([0x223467,0x1e2859,0x273465,0x253969][Math.floor(random()*4)],x+u*.412,y+v*.20,-1.918,.396,.189,.009)
+    for(let j=-4;j<=4;j++)block(j%2?0x96a3b4:0x606e9a,x+j*.23,y,-1.91,.009,1.83,.012)
+    for(let j=-5;j<=5;j++)block(0x536397,x,y+j*.18,-1.91,2.06,.009,.01)
+    block(gold,x,s*.28,-1.90,2.08,.034,.045)
+   }
+   block(silver,x+side*1.075,0,-1.91,.046,4.38,.06)
+  }
+  wing=false
+  block(cream,side*1.77,0,-1.42,1.15,1.53,1.31)
+  block(iron,side*1.92,0,-.74,.53,1.32,.11)
+  for(let j=-4;j<=4;j++)block(silver,side*1.92,j*.135,-.675,.425,.039,.04)
+  block(gold,side*2.30,0,-.78,.08,1.55,.15)
+  for(const sy of [-1,1]){
+   block(iron,side*1.87,sy*.797,-1.36,1.08,.085,1.22)
+   block(gold,side*1.84,sy*.82,-1.36,.24,.09,1.25)
+   block(cream,side*2.30,sy*.88,-1.4,.078,.22,.85)
+   block(silver,side*2.32,sy*.71,-.68,.39,.048,.06)
+  }
+ }
+ disk(1.64,-1.35,1.8,iron);rim(1.6,.12,-.58,cream)
+ radial(24,1.49,.31,.33,-.39,.25,silver)
+ radial(8,1.52,.37,.16,-.24,.12,gold,pi/8)
+ for(let i=0;i<24;i++){
+  const a=i*tau/24,x=Math.cos(a),y=Math.sin(a)
+  block(iron,x*1.47,y*1.47,-.25,.058,.058,.043,a)
+  if(i%3===0){
+   block(iron,x*1.485,y*1.485,-.158,.19,.086,.035,a)
+   block(silver,x*1.53,y*1.53,-.13,.06,.066,.028,a)
+  }
+ }
+ disk(1.36,-.35,.45,deep);rim(1.29,.084,-.12,iron)
+ disk(1.16,-.20,.30,silver);rim(1.12,.044,-.038,cream)
+ radial(36,1.015,.052,.052,-.028,.06,deep)
+ radial(12,1.058,.027,.29,-.04,.03,iron)
+ radial(12,1.057,.014,.272,-.021,.02,cream)
+ disk(.92,-.092,.12,deep);rim(.865,.055,-.025,iron)
+ disk(.73,-.046,.052,0x293449);rim(.72,.018,.005,0x828f9d)
+ radial(6,.53,.30,.078,-.003,.045,iron)
+ radial(6,.88,.175,.225,.014,.072,gold,pi/6)
+ radial(6,.87,.088,.15,.067,.044,deep,pi/6)
+ radial(12,.657,.04,.053,.013,.02,silver,pi/12)
+ radial(6,.54,.25,.03,.027,.028,0x687389)
+ disk(.365,0,.041,deep);rim(.35,.024,.024,silver)
+ block(cream,0,0,.038,.24,.017,.015);block(cream,0,0,.038,.017,.24,.015)
+ const hull=new T.BufferGeometry()
+ for(const [key,values] of [['position',parts],['normal',normals],['color',colours]])hull.setAttribute(key,new T.Float32BufferAttribute(values,3))
+ station.add(mesh(hull,new T.MeshPhongMaterial({vertexColors:true,shininess:36,specular:0x727882})))
+ unitBox.dispose();cyl.dispose();parts.length=normals.length=colours.length=0
+ const lamp=keep(new T.MeshBasicMaterial({color:0xffcc86}))
+ mesh(new T.TorusGeometry(.285,.015,6,64),lamp).position.z=.052
+ const dash=keep(new T.BoxGeometry(.065,.23,.042))
+ for(let i=0;i<4;i++){
+  const a=i*pi/2
+  const bar=mesh(dash,lamp);station.add(bar);bar.position.set(Math.cos(a)*1.19,Math.sin(a)*1.19,.09);bar.rotation.z=a
+ }
+ const gate=root.querySelector('[data-approach]'),readout=root.querySelector('.seedVector')
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ const mars=m.route===499?1:-1,rover=m.report==='robot'?1:-1
+ const course=[[-2*mars,rover,13],[mars,-2*rover,8],[-mars,-rover,5]]
+ let index=0,dx,dy,dist,w=0,h=0
+ const dest=V()
+ function update(){
+  const ready=dx===0&&dy===0
+  root.dataset.dx=dx;root.dataset.dy=dy;root.dataset.gate=index+1
+  root.classList.toggle('seedReady',ready)
+  lamp.color.set(ready?0x74ffce:0xffc175)
+  gate.textContent=index===2?'Dock':'Approach'
+  gate.setAttribute('aria-disabled',String(!ready))
+  const axis=(n,a,b)=>n?(n>0?a:b)+(Math.abs(n)>1?' × '+Math.abs(n):''):''
+  const hint=[axis(dx,'Right','Left'),axis(dy,'Up','Down')].filter(Boolean).join(' · ')
+  readout.textContent=dist+' m   /   '+(ready?'Aligned':hint)
+  dest.set(-dx*dist*.067,-dy*dist*.067,dist)
+  dirty=true
+ }
+ function enter(){[dx,dy,dist]=course[index];update()}
+ function act(key){
+  if(!alive||!root.isConnected||root.querySelector('[data-twin-retry]'))return
+  if(key==='approach'){
+   if(dx||dy){readout.textContent='Align first · '+readout.textContent.split(' / ').at(-1).replace('Align first · ','').trim();return}
+   if(index===2)return finish()
+   index++;enter();ping(622,.1);return
+  }
+  dx=clamp(dx+(key==='left'?1:key==='right'?-1:0),-3,3)
+  dy=clamp(dy+(key==='down'?1:key==='up'?-1:0),-3,3)
+  update();ping(dx||dy?240:496,.055)
+ }
+ root.addEventListener('click',e=>{
+  const b=e.target.closest('[data-burn],[data-approach]')
+  if(b)act(b.dataset.burn||'approach')
+ })
+ function key(e){
+  if(e.altKey||e.ctrlKey||e.metaKey)return
+  const a={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key]
+  if(!a)return
+  e.preventDefault();e.stopPropagation()
+  if(!e.repeat)act(a)
+ }
+ root.closest('.dialog').addEventListener('keydown',key,true)
+ enter();cam.position.copy(dest)
+ function draw(dt){
+  const view=renderer.domElement
+  if(!alive||!view.width||!view.height)return
+  if(w!==view.width||h!==view.height){
+   w=view.width;h=view.height;cam.aspect=w/h;cam.updateProjectionMatrix();dirty=true
+  }
+  if(!dirty&&!redraw)return
+  if(reduced.matches||cam.position.distanceToSquared(dest)<.000002)cam.position.copy(dest)
+  else cam.position.lerp(dest,1-Math.exp(-dt*14))
+  dirty=!cam.position.equals(dest);redraw=false
+  renderer.setRenderTarget(null);renderer.clear();renderer.render(scene,cam)
+ }
+ return {seedCamera:draw,destroy(){
+  alive=false
+  for(const o of disposable)o.dispose()
+  disposable.clear();scene.clear();redraw=true
+ }}
+}
+
+function harvestFilm(){
+ const q=earthLog()?.seedRun
+ if(q?.stage!=='done')return null
+ return ({"school":{"title":"The school yard","who":0,"lines":["Your seeds cleared quarantine on Tuesday.","By Wednesday, half the street was digging up the school yard.","Jo called this morning. She wanted to know if anything had come up.","I turned the camera round and let her count."],"times":[0,3.94,9.39,13.93,19.54],"photo":"seedrun-a5d8bf40bcdc.jpg","shots":[1,2,0,2],"audio":"seedrun-87bd5f78b335.m4a"},"flight":{"title":"A place for the tray","who":0,"lines":["Jo took your seeds on the test flight.","She said there wasn't an inch of space left on that ship.","Then she sent me this. That's her pillow under the tray.","The first thing she sees every morning is something green."],"times":[0,3.18,8.51,13.0,18.59],"photo":"seedrun-a5d8bf40bcdc.jpg","shots":[1,3,0,3],"audio":"seedrun-9d8e73fc55d7.m4a"}})[q.recipient]||null
+}
 function gridValid(m){
  if(!('grid' in m))return true
  const g=m.grid
@@ -275625,7 +276066,7 @@ function gridBrief(){
   buttons=btn('suit','Suit · Save 1 per landing')+btn('cabin','Cabin · Save 25% energy',true)
  }else if(done){
   body='<p>'+gridBenefit(g)+'</p><div class="nearGrant">90 CR received</div>'
-  buttons=btn('next','More Earth requests')
+  buttons=m.seedRun?btn('next','More Earth requests'):btn('seedrun','Message from Ana')
  }
  const options=(p&&!g.paused&&!travel&&!scan?btn('pause','Pause mission',true):'')+btn('quests','Quests',true)
  const root=tapePanel('Night Circuit',tune?'Sol · Backup test':'Sol Reyes · Aster',body,buttons,'<div class="nearButtons">'+options+'</div>')
@@ -275652,6 +276093,7 @@ function gridBrief(){
   const key=e.target.closest('[data-grid-act]')?.dataset.gridAct
   if(!key||!live())return
   if(key==='later'||travel||scan)return closePanel()
+  if(key==='seedrun')return seedRunBrief()
   if(key==='quests'||key==='next')return ui(missions)
   if(key==='accept'&&!g&&atComputer())return commit({stage:'tune'})
   if(key==='pause'&&p)return commit({...g,paused:true})
@@ -276751,6 +277193,9 @@ function earthHistory(m){
    spareOutcome(m.spare.method)+' The heater and detector share a controller. I kept the lamp.',
    ['Test',({battery:'Battery',isolate:'Heater isolated',recording:m.nearest.review==='crew'?'Crew log':'Jo’s recording'})[m.spare.method]])
  }
+ if(route&&m.seedRun?.stage==='done'){
+  add('Ana Vale','Mission director · Earth','Seed Run',seedRunOutcome(m.seedRun),['Seed nursery',m.seedRun.recipient==='school'?'School garden':'Test flight'])
+ }
  if(route&&m.grid?.stage==='done'){
   add('Sol Reyes','Flight engineer · Aster','Night Circuit',gridBenefit(m.grid),['Relay',m.grid.mode==='suit'?'Suit':'Cabin'])
  }
@@ -277688,7 +278133,7 @@ function startScope(o,auto=false){
 }
 function refreshQuestHud(){
  const prompt=$('#cabinTrack')
- if(prompt&&prompt.dataset.a==='firstLetter')prompt.dataset.a='missions'
+ if(prompt&&['firstLetter','seedRun'].includes(prompt.dataset.a))prompt.dataset.a='missions'
  const f=trackedFavour()
  if(f)return favourHud(f)
  const plan=cabinKitData?.goal&&cabinPlan()
@@ -277770,10 +278215,10 @@ function servePet(i,order=null){
 }
 function stores(){
  const v=voyage
- page('Supplies',supplyKit()+'<div class="facts">'+metric('Tank',num(v.water,1)+' / '+capacity()+' L')+metric('Harvest',life.fruit+' fruit')+metric('Galley',v.meals+' meals')+'</div>'+
- bar('Explorer',v.energy,100)+row(tap(v.meals?'Eat meal · +'+(60-20*spoonCount(tableCrumble()))+'%':'Cook a meal',eat,'primary'),tap('Grow fruit · 1 L',()=>openApp('grow')),tap('Kitchen',()=>openApp('cook')))+
+ page('Supplies',supplyKit()+'<div class="facts">'+metric('Tank',num(v.water,2)+' / '+capacity()+' L')+metric('Harvest',life.fruit+' fruit')+metric('Galley',v.meals+' meals')+'</div>'+
+ bar('Explorer',v.energy,100)+row(tap(v.meals?'Eat meal · +'+(60-20*spoonCount(tableCrumble()))+'%':'Cook a meal',eat,'primary'),tap('Grow fruit · '+crossingWater()+' L',()=>openApp('grow')),tap('Kitchen',()=>openApp('cook')))+
  '<details class="shipSection"'+(aboard().some(i=>v.full[i]<15)?' open':'')+'><summary>Companions · '+life.snacks+' portions</summary>'+aboard().map(i=>bar(esc(save.pets[i].name),v.full[i],100)+tap((life.snacks?'Feed ':'Cook for ')+esc(save.pets[i].name),()=>{if(!life.snacks)return openApp('cook');servePet(i);stores()})).join('')+'</details>'+
- '<details class="relayHelp"><summary>Water recovery</summary><p>Fly within six radii of a surveyed asteroid or comet. Collect water with the extractor. Seed library crops and citrus trees use 1 L per harvest. A conservatory pot uses 0.5 L. A successful extraction also replenishes your emergency reserve.</p></details>'+
+ '<details class="relayHelp"><summary>Water recovery</summary><p>Fly within six radii of a surveyed asteroid or comet. Collect water with the extractor. Each seed library harvest uses '+crossingWater()+' L. Citrus trees use 1 L. A conservatory pot uses 0.5 L. A successful extraction also replenishes your emergency reserve.</p></details>'+
  row(tap(canMine(target)?'Launch extractor':'Find water',waterRoute,'primary'),v.water<1&&!v.reserveUsed?tap('Emergency condensate · 1 L',()=>{v.reserveUsed=true;v.water=1;persist();stores()}):'',tap('Pet club',()=>openApp('club')))+
  '<details class="relayHelp"><summary>How supplies work</summary><p>Only active play and completed flights use supplies. Below 15% energy or with an empty tank you lose boost and cruise more slowly. Hungry companions below 15% need feeding before assisted surveys. You can always reach water.</p></details>',null,'Aster   /   Life support')
 }
@@ -278382,13 +278827,14 @@ function missions(){
  const showNear=!favour&&!plan&&nearestTracked()
  const showSpare=!favour&&!plan&&spareTracked()
  const showTape=!favour&&!plan&&tapeTracked()
+ const showSeed=!favour&&!plan&&seedRunTracked()
  const showGrid=!favour&&!plan&&gridTracked()
  const showTwin=!favour&&!plan&&twinTracked()
  const showWatch=!favour&&!plan&&!showScale&&watchTracked(earthLog())
  const sun=secondSunLog(),showRequest=!favour&&!plan&&!showScale&&secondSunTracked(sun)
  const shore=!favour&&!plan&&!showRequest&&farShoreTrack(),showShore=!!shore
- const card=favour?favourCard(favour):showGrid?gridCard():showTwin?twinCard():showTape?tapeCard():showSpare?spareCard():showNear?nearestCard():showScale?scaleCard():showWatch?watchCard():showRequest?secondSunCard(sun):plan?recipeQuestCard(plan):showShore?farShoreCard(shore):complete!==null&&!preserve?{main:completedPathCard(complete),other:questCard(null).other}:questCard(marsPinned()||chooseAfterPlanter()?null:currentMission())
- const completed=complete!==null&&(preserve||showGrid||showTwin||showTape||showSpare||showNear||showRequest||showShore||showWatch||showScale)?completedPathRow(complete):''
+ const card=favour?favourCard(favour):showSeed?seedRunCard():showGrid?gridCard():showTwin?twinCard():showTape?tapeCard():showSpare?spareCard():showNear?nearestCard():showScale?scaleCard():showWatch?watchCard():showRequest?secondSunCard(sun):plan?recipeQuestCard(plan):showShore?farShoreCard(shore):complete!==null&&!preserve?{main:completedPathCard(complete),other:questCard(null).other}:questCard(marsPinned()||chooseAfterPlanter()?null:currentMission())
+ const completed=complete!==null&&(preserve||showSeed||showGrid||showTwin||showTape||showSpare||showNear||showRequest||showShore||showWatch||showScale)?completedPathRow(complete):''
  const choosing=!favour&&!plan&&!showRequest&&chooseAfterPlanter()
  const meter=choosing?'':levelChips()
  const shelf=choosing?'':planterShelfRow(false)
@@ -278409,13 +278855,13 @@ function missions(){
  for(const [key,isTop,draw] of [
   ['nearest',showNear,nearestRow],['spare',showSpare,spareRow],
   ['scale',showScale,scaleRow],['watch',showWatch,watchRow],
-  ['tape',showTape,tapeRow],['twin',showTwin,twinRow],['grid',showGrid,gridRow],
+  ['tape',showTape,tapeRow],['twin',showTwin,twinRow],['grid',showGrid,gridRow],['seedRun',showSeed,seedRunRow],
   ['waterLoop',false,waterTrialRow],['carbonReturn',false,carbonRow]
  ])if(!isTop)add(films[key].who,draw())
  let illustration=''
- const lead=showGrid?3:showShore?sender:showSpare||showNear?2:showWatch||showRequest||showTape||showTwin||showScale?1:-1
+ const lead=showSeed?0:showGrid?3:showShore?sender:showSpare||showNear?2:showWatch||showRequest||showTape||showTwin||showScale?1:-1
  if(lead>=0){
-  const key=showGrid?'grid':showShore?'shore':showRequest?'sun':showWatch?'watch':showScale?'scale':showNear?'nearest':showSpare?'spare':showTape?'tape':'twin'
+  const key=showSeed?'seedRun':showGrid?'grid':showShore?'shore':showRequest?'sun':showWatch?'watch':showScale?'scale':showNear?'nearest':showSpare?'spare':showTape?'tape':'twin'
   illustration=showShore?['shore','repair','saturn',m?.route===499?'mars':'europa','report'][step]:key
   requests[lead].unshift(tap(icon('flag')+films[key].title+'<span>'+(key==='shore'&&!m?.route?'Invitation':'Tracked')+'</span>'+icon('chev'),()=>films[key].open(),'questRow','data-active-request'))
  }
@@ -280107,7 +280553,7 @@ try{
         !data.earthMission.route||!data.earthMission.repair))||
        ('carbonReturn' in data.earthMission&&(!data.earthMission.report||!data.earthMission.route||
         !data.earthMission.repair||!['active','data','sample'].includes(data.earthMission.carbonReturn)))||
-       !validScale(data.earthMission)||!validNearest(data.earthMission)||!validSpare(data)||!validTape(data)||!validTwin(data)||
+       !validScale(data.earthMission)||!validNearest(data.earthMission)||!validSpare(data)||!validTape(data)||!validTwin(data)||!validSeedRun(data)||
        !validWatch(data.earthMission)||
        ('secondSun' in data.earthMission&&(!data.earthMission.report||!record(data.earthMission.secondSun)||
         !secondSunValidId(data.earthMission.secondSun.target)||
@@ -281631,6 +282077,7 @@ function dispatch(a,el){
  if(a==='earth')return earthBrief()
  if(a==='scaleNext'&&!panel&&mode==='flight')return scaleRoute(earthLog()?.scaleTarget)
  if(a==='scaleBrief'&&panel==='earthBrief')return scaleBrief()
+ if(a==='seedRun'&&!panel)return seedRunBrief()
  if(a==='gridBrief'&&!panel&&mode==='flight')return gridBrief()
  if(a==='twinBrief'&&(panel==='record'||!panel&&mode==='flight'))return twinBrief()
  if(a==='tapeBrief'&&(panel==='record'||!panel&&mode==='flight'))return tapeBrief()
@@ -284019,6 +284466,10 @@ function frame(now){
  const elapsed=clamp((now-last)/1000,.0001,1),dt=Math.min(elapsed,.2);last=now;time+=dt
  if(expedition.active){
   expedition.frame(dt)
+  requestAnimationFrame(frame);return
+ }
+ if(panel==='nearDoor'&&nearestPanelTool?.seedCamera){
+  nearestPanelTool.seedCamera(dt)
   requestAnimationFrame(frame);return
  }
  tick(elapsed);lifeTick(dt);campaignTick(dt)

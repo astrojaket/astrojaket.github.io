@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "e8c9d81cda892ee8e11d6d741981bccf7e52830fc3a0a17f5e8bbcc8e13e78f2",
+    "title": "Seed Run",
+    "note": "Ana saved the last seed packet from her school garden. Fly a fresh harvest to Earth orbit and guide the capsule into the receiving port. Who gets the first seeds?",
+    "tip": "After Two Lights in One Frame, open Ana’s message at the cabin computer. Place the nursery to grow more fruit or use less water.",
+    "alt": "Ana holds a seed packet in the greenhouse on Earth.",
+    "date": "2027-01-01",
+    "build": "e8c9d81cda89",
+    "number": 426,
+    "mb": 18.9,
+    "image": "e8c9d81cda89.jpg"
+  },
+  {
     "sha256": "f0b6cf5e12a7d12701127c95205f4693dbde1c650a24d5b16f09fc80c7e24873",
     "title": "Two Lights in One Frame",
     "note": "A lamp failed in the greenhouse. Separate the light of two brown dwarfs, help Elias save the next row of seedlings and test a backup circuit with Sol.",
