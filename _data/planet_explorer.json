@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "948889109979e030d85c2f31c9a797ccd8517ca622b6effbfae61471dfe40c09",
+    "title": "Flight Suit",
+    "note": "The suit bends at the hips, knees and ankles as you walk. The boots, gloves and drill now fit more closely.",
+    "tip": "Choose Continue Game and land on a rocky world. Walk down the ramp and scan a seam to try the drill.",
+    "alt": "The explorer checks the solar relay on the Moon.",
+    "date": "2027-01-01",
+    "build": "948889109979",
+    "number": 432,
+    "mb": 18.9,
+    "image": "948889109979.jpg"
+  },
+  {
     "sha256": "75e088bc24fbdaca4c2167a9ffd6064825b8c710fcedaf2e351b093d1d92f209",
     "title": "Field Equipment",
     "note": "The suit moves with your knees and elbows. Light from the ground brings out the fabric, visor and equipment in shadow.",
