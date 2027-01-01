@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f946f1c7f3458c10c67efd11f470bc4f5c607e2fcb3aecdb373fe407de76876b",
+    "title": "The Nearest Door",
+    "note": "Watch the results of your first mission reach Earth. Time two planets with Elias, then help Jo trace a lost signal before her launch. Your report changes how the crew can test the heater.",
+    "tip": "After Night Watch, open Jo’s message at the cabin computer. Compare the two years and look for the star that moved.",
+    "alt": "Jo Vale checks the launch simulator while she talks to Aster about the lost signal.",
+    "date": "2027-01-01",
+    "build": "f946f1c7f345",
+    "number": 422,
+    "mb": 18.8,
+    "image": "f946f1c7f345.jpg"
+  },
+  {
     "sha256": "6f63e5a7d9dbad2d7cdb9e4104926725d5a10bc4b3e8930d168d23b96037c450",
     "title": "Messages from Earth",
     "note": "A new opening scene explains why Earth sent you. Visit the cabin computer to watch mission invitations from Ana, Dr Elias Cole and the crew. Your reply decides what happens next.",
