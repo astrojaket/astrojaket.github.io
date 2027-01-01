@@ -151,6 +151,7 @@ window.MarsSites=(()=>{
  }
  function valid(f){
   try{
+   if(f?.relayUsed!==undefined&&typeof f.relayUsed!=='boolean')return false
    if(f?.oxygen!==undefined&&(!Number.isFinite(f.oxygen)||f.oxygen<0||f.oxygen>100))return false
    if(!f||typeof f!=='object'||Array.isArray(f)||!active(f)||
       !count(f.clay)||!count(f.mined,ridge.deposit.total)||typeof f.scanned!=='boolean')return false

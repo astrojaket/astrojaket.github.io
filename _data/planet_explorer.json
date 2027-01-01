@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "06386b2ee2307b30642a9dda0f097a8644eae8bd5a68b980aeb2189849515a41",
+    "title": "Return to Sunline",
+    "note": "The relay you repaired on the Moon still works. Go back to use its reserve tank. Sol fitted the relay for the night crew or for battery storage, based on your choice.",
+    "tip": "On a later Moon landing, walk up to the relay. Tilt the panel to peak power and select Transfer. You get one refill per landing.",
+    "alt": "An astronaut adjusts a solar relay with a wired controller on the Moon.",
+    "date": "2027-01-01",
+    "build": "06386b2ee230",
+    "number": 428,
+    "mb": 18.9,
+    "image": "06386b2ee230.jpg"
+  },
+  {
     "sha256": "05ff347674cb54d581b6ae1330cbd548ae4405b2bf1e5f31e109641f150b6cbb",
     "title": "Sunline",
     "note": "Sol built a solar relay near the Moon’s south pole. A ridge cuts off the light every night. Land, walk to the relay and tilt its panel to catch the low Sun.",

@@ -834,7 +834,7 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
 }
 
   // The calibration uses the same relay and terrain as the walking view.
-  function mountSunline({T,scene,root,ui,player,ground,options,saveSurfacePose,releaseAll,showMessage,go}) {
+  function mountSunline({T,scene,root,ui,player,ground,options,saveSurfacePose,releaseAll,showMessage,go,transfer}) {
     const job=options.sunline, x=-3, z=-3.5, y=ground(x,z);
     const model=makeSunlineBeacon(T,scene,x,y,z,ground);
     const dock=document.createElement('div'), box=document.createElement('dialog');
@@ -852,24 +852,39 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
     root.append(box);
     const angle=box.querySelector('input'), title=box.querySelector('b'), power=box.querySelector('span');
     const lock=box.querySelector('[data-sun-lock]'), leave=box.querySelector('[data-sun-leave]');
-    const targets=job.east?[35,-20]:[-35,20];
+    const service=job.service;
+    if(service){
+      root.classList.add('sunService');
+      walk.textContent='Walk to O₂ relay';
+      tune.textContent='Use relay';
+      box.setAttribute('aria-label','Relay reserve · One transfer per landing');
+    }
+    const targets=service?[job.east?30:-30]:job.east?[35,-20]:[-35,20];
+    const parked=job.east?-20:20;
     let low=false, online=job.done(), step=0, available=false, lastState='', side=1;
+    let tank=100;
+    const resetPanel=()=>model.update(online||service?parked:0,!!(online||service));
     const close=()=>{
       if(box.open)box.close();
       root.classList.remove('sunTuning');
+      resetPanel();
     };
     const near=()=>Math.hypot(player.x-x,player.z-z)<2.1;
     function readout(){
       const deg=Number(angle.value), diff=targets[step]-deg;
       const watts=Math.max(0,Math.round(240*Math.cos(diff*Math.PI/180)));
       const aligned=Math.abs(diff)<=5;
-      title.textContent=(step?'Dusk':'Dawn')+' · '+deg+'°';
+      if(service){
+        const {air,energy}=job.supply(tank);
+        title.textContent=[air>0?'O₂ '+Math.ceil(tank)+' → '+Math.ceil(tank+air)+'%':'',
+          energy>0?'+'+(Math.round(energy*10)/10)+' energy':''].filter(Boolean).join('  ·  ');
+      }else title.textContent=(step?'Dusk':'Dawn')+' · '+deg+'°';
       power.textContent=watts+' W  '+(aligned?'· Peak':diff>0?'→ Tilt right':'← Tilt left');
       angle.setAttribute('aria-valuetext',deg+' degrees, '+power.textContent);
       angle.style.setProperty('--sun-power',watts/2.4+'%');
       lock.disabled=!aligned;
-      lock.textContent=step?'Connect':'Lock';
-      model.update(deg,false);
+      lock.textContent=service?'Transfer':step?'Connect':'Lock';
+      model.update(deg,!!service);
     }
     walk.onclick=()=>{if(available&&!online&&!near())go(x,z+1)};
     tune.onclick=()=>{
@@ -887,6 +902,19 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
     angle.oninput=readout;
     lock.onclick=()=>{
       if(!box.open||!available||!near()||online||lock.disabled)return;
+      if(service){
+        if(job.used())return;
+        if(!transfer()){
+          power.textContent='Save failed';
+          lock.textContent='Retry';
+          return;
+        }
+        available=false;
+        close();
+        ui.board.focus({preventScroll:true});
+        showMessage('Transfer complete · '+title.textContent);
+        return;
+      }
       if(!step){step=1;readout();angle.focus({preventScroll:true});return}
       if(!saveSurfacePose()||!job.finish()){
         power.textContent='Save failed';
@@ -898,24 +926,30 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
       ui.board.focus({preventScroll:true});
       showMessage('Relay online · Return to ship');
     };
-    model.update(online?targets[1]:0,online);
+    resetPanel();
     return {
       tuning:()=>box.open,
+      degrees:()=>Number(angle.value),
+      aligned:()=>box.open&&!lock.disabled,
       compose(camera){
         if(!box.open)return;
-        const d=camera.aspect>2?2.55:2.25;
+        const d=camera.aspect>2?2.63:2.47;
         camera.position.set(x+(side>0?d:.58),y+1.75,z+(side>0?.58:d));
         camera.lookAt(x,y+.78,z+.04);
       },
       tick({busy,walking,oxygen}){
         available=!busy&&!walking&&oxygen>10;
+        if(service){
+          tank=Math.round(oxygen*1000)/1000;
+          if(job.used()||tank>=100&&!job.supply(tank).energy)available=false;
+        }
         if(low!==(oxygen<=25)){
           low=oxygen<=25;
           root.classList.toggle('sunLow',low);
         }
         const at=near();
         if(box.open&&(!at||!available))close();
-        const state=!available?'':online?'report':at?'tune':'walk';
+        const state=!available?'':online?'report':at?'tune':service&&(oxygen>65||oxygen<=25)?'':'walk';
         if(state===lastState)return;
         lastState=state;
         root.classList.toggle('sunActive',!!state);
@@ -9737,6 +9771,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const leftArm = arms[0];
     const rightArm = arms[1];
     const shoulderRest=rightArm.root.position.clone();
+    const sunlineHardware = body === 301 && options.sunline ? makeSunlineHardware() : null;
     const handleReach = .32;
     const drawSeconds = .78;
     const rightReachGripLocal = new T.Vector3(.275, 0, 0);
@@ -9749,6 +9784,198 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const reachAlign = new T.Quaternion();
     const reachTorsoInverse = new T.Matrix4();
 
+    function makeSunlineHardware() {
+      const relayX=-3, relayZ=-3.5, relayY=floorAt(relayX,relayZ);
+      const relay=group(scene,relayX,relayY,relayZ);
+      relay.visible=false;
+      const dark=material(new T.MeshStandardMaterial({color:0x172126,roughness:.5,metalness:.23}));
+      const steel=material(new T.MeshStandardMaterial({color:0x9ba9aa,roughness:.38,metalness:.62}));
+      const shell=material(new T.MeshStandardMaterial({color:0xb6bcc0,roughness:.53,metalness:.3}));
+      const face=material(new T.MeshStandardMaterial({color:0x101a20,roughness:.36,metalness:.22}));
+      const cableMat=material(new T.MeshStandardMaterial({color:0x252c2e,roughness:.64,metalness:.12}));
+      const glow=material(new T.MeshStandardMaterial({color:0xe7a34c,emissive:0x9c4c18,emissiveIntensity:.28,roughness:.3}));
+      const green=material(new T.MeshStandardMaterial({color:0x7ee7b6,emissive:0x267c58,emissiveIntensity:.3,roughness:.3}));
+      const portX=.14, portY=1.116, portZ=.08;
+      const portPad=mesh(relay,boxGeo,shell,portX,portY+.009,portZ);
+      portPad.scale.set(.084,.016,.084);
+      const portFace=mesh(relay,cylGeo,face,portX,portY+.020,portZ);
+      portFace.scale.set(.036,.004,.036);
+      const portRing=mesh(relay,geometry(new T.TorusGeometry(.028,.005,6,18)),steel,portX,portY+.024,portZ);
+      portRing.rotation.x=-Math.PI/2;
+      const portPlug=mesh(relay,cylGeo,steel,portX,portY+.044,portZ);
+      portPlug.scale.set(.011,.040,.011);
+      const socket=group(relay,portX,portY+.067,portZ);
+
+      const controller=group(rightArm.hand,0,-.05,0);
+      controller.scale.z=-1;
+      controller.visible=false;
+      const casework=mesh(controller,boxGeo,shell,0,-.047,-.007);
+      casework.scale.set(.108,.139,.052);
+      const frontPanel=mesh(controller,boxGeo,face,0,-.047,.020);
+      frontPanel.scale.set(.078,.104,.007);
+      const bezel=mesh(controller,boxGeo,steel,0,-.047,.025);
+      bezel.scale.set(.083,.109,.004);
+      const screen=mesh(controller,boxGeo,face,0,-.047,.028);
+      screen.scale.set(.073,.099,.004);
+      const leverPivot=group(controller,.043,-.020,.033);
+      const leverSeat=mesh(leverPivot,lowSphereGeo,dark,0,0,0);
+      leverSeat.scale.setScalar(.018);
+      const leverStem=mesh(leverPivot,cylGeo,steel,0,-.026,0);
+      leverStem.scale.set(.007,.052,.007);
+      const leverTip=mesh(leverPivot,lowSphereGeo,glow,0,-.054,0);
+      leverTip.scale.setScalar(.012);
+      const lamp=mesh(controller,sphereGeo,glow,-.025,-.008,.034);
+      lamp.scale.setScalar(.012);
+      const tickA=mesh(controller,boxGeo,steel,-.026,-.035,.034);
+      tickA.scale.set(.0025,.022,.002);
+      const tickB=mesh(controller,boxGeo,steel,-.026,-.062,.034);
+      tickB.scale.set(.0025,.022,.002);
+      const cableBoot=mesh(controller,cylGeo,dark,.064,-.079,-.006);
+      cableBoot.rotation.z=Math.PI/2;
+      cableBoot.scale.set(.009,.040,.009);
+      const toolSocket=group(controller,.084,-.079,-.006);
+
+      const stations=10, radial=6, stationXYZ=new Float32Array(stations*3);
+      const cableGeometry=geometry(new T.BufferGeometry());
+      const cablePositions=new Float32Array(stations*radial*3);
+      const cableNormals=new Float32Array(stations*radial*3);
+      const cableIndices=new Uint16Array((stations-1)*radial*6);
+      let index=0;
+      for(let i=0;i<stations-1;i++){
+        for(let j=0;j<radial;j++){
+          const a=i*radial+j,b=i*radial+(j+1)%radial,c=(i+1)*radial+j,d=(i+1)*radial+(j+1)%radial;
+          cableIndices[index++]=a;cableIndices[index++]=c;cableIndices[index++]=b;
+          cableIndices[index++]=b;cableIndices[index++]=c;cableIndices[index++]=d;
+        }
+      }
+      const cablePositionAttribute=new T.BufferAttribute(cablePositions,3).setUsage(T.DynamicDrawUsage);
+      const cableNormalAttribute=new T.BufferAttribute(cableNormals,3).setUsage(T.DynamicDrawUsage);
+      cableGeometry.setAttribute('position',cablePositionAttribute);
+      cableGeometry.setAttribute('normal',cableNormalAttribute);
+      cableGeometry.setIndex(new T.BufferAttribute(cableIndices,1));
+      const cable=mesh(scene,cableGeometry,cableMat);
+      cable.visible=false;
+      cable.frustumCulled=false;
+      const socketWorld=new T.Vector3(), toolWorld=new T.Vector3(), handWorld=new T.Vector3();
+      const centre=new T.Vector3(), tangent=new T.Vector3(), side=new T.Vector3(), normal=new T.Vector3();
+      const worldUp=new T.Vector3(0,1,0);
+      const fromShoulder=new T.Vector3(), reachFrom=new T.Vector3(), reachDirection=new T.Vector3(), reachOutside=new T.Vector3();
+      const reachAlign=new T.Quaternion(), reachTarget=new T.Quaternion();
+      const targetLocal=new T.Vector3(.29,.305,-.48);
+      let blend=0, previousDegrees=NaN, previousGreen=false;
+      const diagnosticEnabled=typeof window!=='undefined' && new URLSearchParams(window.location.search).has('diagnostics');
+      const diagnostic=diagnosticEnabled?{socket:[0,0,0],hand:[0,0,0],tool:[0,0,0],angle:0,blend:0,aligned:false}:null;
+      if(diagnostic)root.sunlineContact=diagnostic;
+
+      function updateCable(){
+        socket.getWorldPosition(socketWorld);
+        toolSocket.getWorldPosition(toolWorld);
+        const dx=toolWorld.x-socketWorld.x,dy=toolWorld.y-socketWorld.y,dz=toolWorld.z-socketWorld.z;
+        const distance=Math.hypot(dx,dy,dz), sag=Math.min(.82,.22+.24*distance);
+        for(let i=0;i<stations;i++){
+          const t=i/(stations-1), fall=4*t*(1-t), offset=i*3;
+          const x=socketWorld.x+dx*t,z=socketWorld.z+dz*t;
+          // Feed the lead up through the socket, then over the lip of the housing.
+          const edge=Math.max(Math.abs(x-relayX)-.25,Math.abs(z-relayZ)-.22);
+          const clear=socketWorld.y+.04*Math.sin(Math.min(1,t*4)*Math.PI)-Math.max(0,edge)*2.5;
+          const y=i===stations-1?toolWorld.y:Math.max(socketWorld.y+dy*t-sag*fall,floorAt(x,z)+.025,clear);
+          stationXYZ[offset]=x;stationXYZ[offset+1]=y;stationXYZ[offset+2]=z;
+        }
+        for(let i=0;i<stations;i++){
+          const previous=Math.max(0,i-1)*3,next=Math.min(stations-1,i+1)*3,at=i*3;
+          tangent.set(stationXYZ[next]-stationXYZ[previous],stationXYZ[next+1]-stationXYZ[previous+1],stationXYZ[next+2]-stationXYZ[previous+2]).normalize();
+          side.crossVectors(tangent,worldUp);
+          if(side.lengthSq()<1e-7)side.set(1,0,0);else side.normalize();
+          normal.crossVectors(side,tangent).normalize();
+          centre.set(stationXYZ[at],stationXYZ[at+1],stationXYZ[at+2]);
+          for(let j=0;j<radial;j++){
+            const angle=j*Math.PI*2/radial,c=Math.cos(angle),s=Math.sin(angle),v=(i*radial+j)*3;
+            const nx=side.x*c+normal.x*s,ny=side.y*c+normal.y*s,nz=side.z*c+normal.z*s;
+            cablePositions[v]=centre.x+nx*.009;cablePositions[v+1]=centre.y+ny*.009;cablePositions[v+2]=centre.z+nz*.009;
+            cableNormals[v]=nx;cableNormals[v+1]=ny;cableNormals[v+2]=nz;
+          }
+        }
+        cablePositionAttribute.needsUpdate=true;cableNormalAttribute.needsUpdate=true;
+      }
+
+      function update(dt,active,degrees,aligned){
+        const rate=1-Math.exp(-Math.max(0,dt)*(active?12:8));
+        blend=active?blend+(1-blend)*rate:blend*(1-rate);
+        if(blend<.001)blend=0;
+        const shown=blend>0;
+        controller.visible=shown;cable.visible=shown;relay.visible=shown;
+        if(!shown)return blend;
+        const safeDegrees=Number.isFinite(degrees)?Math.max(-60,Math.min(60,degrees)):0;
+        leverPivot.rotation.z=-safeDegrees*Math.PI/180*.62;
+        const greenNow=!!active && !!aligned;
+        if(previousDegrees!==safeDegrees || previousGreen!==greenNow){
+          const lampMaterial=greenNow?green:glow;
+          lamp.material=lampMaterial;leverTip.material=lampMaterial;
+          previousDegrees=safeDegrees;previousGreen=greenNow;
+        }
+        if(diagnostic)diagnostic.aligned=greenNow;
+        glow.emissiveIntensity=.22+.55*Math.abs(safeDegrees)/60;
+        green.emissiveIntensity=.24+.52*Math.abs(safeDegrees)/60;
+        return blend;
+      }
+      function draw(degrees,hand){
+        if(blend<=0){if(diagnostic)diagnostic.blend=0;return;}
+        if(diagnostic)hand.getWorldPosition(handWorld);
+        updateCable();
+        if(diagnostic){
+          diagnostic.socket[0]=socketWorld.x;diagnostic.socket[1]=socketWorld.y;diagnostic.socket[2]=socketWorld.z;
+          diagnostic.hand[0]=handWorld.x;diagnostic.hand[1]=handWorld.y;diagnostic.hand[2]=handWorld.z;
+          diagnostic.tool[0]=toolWorld.x;diagnostic.tool[1]=toolWorld.y;diagnostic.tool[2]=toolWorld.z;
+          diagnostic.angle=Number.isFinite(degrees)?degrees:0;diagnostic.blend=blend;
+        }
+      }
+      function dispose(){
+        if(controller.parent)controller.parent.remove(controller);
+        if(cable.parent)cable.parent.remove(cable);
+        if(relay.parent)relay.parent.remove(relay);
+        if(diagnostic && root.sunlineContact===diagnostic)delete root.sunlineContact;
+      }
+      return {update,draw,dispose,get blend(){return blend},targetLocal,reachFrom,reachDirection,reachOutside,reachAlign,reachTarget,fromShoulder};
+    }
+
+    function updateSunlineArm(dt) {
+      if(!sunlineHardware)return;
+      const isTuning=sunline?.tuning()===true;
+      const rawDegrees=isTuning?sunline.degrees():0;
+      const aligned=isTuning&&sunline.aligned();
+      const blend=sunlineHardware.update(dt,isTuning,rawDegrees,aligned);
+      if(blend<=0){sunlineHardware.draw(rawDegrees,rightArm.hand);return;}
+      rightArm.root.position.copy(shoulderRest);
+      sunlineHardware.fromShoulder.copy(sunlineHardware.targetLocal).sub(rightArm.root.position);
+      const upper=.34,handY=.355,handZ=.035,lower=Math.hypot(handY,handZ);
+      const handAngle=Math.atan2(handZ,handY);
+      const minReach=Math.abs(upper-lower)+.001,maxReach=upper+lower-.001;
+      let rawDistance=sunlineHardware.fromShoulder.length();
+      if(rawDistance<1e-6)return;
+      const distance=Math.max(minReach,Math.min(maxReach,rawDistance));
+      sunlineHardware.fromShoulder.multiplyScalar(distance/rawDistance);
+      const cosElbow=Math.max(-1,Math.min(1,(distance*distance-upper*upper-lower*lower)/(2*upper*lower)));
+      const elbowX=Math.acos(cosElbow)-handAngle;
+      const innerY=-upper-handY*Math.cos(elbowX)+handZ*Math.sin(elbowX);
+      const innerZ=-handY*Math.sin(elbowX)-handZ*Math.cos(elbowX);
+      sunlineHardware.reachFrom.set(0,innerY,innerZ).applyQuaternion(rightArm.root.quaternion).normalize();
+      sunlineHardware.reachDirection.copy(sunlineHardware.fromShoulder).normalize();
+      sunlineHardware.reachAlign.setFromUnitVectors(sunlineHardware.reachFrom,sunlineHardware.reachDirection);
+      sunlineHardware.reachTarget.copy(rightArm.root.quaternion).premultiply(sunlineHardware.reachAlign);
+      const axis=sunlineHardware.reachDirection;
+      sunlineHardware.reachFrom.set(0,-1,0).applyQuaternion(sunlineHardware.reachTarget);
+      sunlineHardware.reachFrom.addScaledVector(axis,-sunlineHardware.reachFrom.dot(axis)).normalize();
+      sunlineHardware.reachOutside.set(.34,-1,0);
+      sunlineHardware.reachOutside.addScaledVector(axis,-sunlineHardware.reachOutside.dot(axis)).normalize();
+      const swivelCross=sunlineHardware.fromShoulder.crossVectors(sunlineHardware.reachFrom,sunlineHardware.reachOutside);
+      const swivel=Math.atan2(swivelCross.dot(axis),sunlineHardware.reachFrom.dot(sunlineHardware.reachOutside));
+      sunlineHardware.reachAlign.setFromAxisAngle(axis,swivel);
+      sunlineHardware.reachTarget.premultiply(sunlineHardware.reachAlign);
+      rightArm.root.quaternion.slerp(sunlineHardware.reachTarget,blend);
+      rightArm.joint.rotation.x=lerp(rightArm.joint.rotation.x,elbowX,blend);
+      avatar.updateMatrixWorld(true);
+      sunlineHardware.draw(rawDegrees,rightArm.hand);
+    }
 
     // A two-hand EVA rotary hammer has a balanced cross-grip and a protected drive body.
     const drillAssembly = group(scene);
@@ -12549,7 +12776,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // so the carry hand stays on the tool all the way to the rack.
       const takeHandle=smoothRamp((drillDeployWeight-.085)/.15);
       const braceHandle=smoothRamp((drillDeployWeight-.62)/.23);
-      rightArm.glove.geometry.setGrip(takeHandle,rightArm.glove);
+      rightArm.glove.geometry.setGrip(Math.max(takeHandle,sunlineHardware ? sunlineHardware.blend : 0),rightArm.glove);
       leftArm.glove.geometry.setGrip(braceHandle,leftArm.glove);
       const draw = smoothRamp(clamp((drillDeployWeight - handleReach) / (1 - handleReach), 0, 1));
       let len = .50;
@@ -12748,6 +12975,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         }
         closeGrip(braceHandle);
       }
+      updateSunlineArm(dt);
       updateBootContact(dt,using,pose,feed,transfer,duck,hipRise);
     }
 
@@ -13826,6 +14054,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       if (relayOpen) createMars.closeRelay?.();
       relayOpen = false;
       if (ui.fieldDialog.open) ui.fieldDialog.close();
+      if (sunlineHardware) sunlineHardware.dispose();
       if (sunline) {
         sunline.dispose();
         sunline = null;
@@ -13886,7 +14115,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       sunline = mountSunline({
         T, scene, root, ui, player,
         ground(x, z) { return floorAt(x, z); },
-        options, saveSurfacePose, releaseAll, showMessage, go
+        options, saveSurfacePose, releaseAll, showMessage, go,
+        transfer() {
+          if (disposed || leaving || phase !== 'surface' || oxygen <= 10) return false;
+          if (!options.sunline.transfer(positionPatch())) return false;
+          oxygen = field.oxygen;
+          noteSavedPose(positionPatch());
+          updateOxygenDisplay();
+          return true;
+        }
       });
     }
 

@@ -8968,15 +8968,21 @@ body:has(.seedRide)>:is(header,main,#shade,#toast,#levelNote){visibility:hidden!
 #expedition .sunAdjust[open]{display:block;box-sizing:border-box;position:fixed;inset:auto 0 max(16px,env(safe-area-inset-bottom));margin:0 auto;padding:8px 12px 12px 18px;border:1px solid #efe9ff38;border-radius:22px;background:linear-gradient(120deg,#181727f5,#131220fb);color:#f2eefc;width:min(420px,88vw);max-width:none;overflow:visible;box-shadow:0 8px 28px #0706105e;font:500 16px/1.2 system-ui;pointer-events:auto}
 #expedition .sunAdjust::backdrop{background:transparent}
 #expedition .sunMeter,#expedition .sunTrack{display:flex;gap:12px;align-items:center}
+@media(max-width:720px){#expedition .sunService .sunMeter{gap:7px}#expedition .sunService .sunMeter b{font-size:13px}}
 #expedition .sunMeter span{margin-left:auto;font-size:14px;color:#e2dbf6}
 #expedition .sunAdjust button[data-sun-leave]{background:none;box-shadow:none;padding:0;border-color:transparent;font-size:24px;color:#f2eaff}
 #expedition .sunAdjust button[data-sun-lock]{min-width:100px}
 #expedition .sunAdjust button:disabled{opacity:.54;cursor:default}
 #expedition .sunTrack input{box-sizing:border-box;display:block;min-width:0;flex:1;height:44px;min-height:44px;touch-action:none;accent-color:#d8ccff;margin:0 0 0 3px;cursor:ew-resize}
+#expedition .sunTrack input{-webkit-appearance:none;appearance:none;background:transparent}
+#expedition .sunTrack input::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:#9891a9}
+#expedition .sunTrack input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#e1d7ff;border:2px solid #413955}
+#expedition .sunTrack input::-moz-range-track{height:6px;border-radius:6px;background:#9891a9}
+#expedition .sunTrack input::-moz-range-thumb{width:18px;height:18px;border:2px solid #413955;border-radius:50%;background:#e1d7ff}
 #expedition :is(.sunAdjust,.sunRoute) :focus-visible{outline:2px solid white;outline-offset:2px}
 @media(max-height:420px){#expedition .sunAdjust[open]{bottom:max(5px,env(safe-area-inset-bottom));padding:1px 8px 5px 16px;font-size:14px}}
 
-#expedition .px-mars.sunActive:not(.sunLow) :is(.px-mars-help,.px-mars-readout){visibility:hidden}
+#expedition .px-mars.sunActive:not(.sunService,.sunLow) :is(.px-mars-help,.px-mars-readout){visibility:hidden}
 #expedition .px-mars.sunActive .sunRoute span:not([hidden]){display:block;font:600 14px/1.25 system-ui;color:#f3efff;background:#151324db;border-radius:22px;padding:12px}
 #expedition .px-mars.sunTuning .px-mars-head{justify-content:flex-end}
 #expedition .px-mars.sunTuning .px-mars-pack{display:none!important}
@@ -87836,8 +87842,8 @@ boot.payload={branchTips,vectors,hyg,coast,motion,dataset,hygData,gaiaData,artDa
 })();
 document.getElementById('launch').stage('Preparing flight controls',83)
 </script>
-<script src="mars.js?v=afb44f133b9f"></script>
-<script src="expedition.js?v=b5a263dc6fb2"></script>
+<script src="mars.js?v=809ec664b6d4"></script>
+<script src="expedition.js?v=975b5909be70"></script>
 <script>
 (()=>{
 'use strict';
@@ -275699,10 +275705,33 @@ function sunlineTracked(m=earthLog()){
 }
 function sunlineSurface(){
  const m=earthLog(),q=m?.sunline
- if(!q||q.stage==='done'||q.paused)return null
+ if(!q||q.paused)return null
+ const service=q.stage==='done'?q.priority:null
+ function supply(oxygen){
+  return {
+   air:Math.min(100-oxygen,service==='crew'?40:25),
+   energy:service==='store'?Math.min(100-voyage.energy,2):0
+  }
+ }
  return {
-  east:m.seedRun.recipient==='school',
+  east:m.seedRun.recipient==='school',service,supply,
   done:()=>earthLog()?.sunline?.stage==='return',
+  used:()=>field.relayUsed===true,
+  transfer({x,z,yaw,oxygen}){
+   if(!service||q.stage!=='done'||q.priority!==service||q.paused||
+      earthLog()?.sunline!==q||field.phase!=='surface'||field.relayUsed||
+      window.MarsSites.active(field)?.body!==301||
+      ![x,z,yaw,oxygen].every(Number.isFinite)||oxygen<=10||oxygen>100||
+      Math.hypot(x+3,z+3.5)>2.101)return false
+   const {air,energy}=supply(oxygen)
+   if(air<=0&&energy<=0)return false
+   // The pose, suit, battery and landing allowance share a single write.
+   const before=voyage.energy
+   voyage.energy+=energy
+   if(commitField({x,z,yaw,oxygen:oxygen+air,relayUsed:true}))return true
+   voyage.energy=before
+   return false
+  },
   finish(){
    if(field.phase!=='surface'||window.MarsSites.active(field)?.body!==301||
       earthLog()?.sunline!==q||q.stage!=='seek'||q.paused)return false
@@ -275720,7 +275749,7 @@ function sunlineProgress(){
  return {n,action,labels:['Moon','Survey','Relay','Report']}
 }
 function sunlineOutcome(q){
- return q.priority==='crew'?'The night crew can dry their suits. Aster’s new reserve pack gives you 60% oxygen on short trips.':'The batteries carried the crew through the night. Aster now uses two fewer energy points per full suit refill.'
+ return q.priority==='crew'?'Their suits are dry. I left you a tank at the Moon relay. Refill up to 40% O₂ once per landing. Short trips start at 60%.':'The cells lasted till dawn. I wired a spare into the Moon relay. Take up to 25% O₂ and 2 energy once per landing. Full refills cost 2 less energy.'
 }
 function sunlineRow(){
  const m=earthLog()
@@ -275755,7 +275784,7 @@ function sunlineStudy(offer=false){
  '<p>This map combines 1,700 camera images from six months. Lighter ground saw the Sun more often. The dark crater near the centre is Shackleton. Darkness alone is no proof of ice.</p>'+
  '<p>Mazarico and colleagues used laser measurements of height to model the horizon at each site. A small change in height can bring the low Sun into view. Even bright ridges can lose light.</p>'+
  '<a target="_blank" rel="noopener noreferrer" href="https://doi.org/10.1016/j.icarus.2010.10.030">Mazarico et al. · Icarus, 2011 ↗</a>'+
- '<p>The station and its terrain are fictional. The relay test compresses two Sun positions into seconds. Tilting the panel improves output in sunlight. It cannot collect direct sunlight in shadow.</p>'+book+'</details>'
+ '<p>The station and its terrain are fictional. Its pumps deliver stored oxygen from tanks brought by the crew. The relay test compresses two Sun positions into seconds. Tilting the panel improves output in sunlight. It cannot collect direct sunlight in shadow.</p>'+book+'</details>'
 }
 function sunlineBrief(){
  const m=earthLog()
@@ -284199,7 +284228,10 @@ function makeRewardLandingCue(){
 }
 function commitField(patch){
  const before={...field},water=voyage.water,energy=voyage.energy
- if(patch.phase==='descent')patch={...patch,oxygen:100}
+ if(patch.phase==='descent'){
+  patch={...patch,oxygen:100}
+  if(before.relayUsed)patch.relayUsed=false
+ }
  if(before.phase==='descent'&&patch.phase==='egress'){
   const pack=evaPack()
   patch={...patch,oxygen:pack.full?100:reserveOxygen()}
