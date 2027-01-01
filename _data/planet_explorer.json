@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "c74f00b57ae4415d41ec5789063e4b3258fab3cc9c39c6abbbb056e70d7a663d",
+    "title": "In hand",
+    "note": "Your explorer now relaxes their hands between tasks and shifts their shoulders with each step. The suit has a new fabric finish. A flexible power lead connects the drill to the pack.",
+    "tip": "Land on Mars. Walk to a clay deposit and hold Drill. Release it to see the tool return to the pack.",
+    "alt": "An explorer in a teal pressure suit drills for clay on Mars. A power cable runs from the white backpack to the drill.",
+    "date": "2027-01-01",
+    "build": "c74f00b57ae4",
+    "number": 440,
+    "mb": 18.9,
+    "image": "c74f00b57ae4.jpg"
+  },
+  {
     "sha256": "8023b09efbdd904b6009251d7f0d51306d94d2c4a20835e2ede30e1f6e679f7f",
     "title": "First light",
     "note": "The game now prepares the cabin lights, window reflections and companion fur in stages. This reduces pauses on your first visit at Full detail.",
