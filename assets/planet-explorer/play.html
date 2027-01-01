@@ -92091,8 +92091,8 @@ function display(words,colour='#83eee3'){
 // The last stage still has to compile the graphics pipeline on some
 // drivers. Let the browser paint between checks, without blocking on
 // gl.finish() or advancing the simulation behind the boarding card.
-// First mobile view only. Use the same box centre and exact furthest
-// vertex as BufferGeometry.computeBoundingSphere. Read ordinary XYZ
+// Use the same box centre and exact furthest vertex as
+// BufferGeometry.computeBoundingSphere. Read ordinary XYZ
 // triples directly so a dense cushion does not need six calls per point.
 // Other attribute layouts and morph bounds belong to the renderer.
 function firstCabinSphere(g){
@@ -92196,16 +92196,16 @@ function sidePrints(inverse,focal){
 }
 // Prepare static geometry bounds after the first pose. Use the same
 // culling spheres as the renderer, spread across loading frames.
-async function prepareCabinBounds(gl,view){
- // Use the actual landing pose without moving the live eye between
- // callbacks. Prepare the same index cache that the first draw reads.
+async function prepareCabinBounds(gl,view,fullNative=false){
+ // Use the actual first pose without moving the live eye between
+ // callbacks. Native Full leaves index and buffer data unchanged.
  if(deck.matrixWorldAutoUpdate)deck.updateMatrixWorld()
  const inverse=new T.Matrix4().compose(view,cabinEye.quaternion,cabinEye.scale).invert()
  const projection=cabinEye.projectionMatrix
  const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(projection,inverse))
  const focal=renderer.getDrawingBufferSize(detailBuffer).y*Math.abs(projection.elements[5])*.5
- const level=fittingLevelFor(cabinEye,focal,false,inverse)
- const prints=!mobileLite&&cabinTextureResidency?sidePrints(inverse,focal):null
+ const level=fullNative?null:fittingLevelFor(cabinEye,focal,false,inverse)
+ const prints=!fullNative&&!mobileLite&&cabinTextureResidency?sidePrints(inverse,focal):null
  const stack=[deck]
  let count=0,start=performance.now()
  while(stack.length){
@@ -92226,25 +92226,24 @@ async function prepareCabinBounds(gl,view){
      !node.isSkinnedMesh&&!node.isBatchedMesh&&!Array.isArray(node.material)&&
      node.material.visible&&node.geometry.index&&node.geometry.attributes.position&&
      (!node.frustumCulled||frustum.intersectsObject(node))){
-   level(node.geometry,node,node.material,null)
-   // Stage large, visible solid meshes in the existing time slices. Match
-   // the projected size test in drawFittings so the small garden details
-   // do not allocate buffers until the player approaches the window.
+   if(level)level(node.geometry,node,node.material,null)
+   // Stage large visible meshes only in the direct renderer. Match
+   // its projected-size test so small garden details wait until approach.
    const g=node.geometry,m=node.material
-   if(g.attributes.position.count>=4096&&m.isMeshStandardMaterial&&!node.isInstancedMesh&&
+   if(!fullNative&&g.attributes.position.count>=4096&&m.isMeshStandardMaterial&&!node.isInstancedMesh&&
       !m.defines?.GUARD_HAIR&&!m.defines?.TABBY&&!m.defines?.RETRIEVER&&!m.defines?.RABBIT&&
       !m.userData.iris&&!node.fitCloth&&g.boundingSphere){
     const r=g.boundingSphere.radius*node.matrixWorld.getMaxScaleOnAxis()
     const z=-detailCentre.copy(g.boundingSphere.center).applyMatrix4(node.matrixWorld).applyMatrix4(inverse).z
     if(r*focal>=1.15*z)renderer.prepareCabinMesh(node)
    }
-   // Upload large colour maps while visiting the first view's bounds.
-   // Keep each print's own preview and the original mobile size cap.
+   // Upload large visible canvas colour maps before the first draw.
+   // Keep each print's preview. Full-native mode has no mobile pixel cap.
    const map=node.material.map
    if(map?.isCanvasTexture&&map.image.width*map.image.height>=32768&&
       !map.cabinPreviewLimit&&map.version&&renderer.properties.get(map).__version!==map.version){
     const old=renderer.capabilities.cabinPixels
-    renderer.capabilities.cabinPixels=cabinPixelBudget
+    renderer.capabilities.cabinPixels=fullNative?0:cabinPixelBudget
     try{renderer.initTexture(map)}
     finally{renderer.capabilities.cabinPixels=old}
    }
@@ -92259,19 +92258,30 @@ async function prepareCabinBounds(gl,view){
 }
 async function firstCabinView(){
  const gl=renderer.getContext()
- // Keep the full desktop view on its normal materials. Only first
- // boarding can pause between the window and the rest of the room.
+ // Only first boarding can pause between the lighting atlas, the
+ // window and the rest of the room. Keep the normal desktop materials.
  const split=!directCabin&&freeView()&&!panel&&!refit&&!draft&&!staging&&!brushing&&!cabinEye.view?.enabled
  const paint=drawCabin(0,directCabin||split)
  if(split&&typeof paint==='function'){
   const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
+  // Prepare first-view bounds and native-resolution colour maps under
+  // the opaque loading card. Keep the Full path's staged draw.
+  await prepareCabinBounds(gl,paint.eye,true)
+  if(gl.isContextLost())return
   const finish=paint()
   if(finish){
+   // Keep the loading card responsive while the first reflection is
+   // prepared. Discard the pending view if the drawing size changes.
+   $('#launch progress').value=8.25
+   await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+   if(gl.isContextLost())return
+   const restart=w!==gl.drawingBufferWidth||h!==gl.drawingBufferHeight
+   if(!restart)finish.windowPass()
    launchScreen.board('Finishing the cabin lighting',9,9)
    $('#launch progress').value=8.5
    await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
    if(gl.isContextLost())return
-   if(w!==gl.drawingBufferWidth||h!==gl.drawingBufferHeight)drawCabin(0)
+   if(restart||w!==gl.drawingBufferWidth||h!==gl.drawingBufferHeight)drawCabin(0)
    else finish()
   }
  }else if(typeof paint==='function'){
@@ -94262,9 +94272,9 @@ function paintCabinView(still,deferInteraction=false){
  eye.fov=54;eye.updateProjectionMatrix()
  if(split){
   const view=cabinEye.position.clone()
-  let finish
-  try{finish=pass(true)}finally{cabinEye.position.copy(still)}
-  return ()=>{
+  let windowPass,finish
+  try{windowPass=pass(true)}finally{cabinEye.position.copy(still)}
+  const show=()=>{
    cabinEye.position.copy(view)
    try{
     eye.fov=cabinEye.fov;eye.updateProjectionMatrix()
@@ -94274,6 +94284,11 @@ function paintCabinView(still,deferInteraction=false){
    }finally{cabinEye.position.copy(still)}
    finishCabinInteraction()
   }
+  show.windowPass=()=>{
+   cabinEye.position.copy(view)
+   try{finish=windowPass()}finally{cabinEye.position.copy(still)}
+  }
+  return show
  }
  // Keep all twelve panels unobstructed in the sewing preview.
  if(gesture?.windowRest&&gesture.inspect){
@@ -233008,6 +233023,20 @@ async function prepareDeckPrograms(firstPaint){
   for(const child of m.children)visit(child)
  }
  visit(deck)
+ // The main multisample target uses the coverage shader on distant
+ // guard hairs. Queue the real skinning and morph layouts with the room,
+ // so a first glimpse of a companion need not link them synchronously.
+ // The reflection still uses the blended coat. Never change the actor.
+ if(!save.cabinView?.fineFur&&renderer.extensions.has('KHR_parallel_shader_compile')){
+  const count=parts.length
+  for(let i=0;i<count;i++){
+   const mesh=parts[i],m=mesh.material
+   if(!m.defines?.GUARD_HAIR||m.defines.PLUME||!m.coatSample||
+      !(m.defines.TABBY||m.defines.RETRIEVER||m.defines.RABBIT)||
+      !petModels.some(p=>p?.root.visible&&p.fur.fibres===m))continue
+   add(Object.create(mesh,{material:{value:previewCoat(m)}}))
+  }
+ }
  // Queue one representative instanced program for each textured RGB finish.
  // Use meshes already admitted to the desktop deck list. These temporary
  // representatives use real geometry and materials and never enter the scene.
@@ -265469,6 +265498,12 @@ function cabinPass(windowFill,skyFill){
   }
   nightLight.intensity=night?.112+.03*daylight:.125+.155*daylight
   deck.environmentIntensity=.61
+  // The lighting atlas has restored its target. On first boarding,
+  // pause here before locking the room transforms for the reflection.
+  if(split===true)return ()=>drawRoom(true)
+  drawRoom(false)
+ }
+ function drawRoom(split){
   const display=cabinDisplay()
   renderer.getDrawingBufferSize(size)
   // Retain one walking size only. A screen change, departure or

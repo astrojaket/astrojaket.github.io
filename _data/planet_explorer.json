@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "8023b09efbdd904b6009251d7f0d51306d94d2c4a20835e2ede30e1f6e679f7f",
+    "title": "First light",
+    "note": "The game now prepares the cabin lights, window reflections and companion fur in stages. This reduces pauses on your first visit at Full detail.",
+    "tip": "Choose Desktop and Full detail. Enter the cabin and turn towards the window.",
+    "alt": "The flight computer and the curved observation window in the furnished Command cabin.",
+    "date": "2027-01-01",
+    "build": "8023b09efbdd",
+    "number": 439,
+    "mb": 18.9,
+    "image": "8023b09efbdd.jpg"
+  },
+  {
     "sha256": "dace1f8685e2e575af4c907f8d6d762769b88551b4b09479f55cd33f32b5c387",
     "title": "Traverse",
     "note": "The explorer shifts weight between steps. A new life support pack carries your samples and shows the air supply. The bit slides inside a protective sleeve when you stow the drill.",
