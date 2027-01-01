@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "ee76fd582e6b8b853628e8e61c5491fff7cdf36613934c4d099e86ec7a29521e",
+    "title": "Field Tailoring",
+    "note": "The new suit bends at the elbow. The shoulder guards, knee plates and cuffs fit closer to the player.",
+    "tip": "Land on a rocky world. Walk, scan the surface and use the drill to see the suit move.",
+    "alt": "The explorer checks the solar relay on the Moon.",
+    "date": "2027-01-01",
+    "build": "ee76fd582e6b",
+    "number": 434,
+    "mb": 18.9,
+    "image": "ee76fd582e6b.jpg"
+  },
+  {
     "sha256": "5535f218072bd42a9571f76f1d2366e2a888347dff85878248193f0e0c652f9e",
     "title": "Pressure Suit",
     "note": "The astronaut wears your jacket colour on landings. The new visor reflects the sun and the ground.",

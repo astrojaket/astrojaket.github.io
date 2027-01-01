@@ -7341,7 +7341,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const seamLine=Math.exp(-Math.pow((frontAngle-seamPath)/.078,2))*insert;
       const roll=Math.cos(y*100+1.4*Math.cos(frontAngle*4))*insert;
       const waistDepth=1-.075*insert+.024*roll-.02*seamLine;
-      hullPosition.setXYZ(vertex,x*outer*width*neckTuck,y,z*outer*neckTuck*waistDepth*(1-.08*smoothRamp((.425-y)/.27)));
+      const cinch=smoothRamp((y-.16)/.125)*smoothRamp((.536-y)/.225);
+      const flank=Math.abs(x)/radius;
+      const fitBody=1-.125*cinch*(.77+.23*flank);
+      const fitFront=1-.129*cinch*smoothRamp(-z/.145);
+      const ripple=.015*cinch*Math.sin(84*y+3.2*frontAngle)*Math.min(1,flank*1.5);
+      const chestFit=fitBody+ripple;
+      hullPosition.setXYZ(vertex,x*outer*width*neckTuck*chestFit,y,z*outer*neckTuck*waistDepth*(fitFront+ripple)*(1-.08*smoothRamp((.425-y)/.27)));
 
       const waistAO = Math.exp(-Math.pow((y - 0.17 - sway) / 0.036, 2));
       const ribAO = Math.exp(-Math.pow((y - 0.345 + sway * 0.55) / 0.031, 2));
@@ -8049,14 +8055,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const edge=Math.min(verticalEdge,lateralEdge);
           const inner=(i===4||j===4||j===cols-5)&&edge>=4;
           const emboss=1-smoothRamp((q-.296)/.114);
+          const keyway=Math.exp(-Math.pow((q-.374)/.037,2))*smoothRamp((v-.17)/.15);
+          const seat=Math.exp(-Math.pow((v-.40)/.21,4))*emboss;
           const offset=edge===0?.002:edge===1?.005:edge===2?.009:edge===3?.012:inner?.009:.014+.003*emboss;
           const bevelY=i===0?.004:i===1?.002:i===heights.length-1?.006:i===heights.length-2?-.002:0;
           const sealLap=.020*smoothRamp((v-.32)/.48)*(1-smoothRamp((v-.84)/.16));
           surface.push(x,y,z);
-          pos.push(x+offset*Math.sin(u),y+bevelY,.005+.82*z-offset*Math.cos(u)-sealLap);
+          pos.push(x+offset*Math.sin(u),y+bevelY,.005+.82*z-offset*Math.cos(u)-sealLap+.004*keyway+.003*seat);
           tex.push(.5+u*.77,v);
           shade.setHex(edge<2?0x383936:edge===2?0xbab4a7:inner?0xa89d8c:edge===3?0xf3ebdc:0xdcd4c3);
-          const age=.98+.025*Math.cos(38*u-7*v)-.16*smoothRamp((v-.75)/.24);
+          const age=.96+.033*Math.cos(38*u-7*v)-.28*smoothRamp((v-.74)/.20)-.30*keyway-.12*seat;
           tints.push(255*shade.r*age,255*shade.g*age,255*shade.b*age);
           const a=i*cols+j;
           if(i&&j)indices.push(a-cols-1,a-1,a-cols,a-1,a,a-cols);
@@ -8080,6 +8088,41 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const a=perimeter[i],b=perimeter[next],c=backStart+i,d=backStart+next;
         indices.push(a,c,b,b,c,d);
       }
+      // Recessed mission pin. Sample each corner on the jacket so
+      // the brushed lip and the inlaid horizon turn with the chest.
+      const plate=new T.Color();
+      function badgePoint(u,v,lift,tone){
+        const j=angles.findIndex(a=>a>u)-1,i=heights.findIndex(a=>a>v)-1;
+        const s=(u-angles[j])/(angles[j+1]-angles[j]),t=(v-heights[i])/(heights[i+1]-heights[i]);
+        const k=3*(i*cols+j),l=k+3*cols;
+        const n=pos.length/3;
+        for(let axis=0;axis<3;axis++){
+          const a=k+axis,b=l+axis;
+          pos.push(lerp(lerp(pos[a],pos[a+3],s),lerp(pos[b],pos[b+3],s),t)-(axis===2?lift:0));
+        }
+        tex.push(.5+u*.77,v);
+        plate.setHex(tone);
+        tints.push(255*plate.r,255*plate.g,255*plate.b);
+        return n;
+      }
+      const outline=[[-1,-.54],[-.79,-1],[0,-1],[.79,-1],[1,-.54],[1,.54],[.79,1],[0,1],[-.79,1],[-1,.54]];
+      let previous;
+      for(const [scale,lift,tone] of [[1,.001,0x393734],[.95,.006,0x8a8479],[.855,.009,0xd8cdb9],[.77,.007,0x262c2c],[.69,.008,0x30393c]]){
+        const loop=outline.map(([x,y])=>badgePoint(x*.242*scale,.419+y*.136*scale,lift,tone));
+        if(previous)for(let i=0;i<loop.length;i++){
+          const j=(i+1)%loop.length;
+          indices.push(previous[i],loop[i],previous[j],previous[j],loop[i],loop[j]);
+        }
+        previous=loop;
+      }
+      const center=badgePoint(0,.419,.008,0x30393c);
+      for(let i=0;i<previous.length;i++)indices.push(previous[i],center,previous[(i+1)%previous.length]);
+      function inlay(points,tone){
+        const ids=points.map(([x,y])=>badgePoint(x,.415+y,.011,tone));
+        for(let i=1;i+1<ids.length;i++)indices.push(ids[0],ids[i+1],ids[i]);
+      }
+      inlay([[-.134,-.038],[.134,-.038],[.125,-.012],[-.125,-.012]],0xe7dbbf);
+      inlay(Array.from({length:11},(_,i)=>[.06*Math.cos(i*Math.PI/10),.009+.058*Math.sin(i*Math.PI/10)]),0xdb6624);
       const section=geometry(new T.BufferGeometry());
       section.setIndex(indices);
       section.setAttribute('position',new T.Float32BufferAttribute(pos,3));
@@ -8560,8 +8603,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const centre=Math.max(0,1-x*x-y*y);
       return -Math.sqrt(Math.max(.0001,radius*radius-x*x))-.053-.052*centre;
     }
-    const visorProfileAnchors=[[-.676,.135],[-.58,.278],[-.37,.446],[-.10,.682],
-      [.164,.785],[.395,.714],[.516,.535],[.553,.27]];
+    const visorProfileAnchors=[[-.694,.151],[-.603,.251],[-.37,.397],[-.10,.588],
+      [.149,.739],[.384,.72],[.517,.55],[.596,.263]];
     const visorCurve=new T.CatmullRomCurve3(
       visorProfileAnchors.map(function(point){return new T.Vector3(point[1],point[0],0);}),
       false,'centripetal'
@@ -8742,10 +8785,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
       // Place the lamp bezels against the local shell curvature.
       function cheekLight(side){
-        const centreAngle=Math.PI-side*.815,centreY=-.436,rotation=-side*.94;
-        const sides=12,halfAngle=.149,halfY=.046;
+        const centreAngle=Math.PI-side*.712,centreY=-.437,rotation=-side*.87;
+        const sides=12,halfAngle=.211,halfY=.063;
         function lightPoint(scale,j,lift,colour){
-          const q=j*2*Math.PI/sides,c=Math.cos(q)*halfAngle*scale,d=Math.sin(q)*halfY*scale;
+          const q=j*2*Math.PI/sides,round=v=>Math.sign(v)*Math.sqrt(Math.abs(v));
+          const c=round(Math.cos(q))*halfAngle*scale,d=round(Math.sin(q))*halfY*scale;
           const da=c*Math.cos(rotation)-d*Math.sin(rotation);
           const dy=c*Math.sin(rotation)+d*Math.cos(rotation);
           const p=helmetSurfacePoint(centreY+dy,centreAngle+da,lift);
@@ -8754,22 +8798,23 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         }
         const rimStart=points.length/3;
         for(let j=0;j<sides;j++){
-          lightPoint(1,j,.014,0x222b2e);
-          lightPoint(.70,j,.008,0x58615f);
+          lightPoint(1,j,.019,0x202426);
+          lightPoint(.72,j,.015,0x78807c);
         }
         for(let j=0;j<sides;j++){
           const a=rimStart+j*2,b=rimStart+((j+1)%sides)*2;
           faces.push(a,b,a+1,b,b+1,a+1);
         }
         const coreStart=points.length/3;
-        const centre=helmetSurfacePoint(centreY,centreAngle,.009);
+        const centre=helmetSurfacePoint(centreY,centreAngle,.018);
         points.push(centre[0]*.36,1.09+centre[1]*.285,-.02+centre[2]*.30);
         tint.setHex(0xe8f6ff);tints.push(tint.r,tint.g,tint.b);
         for(let j=0;j<sides;j++){
-          const q=j*2*Math.PI/sides,c=Math.cos(q)*halfAngle*.59,d=Math.sin(q)*halfY*.59;
+          const q=j*2*Math.PI/sides,round=v=>Math.sign(v)*Math.sqrt(Math.abs(v));
+          const c=round(Math.cos(q))*halfAngle*.56,d=round(Math.sin(q))*halfY*.53;
           const da=c*Math.cos(rotation)-d*Math.sin(rotation);
           const dy=c*Math.sin(rotation)+d*Math.cos(rotation);
-          const p=helmetSurfacePoint(centreY+dy,centreAngle+da,.009);
+          const p=helmetSurfacePoint(centreY+dy,centreAngle+da,.0155);
           points.push(p[0]*.36,1.09+p[1]*.285,-.02+p[2]*.30);
           tint.setHex(0x96c3cd);tints.push(tint.r,tint.g,tint.b);
         }
@@ -9088,21 +9133,51 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const side=phase>((thighForm||shinForm||kneeForm) ? .9 : 0) ? 1 : -1;
         const across=c*side, h=halfHeight-y;
         let crease=0;
+        let legFoldShadow=0, legFoldRidge=0;
         if(thighForm){
           const inner=.5-.5*across;
           const taper=smoothRamp((.24-t)/.8);
           const rise=smoothRamp((t-.06)/.64);
-          crease=rise*(.085*drapeFold(h-.119+.057*across-.029*s,.018)
-            +.044*drapeFold(h-.16-.026*across-.011*s,.014))*(.44+.56*inner);
+          const thighInterior=smoothRamp((t+1)/.22)*smoothRamp((.99-t)/.20);
+          const upperPull=drapeFold(h-.119+.057*across-.029*s,.018);
+          const upperSettle=drapeFold(h-.16-.026*across-.011*s,.014);
+          crease=rise*(.085*upperPull+.044*upperSettle)*(.44+.56*inner);
           crease+=taper*(.087*drapeFold(h-.288-.042*across+.015*s,.019)
             +.083*drapeFold(h-.34+.032*across-.029*s,.014)
             +.061*drapeFold(h-.36-.022*across-.009*s,.013));
-          // Fore-and-aft depth gives a leg an oval section, not a tube.
-          fitted*=1+.075*s*s+.038*inner+.04*rise;
+          // A diagonal pull below the cargo pocket gives the cloth a soft break.
+          const thighPull=drapeFold(h-.232-.064*across+.026*s,.026);
+          crease+=.039*thighInterior*thighPull;
+          legFoldShadow=thighInterior*(.25*Math.max(0,-upperPull)
+            +.18*Math.max(0,-upperSettle)+.52*Math.max(0,-thighPull))*(.6+.4*front);
+          legFoldRidge=thighInterior*(.18*Math.max(0,upperPull)
+            +.13*Math.max(0,upperSettle)+.36*Math.max(0,thighPull));
+          // Add a little front-thigh volume and taper the outer side above the knee.
+          fitted*=1+.075*s*s+.038*inner+.04*rise
+            +thighInterior*.022*front*Math.exp(-Math.pow((t-.04)/.38,2))
+            -thighInterior*.014*Math.max(0,across)*Math.exp(-Math.pow((t+.72)/.22,2));
+          // The existing pocket rests on a shallow, smoothly fading fabric support.
+          const pocketYaw=side*1.085;
+          const pocketAngle=Math.atan2(-Math.cos(pocketYaw),Math.sin(pocketYaw));
+          const pocketDelta=Math.atan2(Math.sin(angle-pocketAngle),Math.cos(angle-pocketAngle));
+          const pocketSupport=Math.exp(-Math.pow(pocketDelta/.70,4))
+            *Math.exp(-Math.pow((t-.70)/.32,4))
+            *smoothRamp((t+1)/.18)*smoothRamp((.98-t)/.17)*(.55+.45*front);
+          fitted*=1+.014*pocketSupport;
         }else if(shinForm){
-          crease=.083*drapeFold(h-.151-.039*across-.022*s,.019)
-            +.086*drapeFold(h-.19+.034*across+.012*s,.016);
-          fitted*=1+.095*smoothRamp((s+.5)/1.4)*Math.exp(-Math.pow((h-.15)/.063,2));
+          const shinInterior=smoothRamp((t+1)/.20)*smoothRamp((.98-t)/.20);
+          const calfUpper=drapeFold(h-.151-.039*across-.022*s,.019);
+          const calfMid=drapeFold(h-.19+.034*across+.012*s,.016);
+          const calfLow=drapeFold(h-.255-.052*across+.024*s,.027);
+          crease=.083*calfUpper+.086*calfMid+.038*shinInterior*calfLow;
+          legFoldShadow=shinInterior*(.26*Math.max(0,-calfUpper)
+            +.28*Math.max(0,-calfMid)+.42*Math.max(0,-calfLow))*(.55+.45*front);
+          legFoldRidge=shinInterior*(.18*Math.max(0,calfUpper)
+            +.20*Math.max(0,calfMid)+.30*Math.max(0,calfLow));
+          const calfBack=.095*smoothRamp((s+.5)/1.4)*Math.exp(-Math.pow((h-.15)/.063,2));
+          const ankleSettle=smoothRamp((h-.25)/.12);
+          fitted*=1+calfBack+shinInterior*(.014*(1-front)*Math.exp(-Math.pow((h-.16)/.12,2))
+            -.024*ankleSettle);
         }else if(articulatedJoint){
           const inside=kneeForm?(1+s)*.5:front;
           crease=(.45+.55*inside)*(.084*drapeFold(y+.03+.026*across+.009*s,.014)
@@ -9120,7 +9195,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         }
         fitted*=1+crease;
         const relief=clamp(1+crease*4.7,.52,1.28);
-        for(let j=i*3;j<i*3+3;j++)shade[j]=Math.min(255,Math.round(shade[j]*relief));
+        const legFoldTone=(thighForm||shinForm)
+          ? clamp(1-.11*legFoldShadow+.035*legFoldRidge,.84,1.05) : 1;
+        for(let j=i*3;j<i*3+3;j++)shade[j]=Math.min(255,Math.round(shade[j]*relief*legFoldTone));
         const crossX=1+.021*Math.cos(angle*2+phase)+.007*Math.sin(angle*3-phase);
         const crossZ=1-.016*Math.cos(angle*2+phase)+.008*Math.sin(angle*3-phase);
         position.setXYZ(i, x * fitted * crossX, sleeveY, shapedZ * fitted * crossZ);
@@ -9144,151 +9221,57 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       geo.computeBoundingSphere();
       return geo;
     }
-    // The shoulder and upper sleeve form one pressure layer. A shallow
-    // deltoid swell tapers into the elbow cuff without a separate ball.
-    function pressureArmGeometry(radius, length, phase, depthScale, side) {
-      const radialSegments = 24;
-      const heightSegments = 24;
-      const height = length * 0.92;
-      const roundedTop = 0.12;
-      const fullHeight = height + roundedTop;
-      depthScale = depthScale || 1;
-      const geo = geometry(new T.BufferGeometry());
-      const vertexCount = (heightSegments + 1) * (radialSegments + 1) + 2;
-      const positions = new Float32Array(vertexCount * 3);
-      const shades = new Uint8Array(positions.length);
-      const uvs = new Float32Array(vertexCount * 2);
-      const indices = [];
-      let cursor = 0;
-      for (let row = 0; row <= heightSegments; row++) {
-        const t = row / heightSegments;
-        const shoulder = Math.exp(-Math.pow((t - 0.19) / 0.20, 2));
-        const shoulderBlend = Math.min(1, t / 0.29);
-        const shoulderGate = shoulderBlend * shoulderBlend * (3 - 2 * shoulderBlend);
-        const taper = (0.34 + 0.66 * Math.sqrt(shoulderGate * (2 - shoulderGate))) * (1.0 - 0.14 * t + 0.022 * shoulder);
-        const centerX = -side * 0.045 * (1 - shoulderGate);
-        const elbowGather = Math.exp(-Math.pow((t - 0.9) / 0.105, 2));
-        for (let segment = 0; segment <= radialSegments; segment++) {
-          // Put the UV seam on the inboard side, where the torso hides it.
-          const angle = segment / radialSegments * Math.PI * 2 + (side > 0 ? Math.PI : 0);
-          const c = Math.cos(angle);
-          const s = Math.sin(angle);
-          const front = clamp(-s, 0, 1);
-          const outboard = Math.pow(Math.max(0, side * c), 1.45);
-          const inboard = Math.pow(Math.max(0, -side * c), 1.55);
-          const shoulderLoad = 0.48 + 0.52 * inboard;
-          const elbowLoad = 0.42 + 0.58 * Math.max(front, inboard);
-          const skew = Math.sin(angle * 2 + phase) * 0.033 + Math.sin(angle * 3 - phase) * 0.012;
-          const creaseAt = 0.885 + skew;
-          const crease = Math.exp(-Math.pow((t - creaseAt) / 0.048, 2));
-          const ridge = Math.exp(-Math.pow((t - (creaseAt - 0.07)) / 0.065, 2));
-          const cuffChannel = Math.exp(-Math.pow((t - (0.925 + skew * 0.25)) / 0.026, 2));
-          const cuffLip = Math.exp(-Math.pow((t - (0.858 + skew * 0.24)) / 0.038, 2));
-          const fine = Math.exp(-Math.pow((t - (0.81 + skew * 0.55)) / 0.035, 2));
-          const shoulderCreaseAt = 0.235 + skew * 0.7 + 0.010 * Math.sin(angle * 2 + phase);
-          const shoulderCrease = Math.exp(-Math.pow((t - shoulderCreaseAt) / 0.055, 2));
-          const shoulderRidge = Math.exp(-Math.pow((t - (shoulderCreaseAt - 0.068)) / 0.072, 2));
-          const shoulderFold = Math.sin(angle * 3 + phase * 1.3 + t * 5.2)
-            * Math.exp(-Math.pow((t - 0.34) / 0.17, 2));
-          const armpitAt = 0.42 + 0.03 * Math.sin(angle * 1 + phase);
-          const armpitCrease = Math.exp(-Math.pow((t - armpitAt) / 0.075, 2)) * inboard;
-          const armpitRidge = Math.exp(-Math.pow((t - (armpitAt - 0.085)) / 0.09, 2)) * inboard;
-          const bicepGather = Math.exp(-Math.pow((t - (0.54 + skew * 0.7)) / 0.13, 2));
-          const bicepFold = Math.sin(angle * 4 + phase + t * 5.8) * bicepGather;
-          const deltoidMass = Math.exp(-Math.pow((t - 0.205) / 0.16, 2)) * (0.36 + 0.64 * outboard);
-          const bicepMass = Math.exp(-Math.pow((t - 0.57) / 0.19, 2)) * Math.pow(front, 1.3);
-          const tricepMass = Math.exp(-Math.pow((t - 0.57) / 0.21, 2)) * Math.pow(1 - front, 1.2);
-          const clothWave = Math.sin(angle * 4 + phase * 0.8 + t * 8.4)
-            * Math.exp(-Math.pow((t - 0.69) / 0.15, 2));
-          const sleeveTension = Math.sin(angle * 2 + phase + t * 3.6)
-            * Math.exp(-Math.pow((t - 0.66) / 0.19, 2));
-          const bend = Math.sin(angle * 3 - phase + t * 4.4);
-          const yokePanel = Math.exp(-Math.pow((t - (0.31 + 0.04 * Math.cos(angle * 2 + phase))) / 0.19, 2));
-          const capSpan = smoothRamp((outboard - 0.06) / 0.30) * (0.30 + 0.70 * front);
-          const capBottom = 0.32 + 0.025 * Math.sin(angle * 2 + phase) - 0.040 * outboard + 0.020 * front;
-          const shoulderCap = smoothRamp((capBottom - t) / 0.070) * capSpan;
-          const shoulderCapEdge = Math.exp(-Math.pow((t - capBottom) / 0.030, 2)) * capSpan;
-          const yokeEdge = Math.exp(-Math.pow((t - (0.49 + 0.018 * Math.sin(angle * 2 + phase))) / 0.042, 2));
-          // Let the last three rings roll into the padded elbow.
-          const turnIn=smoothRamp((t-.875)/.125);
-          const radial = radius * taper * (1-.26*turnIn) * (1 + 0.016 * shoulderRidge * shoulderLoad - 0.040 * shoulderCrease * shoulderLoad
-            + 0.020 * ridge * elbowLoad - 0.060 * crease * elbowLoad - 0.012 * fine * elbowLoad - 0.007 * bicepGather
-            + 0.024 * shoulderFold + 0.018 * bicepFold + 0.004 * bend
-            + 0.022 * deltoidMass + 0.018 * bicepMass + 0.010 * tricepMass + 0.004 * clothWave + 0.018 * sleeveTension
-            + 0.012 * cuffLip - 0.012 * cuffChannel
-            + 0.016 * yokePanel + 0.018 * shoulderCap - 0.005 * shoulderCapEdge + 0.014 * armpitRidge - 0.028 * armpitCrease);
-          const y = roundedTop - fullHeight * t + skew * 0.007 * elbowGather - .015*turnIn;
-          const creaseWave=(.032*Math.cos(21*t+2.6*Math.sin(angle+phase))+
-            .018*Math.sin(35*t+2.1*Math.sin(2*angle-phase)))*smoothRamp((t-.24)/.35);
-          const elbowSlack=.075*drapeFold(t-.63+.088*s-.071*c*side,.055)
-            +.104*drapeFold(t-.775-.072*s-.065*c*side,.038)
-            +.073*drapeFold(t-.891-.056*s+.071*c*side,.043);
-          const fit=1-.17*smoothRamp((t-.27)/.63)+elbowSlack;
-          const radialX=radial*fit*(1+.021*Math.cos(angle*2+phase)+creaseWave);
-          const radialZ=radial*fit*(1-.015*Math.cos(angle*2+phase)+.006*Math.sin(angle*3-phase)+creaseWave);
-          positions[cursor] = centerX + c * radialX;
-          positions[cursor + 1] = y;
-          positions[cursor + 2] = s * radialZ * depthScale;
-          const shadow = 0.16 * shoulder + 0.32 * crease * elbowLoad + 0.09 * fine * elbowLoad + 0.04 * elbowGather
-            + 0.095 * shoulderCrease * shoulderLoad + 0.021 * bicepGather * (0.55 - 0.45 * bicepFold)
-            + 0.07 * cuffChannel + 0.018 * Math.max(0, -clothWave)
-            + 0.095 * armpitCrease
-            + 0.018 * (1 - front) + 0.027 * yokePanel + 0.036 * yokeEdge * front;
-          const shade = 1 + 3.2*elbowSlack - shadow - 0.012 * yokePanel - 0.045 * shoulderCapEdge + 0.011 * armpitRidge + 0.012 * cuffLip;
-          const capMix = .012 * yokePanel;
-          shades[cursor] = Math.round(lerp(31, 232, capMix) * shade);
-          shades[cursor + 1] = Math.round(lerp(46, 220, capMix) * shade);
-          shades[cursor + 2] = Math.round(lerp(60, 194, capMix) * shade);
-          const vertex = cursor / 3;
-          uvs[vertex * 2] = segment / radialSegments;
-          uvs[vertex * 2 + 1] = 1 - t;
-          cursor += 3;
-        }
+    // Artist-adjustable Blender blocks. Bake once to 50 micron positions.
+    // Ring topology is implicit. Only the pooled fabric material is used.
+    const armPrint=[atob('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'),atob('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')];
+    function clothSeam(norm,cols,rows) {
+      const seam=new T.Vector3(),finish=new T.Vector3();
+      for(let j=0;j<rows;j++){
+        const a=j*(cols+1),b=a+cols;
+        seam.fromBufferAttribute(norm,a).add(finish.fromBufferAttribute(norm,b)).normalize();
+        norm.setXYZ(a,seam.x,seam.y,seam.z);
+        norm.setXYZ(b,seam.x,seam.y,seam.z);
       }
-      const rowSize = radialSegments + 1;
-      for (let row = 0; row < heightSegments; row++) {
-        for (let segment = 0; segment < radialSegments; segment++) {
-          const a = row * rowSize + segment;
-          const b = a + 1;
-          const next = a + rowSize;
-          indices.push(a, b, next, b, next + 1, next);
-        }
-      }
-      const topCenter = (heightSegments + 1) * rowSize;
-      const bottomCenter = topCenter + 1;
-      positions.set([-side * 0.075, roundedTop, 0], topCenter * 3);
-      positions.set([0, roundedTop - fullHeight - .015, 0], bottomCenter * 3);
-      shades.set([224, 212, 188], topCenter * 3);
-      shades.set([35, 50, 77], bottomCenter * 3);
-      uvs.set([0.5, 1], topCenter * 2);
-      uvs.set([0.5, 0], bottomCenter * 2);
-      for (let segment = 0; segment < radialSegments; segment++) {
-        indices.push(topCenter, segment + 1, segment);
-        const bottom = heightSegments * rowSize + segment;
-        indices.push(bottomCenter, bottom, bottom + 1);
-      }
-      geo.setIndex(indices);
-      geo.setAttribute('position', new T.BufferAttribute(positions, 3));
-      geo.setAttribute('color', new T.BufferAttribute(shades, 3, true));
-      geo.setAttribute('uv', new T.BufferAttribute(uvs, 2));
-      geo.computeVertexNormals();
-      // The UV seam has two vertices. Share their averaged normal so the
-      // shoulder and pressure folds do not show a hard vertical lighting line.
-      const normal = geo.attributes.normal;
-      const seamNormal = new T.Vector3();
-      const opposite = new T.Vector3();
-      for (let row = 0; row <= heightSegments; row++) {
-        const first = row * rowSize;
-        const last = first + radialSegments;
-        seamNormal.fromBufferAttribute(normal, first).add(opposite.fromBufferAttribute(normal, last)).normalize();
-        normal.setXYZ(first, seamNormal.x, seamNormal.y, seamNormal.z);
-        normal.setXYZ(last, seamNormal.x, seamNormal.y, seamNormal.z);
-      }
-      normal.needsUpdate = true;
-      geo.computeBoundingBox();
-      geo.computeBoundingSphere();
-      return geo;
     }
+    function fittedSleeve(up,side){
+      const src=armPrint[up?0:1],steps=24,rows=up?21:34;
+      const stride=steps+1,faceEnd=stride*rows,count=faceEnd+1;
+      const pos=new Float32Array(count*3),tint=new Uint8Array(count*3);
+      const uv=new Float32Array(count*2),index=new Uint16Array(steps*(rows-1)*6+steps*3);
+      const signed=k=>((src.charCodeAt(k)|(src.charCodeAt(k+1)<<8))<<16>>16)/20000;
+      let next=0;
+      function tri(a,b,c){
+        index[next++]=a;
+        index[next++]=side>0?b:c;
+        index[next++]=side>0?c:b;
+      }
+      for(let i=0;i<count;i++){
+        const cap=i>=faceEnd,row=cap?(up?0:rows-1):Math.floor(i/stride);
+        const col=i%stride, j=7*(cap?steps*rows+i-faceEnd:row*steps+col%steps);
+        const shade=src.charCodeAt(j+6)/170;
+        pos[i*3]=signed(j)*side;pos[i*3+1]=signed(j+2);pos[i*3+2]=signed(j+4);
+        tint[i*3]=Math.round(31*shade);tint[i*3+1]=Math.round(46*shade);tint[i*3+2]=Math.round(60*shade);
+        uv[i*2]=cap?.5:col/steps;uv[i*2+1]=1-row/(rows-1);
+        if(!cap&&row&&col){
+          tri(i-stride-1,i-stride,i-1);tri(i-stride,i,i-1);
+        }
+      }
+      for(let i=0;i<steps;i++){
+        if(up)tri(faceEnd,i+1,i);
+        const b=faceEnd-stride+i;
+        if(!up)tri(faceEnd,b,b+1);
+      }
+      const g=geometry(new T.BufferGeometry());
+      g.setIndex(new T.BufferAttribute(index,1));
+      g.setAttribute('position',new T.BufferAttribute(pos,3));
+      g.setAttribute('uv',new T.BufferAttribute(uv,2));
+      g.setAttribute('color',new T.BufferAttribute(tint,3,true));
+      g.computeVertexNormals();
+      clothSeam(g.attributes.normal,steps,rows);
+      if(!up)equipmentUV(g,333,381);
+      return g;
+    }
+
     function compactSuitArrays(g){
       // Store static unit normals and linear tints at 16-bit precision.
       // Keep joint and tread positions at full precision for foot planting.
@@ -9696,11 +9679,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         // The upper end tucks under the sleeve. The tapered lower end meets
         // the glove palm, with two shallow ribs and narrow stitched witness lines.
         const rings = [
-          [.096, .094, .092, .035], [.086, .111, .109, .035],
-          [.074, .116, .114, .035], [.068, .117, .115, .035],
-          [.065, .120, .118, .035], [.053, .120, .118, .035],
-          [.050, .118, .116, .035], [.048, .106, .104, .035],
-          [.045, .101, .098, .035], [.041, .083, .075, .031],
+          [.105, .036, .035, .035], [.097, .047, .046, .035],
+          [.089, .049, .048, .035], [.074, .049, .048, .035],
+          [.071, .052, .051, .035], [.064, .052, .051, .035],
+          [.061, .050, .049, .035], [.056, .051, .050, .035],
+          [.050, .055, .052, .035], [.043, .054, .049, .031],
           [.037, .079, .066, .028], [.028, .064, .051, .027]
         ];
         const radial = 14;
@@ -9710,13 +9693,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           for (let segment = 0; segment < radial; segment++) {
             const angle = segment / radial * Math.PI * 2;
             const c = Math.cos(angle), s = Math.sin(angle);
-            const cuffFit = row<10 ? .624 : row===10 ? .745 : .91;
+            const cuffFit = row<10 ? 1 : row===10 ? .745 : .91;
             const point = [rings[row][1] * c * cuffFit, y, rings[row][3] + rings[row][2] * s * cuffFit];
             const front = Math.max(0, -s);
             const rim = row===4 || row===6 || row===9;
-            const color = cuffBase.clone().lerp(cuffPanel, rim ? .62 : .10 + front * .07);
+            const color = cuffBase.clone().lerp(cuffPanel, rim ? .49 : row<4 ? .015 + front * .02 : .12 + front * .05);
             if (row===4 || row===5) {
-              color.set(segment===3 || segment===10 ? 0xe8d8b8 : 0xa74521);
+              color.set(segment===3 || segment===10 ? 0xe8d8b8 : 0xbb6032);
             } else if (row===6 || row===9) {
               // Dark silicone rings separate the textile cuff from the palm.
               color.lerp(rubber, .78 + front * .08);
@@ -10152,225 +10135,88 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       pocket.computeVertexNormals();
       return pocket;
     }
-    function shoulderPlateGeometry(source, side) {
-      // Tint a compact, chamfered reinforcement on the existing sleeve surface.
-      // Shared vertices and UVs keep the fabric closed under the hard shoulder shell.
-      const ringStride=25,rows=10;
-      const columns=side>0?[8,9,10,11]:[13,14,15,16];
-      const rowTone=[.98,.99,1,1,1,1,1,1,.99,.98];
-      const columnTone=[1,1,1,1];
-      const colour=source.attributes.color;
-      const values=colour.array;
-      for(let row=0;row<rows;row++){
-        for(let column=0;column<4;column++){
-          const offset=(row*ringStride+columns[column])*3;
-          const tone=rowTone[row]*columnTone[column];
-          values[offset]=Math.min(255,Math.round(values[offset]*tone));
-          values[offset+1]=Math.min(255,Math.round(values[offset+1]*tone));
-          values[offset+2]=Math.min(255,Math.round(values[offset+2]*tone));
-        }
-      }
-      colour.needsUpdate=true;
-      return source;
-    }
     // Worn ivory shells retain the suit's low-contrast surface grain.
     const guardFinish=material(new T.MeshStandardMaterial({
       vertexColors:true,map:suitFabricMap,roughness:.82,metalness:.008,side:T.DoubleSide
     }));
-    const guardShapes=new Map();
+    // The small and full builds use the same seal path with distinct
+    // profile resolutions. Only decode the plates for the current preset.
+    const suitPlates=[
+      mobile?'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ADIANABIADQASgBIADMASQA1ADUASQBLADQANgBKADYATABKADUASwA3ADcASwBNADYAOABMADgATgBMADcATQA5ADkATQBPADgAOgBOADoAUABOADkATwA7ADsATwBRADoAPABQADwAUgBQADsAUQA9AD0AUQBTADwAPgBSAD4AVABSAD0AUwA/AD8AUwBVAD4AQABUAEAAVgBUAD8AVQBBAEEAVQBXAEIARABYAEQAWgBYAEMAWQBFAEUAWQBbAEQARgBaAEYAXABaAEUAWwBHAEcAWwBdAEYASABcAEgAXgBcAEcAXQBJAEkAXQBfAEgASgBeAEoAYABeAEkAXwBLAEsAXwBhAEoATABgAEwAYgBgAEsAYQBNAE0AYQBjAEwATgBiAE4AZABiAE0AYwBPAE8AYwBlAE4AUABkAFAAZgBkAE8AZQBRAFEAZQBnAFAAUgBmAFIAaABmAFEAZwBTAFMAZwBpAFIAVABoAFQAagBoAFMAaQBVAFUAaQBrAFQAVgBqAFYAbABqAFUAawBXAFcAawBtAFgAWgBuAFoAcABuAFkAbwBbAFsAbwBxAFoAXABwAFwAcgBwAFsAcQBdAF0AcQBzAFwAXgByAF4AdAByAF0AcwBfAF8AcwB1AF4AYAB0AGAAdgB0AF8AdQBhAGEAdQB3AGAAYgB2AGIAeAB2AGEAdwBjAGMAdwB5AGIAZAB4AGQAegB4AGMAeQBlAGUAeQB7AGQAZgB6AGYAfAB6AGUAewBnAGcAewB9AGYAaAB8AGgAfgB8AGcAfQBpAGkAfQB/AGgAagB+AGoAgAB+AGkAfwBrAGsAfwCBAGoAbACAAGwAggCAAGsAgQBtAG0AgQCDAG4AcACEAHAAhgCEAG8AhQBxAHEAhQCHAHAAcgCGAHIAiACGAHEAhwBzAHMAhwCJAHIAdACIAHQAigCIAHMAiQB1AHUAiQCLAHQAdgCKAHYAjACKAHUAiwB3AHcAiwCNAHYAeACMAHgAjgCMAHcAjQB5AHkAjQCPAHgAegCOAHoAkACOAHkAjwB7AHsAjwCRAHoAfACQAHwAkgCQAHsAkQB9AH0AkQCTAHwAfgCSAH4AlACSAH0AkwB/AH8AkwCVAH4AgACUAIAAlgCUAH8AlQCBAIEAlQCXAIAAggCWAIIAmACWAIEAlwCDAIMAlwCZAIQAhgCaAIYAnACaAIUAmwCHAIcAmwCdAIYAiACcAIgAngCcAIcAnQCJAIkAnQCfAIgAigCeAIoAoACeAIkAnwCLAIsAnwChAIoAjACgAIwAogCgAIsAoQCNAI0AoQCjAIwAjgCiAI4ApACiAI0AowCPAI8AowClAI4AkACkAJAApgCkAI8ApQCRAJEApQCnAJAAkgCmAJIAqACmAJEApwCTAJMApwCpAJIAlACoAJQAqgCoAJMAqQCVAJUAqQCrAJQAlgCqAJYArACqAJUAqwCXAJcAqwCtAJYAmACsAJgArgCsAJcArQCZAJkArQCvAJoAnACwAJwAsgCwAJsAsQCdAJ0AsQCzAJwAngCyAJ4AtACyAJ0AswCfAJ8AswC1AJ4AoAC0AKAAtgC0AJ8AtQChAKEAtQC3AKAAogC2AKIAuAC2AKEAtwCjAKMAtwC5AKIApAC4AKQAugC4AKMAuQClAKUAuQC7AKQApgC6AKYAvAC6AKUAuwCnAKcAuwC9AKYAqAC8AKgAvgC8AKcAvQCpAKkAvQC/AKgAqgC+AKoAwAC+AKkAvwCrAKsAvwDBAKoArADAAKwAwgDAAKsAwQCtAK0AwQDDAKwArgDCAK4AxADCAK0AwwCvAK8AwwDFAAAAAQACAAIAAQADAAIAAwAEAAQAAwAFAAQABQAGAAYABQAHAAYABwAIAAgABwAJAAgACQAKAAoACQALAAoACwAMAAwACwANAAwADQAOAA4ADQAPAA4ADwAQABAADwARABAAEQASABIAEQATABIAEwAUABQAEwAVABQAFQAqACoAFQArACoAKwBAAEAAKwBBAEAAQQBWAFYAQQBXAFYAVwBsAGwAVwBtAGwAbQCCAIIAbQCDAIIAgwCYAJgAgwCZAJgAmQCuAK4AmQCvAK4ArwDEAMQArwDFAMQAxQDCAMIAxQDDAMIAwwDAAMAAwwDBAMAAwQC+AL4AwQC/AL4AvwC8ALwAvwC9ALwAvQC6ALoAvQC7ALoAuwC4ALgAuwC5ALgAuQC2ALYAuQC3ALYAtwC0ALQAtwC1ALQAtQCyALIAtQCzALIAswCwALAAswCxALAAsQCaAJoAsQCbAJoAmwCEAIQAmwCFAIQAhQBuAG4AhQBvAG4AbwBYAFgAbwBZAFgAWQBCAEIAWQBDAEIAQwAsACwAQwAtACwALQAWABYALQAXABYAFwAAAAAAFwABAMYAxwDOAMcAzwDOAMcAyADPAMgA0ADPAMgAyQDQAMkA0QDQAMkAygDRAMoA0gDRAMoAywDSAMsA0wDSAMsAzADTAMwA1ADTAMwAzQDUAM0A1QDUAM0AxgDVAMYAzgDVAM4AzwDWAM8A1wDWAM8A0ADXANAA2ADXANAA0QDYANEA2QDYANEA0gDZANIA2gDZANIA0wDaANMA2wDaANMA1ADbANQA3ADbANQA1QDcANUA3QDcANUAzgDdAM4A1gDdANYA1wDeANcA2ADeANgA2QDeANkA2gDeANoA2wDeANsA3ADeANwA3QDeAN0A1gDeAN8A4ADhAN8A4QDiAOMA5ADlAOMA5QDmAOcA6ADpAOcA6QDqAOcA6gDrAOcA6wDsAOcA7ADtAO4A7wDwAO4A8ADxAO4A8QDyAO4A8gDzAO4A8wD0APUA9gD3APUA9wD4APkA+gD7APkA+wD8AP0A/gD/AP0A/wAAAQEBAgEDAQEBAwEEAQUBBgEHAQUBBwEIAQkBCgELAQkBCwEMAQ0BDgEPAQ0BDwEQAREBEgETAREBEwEUAQ==':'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pAME1QbV/p4iCGOlPgStBgj/niIIZKWSBHIGKf+eIghkpu0ELAYx/54iCGWoCgRkBoD9ExcXXqeXBGQGhf8TFxdmpykF9AV//xMXF2aplgT0BV/9ExcXXqlbBE4Gjf2eIghep8QETgZn/54iCGWnHQUKBmP/niIIZaixBAoGef2eIgheqIIB0AfJ/hMXF2KchQHQB9n+ExcXY5x3AxwHsv4TFxdio3YDHAea/hMXF2KjKgKEB7X+niIIYp4sAoQHwP6eIghintcD8Qah/p4iCGKk1wPxBpD+niIIYqR/AbwHL/4TFxdfnAIBCAhU/hMXF2CbCgNEBzH+ExcXYKK0A/QGFf4TFxdgpEYCdAdF/p4iCGCeqQG2B1z+niIIYJyYAxIHRv6eIghgowwE0AYx/p4iCGClPwEICHX/ExcXZpvAAbwHbP8TFxdmnMQD9AYo/xMXF2SkHwNEBzD/ExcXZKLTAbYHNP+eIghknGoCdAcr/54iCGSeDQTQBvL+niIIY6WbAxIH+/6eIghjowAAAgAeAAIAIAAeAAEAHwADAAMAHwAhAAIABAAgAAQAIgAgAAMAIQAFAAUAIQAjAAQABgAiAAYAJAAiAAUAIwAHAAcAIwAlAAYACAAkAAgAJgAkAAcAJQAJAAkAJQAnAAgACgAmAAoAKAAmAAkAJwALAAsAJwApAAoADAAoAAwAKgAoAAsAKQANAA0AKQArAAwADgAqAA4ALAAqAA0AKwAPAA8AKwAtAA4AEAAsABAALgAsAA8ALQARABEALQAvABAAEgAuABIAMAAuABEALwATABMALwAxABIAFAAwABQAMgAwABMAMQAVABUAMQAzABQAFgAyABYANAAyABUAMwAXABcAMwA1ABYAGAA0ABgANgA0ABcANQAZABkANQA3ABgAGgA2ABoAOAA2ABkANwAbABsANwA5ABoAHAA4ABwAOgA4ABsAOQAdAB0AOQA7AB4AIAA8ACAAPgA8AB8APQAhACEAPQA/ACAAIgA+ACIAQAA+ACEAPwAjACMAPwBBACIAJABAACQAQgBAACMAQQAlACUAQQBDACQAJgBCACYARABCACUAQwAnACcAQwBFACYAKABEACgARgBEACcARQApACkARQBHACgAKgBGACoASABGACkARwArACsARwBJACoALABIACwASgBIACsASQAtAC0ASQBLACwALgBKAC4ATABKAC0ASwAvAC8ASwBNAC4AMABMADAATgBMAC8ATQAxADEATQBPADAAMgBOADIAUABOADEATwAzADMATwBRADIANABQADQAUgBQADMAUQA1ADUAUQBTADQANgBSADYAVABSADUAUwA3ADcAUwBVADYAOABUADgAVgBUADcAVQA5ADkAVQBXADgAOgBWADoAWABWADkAVwA7ADsAVwBZADwAPgBaAD4AXABaAD0AWwA/AD8AWwBdAD4AQABcAEAAXgBcAD8AXQBBAEEAXQBfAEAAQgBeAEIAYABeAEEAXwBDAEMAXwBhAEIARABgAEQAYgBgAEMAYQBFAEUAYQBjAEQARgBiAEYAZABiAEUAYwBHAEcAYwBlAEYASABkAEgAZgBkAEcAZQBJAEkAZQBnAEgASgBmAEoAaABmAEkAZwBLAEsAZwBpAEoATABoAEwAagBoAEsAaQBNAE0AaQBrAEwATgBqAE4AbABqAE0AawBPAE8AawBtAE4AUABsAFAAbgBsAE8AbQBRAFEAbQBvAFAAUgBuAFIAcABuAFEAbwBTAFMAbwBxAFIAVABwAFQAcgBwAFMAcQBVAFUAcQBzAFQAVgByAFYAdAByAFUAcwBXAFcAcwB1AFYAWAB0AFgAdgB0AFcAdQBZAFkAdQB3AFoAXAB4AFwAegB4AFsAeQBdAF0AeQB7AFwAXgB6AF4AfAB6AF0AewBfAF8AewB9AF4AYAB8AGAAfgB8AF8AfQBhAGEAfQB/AGAAYgB+AGIAgAB+AGEAfwBjAGMAfwCBAGIAZACAAGQAggCAAGMAgQBlAGUAgQCDAGQAZgCCAGYAhACCAGUAgwBnAGcAgwCFAGYAaACEAGgAhgCEAGcAhQBpAGkAhQCHAGgAagCGAGoAiACGAGkAhwBrAGsAhwCJAGoAbACIAGwAigCIAGsAiQBtAG0AiQCLAGwAbgCKAG4AjACKAG0AiwBvAG8AiwCNAG4AcACMAHAAjgCMAG8AjQBxAHEAjQCPAHAAcgCOAHIAkACOAHEAjwBzAHMAjwCRAHIAdACQAHQAkgCQAHMAkQB1AHUAkQCTAHQAdgCSAHYAlACSAHUAkwB3AHcAkwCVAHgAegCWAHoAmACWAHkAlwB7AHsAlwCZAHoAfACYAHwAmgCYAHsAmQB9AH0AmQCbAHwAfgCaAH4AnACaAH0AmwB/AH8AmwCdAH4AgACcAIAAngCcAH8AnQCBAIEAnQCfAIAAggCeAIIAoACeAIEAnwCDAIMAnwChAIIAhACgAIQAogCgAIMAoQCFAIUAoQCjAIQAhgCiAIYApACiAIUAowCHAIcAowClAIYAiACkAIgApgCkAIcApQCJAIkApQCnAIgAigCmAIoAqACmAIkApwCLAIsApwCpAIoAjACoAIwAqgCoAIsAqQCNAI0AqQCrAIwAjgCqAI4ArACqAI0AqwCPAI8AqwCtAI4AkACsAJAArgCsAI8ArQCRAJEArQCvAJAAkgCuAJIAsACuAJEArwCTAJMArwCxAJIAlACwAJQAsgCwAJMAsQCVAJUAsQCzAJYAmAC0AJgAtgC0AJcAtQCZAJkAtQC3AJgAmgC2AJoAuAC2AJkAtwCbAJsAtwC5AJoAnAC4AJwAugC4AJsAuQCdAJ0AuQC7AJwAngC6AJ4AvAC6AJ0AuwCfAJ8AuwC9AJ4AoAC8AKAAvgC8AJ8AvQChAKEAvQC/AKAAogC+AKIAwAC+AKEAvwCjAKMAvwDBAKIApADAAKQAwgDAAKMAwQClAKUAwQDDAKQApgDCAKYAxADCAKUAwwCnAKcAwwDFAKYAqADEAKgAxgDEAKcAxQCpAKkAxQDHAKgAqgDGAKoAyADGAKkAxwCrAKsAxwDJAKoArADIAKwAygDIAKsAyQCtAK0AyQDLAKwArgDKAK4AzADKAK0AywCvAK8AywDNAK4AsADMALAAzgDMAK8AzQCxALEAzQDPALAAsgDOALIA0ADOALEAzwCzALMAzwDRALQAtgDSALYA1ADSALUA0wC3ALcA0wDVALYAuADUALgA1gDUALcA1QC5ALkA1QDXALgAugDWALoA2ADWALkA1wC7ALsA1wDZALoAvADYALwA2gDYALsA2QC9AL0A2QDbALwAvgDaAL4A3ADaAL0A2wC/AL8A2wDdAL4AwADcAMAA3gDcAL8A3QDBAMEA3QDfAMAAwgDeAMIA4ADeAMEA3wDDAMMA3wDhAMIAxADgAMQA4gDgAMMA4QDFAMUA4QDjAMQAxgDiAMYA5ADiAMUA4wDHAMcA4wDlAMYAyADkAMgA5gDkAMcA5QDJAMkA5QDnAMgAygDmAMoA6ADmAMkA5wDLAMsA5wDpAMoAzADoAMwA6gDoAMsA6QDNAM0A6QDrAMwAzgDqAM4A7ADqAM0A6wDPAM8A6wDtAM4A0ADsANAA7gDsAM8A7QDRANEA7QDvANIA1ADwANQA8gDwANMA8QDVANUA8QDzANQA1gDyANYA9ADyANUA8wDXANcA8wD1ANYA2AD0ANgA9gD0ANcA9QDZANkA9QD3ANgA2gD2ANoA+AD2ANkA9wDbANsA9wD5ANoA3AD4ANwA+gD4ANsA+QDdAN0A+QD7ANwA3gD6AN4A/AD6AN0A+wDfAN8A+wD9AN4A4AD8AOAA/gD8AN8A/QDhAOEA/QD/AOAA4gD+AOIAAAH+AOEA/wDjAOMA/wABAeIA5AAAAeQAAgEAAeMAAQHlAOUAAQEDAeQA5gACAeYABAECAeUAAwHnAOcAAwEFAeYA6AAEAegABgEEAecABQHpAOkABQEHAegA6gAGAeoACAEGAekABwHrAOsABwEJAeoA7AAIAewACgEIAesACQHtAO0ACQELAewA7gAKAe4ADAEKAe0ACwHvAO8ACwENAfAA8gAOAfIAEAEOAfEADwHzAPMADwERAfIA9AAQAfQAEgEQAfMAEQH1APUAEQETAfQA9gASAfYAFAESAfUAEwH3APcAEwEVAfYA+AAUAfgAFgEUAfcAFQH5APkAFQEXAfgA+gAWAfoAGAEWAfkAFwH7APsAFwEZAfoA/AAYAfwAGgEYAfsAGQH9AP0AGQEbAfwA/gAaAf4AHAEaAf0AGwH/AP8AGwEdAf4AAAEcAQABHgEcAf8AHQEBAQEBHQEfAQABAgEeAQIBIAEeAQEBHwEDAQMBHwEhAQIBBAEgAQQBIgEgAQMBIQEFAQUBIQEjAQQBBgEiAQYBJAEiAQUBIwEHAQcBIwElAQYBCAEkAQgBJgEkAQcBJQEJAQkBJQEnAQgBCgEmAQoBKAEmAQkBJwELAQsBJwEpAQoBDAEoAQwBKgEoAQsBKQENAQ0BKQErAQ4BEAEsARABLgEsAQ8BLQERAREBLQEvARABEgEuARIBMAEuAREBLwETARMBLwExARIBFAEwARQBMgEwARMBMQEVARUBMQEzARQBFgEyARYBNAEyARUBMwEXARcBMwE1ARYBGAE0ARgBNgE0ARcBNQEZARkBNQE3ARgBGgE2ARoBOAE2ARkBNwEbARsBNwE5ARoBHAE4ARwBOgE4ARsBOQEdAR0BOQE7ARwBHgE6AR4BPAE6AR0BOwEfAR8BOwE9AR4BIAE8ASABPgE8AR8BPQEhASEBPQE/ASABIgE+ASIBQAE+ASEBPwEjASMBPwFBASIBJAFAASQBQgFAASMBQQElASUBQQFDASQBJgFCASYBRAFCASUBQwEnAScBQwFFASYBKAFEASgBRgFEAScBRQEpASkBRQFHASgBKgFGASoBSAFGASkBRwErASsBRwFJASwBLgFKAS4BTAFKAS0BSwEvAS8BSwFNAS4BMAFMATABTgFMAS8BTQExATEBTQFPATABMgFOATIBUAFOATEBTwEzATMBTwFRATIBNAFQATQBUgFQATMBUQE1ATUBUQFTATQBNgFSATYBVAFSATUBUwE3ATcBUwFVATYBOAFUATgBVgFUATcBVQE5ATkBVQFXATgBOgFWAToBWAFWATkBVwE7ATsBVwFZAToBPAFYATwBWgFYATsBWQE9AT0BWQFbATwBPgFaAT4BXAFaAT0BWwE/AT8BWwFdAT4BQAFcAUABXgFcAT8BXQFBAUEBXQFfAUABQgFeAUIBYAFeAUEBXwFDAUMBXwFhAUIBRAFgAUQBYgFgAUMBYQFFAUUBYQFjAUQBRgFiAUYBZAFiAUUBYwFHAUcBYwFlAUYBSAFkAUgBZgFkAUcBZQFJAUkBZQFnAQAAAQACAAIAAQADAAIAAwAEAAQAAwAFAAQABQAGAAYABQAHAAYABwAIAAgABwAJAAgACQAKAAoACQALAAoACwAMAAwACwANAAwADQAOAA4ADQAPAA4ADwAQABAADwARABAAEQASABIAEQATABIAEwAUABQAEwAVABQAFQAWABYAFQAXABYAFwAYABgAFwAZABgAGQAaABoAGQAbABoAGwAcABwAGwAdABwAHQA6ADoAHQA7ADoAOwBYAFgAOwBZAFgAWQB2AHYAWQB3AHYAdwCUAJQAdwCVAJQAlQCyALIAlQCzALIAswDQANAAswDRANAA0QDuAO4A0QDvAO4A7wAMAQwB7wANAQwBDQEqASoBDQErASoBKwFIAUgBKwFJAUgBSQFmAWYBSQFnAWYBZwFkAWQBZwFlAWQBZQFiAWIBZQFjAWIBYwFgAWABYwFhAWABYQFeAV4BYQFfAV4BXwFcAVwBXwFdAVwBXQFaAVoBXQFbAVoBWwFYAVgBWwFZAVgBWQFWAVYBWQFXAVYBVwFUAVQBVwFVAVQBVQFSAVIBVQFTAVIBUwFQAVABUwFRAVABUQFOAU4BUQFPAU4BTwFMAUwBTwFNAUwBTQFKAUoBTQFLAUoBSwEsASwBSwEtASwBLQEOAQ4BLQEPAQ4BDwHwAPAADwHxAPAA8QDSANIA8QDTANIA0wC0ALQA0wC1ALQAtQCWAJYAtQCXAJYAlwB4AHgAlwB5AHgAeQBaAFoAeQBbAFoAWwA8ADwAWwA9ADwAPQAeAB4APQAfAB4AHwAAAAAAHwABAGgBaQFwAWkBcQFwAWkBagFxAWoBcgFxAWoBawFyAWsBcwFyAWsBbAFzAWwBdAFzAWwBbQF0AW0BdQF0AW0BbgF1AW4BdgF1AW4BbwF2AW8BdwF2AW8BaAF3AWgBcAF3AXABcQF4AXEBeQF4AXEBcgF5AXIBegF5AXIBcwF6AXMBewF6AXMBdAF7AXQBfAF7AXQBdQF8AXUBfQF8AXUBdgF9AXYBfgF9AXYBdwF+AXcBfwF+AXcBcAF/AXABeAF/AXgBeQGAAXkBegGAAXoBewGAAXsBfAGAAXwBfQGAAX0BfgGAAX4BfwGAAX8BeAGAAYEBggGDAYEBgwGEAYUBhgGHAYUBhwGIAYkBigGLAYkBiwGMAYkBjAGNAYkBjQGOAYkBjgGPAYkBjwGQAYkBkAGRAYkBkQGSAZMBlAGVAZMBlQGWAZMBlgGXAZMBlwGYAZMBmAGZAZMBmQGaAZMBmgGbAZMBmwGcAZ0BngGfAZ0BnwGgAaEBogGjAaEBowGkAaUBpgGnAaUBpwGoAakBqgGrAakBqwGsAa0BrgGvAa0BrwGwAbEBsgGzAbEBswG0AbUBtgG3AbUBtwG4AbkBugG7AbkBuwG8AQ==',
+      mobile?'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/YD8oPYXGxtWul79Yvyy9hcbG1a6QP0Y/MD2FxsbVrpe/c77wfYXGxtWuaj9sPu29hcbG1a58v3O+6X2FxsbVrmS/QT82PYOERFWusX9IPzM9g4REVa6vv0s/Mz2DhERVrqL/RD82PYOERFWulgCGPzY9pSMelq6gAIY/OL2Gx0cWrp0AjT83PYbHRxaulgCQPzW9hsdHFq6PAI0/NL2Gx0cWrowAhj80/YbHRxaujwC/PvY9hsdHFq6WALw+972Gx0cWrp0Avz74vYbHRxauqMCGPzX9klMSVq6jQJN/M32SUxJWrpYAmP8wPZJTElauiMCTfy59klMSVq6DQIY/Lv2SUxJWbojAuP7xPZJTElauVgCzfvQ9klMSVq5jQLj+9j2SUxJWrnAAhj8wPYXGxtauqICYvyy9hcbG1q6WAKA/KD2FxsbWroOAmL8lfYXGxtZuvABGPyY9hcbG1m6DgLO+6X2FxsbWblYArD7tvYXGxtauaICzvvB9hcbG1q5QgIE/ND2DhERWrp1AiD81/YOERFaum4CLPzU9g4REVq6OwIQ/M32DhERWroAAA4AAgAOABAAAgABAAMADwAPAAMAEQACABAABAAQABIABAADAAUAEQARAAUAEwAEABIABgASABQABgAFAAcAEwATAAcAFQAGABQACAAUABYACAAHAAkAFQAVAAkAFwAIABYACgAWABgACgAJAAsAFwAXAAsAGQAKABgADAAYABoADAALAA0AGQAZAA0AGwAOABwAEAAcAB4AEAAPABEAHQAdABEAHwAQAB4AEgAeACAAEgARABMAHwAfABMAIQASACAAFAAgACIAFAATABUAIQAhABUAIwAUACIAFgAiACQAFgAVABcAIwAjABcAJQAWACQAGAAkACYAGAAXABkAJQAlABkAJwAYACYAGgAmACgAGgAZABsAJwAnABsAKQAcACoAHgAqACwAHgAdAB8AKwArAB8ALQAeACwAIAAsAC4AIAAfACEALQAtACEALwAgAC4AIgAuADAAIgAhACMALwAvACMAMQAiADAAJAAwADIAJAAjACUAMQAxACUAMwAkADIAJgAyADQAJgAlACcAMwAzACcANQAmADQAKAA0ADYAKAAnACkANQA1ACkANwAqADgALAA4ADoALAArAC0AOQA5AC0AOwAsADoALgA6ADwALgAtAC8AOwA7AC8APQAuADwAMAA8AD4AMAAvADEAPQA9ADEAPwAwAD4AMgA+AEAAMgAxADMAPwA/ADMAQQAyAEAANABAAEIANAAzADUAQQBBADUAQwA0AEIANgBCAEQANgA1ADcAQwBDADcARQA4AEYAOgBGAEgAOgA5ADsARwBHADsASQA6AEgAPABIAEoAPAA7AD0ASQBJAD0ASwA8AEoAPgBKAEwAPgA9AD8ASwBLAD8ATQA+AEwAQABMAE4AQAA/AEEATQBNAEEATwBAAE4AQgBOAFAAQgBBAEMATwBPAEMAUQBCAFAARABQAFIARABDAEUAUQBRAEUAUwBGAFQASABUAFYASABHAEkAVQBVAEkAVwBIAFYASgBWAFgASgBJAEsAVwBXAEsAWQBKAFgATABYAFoATABLAE0AWQBZAE0AWwBMAFoATgBaAFwATgBNAE8AWwBbAE8AXQBOAFwAUABcAF4AUABPAFEAXQBdAFEAXwBQAF4AUgBeAGAAUgBRAFMAXwBfAFMAYQAAAAIAAQACAAMAAQACAAQAAwAEAAUAAwAEAAYABQAGAAcABQAGAAgABwAIAAkABwAIAAoACQAKAAsACQAKAAwACwAMAA0ACwAMABoADQAaABsADQAaACgAGwAoACkAGwAoADYAKQA2ADcAKQA2AEQANwBEAEUANwBEAFIARQBSAFMARQBSAGAAUwBgAGEAUwBgAF4AYQBeAF8AYQBeAFwAXwBcAF0AXwBcAFoAXQBaAFsAXQBaAFgAWwBYAFkAWwBYAFYAWQBWAFcAWQBWAFQAVwBUAFUAVwBUAEYAVQBGAEcAVQBGADgARwA4ADkARwA4ACoAOQAqACsAOQAqABwAKwAcAB0AKwAcAA4AHQAOAA8AHQAOAAAADwAAAAEADwBiAGQAYwBiAGUAZABiAGYAZQBiAGcAZgBiAGgAZwBiAGkAaABiAGoAaQBiAGsAagBiAGwAawBiAG0AbABiAG4AbQBiAG8AbgBiAHAAbwBiAGMAcABjAGQAcQBkAHIAcQBkAGUAcgBlAHMAcgBlAGYAcwBmAHQAcwBmAGcAdABnAHUAdABnAGgAdQBoAHYAdQBoAGkAdgBpAHcAdgBpAGoAdwBqAHgAdwBqAGsAeABrAHkAeABrAGwAeQBsAHoAeQBsAG0AegBtAHsAegBtAG4AewBuAHwAewBuAG8AfABvAH0AfABvAHAAfQBwAH4AfQBwAGMAfgBjAHEAfgBxAHIAfwByAIAAfwByAHMAgABzAIEAgABzAHQAgQB0AIIAgQB0AHUAggB1AIMAggB1AHYAgwB2AIQAgwB2AHcAhAB3AIUAhAB3AHgAhQB4AIYAhQB4AHkAhgB5AIcAhgB5AHoAhwB6AIgAhwB6AHsAiAB7AIkAiAB7AHwAiQB8AIoAiQB8AH0AigB9AIsAigB9AH4AiwB+AIwAiwB+AHEAjABxAH8AjAB/AIAAjQCAAI4AjQCAAIEAjgCBAI8AjgCBAIIAjwCCAJAAjwCCAIMAkACDAJEAkACDAIQAkQCEAJIAkQCEAIUAkgCFAJMAkgCFAIYAkwCGAJQAkwCGAIcAlACHAJUAlACHAIgAlQCIAJYAlQCIAIkAlgCJAJcAlgCJAIoAlwCKAJgAlwCKAIsAmACLAJkAmACLAIwAmQCMAJoAmQCMAH8AmgB/AI0AmgCNAI4AmwCOAJwAmwCOAI8AnACPAJ0AnACPAJAAnQCQAJ4AnQCQAJEAngCRAJ8AngCRAJIAnwCSAKAAnwCSAJMAoACTAKEAoACTAJQAoQCUAKIAoQCUAJUAogCVAKMAogCVAJYAowCWAKQAowCWAJcApACXAKUApACXAJgApQCYAKYApQCYAJkApgCZAKcApgCZAJoApwCaAKgApwCaAI0AqACNAJsAqACbAJwAqQCcAKoAqQCcAJ0AqgCdAKsAqgCdAJ4AqwCeAKwAqwCeAJ8ArACfAK0ArACfAKAArQCgAK4ArQCgAKEArgChAK8ArgChAKIArwCiALAArwCiAKMAsACjALEAsACjAKQAsQCkALIAsQCkAKUAsgClALMAsgClAKYAswCmALQAswCmAKcAtACnALUAtACnAKgAtQCoALYAtQCoAJsAtgCbAKkAtgC3AL4AuAC+AL8AuAC4AL8AuQC/AMAAuQC5AMAAugDAAMEAugC6AMEAuwDBAMIAuwC7AMIAvADCAMMAvAC8AMMAvQDDAMQAvQC+AMUAvwDFAMYAvwC/AMYAwADGAMcAwADAAMcAwQDHAMgAwQDBAMgAwgDIAMkAwgDCAMkAwwDJAMoAwwDDAMoAxADKAMsAxADMANMAzQDTANQAzQDNANQAzgDUANUAzgDOANUAzwDVANYAzwDPANYA0ADWANcA0ADQANcA0QDXANgA0QDRANgA0gDYANkA0gDTANoA1ADaANsA1ADUANsA1QDbANwA1QDVANwA1gDcAN0A1gDWAN0A1wDdAN4A1wDXAN4A2ADeAN8A2ADYAN8A2QDfAOAA2QDhAOYA4gDmAOcA4gDiAOcA4wDnAOgA4wDjAOgA5ADoAOkA5ADkAOkA5QDpAOoA5QDmAOsA5wDrAOwA5wDnAOwA6ADsAO0A6ADoAO0A6QDtAO4A6QDpAO4A6gDuAO8A6gDrAPAA7ADwAPEA7ADsAPEA7QDxAPIA7QDtAPIA7gDyAPMA7gDuAPMA7wDzAPQA7wDwAPUA8QD1APYA8QDxAPYA8gD2APcA8gDyAPcA8wD3APgA8wDzAPgA9AD4APkA9AD6APwA+wD6AP0A/AD6AP4A/QD6AP8A/gD6AAAB/wD6AAEBAAH6AAIBAQH6APsAAgH7APwAAwH8AAQBAwH8AP0ABAH9AAUBBAH9AP4ABQH+AAYBBQH+AP8ABgH/AAcBBgH/AAABBwEAAQgBBwEAAQEBCAEBAQkBCAEBAQIBCQECAQoBCQECAfsACgH7AAMBCgEDAQQBCwEEAQwBCwEEAQUBDAEFAQ0BDAEFAQYBDQEGAQ4BDQEGAQcBDgEHAQ8BDgEHAQgBDwEIARABDwEIAQkBEAEJAREBEAEJAQoBEQEKARIBEQEKAQMBEgEDAQsBEgETARUBFAETARYBFQEXARkBGAEXARoBGQEXARsBGgEXARwBGwEXAR0BHAEXAR4BHQEXAR8BHgEXARgBHwEYARkBIAEZASEBIAEZARoBIQEaASIBIQEaARsBIgEbASMBIgEbARwBIwEcASQBIwEcAR0BJAEdASUBJAEdAR4BJQEeASYBJQEeAR8BJgEfAScBJgEfARgBJwEYASABJwEgASEBKAEhASkBKAEhASIBKQEiASoBKQEiASMBKgEjASsBKgEjASQBKwEkASwBKwEkASUBLAElAS0BLAElASYBLQEmAS4BLQEmAScBLgEnAS8BLgEnASABLwEgASgBLwEwATIBMQEwATMBMgE0ATYBNQE0ATcBNgE0ATgBNwE0ATkBOAE0AToBOQE0ATsBOgE0ATwBOwE0ATUBPAE1ATYBPQE2AT4BPQE2ATcBPgE3AT8BPgE3ATgBPwE4AUABPwE4ATkBQAE5AUEBQAE5AToBQQE6AUIBQQE6ATsBQgE7AUMBQgE7ATwBQwE8AUQBQwE8ATUBRAE1AT0BRAE9AT4BRQE+AUYBRQE+AT8BRgE/AUcBRgE/AUABRwFAAUgBRwFAAUEBSAFBAUkBSAFBAUIBSQFCAUoBSQFCAUMBSgFDAUsBSgFDAUQBSwFEAUwBSwFEAT0BTAE9AUUBTAFNAU8BTgFNAVABTwFRAVMBUgFRAVQBUwFRAVUBVAFRAVYBVQFRAVcBVgFRAVgBVwFRAVkBWAFRAVIBWQFSAVMBWgFTAVsBWgFTAVQBWwFUAVwBWwFUAVUBXAFVAV0BXAFVAVYBXQFWAV4BXQFWAVcBXgFXAV8BXgFXAVgBXwFYAWABXwFYAVkBYAFZAWEBYAFZAVIBYQFSAVoBYQFaAVsBYgFbAWMBYgFbAVwBYwFcAWQBYwFcAV0BZAFdAWUBZAFdAV4BZQFeAWYBZQFeAV8BZgFfAWcBZgFfAWABZwFgAWgBZwFgAWEBaAFhAWkBaAFhAVoBaQFaAWIBaQFqAWwBawFqAW0BbAE=':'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HAAsAC4AHAAbAB0ALQAtAB0ALwAcAC4AHgAuADAAHgAdAB8ALwAvAB8AMQAeADAAIAAwADIAIAAfACEAMQAxACEAMwAgADIAIgAyADQAIgAhACMAMwAzACMANQAkADYAJgA2ADgAJgAlACcANwA3ACcAOQAmADgAKAA4ADoAKAAnACkAOQA5ACkAOwAoADoAKgA6ADwAKgApACsAOwA7ACsAPQAqADwALAA8AD4ALAArAC0APQA9AC0APwAsAD4ALgA+AEAALgAtAC8APwA/AC8AQQAuAEAAMABAAEIAMAAvADEAQQBBADEAQwAwAEIAMgBCAEQAMgAxADMAQwBDADMARQAyAEQANABEAEYANAAzADUARQBFADUARwA2AEgAOABIAEoAOAA3ADkASQBJADkASwA4AEoAOgBKAEwAOgA5ADsASwBLADsATQA6AEwAPABMAE4APAA7AD0ATQBNAD0ATwA8AE4APgBOAFAAPgA9AD8ATwBPAD8AUQA+AFAAQABQAFIAQAA/AEEAUQBRAEEAUwBAAFIAQgBSAFQAQgBBAEMAUwBTAEMAVQBCAFQARABUAFYARABDAEUAVQBVAEUAVwBEAFYARgBWAFgARgBFAEcAVwBXAEcAWQBIAFoASgBaAFwASgBJAEsAWwBbAEsAXQBKAFwATABcAF4ATABLAE0AXQBdAE0AXwBMAF4ATgBeAGAATgBNAE8AXwBfAE8AYQBOAGAAUABgAGIAUABPAFEAYQBhAFEAYwBQAGIAUgBiAGQAUgBRAFMAYwBjAFMAZQBSAGQAVABkAGYAVABTAFUAZQBlAFUAZwBUAGYAVgBmAGgAVgBVAFcAZwBnAFcAaQBWAGgAWABoAGoAWABXAFkAaQBpAFkAawBaAGwAXABsAG4AXABbAF0AbQBtAF0AbwBcAG4AXgBuAHAAXgBdAF8AbwBvAF8AcQBeAHAAYABwAHIAYABfAGEAcQBxAGEAcwBgAHIAYgByAHQAYgBhAGMAcwBzAGMAdQBiAHQAZAB0AHYAZABjAGUAdQB1AGUAdwBkAHYAZgB2AHgAZgBlAGcAdwB3AGcAeQBmAHgAaAB4AHoAaABnAGkAeQB5AGkAewBoAHoAagB6AHwAagBpAGsAewB7AGsAfQBsAH4AbgB+AIAAbgBtAG8AfwB/AG8AgQBuAIAAcACAAIIAcABvAHEAgQCBAHEAgwBwAIIAcgCCAIQAcgBxAHMAgwCDAHMAhQByAIQAdACEAIYAdABzAHUAhQCFAHUAhwB0AIYAdgCGAIgAdgB1AHcAhwCHAHcAiQB2AIgAeACIAIoAeAB3AHkAiQCJAHkAiwB4AIoAegCKAIwAegB5AHsAiwCLAHsAjQB6AIwAfACMAI4AfAB7AH0AjQCNAH0AjwB+AJAAgACQAJIAgAB/AIEAkQCRAIEAkwCAAJIAggCSAJQAggCBAIMAkwCTAIMAlQCCAJQAhACUAJYAhACDAIUAlQCVAIUAlwCEAJYAhgCWAJgAhgCFAIcAlwCXAIcAmQCGAJgAiACYAJoAiACHAIkAmQCZAIkAmwCIAJoAigCaAJwAigCJAIsAmwCbAIsAnQCKAJwAjACcAJ4AjACLAI0AnQCdAI0AnwCMAJ4AjgCeAKAAjgCNAI8AnwCfAI8AoQAAAAIAAQACAAMAAQACAAQAAwAEAAUAAwAEAAYABQAGAAcABQAGAAgABwAIAAkABwAIAAoACQAKAAsACQAKAAwACwAMAA0ACwAMAA4ADQAOAA8ADQAOABAADwAQABEADwAQACIAEQAiACMAEQAiADQAIwA0ADUAIwA0AEYANQBGAEcANQBGAFgARwBYAFkARwBYAGoAWQBqAGsAWQBqAHwAawB8AH0AawB8AI4AfQCOAI8AfQCOAKAAjwCgAKEAjwCgAJ4AoQCeAJ8AoQCeAJwAnwCcAJ0AnwCcAJoAnQCaAJsAnQCaAJgAmwCYAJkAmwCYAJYAmQCWAJcAmQCWAJQAlwCUAJUAlwCUAJIAlQCSAJMAlQCSAJAAkwCQAJEAkwCQAH4AkQB+AH8AkQB+AGwAfwBsAG0AfwBsAFoAbQBaAFsAbQBaAEgAWwBIAEkAWwBIADYASQA2ADcASQA2ACQANwAkACUANwAkABIAJQASABMAJQASAAAAEwAAAAEAEwCiAKQAowCiAKUApACiAKYApQCiAKcApgCiAKgApwCiAKkAqACiAKoAqQCiAKsAqgCiAKwAqwCiAK0ArACiAK4ArQCiAK8ArgCiALAArwCiALEAsACiALIAsQCiAKMAsgCjAKQAswCkALQAswCkAKUAtAClALUAtAClAKYAtQCmALYAtQCmAKcAtgCnALcAtgCnAKgAtwCoALgAtwCoAKkAuACpALkAuACpAKoAuQCqALoAuQCqAKsAugCrALsAugCrAKwAuwCsALwAuwCsAK0AvACtAL0AvACtAK4AvQCuAL4AvQCuAK8AvgCvAL8AvgCvALAAvwCwAMAAvwCwALEAwACxAMEAwACxALIAwQCyAMIAwQCyAKMAwgCjALMAwgCzALQAwwC0AMQAwwC0ALUAxAC1AMUAxAC1ALYAxQC2AMYAxQC2ALcAxgC3AMcAxgC3ALgAxwC4AMgAxwC4ALkAyAC5AMkAyAC5ALoAyQC6AMoAyQC6ALsAygC7AMsAygC7ALwAywC8AMwAywC8AL0AzAC9AM0AzAC9AL4AzQC+AM4AzQC+AL8AzgC/AM8AzgC/AMAAzwDAANAAzwDAAMEA0ADBANEA0ADBAMIA0QDCANIA0QDCALMA0gCzAMMA0gDDAMQA0wDEANQA0wDEAMUA1ADFANUA1ADFAMYA1QDGANYA1QDGAMcA1gDHANcA1gDHAMgA1wDIANgA1wDIAMkA2ADJANkA2ADJAMoA2QDKANoA2QDKAMsA2gDLANsA2gDLAMwA2wDMANwA2wDMAM0A3ADNAN0A3ADNAM4A3QDOAN4A3QDOAM8A3gDPAN8A3gDPANAA3wDQAOAA3wDQANEA4ADRAOEA4ADRANIA4QDSAOIA4QDSAMMA4gDDANMA4gDTANQA4wDUAOQA4wDUANUA5ADVAOUA5ADVANYA5QDWAOYA5QDWANcA5gDXAOcA5gDXANgA5wDYAOgA5wDYANkA6ADZAOkA6ADZANoA6QDaAOoA6QDaANsA6gDbAOsA6gDbANwA6wDcAOwA6wDcAN0A7ADdAO0A7ADdAN4A7QDeAO4A7QDeAN8A7gDfAO8A7gDfAOAA7wDgAPAA7wDgAOEA8ADhAPEA8ADhAOIA8QDiAPIA8QDiANMA8gDTAOMA8gDjAOQA8wDkAPQA8wDkAOUA9ADlAPUA9ADlAOYA9QDmAPYA9QDmAOcA9gDnAPcA9gDnAOgA9wDoAPgA9wDoAOkA+ADpAPkA+ADpAOoA+QDqAPoA+QDqAOsA+gDrAPsA+gDrAOwA+wDsAPwA+wDsAO0A/ADtAP0A/ADtAO4A/QDuAP4A/QDuAO8A/gDvAP8A/gDvAPAA/wDwAAAB/wDwAPEAAAHxAAEBAAHxAPIAAQHyAAIBAQHyAOMAAgHjAPMAAgHzAPQAAwH0AAQBAwH0APUABAH1AAUBBAH1APYABQH2AAYBBQH2APcABgH3AAcBBgH3APgABwH4AAgBBwH4APkACAH5AAkBCAH5APoACQH6AAoBCQH6APsACgH7AAsBCgH7APwACwH8AAwBCwH8AP0ADAH9AA0BDAH9AP4ADQH+AA4BDQH+AP8ADgH/AA8BDgH/AAABDwEAARABDwEAAQEBEAEBAREBEAEBAQIBEQECARIBEQECAfMAEgHzAAMBEgEDAQQBEwEEARQBEwEEAQUBFAEFARUBFAEFAQYBFQEGARYBFQEGAQcBFgEHARcBFgEHAQgBFwEIARgBFwEIAQkBGAEJARkBGAEJAQoBGQEKARoBGQEKAQsBGgELARsBGgELAQwBGwEMARwBGwEMAQ0BHAENAR0BHAENAQ4BHQEOAR4BHQEOAQ8BHgEPAR8BHgEPARABHwEQASABHwEQAREBIAERASEBIAERARIBIQESASIBIQESAQMBIgEDARMBIgEjASwBJAEsAS0BJAEkAS0BJQEtAS4BJQElAS4BJgEuAS8BJgEmAS8BJwEvATABJwEnATABKAEwATEBKAEoATEBKQExATIBKQEpATIBKgEyATMBKgEqATMBKwEzATQBKwEsATUBLQE1ATYBLQEtATYBLgE2ATcBLgEuATcBLwE3ATgBLwEvATgBMAE4ATkBMAEwATkBMQE5AToBMQExAToBMgE6ATsBMgEyATsBMwE7ATwBMwEzATwBNAE8AT0BNAE1AT4BNgE+AT8BNgE2AT8BNwE/AUABNwE3AUABOAFAAUEBOAE4AUEBOQFBAUIBOQE5AUIBOgFCAUMBOgE6AUMBOwFDAUQBOwE7AUQBPAFEAUUBPAE8AUUBPQFFAUYBPQE+AUcBPwFHAUgBPwE/AUgBQAFIAUkBQAFAAUkBQQFJAUoBQQFBAUoBQgFKAUsBQgFCAUsBQwFLAUwBQwFDAUwBRAFMAU0BRAFEAU0BRQFNAU4BRQFFAU4BRgFOAU8BRgFQAVkBUQFZAVoBUQFRAVoBUgFaAVsBUgFSAVsBUwFbAVwBUwFTAVwBVAFcAV0BVAFUAV0BVQFdAV4BVQFVAV4BVgFeAV8BVgFWAV8BVwFfAWABVwFXAWABWAFgAWEBWAFZAWIBWgFiAWMBWgFaAWMBWwFjAWQBWwFbAWQBXAFkAWUBXAFcAWUBXQFlAWYBXQFdAWYBXgFmAWcBXgFeAWcBXwFnAWgBXwFfAWgBYAFoAWkBYAFgAWkBYQFpAWoBYQFiAWsBYwFrAWwBYwFjAWwBZAFsAW0BZAFkAW0BZQFtAW4BZQFlAW4BZgFuAW8BZgFmAW8BZwFvAXABZwFnAXABaAFwAXEBaAFoAXEBaQFxAXIBaQFpAXIBagFyAXMBagFrAXQBbAF0AXUBbAFsAXUBbQF1AXYBbQFtAXYBbgF2AXcBbgFuAXcBbwF3AXgBbwFvAXgBcAF4AXkBcAFwAXkBcQF5AXoBcQFxAXoBcgF6AXsBcgFyAXsBcwF7AXwBcwF9AYQBfgGEAYUBfgF+AYUBfwGFAYYBfwF/AYYBgAGGAYcBgAGAAYcBgQGHAYgBgQGBAYgBggGIAYkBggGCAYkBgwGJAYoBgwGEAYsBhQGLAYwBhQGFAYwBhgGMAY0BhgGGAY0BhwGNAY4BhwGHAY4BiAGOAY8BiAGIAY8BiQGPAZABiQGJAZABigGQAZEBigGLAZIBjAGSAZMBjAGMAZMBjQGTAZQBjQGNAZQBjgGUAZUBjgGOAZUBjwGVAZYBjwGPAZYBkAGWAZcBkAGQAZcBkQGXAZgBkQGSAZkBkwGZAZoBkwGTAZoBlAGaAZsBlAGUAZsBlQGbAZwBlQGVAZwBlgGcAZ0BlgGWAZ0BlwGdAZ4BlwGXAZ4BmAGeAZ8BmAGZAaABmgGgAaEBmgGaAaEBmwGhAaIBmwGbAaIBnAGiAaMBnAGcAaMBnQGjAaQBnQGdAaQBngGkAaUBngGeAaUBnwGlAaYBnwGgAacBoQGnAagBoQGhAagBogGoAakBogGiAakBowGpAaoBowGjAaoBpAGqAasBpAGkAasBpQGrAawBpQGlAawBpgGsAa0BpgGuAbABrwGuAbEBsAGuAbIBsQGuAbMBsgGuAbQBswGuAbUBtAGuAbYBtQGuAa8BtgGvAbABtwGwAbgBtwGwAbEBuAGxAbkBuAGxAbIBuQGyAboBuQGyAbMBugGzAbsBugGzAbQBuwG0AbwBuwG0AbUBvAG1Ab0BvAG1AbYBvQG2Ab4BvQG2Aa8BvgGvAbcBvgG3AbgBvwG4AcABvwG4AbkBwAG5AcEBwAG5AboBwQG6AcIBwQG6AbsBwgG7AcMBwgG7AbwBwwG8AcQBwwG8Ab0BxAG9AcUBxAG9Ab4BxQG+AcYBxQG+AbcBxgG3Ab8BxgHHAckByAHHAcoByQHLAc0BzAHLAc4BzQHLAc8BzgHLAdABzwHLAdEB0AHLAdIB0QHLAdMB0gHLAcwB0wHMAc0B1AHNAdUB1AHNAc4B1QHOAdYB1QHOAc8B1gHPAdcB1gHPAdAB1wHQAdgB1wHQAdEB2AHRAdkB2AHRAdIB2QHSAdoB2QHSAdMB2gHTAdsB2gHTAcwB2wHMAdQB2wHUAdUB3AHVAd0B3AHVAdYB3QHWAd4B3QHWAdcB3gHXAd8B3gHXAdgB3wHYAeAB3wHYAdkB4AHZAeEB4AHZAdoB4QHaAeIB4QHaAdsB4gHbAeMB4gHbAdQB4wHUAdwB4wHkAeYB5QHkAecB5gHoAeoB6QHoAesB6gHoAewB6wHoAe0B7AHoAe4B7QHoAe8B7gHoAfAB7wHoAekB8AHpAeoB8QHqAfIB8QHqAesB8gHrAfMB8gHrAewB8wHsAfQB8wHsAe0B9AHtAfUB9AHtAe4B9QHuAfYB9QHuAe8B9gHvAfcB9gHvAfAB9wHwAfgB9wHwAekB+AHpAfEB+AHxAfIB+QHyAfoB+QHyAfMB+gHzAfsB+gHzAfQB+wH0AfwB+wH0AfUB/AH1Af0B/AH1AfYB/QH2Af4B/QH2AfcB/gH3Af8B/gH3AfgB/wH4AQAC/wH4AfEBAALxAfkBAAIBAgMCAgIBAgQCAwIFAgcCBgIFAggCBwIFAgkCCAIFAgoCCQIFAgsCCgIFAgwCCwIFAg0CDAIFAgYCDQIGAgcCDgIHAg8CDgIHAggCDwIIAhACDwIIAgkCEAIJAhECEAIJAgoCEQIKAhICEQIKAgsCEgILAhMCEgILAgwCEwIMAhQCEwIMAg0CFAINAhUCFAINAgYCFQIGAg4CFQIOAg8CFgIPAhcCFgIPAhACFwIQAhgCFwIQAhECGAIRAhkCGAIRAhICGQISAhoCGQISAhMCGgITAhsCGgITAhQCGwIUAhwCGwIUAhUCHAIVAh0CHAIVAg4CHQIOAhYCHQIeAiACHwIeAiECIAI='
+    ];
     function jointGuard(parent,knee,side){
-      const key=knee?0:side;
-      if(guardShapes.has(key))return mesh(parent,knee?guardShapes.get(key).clone():guardShapes.get(key),guardFinish);
-      const p=[],tint=[],faces=[],uv=[];
-      const steps=mobile?12:18, length=steps+1;
-      const rings=knee?
-        [0,.02,.04,.07,.132,.19,.214,.244,.26,.278,.30,.34,.44,.54,.64,.67,.704,.728,.75,.78,.805,.88,.926,.957,.98,1]:
-        [0,.021,.039,.057,.088,.175,.228,.257,.272,.285,.304,.35,.47,.60,.70,.756,.78,.797,.814,.833,.854,.878,.929,.951,.974,1];
-      for(let j=0;j<rings.length;j++){
-        const v=rings[j];
-        for(let i=0;i<=steps;i++){
-          const u=i*2/steps-1,edge=Math.abs(u);
-          const margin=Math.min(v,1-v,(1-edge)*.29);
-          const rim=smoothRamp(margin/.042);
-          const flange=Math.min(1,Math.abs(v-.5)*2);
-          const ridge=knee?1-smoothRamp((Math.abs(v-.92)-.005)/.038):0;
-          // Two lines of movement, one on each side of the knee cup.
-          const foldLine=knee?(v<.5?.260+.014*edge:.728-.015*edge):0;
-          const gap=knee?foldLine:.803-.105*edge*edge;
-          const joint=1-smoothRamp((Math.abs(v-gap)-.008)/.025);
-          const edgeFade=1-smoothRamp((edge-.79)/.17);
-          const panel=(1-smoothRamp((v-(knee ? .75 : .72))/.07))*edgeFade;
-          const corner=smoothRamp((edge-.58)/.38);
-          const seamLeft=knee?Math.exp(-Math.pow((v-(.285+.17*(u+1)))/.052,2))*smoothRamp((-.05-u)/.32):0;
-          const seamRight=knee?Math.exp(-Math.pow((v-(.285+.17*(1-u)))/.052,2))*smoothRamp((u-.05)/.32):0;
-          const insetSeam=Math.max(seamLeft,seamRight);
-          const boltTop=Math.exp(-Math.pow((edge-.78)/.065,2)-Math.pow((v-.19)/.038,2));
-          const boltBottom=Math.exp(-Math.pow((edge-.78)/.065,2)-Math.pow((v-.78)/.038,2));
-          const bolt=Math.max(boltTop,boltBottom);
-          const bevel=.006*panel-.007*joint-.0025*insetSeam;
-          let x,y,z;
-          if(knee){
-            const width=.86-.23*Math.pow(flange,3)-.09*v-.072*joint;
-            const angle=u*width;
-            const radius=.105+.007*rim-.010*flange*flange-.004*corner+bevel-.0025*insetSeam+.0012*bolt;
-            x=Math.sin(angle)*radius;
-            y=.082-.184*v+(.033*v-.013)*edge*edge;
-            z=-(.38+.62*Math.cos(angle))*radius+.006*flange*flange+.007*(1-smoothRamp(v/.052));
-          }else{
-            const theta=u*(1.73-.28*flange*flange-.08*corner);
-            const ease=Math.sqrt(1-Math.pow(1-Math.min(1,v*1.34),2));
-            const radius=.014+.097*ease+.0045*rim-.004*ridge-.0028*corner+bevel+.001*bolt;
-            x=side*(Math.cos(theta)*radius-.054*(1-ease));
-            y=.116-.165*v-.013*edge*edge-.020*(1-smoothRamp(v/.062));
-            z=1.02*Math.sin(theta)*radius;
-          }
-          p.push(x,y,z);
-          uv.push(.345+.118*u,.56+.36*v);
-          const scuff=.97+.029*Math.sin(i*21+j*8)+.017*Math.cos(i-j*3);
-          const tone=scuff*(.72+.28*rim)*(1-.20*ridge)*(1-.62*joint)*(1-.15*corner)*(1-.18*insetSeam);
-          if(margin<.022)tint.push(.075,.082,.086);
-          else if(joint>.45)tint.push(.055,.052,.047);
-          else if(insetSeam>.62)tint.push(.39,.385,.36);
-          else if(bolt>.64)tint.push(.43,.415,.37);
-          else if(bolt>.30)tint.push(.66,.625,.55);
-          else if(!knee&&edge<.42&&v>.17&&v<.259)tint.push(.58,.145,.035);
-          else tint.push(.645*tone,.55*tone,.445*tone);
-          if(i&&j){
-            const b=j*length+i;
-            if(!knee&&side<0)faces.push(b-length-1,b-1,b-length,b-length,b-1,b);
-            else faces.push(b-length-1,b-length,b-1,b-length,b,b-1);
-          }
-        }
+      const src=atob(suitPlates[knee?1:0]);
+      const word=i=>src.charCodeAt(i)|(src.charCodeAt(i+1)<<8);
+      const coord=i=>(word(i)<<16>>16)/20000;
+      const n=word(0),first=2+11*n;
+      const p=new Float32Array(n*3),tint=new Float32Array(n*3);
+      const uv=new Float32Array(n*2),faces=new Uint16Array((src.length-first)/2);
+      for(let i=0,j=2;i<n;i++,j+=11){
+        p[3*i]=coord(j)*side;p[3*i+1]=coord(j+2);p[3*i+2]=coord(j+4);
+        for(let k=0;k<3;k++)tint[3*i+k]=src.charCodeAt(j+6+k)/255;
+        uv[2*i]=src.charCodeAt(j+9)/255;uv[2*i+1]=src.charCodeAt(j+10)/255;
+      }
+      for(let i=0,j=first;i<faces.length;i+=3,j+=6){
+        faces[i]=word(j);
+        faces[i+1]=word(j+(side<0?4:2));faces[i+2]=word(j+(side<0?2:4));
       }
       const g=geometry(new T.BufferGeometry());
-      g.setIndex(faces);
-      g.setAttribute('position',new T.Float32BufferAttribute(p,3));
-      g.setAttribute('color',new T.Float32BufferAttribute(tint,3));
-      g.computeVertexNormals();
-      compactSuitNormals(g);
-      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-      guardShapes.set(key,g);
-      return mesh(parent,knee?g.clone():g,guardFinish);
+      g.setIndex(new T.BufferAttribute(faces,1));
+      g.setAttribute('position',new T.BufferAttribute(p,3));
+      g.setAttribute('color',new T.BufferAttribute(tint,3));
+      g.setAttribute('uv',new T.BufferAttribute(uv,2));
+      g.computeVertexNormals();compactSuitNormals(g);
+      return mesh(parent,g,guardFinish);
     }
 
-
-    // Shape the existing lower pressure cloth around a moving knee or elbow.
-    // Signed target deltas are built once. Runtime work interpolates the
-    // existing fold-band vertices, colors, and smooth normals only.
-    function limbClothFlex(meshPart, joint, leg, side) {
-      const geo=meshPart.geometry;
-      const pos=geo.attributes.position;
-      const col=geo.attributes.color;
-      const norm=geo.attributes.normal;
-      pos.setUsage(T.DynamicDrawUsage);norm.setUsage(T.DynamicDrawUsage);
-      col.setUsage(T.DynamicDrawUsage);
-      const basePos=new Float32Array(pos.array);
-      const baseCol=new col.array.constructor(col.array.length);
-      baseCol.set(col.array);
-      const baseNorm=new Float32Array(norm.array);
-      const count=pos.count;
-      const nx=new Float32Array(count), nz=new Float32Array(count);
-      const radial=new Float32Array(count), crease=new Float32Array(count);
-      const nearRidge=new Float32Array(count), farRidge=new Float32Array(count);
-      const asym=new Float32Array(count);
-      const affected=new Uint16Array(count);
-      let affectedCount=0;
-      const unit=col.normalized?255:1;
-      for(let i=0;i<count;i++){
-        const k=i*3,x=basePos[k],y=basePos[k+1],z=basePos[k+2];
-        const r=Math.hypot(x,z);
-        if(r<1e-6)continue;
-        const a=Math.abs(x)<1e-7&&z>0?Math.PI*.5:Math.atan2(z,x);
-        const phase=side*.82;
-        const centre=-.046+.016*Math.sin(a+phase);
-        const skew=.010*Math.sin(a*2+phase)+.005*Math.sin(a*3-phase*.55);
-        const taper=.40+.60*(.5+.5*Math.cos(a-side*.58));
-        radial[i]=r;nx[i]=x/r;nz[i]=z/r;asym[i]=taper;
-        crease[i]=Math.exp(-Math.pow((y-centre-skew)/.020,2))*taper;
-        nearRidge[i]=Math.exp(-Math.pow((y-(centre+.037+skew))/.034,2))*taper;
-        farRidge[i]=Math.exp(-Math.pow((y-(centre-.047+skew*.55))/.039,2))*taper;
-        if(crease[i]+nearRidge[i]+farRidge[i]>.012)affected[affectedCount++]=i;
+    // A continuous pressure sleeve. One open ring on the forearm matches
+    // the end of the upper sleeve. Bend the padded section over the elbow
+    // rather than intersecting two cylinders at the hinge.
+    function sleeveElbow(part,top,joint){
+      const g=part.geometry,attrs=g.attributes,p=attrs.position,n=attrs.normal;
+      const jacket=top.geometry.attributes,edge=20*25,sz=part.scale.z;
+      const rows=22,stride=25,count=rows*stride;
+      for(let i=0;i<stride;i++){
+        const j=edge+i;
+        p.setXYZ(i,jacket.position.getX(j),jacket.position.getY(j)-joint.position.y,jacket.position.getZ(j));
+        n.setXYZ(i,jacket.normal.getX(j),jacket.normal.getY(j),jacket.normal.getZ(j));
       }
-      function targetFor(sign){
-        const deltaPos=new Float32Array(basePos.length);
-        const deltaCol=new Float32Array(baseCol.length);
-        const deltaNorm=new Float32Array(baseNorm.length);
-        const p=pos.array,c=col.array;
-        for(let n=0;n<affectedCount;n++){
-          const i=affected[n],k=i*3,r=radial[i];
-          const face=clamp((sign*nz[i]+.20)/1.20,0,1);
-          const weight=(.30+.70*face)*asym[i];
-          const fold=crease[i]*weight;
-          const ridge=nearRidge[i]*weight;
-          const trailing=farRidge[i]*weight;
-          const dr=r*(.095*ridge-.145*fold+.042*trailing);
-          const dy=.006*fold-.004*ridge+.002*trailing;
-          deltaPos[k]=nx[i]*dr;
-          deltaPos[k+1]=dy;
-          deltaPos[k+2]=nz[i]*dr;
-          const shade=1+.105*ridge-.19*fold-.035*trailing;
-          deltaCol[k]=baseCol[k]*(shade-1);
-          deltaCol[k+1]=baseCol[k+1]*(shade-1);
-          deltaCol[k+2]=baseCol[k+2]*(shade-1);
-          p[k]=basePos[k]+deltaPos[k];
-          p[k+1]=basePos[k+1]+deltaPos[k+1];
-          p[k+2]=basePos[k+2]+deltaPos[k+2];
+      const rest=p.array.slice(0,3*count),normal=n.array.slice(0,3*count);
+      const weights=new Float32Array(rows),compression=new Float32Array(count);
+      for(let j=0;j<rows;j++){
+        const t=j/rows;
+        // Nearly uniform angular increments retain room for each inside fold.
+        weights[j]=1-t+.61*Math.sin(2*Math.PI*t)/(2*Math.PI);
+        for(let i=0;i<stride;i++){
+          const a=j*stride+i,z=rest[a*3+2];
+          compression[a]=Math.pow(Math.sin(Math.PI*t),1.65)*smoothRamp((-z+.014)/.067);
         }
-        geo.computeVertexNormals();
-        if(count>=798&&count%2===0){
-          const rowSize=21;
-          const partVertices=count/2;
-          for(let part=0;part<2;part++)for(let row=0;row<19;row++){
-            const first=(part*partVertices+row*rowSize)*3,last=first+20*3;
-            let ax=norm.array[first]+norm.array[last];
-            let ay=norm.array[first+1]+norm.array[last+1];
-            let az=norm.array[first+2]+norm.array[last+2];
-            const inv=1/Math.max(1e-8,Math.hypot(ax,ay,az));
-            ax*=inv;ay*=inv;az*=inv;
-            norm.array[first]=norm.array[last]=ax;
-            norm.array[first+1]=norm.array[last+1]=ay;
-            norm.array[first+2]=norm.array[last+2]=az;
+      }
+      p.setUsage(T.DynamicDrawUsage);
+      n.setUsage(T.DynamicDrawUsage);
+      // Local envelope for the complete bend. Includes the shared upper
+      // edge and the folded inner fabric, with room for the offset cuff.
+      g.boundingSphere=new T.Sphere(new T.Vector3(0,-.095,0),.216);
+      let previous=Infinity;
+      return function bendSleeve(){
+        const angle=-joint.rotation.x;
+        if(angle===previous)return;
+        previous=angle;
+        const compressionGain=.33*smoothRamp((Math.abs(angle)-.55)/2);
+        for(let j=0;j<rows;j++){
+          const theta=angle*weights[j],ct=Math.cos(theta),st=Math.sin(theta);
+          for(let i=0;i<stride;i++){
+            const a=j*stride+i,k=3*a;
+            const y=rest[k+1],z=rest[k+2]*sz*(1-compression[a]*compressionGain);
+            p.array[k+1]=ct*y-st*z;
+            p.array[k+2]=(st*y+ct*z)/sz;
+            const ny=normal[k+1],nz=normal[k+2]/sz;
+            n.array[k+1]=ct*ny-st*nz;
+            n.array[k+2]=(st*ny+ct*nz)*sz;
           }
         }
-        for(let n=0;n<affectedCount;n++){
-          const i=affected[n],k=i*3;
-          deltaNorm[k]=norm.array[k]-baseNorm[k];
-          deltaNorm[k+1]=norm.array[k+1]-baseNorm[k+1];
-          deltaNorm[k+2]=norm.array[k+2]-baseNorm[k+2];
-        }
-        p.set(basePos);
-        norm.array.set(baseNorm);
-        return {position:deltaPos,color:deltaCol,normal:deltaNorm};
-      }
-      const positive=targetFor(1),negative=targetFor(-1);
-      const p=pos.array,c=col.array,n=norm.array;
-      geo.computeBoundingBox();
-      geo.computeBoundingSphere();
-      if(geo.boundingSphere)geo.boundingSphere.radius+=.014;
-      let previous=-1,previousSign=0;
-      return function updateLimbClothFlex(){
-        const angle=joint.rotation.x;
-        const gain=smoothRamp((Math.abs(angle)-.055)/.48);
-        const bendKey=angle<0?-1:1;
-        if(bendKey===previousSign&&Math.abs(gain-previous)<.009)return;
-        previous=gain;
-        previousSign=bendKey;
-        const target=bendKey<0?positive:negative;
-        for(let q=0;q<affectedCount;q++){
-          const k=affected[q]*3;
-          p[k]=basePos[k]+gain*target.position[k];
-          p[k+1]=basePos[k+1]+gain*target.position[k+1];
-          p[k+2]=basePos[k+2]+gain*target.position[k+2];
-          c[k]=Math.max(0,Math.min(unit,baseCol[k]+gain*target.color[k]));
-          c[k+1]=Math.max(0,Math.min(unit,baseCol[k+1]+gain*target.color[k+1]));
-          c[k+2]=Math.max(0,Math.min(unit,baseCol[k+2]+gain*target.color[k+2]));
-          n[k]=baseNorm[k]+gain*target.normal[k];
-          n[k+1]=baseNorm[k+1]+gain*target.normal[k+1];
-          n[k+2]=baseNorm[k+2]+gain*target.normal[k+2];
-        }
-        pos.needsUpdate=true;
-        col.needsUpdate=true;
-        norm.needsUpdate=true;
+        p.needsUpdate=n.needsUpdate=true;
       };
     }
 
@@ -10637,13 +10483,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Shallow, asymmetric creases stay close to the elbow or knee as it moves.
       let upperGeometry = leg
         ? pressureSleeveGeometry(radius, lengthA, -1, side * 0.8 + 0.9, width / radius, true)
-        : pressureArmGeometry(radius, lengthA, side * 0.8, width / radius, side);
+        : fittedSleeve(true,side);
       dyePressureCloth(upperGeometry);
       if(leg){
         trimJointFaces(upperGeometry,0,thighEnd,true,false);
         upperGeometry = joinIndexed([upperGeometry, thighPocketGeometry(side)]);
       }
-      else upperGeometry = shoulderPlateGeometry(upperGeometry, side);
       // Mirror the wrap so both pocket flaps stay on the outside.
       if(leg)equipmentUV(upperGeometry,259,320,0,256,side>0);
       else equipmentUV(upperGeometry,130,196);
@@ -10652,16 +10497,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // The upper cuff and stitch runs are in the sleeve weave.
       const joint = group(rootLimb, 0, -lengthA, 0);
       const guardMesh=jointGuard(leg?joint:rootLimb,leg,side);
-      // A short, folded cloth sleeve bridges the two moving pressure sections.
-      const bellows = pressureSleeveGeometry(radius * 0.96, 0.19, 1, side * 0.8 + (leg ? 0.9 : 0), width / radius, false, false, leg, false, true).translate(0,-.035,0);
-      equipmentUV(bellows,328,leg?333+48*shinStart/kneeRows:350,0,256,side>0);
-      const lower = pressureSleeveGeometry(shinRadius, fabricLength, 1, side * 0.8 + (leg ? 0.9 : 0), shinWidth / shinRadius, false, leg, false, !leg).translate(0,-fabricLength*.46,0);
-      equipmentUV(lower,333,381,0,256,side>0);
+      let bellows,lowerPart;
       if(leg){
+        bellows=pressureSleeveGeometry(radius*.96,.19,1,side*.8+.9,width/radius,false,false,true,false,false,true).translate(0,-.035,0);
+        equipmentUV(bellows,328,333+48*shinStart/kneeRows,0,256,side>0);
+        const lower=pressureSleeveGeometry(shinRadius,fabricLength,1,side*.8+.9,shinWidth/shinRadius,false,true,false,false).translate(0,-fabricLength*.46,0);
+        equipmentUV(lower,333,381,0,256,side>0);
         trimJointFaces(bellows,0,kneeRows,false,false);
         trimJointFaces(lower,shinStart,kneeRows,false,true);
-      }
-      const lowerMesh=mesh(joint,joinIndexed([bellows,lower]),upperCloth);
+        lowerPart=joinIndexed([bellows,lower]);
+      }else lowerPart=fittedSleeve(false,side);
+      const lowerMesh=mesh(joint,lowerPart,upperCloth);
       dyePressureCloth(lowerMesh.geometry);
       let handAnchor = null, glove = null;
       let boot = null;
@@ -10696,7 +10542,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         }
       }
       const clothFlex=leg?trouserKnee(lowerMesh,thigh,bellows.attributes.position.count,joint,side):
-        limbClothFlex(lowerMesh,joint,leg,side);
+        sleeveElbow(lowerMesh,thigh,joint);
       const fitCollar=leg?bindBootCollar(lowerMesh,boot):null;
       const fitHip=leg?bindHipSeam(thigh,rootLimb,side):null;
       const guardFlex=leg?kneeGuardFlex(guardMesh,joint,side):null;
