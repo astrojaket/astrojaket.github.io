@@ -7636,196 +7636,7 @@ body:has(#overlay:not([hidden]) .spareBody) #toast{
 
 </style>
 <style>
-.ringsTool {
-  --rings-bg: #151a27;
-  --rings-inner: #0b111d;
-  --rings-text: #edf1fa;
-  --rings-muted: #abb5c7;
-  --rings-a: #c9a9ff;
-  --rings-b: #82dce4;
-  --rings-gold: #f1c979;
-  width: 100%;
-  max-width: 850px;
-  margin: 0 auto;
-  color: var(--rings-text);
-  font: 13px/1.34 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
 
-.ringsTool *,
-.ringsTool *::before,
-.ringsTool *::after { box-sizing: border-box; }
-
-.ringsI-card {
-  width: 100%;
-  overflow: hidden;
-  border: 1px solid #42465a;
-  border-radius: 15px;
-  background: radial-gradient(ellipse at 14% -18%, #2b2d42 0, var(--rings-bg) 47%);
-  box-shadow: 0 12px 28px #03040c4d;
-}
-
-.ringsI-body { padding: 10px; }
-.ringsI-topline {
-  display: flex;
-  min-height: 18px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-  color: #b6bfd1;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .065em;
-}
-.ringsI-topline span:last-child { color: #d0c5f6; text-align: right; }
-.ringsI-intro { margin: 4px 0 8px; color: var(--rings-text); font-size: 12px; line-height: 1.34; }
-.ringsI-layout { display: grid; gap: 8px; min-width: 0; }
-.ringsI-visual, .ringsI-controls { min-width: 0; }
-.ringsI-visual { display: grid; gap: 6px; align-content: start; }
-.ringsI-field-card, .ringsI-chart-card {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid #363c50;
-  border-radius: 11px;
-  background: var(--rings-inner);
-}
-.ringsI-field-head {
-  display: flex;
-  min-height: 24px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-  padding: 4px 7px 0;
-  color: #dce4f3;
-  font-size: 10px;
-}
-.ringsI-field-head span { color: var(--rings-muted); font-variant-numeric: tabular-nums; }
-.ringsI-field { display: block; width: 100%; height: auto; max-height: 230px; touch-action: none; user-select: none; }
-.ringsI-field-bg { fill: #080d17; stroke: #30384c; }
-.ringsI-field-scan { stroke: #9eb6d4; stroke-width: .45; stroke-opacity: .08; }
-.ringsI-source-label { fill: #e9e5ff; font: 700 9px system-ui, sans-serif; paint-order: stroke; stroke: #111522; stroke-width: 2px; stroke-linejoin: round; }
-.ringsI-wide-ring { fill: none; stroke: #f1f4ff; stroke-width: 1.25; stroke-dasharray: 4 4; stroke-opacity: .5; pointer-events: none; }
-.ringsI-wide-label { fill: #adb9cd; font: 8px system-ui, sans-serif; }
-.ringsI-field-note { fill: #b7c8dc; font: 8px system-ui, sans-serif; opacity: .82; }
-.ringsI-aperture { cursor: grab; }
-.ringsI-aperture:active { cursor: grabbing; }
-.ringsI-hit { fill: transparent; stroke: transparent; stroke-width: 16; pointer-events: all; }
-.ringsI-ring { fill: #b7a3ff0b; stroke-width: 1.8; vector-effect: non-scaling-stroke; pointer-events: none; }
-.ringsI-a .ringsI-ring { stroke: var(--rings-a); }
-.ringsI-b .ringsI-ring { stroke: var(--rings-b); stroke-dasharray: 5 2; }
-.ringsI-sky .ringsI-ring { stroke: var(--rings-gold); stroke-dasharray: 2 2; }
-.ringsI-aperture.is-selected .ringsI-ring { stroke-width: 2.7; filter: drop-shadow(0 0 3px currentColor); }
-.ringsI-a.is-selected { color: var(--rings-a); }
-.ringsI-b.is-selected { color: var(--rings-b); }
-.ringsI-sky.is-selected { color: var(--rings-gold); }
-.ringsI-reticle { fill: none; stroke: #fff; stroke-width: 1.2; stroke-opacity: .8; pointer-events: none; }
-.ringsI-center-dot { fill: #fff; stroke: #131726; stroke-width: 1; pointer-events: none; }
-.ringsI-aperture:focus { outline: none; }
-.ringsI-aperture:focus-visible .ringsI-ring { stroke: #fff; stroke-width: 3.2; }
-.ringsI-field-foot { display: flex; min-height: 23px; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 7px 5px; color: var(--rings-muted); font-size: 9px; }
-.ringsI-overlap-key { display: inline-flex; align-items: center; gap: 5px; }
-.ringsI-overlap-key i { width: 13px; height: 9px; border: 1px solid #d2b775; background: repeating-linear-gradient(125deg, #f1c979 0 1px, transparent 1px 4px); }
-.ringsI-chart { display: block; width: 100%; height: auto; }
-.ringsI-chart-grid { fill: none; stroke: #8491a7; stroke-width: .7; stroke-opacity: .26; }
-.ringsI-chart-axis { fill: #aeb8c9; font: 8px system-ui, sans-serif; }
-.ringsI-chart-labels { fill: #aeb8c9; font: 8px system-ui, sans-serif; }
-.ringsI-trace { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ringsI-trace-a { stroke: var(--rings-a); }
-.ringsI-trace-b { stroke: var(--rings-b); stroke-dasharray: 5 2; }
-.ringsI-trace-sum { stroke: #a8e2aa; stroke-width: 2.2; }
-.ringsI-trace-wide { stroke: #f6f7fb; stroke-width: 1.35; stroke-dasharray: 2 3; stroke-opacity: .78; }
-.ringsI-playhead { stroke: #ffe5a1; stroke-width: 1; stroke-dasharray: 2 3; pointer-events: none; }
-.ringsI-legend { display: flex; min-height: 20px; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px 11px; padding: 0 5px 4px; color: var(--rings-muted); font-size: 9px; }
-.ringsI-legend span { display: inline-flex; align-items: center; gap: 4px; }
-.ringsI-key { display: inline-block; width: 12px; height: 2px; border-radius: 2px; }
-.ringsI-key-a { background: var(--rings-a); }
-.ringsI-key-b { background: repeating-linear-gradient(90deg, var(--rings-b) 0 4px, transparent 4px 6px); }
-.ringsI-key-sum { background: #a8e2aa; }
-.ringsI-key-wide { background: repeating-linear-gradient(90deg, #f6f7fb 0 2px, transparent 2px 4px); }
-.ringsI-controls { display: grid; align-content: start; gap: 6px; }
-.ringsI-lamp {
-  display: flex;
-  min-height: 38px;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 7px;
-  border: 1px solid #3c4b4b;
-  border-radius: 9px;
-  background: #142522;
-}
-.ringsI-lamp-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #a4e5b5; box-shadow: 0 0 8px #a4e5b58c; }
-.ringsI-lamp strong, .ringsI-lamp small { display: block; }
-.ringsI-lamp strong { color: #e4f6e9; font-size: 10px; }
-.ringsI-lamp small { margin-top: 1px; color: #a9c8b6; font-size: 9px; font-variant-numeric: tabular-nums; }
-.ringsI-lamp-mark { margin-left: auto; color: #a4e5b5; font-size: 13px; font-weight: 800; }
-.ringsI-help { margin: 0; color: #c3cada; font-size: 11px; line-height: 1.3; }
-.ringsI-radius-list { display: grid; gap: 1px; }
-.ringsI-radius-row { display: grid; grid-template-columns: 84px minmax(0,1fr); align-items: center; gap: 7px; min-height: 31px; color: #e2e6f1; font-size: 10px; font-weight: 700; }
-.ringsI-radius-row span { display: flex; justify-content: space-between; gap: 3px; }
-.ringsI-radius-row output { color: #c9d2e7; font-size: 9px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ringsI-radius-row input { width: 100%; min-width: 0; height: 30px; margin: 0; accent-color: #c7b4ff; touch-action: pan-x; }
-.ringsI-tools, .ringsI-playback { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.ringsI-body button {
-  min-height: 32px;
-  padding: 5px 8px;
-  border: 1px solid #596078;
-  border-radius: 8px;
-  background: #272d3f;
-  color: #f2f4fb;
-  font: 700 10px/1.15 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.ringsI-body button:hover:not(:disabled) { border-color: #aaa0d3; background: #323951; }
-.ringsI-body button:focus-visible, .ringsI-radius-row input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.ringsI-body button:disabled { opacity: .46; cursor: default; }
-.ringsI-body button[aria-pressed="true"] { border-color: #c4adff; background: #3a3154; }
-.ringsI-body .ringsI-primary { border-color: #9d8ad9; background: #5b4c88; color: #fff; }
-.ringsI-body .ringsI-secondary { background: #242a3a; }
-.ringsI-body .ringsI-snap { margin-left: auto; }
-.ringsI-playback { display: grid; grid-template-columns: 42px minmax(110px,1fr) 53px 42px; }
-.ringsI-playback button { width: 100%; }
-.ringsI-readout { padding: 6px 7px; border: 1px solid #3b4053; border-radius: 9px; background: #101522; }
-.ringsI-readout-top { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; color: #e4e9f5; font-size: 10px; }
-.ringsI-readout-top span { color: #c1cadd; font-size: 9px; font-weight: 700; }
-.ringsI-readout-top .is-good { color: #a8e2aa; }
-.ringsI-readout-top .is-bad { color: #ffc48f; }
-.ringsI-readout-values { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 4px; color: #b8c3d7; font-size: 9px; font-variant-numeric: tabular-nums; }
-.ringsI-readout-values b { color: #f2f3f8; font-size: 10px; }
-.ringsI-readout p { margin: 4px 0 0; color: #c1cadd; font-size: 10px; line-height: 1.3; }
-.ringsI-actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 5px; }
-.ringsI-actions button { min-height: 36px; }
-.ringsI-footnote { margin: 0; color: #9fa9bc; font-size: 9px; line-height: 1.25; }
-.ringsTool [hidden] { display: none !important; }
-
-@media (min-width: 600px) {
-  .ringsI-body { padding: 12px; }
-  .ringsI-layout { grid-template-columns: minmax(0,1.06fr) minmax(240px,.94fr); align-items: start; gap: 10px; }
-  .ringsI-visual { position: sticky; top: 0; }
-  .ringsI-intro { max-width: 780px; }
-}
-
-@media (max-width: 360px) {
-  .ringsI-body { padding: 7px; }
-  .ringsI-topline { font-size: 8px; }
-  .ringsI-intro { font-size: 11px; margin-bottom: 6px; }
-  .ringsI-field-head { min-height: 21px; }
-  .ringsI-field { max-height: 150px; }
-  .ringsI-legend { gap: 1px 8px; font-size: 8px; }
-  .ringsI-radius-row { grid-template-columns: 78px minmax(0,1fr); }
-  .ringsI-snap { margin-left: 0 !important; }
-}
-
-@media (max-height: 500px) and (orientation: landscape) {
-  .ringsI-body { padding: 7px; }
-  .ringsI-layout { grid-template-columns: minmax(0,1fr) minmax(250px,.86fr); gap: 8px; }
-  .ringsI-visual { position: sticky; top: 0; }
-  .ringsI-field { max-height: 140px; }
-  .ringsI-field-head { min-height: 20px; }
-  .ringsI-controls { gap: 4px; }
-  .ringsI-lamp { min-height: 33px; }
-  .ringsI-radius-row { min-height: 28px; }
-  .ringsI-body button { min-height: 29px; }
-}
 #overlay .scienceNotes{display:block;min-width:0;max-width:100%;margin:8px 0;text-align:left;font-size:14px;line-height:1.48;color:#d1e0ec;overflow-wrap:anywhere;letter-spacing:normal;text-transform:none}
 #overlay .scienceNotes summary{display:list-item;cursor:pointer;min-height:44px;padding:11px 10px;color:#a7ebe4;background:#80cfff0b;border:1px solid #92bac433;border-radius:10px;font-weight:600}
 #overlay .scienceNotes summary:focus-visible,#overlay .scienceNotes a:focus-visible{outline:2px solid #90ffe6;outline-offset:-2px}
@@ -7848,13 +7659,6 @@ body:has(#overlay:not([hidden]) .spareBody) #toast{
 #overlay .scienceTitle i{height:34px;background:linear-gradient(90deg,#0004 10%,transparent 12% 16%,#fbd891aa 17% 22%,transparent 23%),var(--cover);border:1px solid #ddd7aa88;border-radius:2px 4px 4px 2px;box-shadow:0 2px #d9c497}
 #overlay .scienceTitle span{min-width:0;overflow-wrap:anywhere}
 #overlay .scienceTitle small{display:block;color:#b0cad9;font-size:12px}
-#overlay .dialog.nearDoor:has(.ringsTool){width:min(900px,100%);scroll-padding:10px}
-#overlay .dialog.nearDoor .ringsTool{max-width:none}
-#overlay .ringsTool button{height:auto;white-space:normal;line-height:1.25;min-width:0;padding:7px 9px;font-size:13px}
-#overlay .ringsTool .ringsI-card{overflow:clip}
-#overlay .ringsTool .ringsI-intro{font-size:13px}
-#overlay .ringsTool .ringsI-readout p,#overlay .ringsTool .ringsI-footnote{font-size:12px}
-#overlay .ringsI-layout>*{min-width:0}
 #overlay [data-science-book]{padding:14px;background:linear-gradient(135deg,#3249542b,transparent);border:1px solid #83acbe40;border-radius:14px}
 #overlay [data-science-book] h3{margin:14px 0 5px;font-size:17px;color:#a7ebe4}
 #overlay [data-science-book]>p{font-size:15px;font-weight:400;line-height:1.55}
@@ -7866,50 +7670,435 @@ body:has(#overlay:not([hidden]) .spareBody) #toast{
  #overlay [data-science-book] .scienceActions{gap:6px}
  #overlay [data-science-book] .scienceActions button{flex:1}
  #overlay [data-science-book] .facts{gap:5px;grid-template-columns:repeat(3,minmax(0,1fr))}
- #overlay .ringsTool .ringsI-topline{display:none}
- #overlay .ringsTool .ringsI-legend{font-size:11px}
 }
 #overlay .sciencePlate{margin:12px 0}
 #overlay .sciencePlate img{display:block;width:100%;max-height:240px;object-fit:contain;background:#070918;border-radius:10px}
 #overlay .sciencePlate figcaption{padding:6px 0;font-size:13px;line-height:1.4}
 #overlay .sciencePlate a{display:flex;align-items:center;min-height:44px;color:#a7ebe4;text-decoration:underline}
-#overlay .ringsTool .ringsI-playback{grid-template-columns:40px minmax(72px,1fr) 56px 40px}
-#overlay .ringsTool .ringsI-playback button{padding:6px 3px;min-height:44px}
-#overlay .ringsTool .ringsI-radius-row{min-height:38px}
-#overlay .ringsTool .ringsI-visual{align-self:start}
 @media(min-width:540px) and (max-height:480px){
- #overlay .dialog.nearDoor:has(.ringsTool){padding:10px}
- #overlay .ringsTool .ringsI-chart{max-height:59px}
 }
 #overlay [data-science-book] .scienceActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 #overlay [data-science-book] .scienceActions small,#overlay [data-science-book] .scienceActions [role=alert]{grid-column:1/-1}
 #overlay [data-science-book] .scienceActions [role=alert]:empty{display:none}
 #overlay [data-science-book] .scienceActions button{line-height:1.2;overflow-wrap:normal;min-width:0;white-space:normal}
-#overlay .ringsI-topline{display:none}
-#overlay .ringsI-chart-card{background:white;color:black}
-#overlay .ringsI-chart-grid{stroke:#111;stroke-width:.9;stroke-opacity:1}
-#overlay :is(.ringsI-chart-axis,.ringsI-chart-labels){fill:#111;font:10px 'DejaVu Sans',sans-serif}
-#overlay .ringsI-trace-a{stroke:#6F3CC3}
-#overlay .ringsI-trace-b{stroke:#57417b;stroke-dasharray:6 3}
-#overlay .ringsI-trace-sum{stroke:mediumpurple;stroke-width:2}
-#overlay .ringsI-trace-wide{stroke:black;stroke-width:2;stroke-dasharray:1 4;stroke-opacity:1}
-#overlay .ringsI-legend{color:#111;font-size:11px}
-#overlay .ringsI-legend i{height:0;background:none;border:0;border-top:2px solid #6f3cc3}
-#overlay .ringsI-legend .ringsI-key-b{border-top:2px dashed #57417b}
-#overlay .ringsI-legend .ringsI-key-sum{border-color:mediumpurple}
-#overlay .ringsI-legend .ringsI-key-wide{border-top:2px dotted black}
-/* Keep both measured curves and the apertures in view above the mobile controls. */
-@media(max-width:539px) and (min-height:510px){
- #overlay .dialog.nearDoor:has(.ringsTool){scroll-padding-top:min(43vh,284px)}
- #overlay .ringsTool .ringsI-layout{display:block}
- #overlay .ringsTool .ringsI-visual{position:sticky;top:0;z-index:2;background:#111627;box-shadow:0 4px 9px #090e1ac9;margin-bottom:8px}
- #overlay .ringsTool .ringsI-field{width:min(100%,38vh);margin:auto}
- #overlay .ringsTool .ringsI-chart{max-height:10vh}
- #overlay .ringsTool .ringsI-field-head{min-height:20px;padding-block:1px}
- #overlay .ringsTool .ringsI-field-foot{min-height:18px;padding-block:1px}
- #overlay .ringsTool .ringsI-field-foot [data-rings-frame-time]{display:none}
- #overlay .ringsTool .ringsI-tools button{flex:1 1 60px;padding:5px}
- #overlay .ringsTool .ringsI-tools .ringsI-snap{flex:1 1 100%}
+#overlay .dialog.nearDoor:has(.twinReview .twinMount){width:min(848px,100%);max-width:100%;scroll-padding-block:4px}
+#overlay .twinReview .twinMount{min-width:0;margin:0}
+#overlay .twinReview .twinMount:has(~ #joExtras:not([hidden])),
+#overlay .twinReview .gridRig:has(~ #joExtras:not([hidden])){display:none}
+#overlay .twinReview [data-twin-retry]{min-height:44px}
+#overlay .twinReview [data-spare-error]:not(:empty){position:sticky;bottom:0;max-width:100%;z-index:4;background:#151428}
+#overlay .twinReview [data-twin-records] table{width:100%;font-variant-numeric:tabular-nums;text-align:right}
+#overlay .gridRig{margin:6px 0;min-width:0}
+#overlay .gridRig p{margin:4px 0;font-size:15px}
+#overlay .gridRig .gridLamp{position:relative;display:grid;grid-template-columns:4em minmax(60px,1fr) 4em;align-items:center;gap:4px;min-height:32px;font-size:15px;font-variant-numeric:tabular-nums}
+#overlay .gridRig .gridLamp i{background:#4c4b60;height:13px;border-radius:4px;position:relative}
+#overlay .gridRig .gridLamp i:before{content:'';position:absolute;top:-4px;bottom:-4px;left:55%;width:10%;border:1px solid #ebf3ff;border-radius:4px;background:#eeeeff16}
+#overlay .gridRig .gridLamp i:after{content:'';position:absolute;left:clamp(0%,var(--mark),99%);top:-3px;width:4px;height:19px;background:#fcd192;border-radius:2px}
+#overlay .gridRig .gridLamp.good i:after{background:#9cecdf}
+#overlay .gridRig .gridLamp output{text-align:right}
+#overlay .gridRig input{width:100%;height:44px;margin:0;display:block;accent-color:#d6c6ff}
+#overlay .gridRig button{min-height:44px;width:100%}
+#overlay [data-hubble-study] summary{cursor:pointer;min-height:44px;padding:11px 0;color:#dacdff}
+#overlay [data-hubble-study] figure{margin:0}
+#overlay [data-hubble-study] img{width:100%;height:auto;display:block;border-radius:7px}
+#overlay [data-hubble-study] .pairZoom{overflow:hidden;max-height:min(39vh,280px);display:grid;align-content:center;place-items:center}
+#overlay [data-hubble-study] [open]>.pairZoom img{width:236%;max-width:none;justify-self:center;position:relative;top:3%}
+#overlay [data-hubble-study] figcaption{font-size:14px;line-height:1.45}
+#overlay [data-hubble-study] figcaption a{display:inline-flex;align-items:center;min-height:44px}
+@media (max-height:460px){
+ #overlay .dialog.nearDoor:has(.twinReview .twinMount){padding:8px 12px}
+ #overlay .twinReview .gridRig p{margin:2px 0;font-size:13px}
+ #overlay .gridRig .gridLamp{min-height:27px;font-size:13px}
+}
+
+#overlay [data-hubble-study] figure:has(details[open])>img{display:none}
+#overlay [data-hubble-study] .pairZoom{max-height:clamp(152px,42vh,276px)}
+#overlay .twinReview .l16-tool [hidden],
+#overlay .twinReview .l16-tool[data-l16-step="compare"] .l16-radius-control{display:none!important}
+#overlay .twinReview .l16-tool .l16-playback,
+#overlay .twinReview .l16-tool .l16-radius-control{grid-template-columns:44px minmax(0,1fr) 44px}
+/* Keep the instrument focused on the next action. Measurements are saved
+   with the full table in the report, including on the smallest screens. */
+#overlay .l16-tool .l16-review-buttons{grid-template-columns:1fr 1.5fr}
+#overlay .l16-tool .l16-review-buttons [data-l16-send]:disabled,
+#overlay .l16-tool .l16-review-buttons:has([data-l16-send]:enabled) [data-l16-combine]{display:none}
+#overlay .l16-tool .l16-review-buttons [data-l16-send]:enabled{background:#dacaff;color:#20162d;border-color:#eee8ff}
+#overlay .l16-tool .l16-check:not(.is-good,.is-bad){display:none}
+#overlay .l16-tool .l16-frame-line{flex:1;justify-content:space-between}
+#overlay .l16-tool .l16-frame-readout{border:0;padding-inline:0;background:none}
+#overlay .l16-tool .l16-counts{display:none}
+#overlay .l16-tool:not([data-l16-step=compare]) .l16-visual{align-content:center}
+#overlay .l16-tool .l16-controls{justify-content:center}
+#overlay .l16-tool .l16-status{min-height:unset}
+#overlay .l16-tool .l16-review-actions{gap:7px}
+#overlay .l16-tool .l16-frame-line,#overlay .l16-tool .l16-progress,
+#overlay .l16-tool [data-l16-prompt],#overlay .l16-tool .l16-status,
+#overlay .l16-tool .l16-controls button{font-size:14px}
+#overlay .l16-tool .l16-controls{gap:10px}
+#overlay .l16-tool:not([data-l16-step=compare]){height:247px}
+#overlay .l16-tool .l16-source-label{font-size:11px}
+#overlay .l16-tool .l16-wide-label{font-size:10px}
+#overlay .l16-tool .l16-field-note{font-size:9px}
+#overlay .l16-tool .l16-chart-wrap{background:#fff;color:#080808}
+#overlay .l16-tool .l16-chart-grid{stroke:#000;stroke-opacity:1;stroke-width:.9}
+#overlay .l16-tool :is(.l16-axis,.l16-axis-labels){fill:#000;font:10px 'DejaVu Sans',sans-serif}
+#overlay .l16-tool .l16-series{stroke-width:1.7;stroke-opacity:1}
+#overlay .l16-tool .l16-series-a{stroke:#6f3cc3}
+#overlay .l16-tool .l16-series-b{stroke:#202022}
+#overlay .l16-tool .l16-series-sum{stroke:mediumpurple;stroke-width:2.4}
+#overlay .l16-tool .l16-series-wide{stroke:#020202}
+#overlay .l16-tool .l16-playhead{stroke:#6f3cc3}
+#overlay .l16-tool .l16-legend{color:#000;font:10px 'DejaVu Sans',sans-serif}
+#overlay .l16-tool .l16-key-a{border-color:#6f3cc3}
+#overlay .l16-tool .l16-key-sum{border-color:mediumpurple}
+#overlay .l16-tool :is(.l16-key-b,.l16-key-wide){border-color:#111}
+@media(max-width:620px),(max-height:358px){
+ #overlay .l16-tool .l16-frame-line,#overlay .l16-tool .l16-progress,
+ #overlay .l16-tool [data-l16-prompt],#overlay .l16-tool .l16-status,
+ #overlay .l16-tool .l16-controls button{font-size:12px}
+ #overlay .l16-tool .l16-controls,#overlay .l16-tool .l16-review-actions{gap:5px}
+ #overlay .l16-tool:not([data-l16-step=compare]){height:222px}
+}
+
+.l16-tool,
+.l16-tool *,
+.l16-tool *::before,
+.l16-tool *::after { box-sizing: border-box; }
+
+.l16-tool {
+  --l16-bg: #10131d;
+  --l16-line: #3d4050;
+  --l16-text: #f4f1f5;
+  width: 100%;
+  height: 309px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 7px;
+  border: 1px solid #474757;
+  border-radius: 14px;
+  color: var(--l16-text);
+  background: radial-gradient(ellipse at 16% -24%, #3a2a3a 0, var(--l16-bg) 47%);
+  font: 12px/1.3 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.l16-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 2px 4px;
+  color: #e2d9ee;
+  font-size: 12px;
+  font-weight: 700;
+}
+.l16-check {
+  display: none;
+  color: #d7c9ec;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.l16-tool[data-l16-step="compare"] .l16-check { display: block; }
+.l16-check.is-good { color: #bce8d0; }
+.l16-check.is-bad { color: #ffd0a7; }
+
+.l16-layout {
+  display: grid;
+  grid-template-columns: minmax(0, .74fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  height: calc(100% - 24px);
+  min-height: 0;
+}
+.l16-visual,
+.l16-controls { min-width: 0; min-height: 0; }
+.l16-visual {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  overflow: hidden;
+}
+.l16-field-wrap,
+.l16-chart-wrap {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--l16-line);
+  border-radius: 9px;
+  background: #090c14;
+}
+.l16-field {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.l16-field-bg { fill: #090b13; stroke: #3d4151; stroke-width: 1; }
+.l16-field-scan { fill: none; stroke: #c4b8d4; stroke-width: .5; stroke-opacity: .09; }
+.l16-stars { opacity: .82; }
+.l16-source-label {
+  fill: #f3e9d7;
+  font: 700 9px system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: #14121a;
+  stroke-width: 2.4px;
+  stroke-linejoin: round;
+}
+.l16-wide-ring {
+  fill: none;
+  stroke: #f1eff5;
+  stroke-width: 1.15;
+  stroke-dasharray: 4 4;
+  stroke-opacity: .56;
+  pointer-events: none;
+}
+.l16-wide-label { fill: #bec0cd; font: 8px system-ui, sans-serif; }
+.l16-field-note { fill: #c6c0d0; font: 7px system-ui, sans-serif; opacity: .9; letter-spacing: .04em; }
+.l16-aperture { cursor: grab; }
+.l16-aperture:active { cursor: grabbing; }
+.l16-hit { fill: transparent; stroke: transparent; stroke-width: 18; pointer-events: all; }
+.l16-ring { fill: #c9bce90a; stroke-width: 1.8; vector-effect: non-scaling-stroke; pointer-events: none; }
+.l16-a .l16-ring { stroke: #dad9e4; }
+.l16-b .l16-ring { stroke: #c2b0ef; stroke-dasharray: 5 2; }
+.l16-sky .l16-ring { stroke: #b9bdca; stroke-dasharray: 2 2; }
+.l16-aperture.is-selected .l16-ring { stroke-width: 2.7; filter: drop-shadow(0 0 3px currentColor); }
+.l16-a.is-selected { color: #dad9e4; }
+.l16-b.is-selected { color: #c2b0ef; }
+.l16-sky.is-selected { color: #c1c3d2; }
+.l16-reticle { fill: none; stroke: #fff; stroke-width: 1.2; stroke-opacity: .84; pointer-events: none; }
+.l16-center { fill: #fff; stroke: #20202c; stroke-width: 1; pointer-events: none; }
+.l16-aperture:focus { outline: none; }
+.l16-aperture:focus-visible .l16-ring { stroke: #fff; stroke-width: 3.4; }
+
+.l16-chart-wrap[hidden] { display: none; }
+.l16-chart { display: block; width: 100%; height: auto; }
+.l16-chart-grid { fill: none; stroke: #9295a2; stroke-width: .7; stroke-opacity: .6; }
+.l16-axis,
+.l16-axis-labels { fill: #e0dfeb; font: 8px system-ui, sans-serif; }
+.l16-series { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.l16-series-a { stroke: #d7d7df; }
+.l16-series-b { stroke: #bfafe8; stroke-dasharray: 5 2; }
+.l16-series-sum { stroke: #bba8e8; stroke-width: 2.2; }
+.l16-series-wide { stroke: #fff; stroke-width: 1.4; stroke-dasharray: 2 3; stroke-opacity: .9; }
+.l16-playhead { stroke: #f7cd94; stroke-width: 1; stroke-dasharray: 2 3; pointer-events: none; }
+.l16-legend {
+  display: flex;
+  min-height: 15px;
+  align-items: center;
+  justify-content: center;
+  gap: 1px 9px;
+  padding: 0 3px 2px;
+  color: #e0dfe8;
+  font-size: 9px;
+}
+.l16-legend span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.l16-key { display: inline-block; width: 10px; border-top: 2px solid #d7d7df; }
+.l16-key-b { border-top: 2px dashed #bfafe8; }
+.l16-key-sum { border-color: #bba8e8; }
+.l16-key-wide { border-top: 2px dotted #fff; }
+
+.l16-controls {
+  display: flex;
+  flex-direction: column;
+  align-content: start;
+  gap: 4px;
+  overflow: hidden;
+}
+.l16-guide { min-height: 33px; }
+.l16-guide p {
+  margin: 0;
+  color: #f2eff4;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.l16-radius-control {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+}
+.l16-radius-control [hidden] { display: none !important; }
+.l16-radius-track { position: relative; min-width: 0; height: 44px; }
+.l16-radius-track label {
+  position: absolute;
+  z-index: 1;
+  top: 1px;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  color: #f0edf4;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #090c14;
+}
+.l16-radius-track output { color: #e0d6ef; font-variant-numeric: tabular-nums; }
+.l16-radius-track input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  min-width: 0;
+  margin: 0;
+  accent-color: #c7b6ec;
+  touch-action: pan-x;
+}
+.l16-frame-readout[hidden] { display: none !important; }
+.l16-frame-readout {
+  display: grid;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid #3b4050;
+  border-radius: 7px;
+  background: #111520;
+  font-variant-numeric: tabular-nums;
+}
+.l16-frame-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  color: #f0edf4;
+  font-size: 12px;
+}
+.l16-frame-line span { color: #d2d2dc; }
+.l16-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: #cfd2dc;
+  font-size: 10px;
+}
+.l16-counts b { color: #fff; font-size: 11px; }
+.l16-status {
+  min-height: 26px;
+  margin: 0;
+  color: #e2e2e8;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.l16-guided-actions,
+.l16-review-actions { min-width: 0; }
+.l16-review-actions[hidden],
+.l16-guided-actions[hidden] { display: none !important; }
+.l16-guided-actions button { width: 100%; }
+.l16-review-actions { display: grid; gap: 4px; }
+.l16-playback { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 4px; }
+.l16-review-buttons { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; }
+.l16-tool button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid #777488;
+  border-radius: 8px;
+  color: #f7f4f8;
+  background: #252737;
+  font: 700 12px/1.15 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.l16-tool button:hover:not(:disabled) { border-color: #ddd1f1; background: #353347; }
+.l16-tool button:focus-visible,
+.l16-radius-track input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.l16-tool button:disabled { opacity: .48; cursor: default; }
+.l16-tool .l16-primary { border-color: #a695cb; background: #5b4b70; }
+.l16-tool .l16-secondary { background: #202431; }
+.l16-tool .l16-send { border-color: #ad9570; background: #403628; }
+.l16-size-button { font-size: 20px !important; }
+
+.l16-tool[data-l16-step="compare"] .l16-guide { display: none; }
+.l16-tool[data-l16-step="compare"] .l16-controls { gap: 1px; }
+.l16-tool[data-l16-step="compare"] .l16-frame-readout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-block: 3px;
+  white-space: nowrap;
+}
+.l16-tool[data-l16-step="compare"] .l16-frame-line { flex: none; gap: 2px; }
+.l16-tool[data-l16-step="compare"] .l16-counts {
+  flex: 1;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 2px;
+  min-width: 0;
+  font-size: 9px;
+}
+.l16-tool[data-l16-step="compare"] .l16-counts span { white-space: nowrap; }
+.l16-tool[data-l16-step="compare"] .l16-counts b { font-size: 9px; }
+.l16-tool[data-l16-step="compare"] .l16-status { min-height: 26px; }
+
+/* Match the overlay rules that set margins and button styles on nearBody. */
+#overlay .nearBody .l16-tool p {
+  margin: 0;
+  color: #e2e2e8;
+  font-size: 12px;
+  line-height: 1.2;
+}
+#overlay .nearBody .l16-tool button {
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 5px;
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+@media (max-width: 620px) {
+  .l16-tool {
+    height: 222px;
+    padding: 5px;
+    border-radius: 11px;
+  }
+  .l16-progress {
+    height: 21px;
+    padding-bottom: 3px;
+    font-size: 12px;
+  }
+  .l16-layout {
+    grid-template-columns: minmax(0, .72fr) minmax(0, 1fr);
+    gap: 6px;
+    height: calc(100% - 21px);
+  }
+  .l16-visual { gap: 3px; }
+  .l16-legend { min-height: 14px; gap: 1px 5px; font-size: 8px; }
+  .l16-key { width: 8px; }
+  .l16-controls { gap: 3px; }
+  .l16-guide { min-height: 32px; }
+  .l16-radius-control { grid-template-columns: 40px minmax(0,1fr) 40px; gap: 3px; min-height: 44px; }
+  .l16-frame-readout { padding: 3px 4px; gap: 1px; }
+  .l16-counts { justify-content: space-between; gap: 2px 4px; font-size: 9px; }
+  .l16-counts b { font-size: 10px; }
+  .l16-status { min-height: 27px; font-size: 12px; line-height: 1.15; }
+  .l16-playback { grid-template-columns: 40px minmax(0,1fr) 40px; gap: 3px; }
+  .l16-review-actions { gap: 3px; }
+  .l16-review-buttons { gap: 3px; }
+  .l16-tool button { padding: 5px 3px; font-size: 12px; }
+  .l16-tool[data-l16-step="compare"] .l16-frame-readout { gap: 4px; }
+  .l16-tool[data-l16-step="compare"] .l16-counts { font-size: 8px; }
+  .l16-tool[data-l16-step="compare"] .l16-counts b { font-size: 8px; }
+  .l16-tool[data-l16-step="compare"] .l16-status { min-height: 27px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .l16-tool *,
+  .l16-tool *::before,
+  .l16-tool *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 /* Keep the tool strip at the edge when the navigation floats in the centre. */
@@ -8605,16 +8794,16 @@ body:has(#cinema[open]) :is(#home,#toast,#clock,#shade,#flight,#relayCabin,.util
 #cinema.reading #filmLine{overscroll-behavior:contain}
 @media(max-height:370px){#cinema section{bottom:24%}#cinema #filmLine{font-size:15px}}
 /* The stills are staged Earth tests. Fit the 16:9 shots inside the recording. */
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage{container-type:size}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage{container-type:size}
 #cinema .labShot{position:absolute;z-index:-2;top:50%;left:50%;transform:translate(-50%,-50%);width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);background-size:201% 201%;background-repeat:no-repeat}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmShade{background:linear-gradient(0deg,#060713f5,#060912ad 22%,transparent 48%,transparent 74%,#03050ec7 100%)}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) section{inset:auto 6% max(16%,73px);text-align:center;align-items:center;text-shadow:0 1px 5px #000,0 1px 12px #000}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmID{display:none}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{text-wrap:balance;max-width:49ch}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]).reading #filmLine{text-wrap:pretty}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmLive:before{display:none}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmTitle{color:#f4f3ff}
-@media(max-height:375px){#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{font-size:16px;line-height:1.3}}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmShade{background:linear-gradient(0deg,#060713f5,#060912ad 22%,transparent 48%,transparent 74%,#03050ec7 100%)}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) section{inset:auto 6% max(16%,73px);text-align:center;align-items:center;text-shadow:0 1px 5px #000,0 1px 12px #000}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmID{display:none}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{text-wrap:balance;max-width:49ch}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]).reading #filmLine{text-wrap:pretty}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmLive:before{display:none}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmTitle{color:#f4f3ff}
+@media(max-height:375px){#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=double],[data-film=twin],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{font-size:16px;line-height:1.3}}
 
 
 .deskMessageAction[hidden]{display:none!important}
@@ -90426,9 +90615,9 @@ function orbitNote(o){
 // A source describes only its own measurements. Keep the published results
 // separate from catalogue updates and every simulated reading. No live fetch.
 const scienceLibrary=Object.freeze({
- hubble:['Two changing lights','Buenzli et al. (2015) · Fig. 2','https://arxiv.org/abs/1509.06148',
+ hubble:['Two changing lights','Buenzli et al. (2015) · Fig. 2','https://arxiv.org/pdf/1509.06148#page=3',
   'Hubble separated the light of both dwarfs from 0.8 to 1.15 µm. Brightness changed by 4.5% for A and 9.3% for B from minimum to maximum. When the pair blends into one spot, either dwarf can change the result.',
-  'The spectra were 6.58 ± 0.02 detector pixels apart. The team checked how much light crossed between them. The six game images use the published amplitudes with invented timing, pixels and counts.'],
+  'The spectra were 6.58 ± 0.02 detector pixels apart. The team checked how much light crossed between them. Gaps in the seven-hour record made it hard to measure the time for one turn. The simulation uses the published amplitudes with invented timing and counts.'],
  spex:['Can A be a reference?','Burgasser et al. (2014)','https://arxiv.org/abs/1402.2342',
   'During 45 minutes of infrared observations, the team found changes in B (type T0.5) and no significant change in A (L7.5). A longer observation can reveal a change that a short one missed.'],
  nearby:['Our nearest neighbours','Reylé et al. (2021)','https://arxiv.org/abs/2104.14972',
@@ -90504,6 +90693,13 @@ function scienceSections(o,keys=scienceTopics(o)){
  const content=keys.map(key=>{
   const [title,credit,href,finding,limit]=scienceLibrary[key]
   let data=''
+  if(key==='hubble'){
+   data='<div data-hubble-study><details><summary>See the pair move · Hubble</summary><figure>'+
+    '<details><summary>Enlarge the two tracks</summary><div class="pairZoom"><img loading="lazy" decoding="async" src="luhman-1765177c9872.jpg" alt="Two curved tracks drawn across the measured positions."></div></details>'+
+    '<img loading="lazy" decoding="async" src="luhman-1765177c9872.jpg" width="1280" height="960" alt="The two brown dwarfs trace paths among much fainter stars.">'+
+    '<figcaption>Twelve Hubble images over three years. Each trail follows one brown dwarf. The pair moved across the sky as the dwarfs orbited each other. These visible-light images show positions. The six infrared exposures in the mission are simulated.<br>'+
+    '<a target="_blank" rel="noopener noreferrer" href="https://esahubble.org/images/potw1723a/">ESA/Hubble &amp; NASA, L. Bedin et al.</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></figcaption></figure></details></div>'
+  }
   if(key==='barnardFour'){
    const periods=[['d',2.3402,.0003],['b',3.1542,.0004],['c',4.1244,.0006],['e',6.7392,.0028]]
    data='<div class="scienceData" data-barnard-study><b>Orbital period · days</b>'+
@@ -271380,10 +271576,11 @@ const experience=()=>save.finds.length*10+save.solved.length*5+Object.keys(voyag
 // Keep previously earned shipyard access when converting a legacy save.
 const grade=()=>Math.max(voyage.shipyardFloor??0,careerLevel(0)-1)
 const supplies=()=>Math.ceil(voyage.energy)+'% energy · '+num(voyage.water,1)+' L · '+Math.ceil(Math.min(...aboard().map(i=>voyage.full[i])))+'% pets'
-function deplete(cost){
+function deplete(cost,background=false){
  const low=tired()||hungry()
  voyage.water=Math.max(0,voyage.water-cost*(fittedTech('recycle')?.025:.05))
- voyage.energy=Math.max(0,voyage.energy-cost)
+ const energyCost=background&&mode==='cabin'&&save.earthMission?.grid?.mode==='cabin'?cost*.75:cost
+ voyage.energy=Math.max(0,voyage.energy-energyCost)
  // This runs each active frame. Visit each companion once, including older
  // saves that list the selected pet or the same companion more than once.
  const pet=save.pet,crew=life.crew,full=voyage.full,portion=cost*.86
@@ -271395,7 +271592,7 @@ function deplete(cost){
  if(!low&&(tired()||hungry()))tell('Time for a break · Open Supplies')
 }
 function campaignTick(dt){
- if(!panel&&!finder&&!quiet&&!document.hidden&&!travel&&!$('#shop'))deplete(dt/24)
+ if(!panel&&!finder&&!quiet&&!document.hidden&&!travel&&!$('#shop'))deplete(dt/24,true)
  if(time<nextRibbon||panel)return
  nextRibbon=time+.45
  refreshQuestHud()
@@ -271959,6 +272156,11 @@ function crewDesk(back=desktop){
  list()
 }
 
+function doubleFilm(){
+ const q=earthLog()?.twin
+ if(q?.stage!=='done'||!q.share)return null
+ return ({"builders":{"title":"Before the leaves curled","who":1,"lines":["You caught it. The two readings changed together.","The builders fitted a sensor over each row.","My sister called at dawn. She’d heard the alarm go off.","This time she got there before the leaves curled."],"times":[0,3.35,7.34,12.17,15.33],"photo":"luhman-e2d8782127c9.jpg","shots":[0,2,1,3],"audio":"luhman-03c7f970ce3e.m4a"},"crew":{"title":"The night class","who":1,"lines":["I took your recordings to the night class.","I’d barely started when somebody asked for the meter.","They walked the rows, checking each lamp by hand.","My sister’s teaching the next shift. I’m signed up."],"times":[0,3.38,7.62,12.11,17.93],"photo":"luhman-e2d8782127c9.jpg","shots":[0,3,1,3],"audio":"luhman-d94a605580e7.m4a"}})[q.share]||null
+}
 function correctionFilm(){
  const q=earthLog()?.tape
  if(q?.stage!=='done')return null
@@ -271993,7 +272195,9 @@ function recordings(){
  if(heater)seen.unshift('heater')
  const correction=correctionFilm()
  if(correction)seen.unshift('correction')
- const entry=(k,fresh,f=k==='correction'?correction:k==='heater'?heater:k==='clearance'?clearance:k==='dispatch'?report:films[k])=>tap(icon(fresh?'mail':'play')+'<span><small>'+cast[f.who][0]+'</small><strong>'+f.title+'</strong></span>'+icon('chev'),()=>playFilm(k,!fresh),'questRow','data-recording="'+k+'"')
+ const double=doubleFilm()
+ if(double)seen.unshift('double')
+ const entry=(k,fresh,f=k==='double'?double:k==='correction'?correction:k==='heater'?heater:k==='clearance'?clearance:k==='dispatch'?report:films[k])=>tap(icon(fresh?'mail':'play')+'<span><small>'+cast[f.who][0]+'</small><strong>'+f.title+'</strong></span>'+icon('chev'),()=>playFilm(k,!fresh),'questRow','data-recording="'+k+'"')
  page('Recordings',queue.map(k=>entry(k,true)).join('')+seen.concat('intro').map(k=>entry(k,false)).join(''),desktop,'Aster  /  '+queue.length+' new')
 }
 'use strict'
@@ -272084,6 +272288,11 @@ function missionArt(kind){
   <rect x="63" y="9" width="18" height="72" rx="4" fill="#c8b6ff" fill-opacity=".14" stroke="#bba4ef" stroke-dasharray="2 3"/>
   <path d="M18 15h26l4 5h5l4-5h9l4 10h4l4-10h84M18 39h48l4 10h4l4-10h45l3 6h6l3-6h27M18 63h48l4 10h4l4-10h19l5 4h7l3-4h50" stroke="#cbbaff"/>
   <path d="M66 15l4 10h4l4-10M66 39l4 10h4l4-10M66 63l4 10h4l4-10" stroke="#ffd59c"/></g>`,
+  grid:`<g fill="none" stroke="#cbbfff" stroke-width="2">
+   <path d="M16 30h148M16 60h148M51 22v16m78 14v16M91 14v62" stroke-linecap="round"/>
+   <rect x="80" y="19" width="22" height="52" rx="4" stroke="#d8eeee"/>
+   <circle cx="51" cy="30" r="5" fill="#f5cf85"/><circle cx="129" cy="60" r="5" fill="#f5cf85"/>
+   </g>`,
   twin:`<g fill="none" stroke="#b9c5d9" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
    <path d="M39 28 82 40m-43 25 43-12" stroke="#c4b6ff"/><path d="m82 40 12 5-12 8" stroke="#b8c4d8"/>
    <path d="M97 32v27" stroke="#78849b"/><path d="M100 37h28m-28 17h28" stroke="#8b96ac"/>
@@ -272126,9 +272335,9 @@ function showQuestArt(hero,key,plan){
 
 function playFilm(k,replay=false,returnTo=null){
  if(currentFilm||portraitPause||boarding||expedition.active)return
- const dispatch=k==='dispatch'||k==='clearance'||k==='heater'||k==='correction',intro=k==='intro'
+ const dispatch=k==='dispatch'||k==='clearance'||k==='heater'||k==='correction'||k==='double',intro=k==='intro'
  if((!intro||replay)&&!atComputer())return dispatch?recordings():requestFilm(k)
- const f=k==='correction'?correctionFilm():k==='heater'?heaterFilm():k==='clearance'?clearanceFilm():dispatch?reportFilm():films[k]
+ const f=k==='double'?doubleFilm():k==='correction'?correctionFilm():k==='heater'?heaterFilm():k==='clearance'?clearanceFilm():dispatch?reportFilm():films[k]
  if(!f||(dispatch&&!replay)||(!intro&&!replay&&!needsFilm(k)))return
  const speaker=cast[f.who]
  if(panel)closePanel()
@@ -272455,6 +272664,7 @@ function laterInvites(m){
  if(m.nearest?.stage==='done'&&!m.spare)keys.push('spare')
  if(m.spare?.stage==='done'&&!m.tape)keys.push('tape')
  if(m.tape?.stage==='done'&&!m.twin)keys.push('twin')
+ if(m.twin?.stage==='done'&&!m.grid)keys.push('grid')
  return keys
 }
 function laterFilms(){
@@ -272482,11 +272692,12 @@ function laterFilms(){
   nearest:{"title":"The Nearest Door","who":2,"lines":["Aster, it’s Jo. They’re fitting my seat tomorrow.","My sister slipped Dad’s compass into my flight bag.","Ana thinks I’m ready. I was, until I saw your last recording.","Four seconds of darkness. Check Proxima for me, will you?"],"times":[0,4.5,9.13,14.26,18.8],"shots":[0,1,null,3],"photo":"proxima-48cd385f7df4.jpg","audio":"proxima-d8cb6c53e3ab.m4a",open:()=>nearestBrief()},
   spare:{"title":"The Spare Minute","who":2,"lines":["They told me to close the launch log. I kept a copy.","Five minutes in, the heater cuts out.","Sol needs a steady star to test the circuit against.","Can you get us a reading from Barnard’s Star?"],"times":[0,2.67,6.89,10.78,14.27],"shots":[null,3,0,null],"photo":"proxima-48cd385f7df4.jpg","audio":"proxima-a91995ad9735.m4a",open:()=>spareBrief()},
   tape:{...{"title":"No Names on the Tape","who":1,"lines":["Aster, I need a second pair of eyes.","The builders have my map up on the wall.","I drew a coastline. All I had was a dip in the light.","Check the three recordings before they print it."],"times":[0,3.3,7,12.2,16.6],"photo":"ross-9fcf8e682ed3.jpg","shots":[0,1,3,0]},open:()=>tapeBrief()},
-  twin:{title:'Two Lights in One Frame',who:1,lines:[
-   'I thought the first star was steady.',
-   'The second light may hide a shadow.',
-   'Can you separate the signals?'
-  ],open:()=>twinBrief()}
+  twin:{...{"title":"Two Lights in One Frame","who":1,"lines":["My sister sent me these two rings.","She lost a whole row of seedlings last night.","One lamp got brighter as the other faded. Her meter missed it.","Try the rings on the two brown dwarfs. Can you separate their light?"],"times":[0,3.4,7.47,13.02,18.81],"photo":"luhman-e2d8782127c9.jpg","shots":[0,1,2,0],"audio":"luhman-f763ffe0b85b.m4a"},open:()=>twinBrief()},
+  grid:{title:'Night Circuit',who:3,lines:[
+   'I tried the greenhouse test on Aster.',
+   'Your twin reading lamp has the same fault.',
+   'Help me balance the two beams on backup power.'
+  ],open:()=>gridBrief()}
  }
 }
 
@@ -272565,8 +272776,11 @@ function earthHUD(){
  const m=earthLog(),sun=secondSunLog(m)
  let title,action,hint,steps,symbol,go=false
  const observing=watchTracked(m),following=nearestTracked(m),timing=spareTracked(m),comparing=tapeTracked(m),resolving=twinTracked(m)
- const measuring=scaleTracked(m)
- if(measuring){
+ const measuring=scaleTracked(m),grid=gridTracked(m)
+ if(grid){
+  title='Night Circuit';steps=gridProgress(m)
+  action=steps.action;hint=action;symbol=steps.n===2?'mail':'cabin'
+ }else if(measuring){
   const o=byId.get(m.scaleTarget)
   title='True Scale'
   action=scaleStep(o)
@@ -272615,7 +272829,7 @@ function earthHUD(){
  }
  const link=$('#missionRibbon > button:first-child')
  link.classList.remove('expeditionLink')
- const key=measuring?'scaleNext':resolving?'twinBrief':comparing?'tapeBrief':timing?'spareMinute':following?'nearDoor':observing?'nightWatch':go?'earthNext':'earth'
+ const key=grid?'gridBrief':measuring?'scaleNext':resolving?'twinBrief':comparing?'tapeBrief':timing?'spareMinute':following?'nearDoor':observing?'nightWatch':go?'earthNext':'earth'
  if(link.dataset.a!==key)link.dataset.a=key
  delete link.dataset.id
  const put=(el,t)=>{if(el&&el.textContent!==t)el.textContent=t}
@@ -273806,7 +274020,7 @@ function expeditionTransaction(root,m,after,chapter='spare'){
    if(cabinKitData)cabinKitData.equipped=oldFit
    $('#credits').textContent=num(before)
    const warning=root.querySelector('[data-spare-error]')
-   warning.innerHTML='Save failed. No change was made. '+(chapter==='twin'?twinButton:chapter==='tape'?tapeButton:spareButton)('retry','Retry')
+   warning.innerHTML='Save failed. No change was made. '+(chapter==='twin'||chapter==='grid'?twinButton:chapter==='tape'?tapeButton:spareButton)('retry','Retry')
    const retry=warning.querySelector('button')
    retry.onclick=()=>{if(retry.isConnected)commit(next,credit,cost,equip)}
    retry.focus()
@@ -273821,6 +274035,10 @@ function expeditionTransaction(root,m,after,chapter='spare'){
   if(chapter==='spare'&&q?.stage==='test'&&next.stage==='done'){
    // The payment and power draw are already durable before the clip.
    playFilm('heater',true,after)
+   if(currentFilm)return
+  }
+  if(chapter==='twin'&&q?.stage==='report'&&next.stage==='done'){
+   playFilm('double',true,after)
    if(currentFilm)return
   }
   if(chapter==='tape'&&q?.stage==='report'&&next.stage==='done'){
@@ -275172,6 +275390,7 @@ const mountTapeTool = function (root, options) {
 
 // Store only completed measurements. Aperture moves and playback stay local.
 function validTwin(data){
+ if(!gridValid(data.earthMission))return false
  const m=data.earthMission
  if(!('twin' in m))return true
  const q=m.twin
@@ -275190,7 +275409,8 @@ function validTwin(data){
  }
  if(done){
   if('legacy' in q&&(data.cabinKit||!['stored','fitted'].includes(q.legacy)))return false
-  keys.push('legacy')
+  if('share' in q&&!['crew','builders'].includes(q.share))return false
+  keys.push('legacy','share')
   for(const key of ['low','chartOff','benchOff']){
    if(key in q&&(q[key]!==true||!q.legacy&&!data.cabinKit?.learned?.includes?.('twin-lamp')))return false
    keys.push(key)
@@ -275218,7 +275438,7 @@ function twinTracked(m=earthLog()){
 function twinProgress(q){
  const n=['survey','measure','report'].indexOf(q.stage),o=twinMissing()
  const action=[o?(target===o&&inRange()?'Survey ':'Fly to ')+o.name:!solved(twinA)?'Optical sweep · A':'Open six images',
-  'Separate the lights','Send both records'][n]
+  'Separate the lights',atComputer()?'Send both records':'Return to ship computer'][n]
  return {n,labels:['Survey','Measure','Report'],action:travel?'Finish flight':scan?'Finish survey':action}
 }
 function twinRow(){
@@ -275247,6 +275467,11 @@ function twinReadings(q){
  return '<details class="scienceNotes" data-twin-records><summary>Six images · Simulated counts</summary>'+
   '<table><thead><tr><th>Frame</th><th>A</th><th>B</th><th>Wide</th></tr></thead><tbody>'+q.a.map(line).join('')+'</tbody></table></details>'
 }
+function twinOutcome(q){
+ return q.share==='builders'?'The alarm woke my sister in time. The builders are fitting two sensors in every row.':
+  q.share==='crew'?'The night class saved the seedlings. My sister has put me on the early shift.':
+  'We kept both records. Each dwarf changed while we watched.'
+}
 function twinBrief(){
  const m=earthLog()
  if(m?.tape?.stage!=='done'||draft||refit||boarding||field.phase!=='orbit')return
@@ -275257,42 +275482,43 @@ function twinBrief(){
  const missing=twinMissing(),busy=travel||scan,btn=twinButton
  let body='',buttons='',tool=false
  if(busy){
-  body='<p>Finish the flight or survey to open the images.</p>'
-  buttons=btn('continue','Continue')
+  body='<p>Your images will wait.</p>'
+  buttons=btn('continue',travel?'Continue flight':'Continue survey')
  }else if(!q){
-  body='<strong>Dr Elias Cole · Earth</strong><p>'+ (m.tape.send==='builders'?'The builders cut two masks for us. I’ve set both ring sizes.':'Jo’s class found both targets. I’ve centred the rings for you.')+'</p>'+
-   '<p>From a distance, Luhman 16 looked like one steady light. Now we can see two brown dwarfs. I thought we could use A as a reference. Check my assumption before I send another bulletin.</p>'+
-   '<div class="nearGrant">150 CR · Rare twin reading lamp<br>Send both records to reveal the 50 CR recipe.</div>'
+  body='<p>'+(m.tape.send==='builders'?'The builders cut both rings to size.':'Jo’s class centred both rings for us.')+
+   ' Check how the light from each brown dwarf changes.</p><div class="nearGrant">150 CR · Twin reading lamp</div>'
   buttons=btn('accept','Accept mission')
  }else if(q.paused){
-  body='<p>Saved step · '+p.labels[p.n]+'. Resume to restart this step.</p>'
+  body='<p>'+p.labels[p.n]+' paused. Your last completed step is safe.</p>'
   buttons=btn('resume','Resume')
  }else if(stage==='survey'||done&&!twinReady()){
-  body='<strong>Luhman 16 · Binary system</strong><p>Survey both dwarfs in either order. Complete the optical sweep of A. Stay in orbit.</p>'
-  for(const o of [twinA,twinB]){
-   const name=esc(o.name),here=target===o&&inRange()
-   body+='<div class="nearCheck">'+icon(found(o)?'check':'scan')+name+'<small>'+esc(o.entry.spec)+'</small></div>'
-   if(!found(o))buttons+=btn(o===twinA?'fly-a':'fly-b',(here?'Survey ':'Fly to ')+name,missing===o?'primary':'sub')
-  }
-  if(found(twinA)&&!solved(twinA))buttons+=btn('sweep','Optical sweep · A',missing?'sub':'primary')
-  if(!missing&&solved(twinA))buttons=btn('survey','Open six images')
+  const label=o=>esc(o.name)
+  body='<p>'+(missing?'Survey the pair from orbit.':!solved(twinA)?'Calibrate the telescope on '+label(twinA)+'.':'Both targets are in view. Review six exposures.')+'</p>'
+  if(missing){
+   for(const o of [twinA,twinB]){
+    if(!found(o))buttons+=btn(o===twinA?'fly-a':'fly-b',(target===o&&inRange()?'Survey ':'Fly to ')+label(o),missing===o?'primary':'sub')
+   }
+  }else if(!solved(twinA))buttons=btn('sweep','Optical sweep · A')
+  else buttons=btn('survey','Open six images')
  }else if(stage==='measure'){
   tool=true
   body='<div class="twinMount"></div>'
  }else if(stage==='report'){
-  body='<strong>Sol Reyes · Aster</strong><p>The reference lamp held steady. A brightened while B faded. In the wide view, light from A hid part of the drop in B.</p>'+
-   '<p>Keep both signals separate in the report. Cole can check them against the wide view.</p>'+twinReadings(q)
-  buttons=btn('send','Send both records')
+  body='<p>A brightened as B faded. A single meter missed part of the change. Who should test the fix on Earth?</p>'
+  buttons=btn('send','Builders · Fit sensors')+btn('class','Night class · Check rows','sub')
  }else if(done){
-  body='<strong>Dr Leila Park · Earth</strong><p>I put your two records on the wall, one on each pin. Now I can follow the shadow on B. If I wait one turn, will I see it again?</p>'+
-   '<div class="nearGrant">150 CR received · Twin reading lamp · 50 CR</div>'+twinReadings(q)
-  if(cabinKitData)buttons=btn('recipes',icon('cabin')+'Open recipe')
+  body='<p>'+twinOutcome(q)+'</p><div class="nearGrant">150 CR received · Twin reading lamp · 50 CR</div>'
+  if(cabinKitData)buttons=btn('recipes',icon('cabin')+'Twin lamp')
   else if(!q.legacy)buttons=save.credits>=50?btn('learn','Learn · 50 CR'):'<p>Earn '+(50-save.credits)+' more CR.</p>'
   else buttons=q.legacy==='stored'?btn('fit','Fit twin lamp'):btn('lamp','Use twin lamp')+btn('stow','Stow','sub')
+  if(!m.grid||m.grid.stage!=='done')buttons+=btn('grid',icon('mail')+(m.grid?'Night Circuit':'Message from Sol'),'sub')
  }
- if(p&&!busy&&!q.paused)buttons+=btn('pause','Pause','sub')
- const kicker=done?'Earth / Report':!p?'Earth / Assignment':(p.n+1)+' of 3 · '+p.labels[p.n]+(tool?' / Simulation':'')
- const root=twinPanel('Two lights in one frame',kicker,body+scienceNotes(twinA,['hubble','spex']),buttons+btn('quests','Quests','sub'))
+ const extras=(p&&!busy&&!q.paused?btn('pause','Pause mission','sub'):'')+btn('quests','Quests','sub')
+ const kicker=done?'Elias · Report':!p?'Elias · Earth':(p.n+1)+' / 3 · '+(tool?'Simulation · ':'')+p.labels[p.n]
+ const root=tapePanel('Two lights in one frame',kicker,body,buttons,'<div class="nearButtons">'+extras+'</div>'+
+  (q?.a?twinReadings(q):'')+scienceNotes(twinA,['hubble','spex']))
+ root.classList.add('twinReview')
+ root.querySelector('[data-spare-error]').setAttribute('data-twin-error','')
  const {live,commit}=expeditionTransaction(root,m,twinBrief,'twin')
  root.addEventListener('click',e=>{
   const key=e.target.closest('[data-twin-act]')?.dataset.twinAct
@@ -275309,8 +275535,10 @@ function twinBrief(){
   }
   if(key==='sweep'&&found(twinA)){record(twinA);if(!solved(twinA))startScope(twinA);return}
   if(stage==='survey'&&key==='survey'&&!twinMissing()&&solved(twinA))return commit({stage:'measure'})
-  if(stage==='report'&&key==='send'&&!q.paused)return commit({...q,stage:'done'},150)
+  if(stage==='report'&&(key==='send'||key==='class')&&!q.paused&&atComputer())
+   return commit({...q,stage:'done',share:key==='send'?'builders':'crew'},150)
   if(!done||!twinReady())return
+  if(key==='grid')return gridBrief()
   if(key==='recipes')return openRecipeCabin(()=>showCabinRecipes('twin-lamp'))
   if(cabinKitData)return
   if(key==='learn'&&!q.legacy)return commit({...q,legacy:'stored'},-50)
@@ -275322,13 +275550,129 @@ function twinBrief(){
   if(live())commit({stage:'report',a,b,wide})
  }})
 }
+// A separate, opt-in cabin job. The night circuit never changes the lamp settings
+// the player saved. Only a successful report changes the survival power budget.
+function gridValid(m){
+ if(!('grid' in m))return true
+ const g=m.grid
+ if(m.twin?.stage!=='done'||!g||typeof g!=='object'||Array.isArray(g))return false
+ if(!['tune','report','done'].includes(g.stage))return false
+ const done=g.stage==='done',tune=g.stage==='tune'
+ if('paused' in g&&(done||g.paused!==true))return false
+ if(!tune&&g.split!==(m.twin.share==='crew'?40:60))return false
+ if(done&&!['suit','cabin'].includes(g.mode))return false
+ return Object.keys(g).every(k=>k==='stage'||k==='paused'||k==='split'&&!tune||k==='mode'&&done)
+}
+function gridTracked(m=earthLog()){
+ const q=m?.grid
+ return !!q&&!q.paused&&q.stage!=='done'&&voyage.pin==null&&!voyage.trackMars&&!cabinKitData?.goal&&
+  !scaleTracked(m)&&!watchTracked(m)&&!chooseAfterPlanter()
+}
+function gridProgress(m=earthLog()){
+ const n=m.grid.stage==='report'?2:twinLampState()?1:0
+ return {n,labels:['Fit lamp','Balance','Report'],action:travel?'Finish flight':scan?'Finish survey':
+  n===0?'Fit twin reading lamp':n===1?'Balance the lamps':atComputer()?'Report to Sol':'Return to ship computer'}
+}
+function gridRow(){
+ const m=earthLog()
+ if(m?.twin?.stage!=='done')return ''
+ const g=m.grid,done=g?.stage==='done'
+ const label=!g?'Invitation':done?'Complete':g.paused?'Paused':gridProgress(m).action
+ return tap(icon(done?'check':'mail')+'Night Circuit <span>'+esc(label)+'</span>'+icon('chev'),gridBrief,'questRow','data-grid-open')
+}
+function gridCard(){
+ const {n,labels,action}=gridProgress()
+ return {main:'<article class="questHero"><div class="questLine">'+icon('mail')+'Sol Reyes · Aster</div><h3>Night Circuit</h3>'+
+  stepStrip('Night Circuit',labels.map((label,i)=>[i===2?'mail':'cabin',label,i<n]),n)+
+  row(tap(icon(n===2?'mail':'cabin')+esc(action),gridBrief,'primary','data-grid-open'))+'</article>',other:questCard(null).other}
+}
+function gridBenefit(g){
+ return g.mode==='suit'?'I fitted the relay to your suit charger. Each full landing now costs one less energy point.':
+  'I fitted the relay in Aster. The cabin now uses 25% less energy while you’re aboard.'
+}
+function gridBrief(){
+ const m=earthLog()
+ if(m?.twin?.stage!=='done'||draft||refit||boarding||field.phase!=='orbit')return
+ const g=m.grid,stage=g?.stage,done=stage==='done',crew=m.twin.share==='crew'
+ if(!g&&needsFilm('grid'))return requestFilm('grid')
+ if(!g&&!atComputer())return deskPrompt(films.grid.title,gridBrief)
+ if(stage==='report'&&!g.paused&&!atComputer())return deskPrompt(films.grid.title,gridBrief,true)
+ const btn=(k,label,sub=false)=>'<button type="button" data-grid-act="'+k+'" class="'+(sub?'sub':'primary')+'">'+label+'</button>'
+ const p=g&&!done?gridProgress(m):null
+ let body='',buttons='',tune=false
+ if(travel||scan){
+  body='<p>Finish your flight or survey first.</p>';buttons=btn('later','Continue')
+ }else if(!g){
+  body='<p>'+(crew?'The night class found the weak line.':'The new sensors caught a power leak.')+' Help me balance your twin lamp on backup power.</p>'+
+   '<div class="nearGrant">90 CR · Suit or cabin upgrade</div>'
+  buttons=btn('accept','Accept mission')
+ }else if(g.paused){
+  body='<p>Night Circuit paused.</p>';buttons=btn('resume','Resume')
+ }else if(stage==='tune'&&!twinLampState()){
+  body='<p>Fit the twin reading lamp to test both circuits. The recipe costs 50 credits.</p>'
+  buttons=btn('fit','Open twin lamp')
+ }else if(stage==='tune'&&mode!=='cabin'){
+  body='<p>The two lamps are in the cabin.</p>';buttons=btn('aboard','Return to cabin')
+ }else if(stage==='tune'){
+  tune=true
+  const lamp=(k,text)=>'<div class="gridLamp" data-grid-lamp="'+k+'"><span>'+text+'</span><i aria-hidden="true"></i><output></output></div>'
+  body='<div class="gridRig"><p>Move both lights inside the silver marks.</p>'+
+   lamp('chart','Chart')+lamp('bench','Bench')+
+   '<input type="range" min="20" max="80" step="5" value="50" aria-label="Power to chart lamp" data-grid-balance>'+
+   '<p role="status" data-grid-hint></p>'+btn('test','Run on backup')+'</div>'
+ }else if(stage==='report'){
+  body='<p>Both lights held. I have one spare relay. Where do you need it?</p>'
+  buttons=btn('suit','Suit · Save 1 per landing')+btn('cabin','Cabin · Save 25% energy',true)
+ }else if(done){
+  body='<p>'+gridBenefit(g)+'</p><div class="nearGrant">90 CR received</div>'
+  buttons=btn('next','More Earth requests')
+ }
+ const options=(p&&!g.paused&&!travel&&!scan?btn('pause','Pause mission',true):'')+btn('quests','Quests',true)
+ const root=tapePanel('Night Circuit',tune?'Sol · Backup test':'Sol Reyes · Aster',body,buttons,'<div class="nearButtons">'+options+'</div>')
+ root.classList.add('twinReview')
+ const {live,commit}=expeditionTransaction(root,m,gridBrief,'grid')
+ const dial=root.querySelector('[data-grid-balance]')
+ function meter(){
+  if(!dial)return false
+  const split=+dial.value,target=crew?40:60
+  for(const [key,power] of [['chart',split],['bench',100-split]]){
+   const el=root.querySelector('[data-grid-lamp="'+key+'"]')
+   const ratio=power/(key==='chart'?target:100-target)
+   el.style.setProperty('--mark',ratio*60+'%')
+   el.classList.toggle('good',Math.abs(ratio-1)<=.08)
+   el.querySelector('output').textContent=Math.round(ratio*100)+'%'
+  }
+  dial.setAttribute('aria-valuetext',split+'% chart, '+(100-split)+'% bench')
+  root.querySelector('[data-grid-hint]').textContent=split===target?'Balanced. Test the backup.':
+   split<target?'Slide right to brighten the chart.':'Slide left to brighten the bench.'
+  return split===target
+ }
+ if(tune){dial.oninput=meter;meter()}
+ root.addEventListener('click',e=>{
+  const key=e.target.closest('[data-grid-act]')?.dataset.gridAct
+  if(!key||!live())return
+  if(key==='later'||travel||scan)return closePanel()
+  if(key==='quests'||key==='next')return ui(missions)
+  if(key==='accept'&&!g&&atComputer())return commit({stage:'tune'})
+  if(key==='pause'&&p)return commit({...g,paused:true})
+  if(key==='resume'&&g?.paused){const next={...g};delete next.paused;return commit(next)}
+  if(key==='fit')return cabinKitData?openRecipeCabin(()=>showCabinRecipes('twin-lamp')):twinBrief()
+  if(key==='aboard')return openRecipeCabin(gridBrief)
+  if(key==='test'&&tune&&mode==='cabin'&&twinLampState()){
+   if(meter())return commit({stage:'report',split:+dial.value})
+   const hint=root.querySelector('[data-grid-hint]')
+   hint.textContent='Test stopped. '+hint.textContent;dial.focus();return
+  }
+  if((key==='cabin'||key==='suit')&&stage==='report'&&!g.paused&&atComputer())return commit({...g,stage:'done',mode:key},90)
+ })
+}
 function twinLampPanel(focus){
  const m=earthLog(),state=twinLampState()
  if(!state||mode!=='cabin'||travel||scan||refit||draft||boarding||field.phase!=='orbit')return false
  const q=m.twin,btn=twinButton,fields={low:'low',chart:'chartOff',bench:'benchOff'}
  const control=(k,label)=>btn(k,label+' · '+(state[k]?'On':'Off'),state[k]?'chosen':'sub','data-twin-lamp-setting="'+k+'" aria-pressed="'+state[k]+'"')
  const body='<div data-twin-lamp><p>Choose a beam. Night mode dims both lights.</p>'+row(control('chart','Chart'),control('bench','Bench'),control('low','Night'))+'</div>'
- const root=twinPanel('Twin reading lamp','Cabin / Lighting',body,(cabinKitData?btn('library','Recipes','sub'):'')+btn('report','Report','sub')+btn('close','Done'))
+ const root=twinPanel('Twin reading lamp','Cabin / Lighting',body,(cabinKitData?btn('library','Recipes','sub'):'')+(m.grid&&m.grid.stage!=='done'?btn('grid','Night Circuit'):'')+btn('report','Report','sub')+btn('close','Done'))
  let selected=focus
  const {live,commit}=expeditionTransaction(root,m,()=>twinLampPanel(selected),'twin')
  if(focus)root.querySelector('[data-twin-lamp-setting="'+focus+'"]')?.focus()
@@ -275338,6 +275682,7 @@ function twinLampPanel(focus){
   if(key==='close')return closePanel()
   if(key==='library')return showCabinRecipes('twin-lamp')
   if(key==='report')return twinBrief()
+  if(key==='grid')return gridBrief()
   if(!Object.hasOwn(fields,key))return
   selected=key
   const next={...q},flag=fields[key]
@@ -275351,186 +275696,249 @@ function twinLampPanel(focus){
 
 const mountTwinTool = function (root, options) {
   options = options || {};
-  var noop = { destroy: function () {} };
+  const noop = { destroy: function () {} };
   if (!root || typeof root.querySelector !== 'function') return noop;
 
-  var completed = false;
-  var destroyed = false;
-  var listeners = [];
-  var playTimer = null;
-  var frameIndex = 0;
-  var selected = 'a';
-  var combined = false;
-  var frameSeen = [true, false, false, false, false, false];
-  var source = { a: { x: 116, y: 91 }, b: { x: 194, y: 91 } };
-  var wide = { x: 155, y: 91, r: 76 };
-  var rings = {
+  let completed = false;
+  let destroyed = false;
+  let playbackTimer = null;
+  let frameIndex = 0;
+  let selected = 'a';
+  let stage = 'a';
+  let combined = false;
+  let replayNeeded = false;
+  let frameSeen = [true, false, false, false, false, false];
+  let rings = {
     a: { x: 137, y: 91, r: 42 },
     b: { x: 173, y: 91, r: 42 },
     sky: { x: 306, y: 112, r: 24 }
   };
-  // Start from the team's work. All three rings remain editable.
-  if(options.prepared==='builders')rings.a.r=rings.b.r=31;
-  if(options.prepared==='crew'){
-    rings.a.x=source.a.x;rings.b.x=source.b.x;
+  const source = { a: { x: 116, y: 91 }, b: { x: 194, y: 91 } };
+  const wide = { x: 155, y: 91, r: 76 };
+  if (options.prepared === 'builders') rings.a.r = rings.b.r = 31;
+  if (options.prepared === 'crew') {
+    rings.a.x = source.a.x;
+    rings.b.x = source.b.x;
   }
-  var svgNS = 'http://www.w3.org/2000/svg';
-  var unique = 'rings-' + Math.random().toString(36).slice(2, 9);
-  var ids = {
-    a: unique + '-clip-a', b: unique + '-clip-b',
-    stripe: unique + '-stripe', glowA: unique + '-glow-a',
-    glowB: unique + '-glow-b', glowStar: unique + '-glow-star'
-  };
 
-  function listen(node, type, handler, opts) {
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const unique = 'l16-' + Math.random().toString(36).slice(2, 9);
+  const ids = {
+    glowA: unique + '-glow-a', glowB: unique + '-glow-b', glowStar: unique + '-glow-star',
+    stripe: unique + '-stripe', clipA: unique + '-clip-a', clipB: unique + '-clip-b'
+  };
+  const listeners = [];
+  const listen = function (node, type, handler, opts) {
     if (!node) return;
     node.addEventListener(type, handler, opts || false);
     listeners.push([node, type, handler, opts || false]);
-  }
-
-  function finish(result) {
+  };
+  const finish = function (result) {
     if (completed || destroyed) return;
     completed = true;
     if (typeof options.onComplete === 'function') options.onComplete(result);
-  }
-
-  function stopPlayback() {
-    if (playTimer !== null) {
-      clearInterval(playTimer);
-      playTimer = null;
-    }
-    var play = root.querySelector('[data-rings-play]');
-    var pause = root.querySelector('[data-rings-pause]');
-    if (play) {
-      play.disabled = false;
-      play.setAttribute('aria-pressed', 'false');
-      play.textContent = 'Play six frames';
-    }
-    if (pause) pause.disabled = true;
-  }
-
-  function destroy() {
-    if (destroyed) return;
-    destroyed = true;
-    stopPlayback();
-    listeners.forEach(function (item) {
-      item[0].removeEventListener(item[1], item[2], item[3]);
-    });
-    listeners.length = 0;
-    root.innerHTML = '';
-  }
-
-  root.innerHTML = '<section class="ringsTool" data-rings-stage="observe">' +
-    '<div class="ringsI-card"><div class="ringsI-body">' +
-      '<div class="ringsI-topline"><span>ASTER · SIMULATED INFRARED</span><span>Luhman 16 · six frames</span></div>' +
-      '<p class="ringsI-intro">Centre one ring on each dwarf. Put the third on blank sky. Compare their background-corrected sum with the wide view.</p>' +
-      '<div class="ringsI-layout">' +
-        '<div class="ringsI-visual" aria-label="Simulated infrared field and light chart">' +
-          '<div class="ringsI-field-card">' +
-            '<div class="ringsI-field-head"><strong>Frame <span data-rings-frame>1</span> / 6</strong><span data-rings-progress>1 / 6 viewed</span></div>' +
-            '<svg class="ringsI-field" data-rings-field viewBox="0 0 360 186" role="group" aria-label="Simulated infrared image. Drag an aperture ring. Focus a ring and use arrow keys to move it. Use plus and minus to change its radius.">' +
-              '<defs>' +
-                '<radialGradient id="' + ids.glowA + '"><stop offset="0" stop-color="#fff8de" stop-opacity="1"/><stop offset=".17" stop-color="#ffe5a8" stop-opacity=".98"/><stop offset=".52" stop-color="#c5a8ff" stop-opacity=".42"/><stop offset="1" stop-color="#8e6ad9" stop-opacity="0"/></radialGradient>' +
-                '<radialGradient id="' + ids.glowB + '"><stop offset="0" stop-color="#fff8e6" stop-opacity="1"/><stop offset=".2" stop-color="#f9d4a1" stop-opacity=".96"/><stop offset=".55" stop-color="#80cad2" stop-opacity=".38"/><stop offset="1" stop-color="#5ea7bd" stop-opacity="0"/></radialGradient>' +
-                '<radialGradient id="' + ids.glowStar + '"><stop offset="0" stop-color="#e6edff" stop-opacity=".8"/><stop offset="1" stop-color="#b8d4ff" stop-opacity="0"/></radialGradient>' +
-                '<pattern id="' + ids.stripe + '" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><rect width="7" height="7" fill="#f8cc73" fill-opacity=".12"/><path d="M0 0V7" stroke="#ffe4a2" stroke-width="2" stroke-opacity=".72"/></pattern>' +
-              '<clipPath id="' + ids.a + '"><circle data-rings-mask="a" cx="137" cy="91" r="42"/></clipPath>' +
-                '<clipPath id="' + ids.b + '"><circle data-rings-mask="b" cx="173" cy="91" r="42"/></clipPath>' +
-              '</defs>' +
-              '<rect class="ringsI-field-bg" x="0" y="0" width="360" height="186" rx="10"/>' +
-              '<path class="ringsI-field-scan" d="M0 46H360M0 93H360M0 140H360"/>' +
-              '<g class="ringsI-stars" aria-hidden="true">' +
-                '<circle cx="36" cy="38" r="12" fill="url(#' + ids.glowStar + ')"/><circle cx="36" cy="38" r="1.7" fill="#d9e8ff"/>' +
-                '<circle cx="318" cy="39" r="10" fill="url(#' + ids.glowStar + ')"/><circle cx="318" cy="39" r="1.3" fill="#d9e8ff"/>' +
-                '<circle cx="42" cy="151" r="9" fill="url(#' + ids.glowStar + ')"/><circle cx="42" cy="151" r="1.1" fill="#d9e8ff"/>' +
-                '<circle cx="324" cy="157" r="12" fill="url(#' + ids.glowStar + ')"/><circle cx="324" cy="157" r="1.6" fill="#d9e8ff"/>' +
-                '<circle cx="278" cy="81" r=".9" fill="#c8d4e8"/><circle cx="75" cy="121" r=".8" fill="#c8d4e8"/><circle cx="283" cy="113" r=".8" fill="#c8d4e8"/>' +
-              '</g>' +
-              '<circle data-rings-glow="a" cx="116" cy="91" r="29" fill="url(#' + ids.glowA + ')" opacity=".9"/>' +
-              '<circle data-rings-glow="b" cx="194" cy="91" r="29" fill="url(#' + ids.glowB + ')" opacity=".9"/>' +
-              '<circle cx="116" cy="91" r="2.6" fill="#fff8df"/><circle cx="194" cy="91" r="2.6" fill="#fff8df"/>' +
-              '<text class="ringsI-source-label" x="116" y="65" text-anchor="middle">A · L7.5</text><text class="ringsI-source-label" x="194" y="65" text-anchor="middle">B · T0.5</text>' +
-              '<circle class="ringsI-wide-ring" cx="155" cy="91" r="76"/>' +
-              '<text class="ringsI-wide-label" x="155" y="178" text-anchor="middle">wide comparison view</text>' +
-              '<g clip-path="url(#' + ids.a + ')" aria-hidden="true"><g clip-path="url(#' + ids.b + ')"><rect x="0" y="0" width="360" height="186" fill="url(#' + ids.stripe + ')"/></g></g>' +
-              '<g data-rings-aperture="a" class="ringsI-aperture ringsI-a" role="button" tabindex="0" aria-pressed="true" aria-label="A aperture, radius 42 pixels. Arrow keys move it. Plus and minus change its radius." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + -">' +
-                '<circle class="ringsI-hit" cx="137" cy="91" r="42"/><circle class="ringsI-ring" data-rings-ring="a" cx="137" cy="91" r="42"/><path class="ringsI-reticle" data-rings-reticle="a" d="M127 91H147M137 81V101"/>' +
-                '<rect class="ringsI-center-dot" x="134.5" y="88.5" width="5" height="5" rx="1"/>' +
-              '</g>' +
-              '<g data-rings-aperture="b" class="ringsI-aperture ringsI-b" role="button" tabindex="0" aria-pressed="false" aria-label="B aperture, radius 42 pixels. Arrow keys move it. Plus and minus change its radius." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + -">' +
-                '<circle class="ringsI-hit" cx="173" cy="91" r="42"/><circle class="ringsI-ring" data-rings-ring="b" cx="173" cy="91" r="42"/><path class="ringsI-reticle" data-rings-reticle="b" d="M163 91H183M173 81V101"/>' +
-                '<rect class="ringsI-center-dot" x="170.5" y="88.5" width="5" height="5" rx="1"/>' +
-              '</g>' +
-              '<g data-rings-aperture="sky" class="ringsI-aperture ringsI-sky" role="button" tabindex="0" aria-pressed="false" aria-label="Blank sky background aperture, radius 24 pixels. Arrow keys move it. Plus and minus change its radius." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + -">' +
-                '<circle class="ringsI-hit" cx="306" cy="112" r="24"/><circle class="ringsI-ring" data-rings-ring="sky" cx="306" cy="112" r="24"/><path class="ringsI-reticle" data-rings-reticle="sky" d="M296 112H316M306 102V122"/><rect class="ringsI-center-dot" x="303.5" y="109.5" width="5" height="5" rx="1"/>' +
-              '</g>' +
-              '<text class="ringsI-field-note" x="8" y="13">IR · 0.8–1.15 μm</text>' +
-            '</svg>' +
-            '<div class="ringsI-field-foot"><span class="ringsI-overlap-key"><i aria-hidden="true"></i>Striped light is counted twice</span><span data-rings-frame-time>approach · 01</span></div>' +
-          '</div>' +
-          '<div class="ringsI-chart-card">' +
-            '<svg class="ringsI-chart" data-rings-chart viewBox="0 0 360 82" role="img" aria-label="Simulated changes from the mean brightness of each series across six frames.">' +
-              '<path class="ringsI-chart-grid" d="M31 16H350V62H31Z M31 39h4 M350 39h-4 M95 16v3 M95 62v-3 M159 16v3 M159 62v-3 M223 16v3 M223 62v-3 M287 16v3 M287 62v-3"/>' +
-              '<text class="ringsI-chart-axis" x="3" y="19">+6%</text><text class="ringsI-chart-axis" x="4" y="65">−6%</text><text class="ringsI-chart-axis" x="17" y="42">0</text><text class="ringsI-chart-axis" x="31" y="11">Change from each mean · simulated</text>' +
-              '<path class="ringsI-trace ringsI-trace-a" data-rings-series="a"/><path class="ringsI-trace ringsI-trace-b" data-rings-series="b"/><path class="ringsI-trace ringsI-trace-sum" data-rings-series="sum"/><path class="ringsI-trace ringsI-trace-wide" data-rings-series="wide"/>' +
-              '<line class="ringsI-playhead" data-rings-playhead x1="31" x2="31" y1="16" y2="62"/>' +
-              '<g class="ringsI-chart-labels"><text x="31" y="78" text-anchor="middle">1</text><text x="95" y="78" text-anchor="middle">2</text><text x="159" y="78" text-anchor="middle">3</text><text x="223" y="78" text-anchor="middle">4</text><text x="287" y="78" text-anchor="middle">5</text><text x="350" y="78" text-anchor="middle">6</text></g>' +
-            '</svg>' +
-            '<div class="ringsI-legend"><span><i class="ringsI-key ringsI-key-a"></i>A</span><span><i class="ringsI-key ringsI-key-b"></i>B</span><span><i class="ringsI-key ringsI-key-sum"></i>A + B</span><span><i class="ringsI-key ringsI-key-wide"></i>Wide</span></div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="ringsI-controls">' +
-          '<div class="ringsI-lamp" aria-label="Steady reference lamp across all six simulated frames"><span class="ringsI-lamp-dot" aria-hidden="true"></span><span><strong>Sol’s reference lamp</strong><small>120,000 counts · steady across six frames</small></span><span class="ringsI-lamp-mark" aria-hidden="true">✓</span></div>' +
-          '<p class="ringsI-help">Drag a ring, or focus it and use arrow keys. Plus and minus change its size. A and B start off-centre and too wide.</p>' +
-          '<div class="ringsI-radius-list" aria-label="Aperture radius controls">' +
-            '<label class="ringsI-radius-row"><span>A radius <output data-rings-radius-value="a">42 px</output></span><input data-rings-radius="a" type="range" min="20" max="48" step="1" value="42" aria-label="A aperture radius in pixels"></label>' +
-            '<label class="ringsI-radius-row"><span>B radius <output data-rings-radius-value="b">42 px</output></span><input data-rings-radius="b" type="range" min="20" max="48" step="1" value="42" aria-label="B aperture radius in pixels"></label>' +
-            '<label class="ringsI-radius-row"><span>Sky radius <output data-rings-radius-value="sky">24 px</output></span><input data-rings-radius="sky" type="range" min="16" max="38" step="1" value="24" aria-label="Blank sky aperture radius in pixels"></label>' +
-          '</div>' +
-          '<div class="ringsI-tools"><button class="ringsI-secondary" type="button" data-rings-select="a" aria-pressed="true">Select A</button><button class="ringsI-secondary" type="button" data-rings-select="b" aria-pressed="false">Select B</button><button class="ringsI-secondary" type="button" data-rings-select="sky" aria-pressed="false">Select sky</button><button class="ringsI-secondary ringsI-snap" type="button" data-rings-snap>Snap selected to core</button></div>' +
-          '<div class="ringsI-playback" aria-label="Six-frame playback controls"><button class="ringsI-secondary" type="button" data-rings-step="-1" aria-label="Step back one exposure">−1</button><button class="ringsI-primary" type="button" data-rings-play>Play six frames</button><button class="ringsI-secondary" type="button" data-rings-pause disabled>Pause</button><button class="ringsI-secondary" type="button" data-rings-step="1" aria-label="Step forward one exposure">+1</button></div>' +
-          '<div class="ringsI-readout" aria-live="polite"><div class="ringsI-readout-top"><strong data-rings-result-title>Frame 1 · aperture preview</strong><span data-rings-check>Not combined</span></div><div class="ringsI-readout-values"><span>A <b data-rings-a-count>—</b></span><span>B <b data-rings-b-count>—</b></span><span>A+B <b data-rings-sum-count>—</b></span><span>Wide <b data-rings-wide-count>—</b></span></div><p data-rings-status>Centre A and B on the bright cores. Leave the sky ring on dark background.</p></div>' +
-          '<div class="ringsI-actions"><button class="ringsI-secondary" type="button" data-rings-combine disabled>Combine · subtract sky</button><button class="ringsI-primary" type="button" data-rings-send disabled>Review records</button></div>' +
-          '<p class="ringsI-footnote">Simulated pixel counts with a Gaussian approximation to photon noise. Uncertainty is 1σ from the generated pixel variance. This is not a Hubble measurement.</p>' +
-        '</div>' +
-      '</div>' +
-    '</div></section>';
-
-  var svg = root.querySelector('[data-rings-field]');
-  var frameOutput = root.querySelector('[data-rings-frame]');
-  var progressOutput = root.querySelector('[data-rings-progress]');
-  var status = root.querySelector('[data-rings-status]');
-  var checkOutput = root.querySelector('[data-rings-check]');
-  var resultTitle = root.querySelector('[data-rings-result-title]');
-  var combineButton = root.querySelector('[data-rings-combine]');
-  var sendButton = root.querySelector('[data-rings-send]');
-  var radiusInputs = {};
-  var apertureGroups = {};
-  var ringCircles = {};
-  var hitCircles = {};
-  var masks = {};
-  var outputCounts = {
-    a: root.querySelector('[data-rings-a-count]'),
-    b: root.querySelector('[data-rings-b-count]'),
-    sum: root.querySelector('[data-rings-sum-count]'),
-    wide: root.querySelector('[data-rings-wide-count]')
   };
-  var starFluxes = [8500, 6500, 7200, 9000];
-  var starPositions = [
-    { x: 36, y: 38, sigma: 3.4 }, { x: 318, y: 39, sigma: 3.3 },
-    { x: 42, y: 151, sigma: 3.5 }, { x: 324, y: 157, sigma: 3.7 }
+
+  root.innerHTML = `
+    <section class="l16-tool" data-l16-step="a" aria-label="Luhman 16 aperture photometry simulation">
+      <div class="l16-progress">
+        <span data-l16-step-label>Place A</span>
+        <span class="l16-check" data-l16-check aria-live="polite">Not compared</span>
+      </div>
+      <div class="l16-layout">
+        <div class="l16-visual">
+          <div class="l16-field-wrap">
+            <svg class="l16-field" data-l16-field viewBox="0 0 360 186" role="group" aria-label="Simulated infrared image of Luhman 16. Tap the field to place the active aperture. Focus a ring, then use arrow keys to move it and plus or minus to change its size.">
+              <defs>
+                <radialGradient id="${ids.glowA}">
+                  <stop offset="0" stop-color="#fff0cb" stop-opacity="1"/>
+                  <stop offset=".10" stop-color="#f2b56d" stop-opacity=".98"/>
+                  <stop offset=".30" stop-color="#b45842" stop-opacity=".76"/>
+                  <stop offset=".62" stop-color="#723946" stop-opacity=".35"/>
+                  <stop offset="1" stop-color="#704d78" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="${ids.glowB}">
+                  <stop offset="0" stop-color="#ffe7bd" stop-opacity="1"/>
+                  <stop offset=".12" stop-color="#d89c63" stop-opacity=".96"/>
+                  <stop offset=".34" stop-color="#9b5546" stop-opacity=".7"/>
+                  <stop offset=".66" stop-color="#54405b" stop-opacity=".3"/>
+                  <stop offset="1" stop-color="#4d5b70" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="${ids.glowStar}">
+                  <stop offset="0" stop-color="#eef2ff" stop-opacity=".8"/>
+                  <stop offset="1" stop-color="#adbbde" stop-opacity="0"/>
+                </radialGradient>
+                <pattern id="${ids.stripe}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+                  <rect width="7" height="7" fill="#e2d4ff" fill-opacity=".08"/>
+                  <path d="M0 0V7" stroke="#ded4f7" stroke-width="1.4" stroke-opacity=".7"/>
+                </pattern>
+                <clipPath id="${ids.clipA}"><circle data-l16-mask="a" cx="137" cy="91" r="42"/></clipPath>
+                <clipPath id="${ids.clipB}"><circle data-l16-mask="b" cx="173" cy="91" r="42"/></clipPath>
+              </defs>
+              <rect class="l16-field-bg" x="0" y="0" width="360" height="186" rx="8"/>
+              <path class="l16-field-scan" d="M0 46H360M0 93H360M0 140H360"/>
+              <g class="l16-stars" aria-hidden="true">
+                <circle cx="36" cy="38" r="12" fill="url(#${ids.glowStar})"/><circle cx="36" cy="38" r="1.7" fill="#dbe5ff"/>
+                <circle cx="318" cy="39" r="10" fill="url(#${ids.glowStar})"/><circle cx="318" cy="39" r="1.3" fill="#dbe5ff"/>
+                <circle cx="42" cy="151" r="9" fill="url(#${ids.glowStar})"/><circle cx="42" cy="151" r="1.1" fill="#dbe5ff"/>
+                <circle cx="324" cy="157" r="12" fill="url(#${ids.glowStar})"/><circle cx="324" cy="157" r="1.6" fill="#dbe5ff"/>
+                <circle cx="278" cy="81" r=".9" fill="#d6d9e8"/><circle cx="75" cy="121" r=".8" fill="#d6d9e8"/><circle cx="283" cy="113" r=".8" fill="#d6d9e8"/>
+              </g>
+              <circle data-l16-glow="a" cx="116" cy="91" r="33" fill="url(#${ids.glowA})" opacity=".92"/>
+              <circle data-l16-glow="b" cx="194" cy="91" r="33" fill="url(#${ids.glowB})" opacity=".92"/>
+              <circle cx="116" cy="91" r="2" fill="#fff1d3"/><circle cx="194" cy="91" r="2" fill="#fff0d5"/>
+              <text class="l16-source-label" x="116" y="63" text-anchor="middle">A · L7.5</text>
+              <text class="l16-source-label" x="194" y="63" text-anchor="middle">B · T0.5</text>
+              <circle class="l16-wide-ring" cx="155" cy="91" r="76"/>
+              <text class="l16-wide-label" x="155" y="179" text-anchor="middle">wide view</text>
+              <g clip-path="url(#${ids.clipA})" aria-hidden="true"><g clip-path="url(#${ids.clipB})"><rect x="0" y="0" width="360" height="186" fill="url(#${ids.stripe})"/></g></g>
+              <g data-l16-aperture="a" class="l16-aperture l16-a" role="button" tabindex="0" aria-pressed="true" aria-label="A aperture. Use arrow keys to move, plus or minus to change its radius.">
+                <circle class="l16-hit" cx="137" cy="91" r="42"/>
+                <circle class="l16-ring" data-l16-ring="a" cx="137" cy="91" r="42"/>
+                <path class="l16-reticle" data-l16-reticle="a" d="M127 91H147M137 81V101"/>
+                <rect class="l16-center" data-l16-center="a" x="134.5" y="88.5" width="5" height="5" rx="1"/>
+              </g>
+              <g data-l16-aperture="b" class="l16-aperture l16-b" role="button" tabindex="0" aria-pressed="false" aria-label="B aperture. Use arrow keys to move, plus or minus to change its radius.">
+                <circle class="l16-hit" cx="173" cy="91" r="42"/>
+                <circle class="l16-ring" data-l16-ring="b" cx="173" cy="91" r="42"/>
+                <path class="l16-reticle" data-l16-reticle="b" d="M163 91H183M173 81V101"/>
+                <rect class="l16-center" data-l16-center="b" x="170.5" y="88.5" width="5" height="5" rx="1"/>
+              </g>
+              <g data-l16-aperture="sky" class="l16-aperture l16-sky" role="button" tabindex="0" aria-pressed="false" aria-label="Blank sky aperture. Use arrow keys to move, plus or minus to change its radius.">
+                <circle class="l16-hit" cx="306" cy="112" r="24"/>
+                <circle class="l16-ring" data-l16-ring="sky" cx="306" cy="112" r="24"/>
+                <path class="l16-reticle" data-l16-reticle="sky" d="M296 112H316M306 102V122"/>
+                <rect class="l16-center" data-l16-center="sky" x="303.5" y="109.5" width="5" height="5" rx="1"/>
+              </g>
+              <text class="l16-field-note" x="8" y="14">SIMULATED · 0.8–1.15 μm</text>
+            </svg>
+          </div>
+          <div class="l16-chart-wrap" data-l16-chart-panel hidden>
+            <svg class="l16-chart" data-l16-chart viewBox="0 0 360 78" role="img" aria-label="Six-frame relative brightness series for A, B, their sky-subtracted sum, and the wide aperture. Each series is scaled to its own mean.">
+              <path class="l16-chart-grid" d="M31 12H350V57H31Z M31 34.5h4 M350 34.5h-4 M95 12v3 M95 57v-3 M159 12v3 M159 57v-3 M223 12v3 M223 57v-3 M287 12v3 M287 57v-3"/>
+              <text class="l16-axis" x="2" y="15">+6%</text><text class="l16-axis" x="3" y="60">−6%</text>
+              <text class="l16-axis" x="31" y="9">Brightness change</text>
+              <path class="l16-series l16-series-a" data-l16-series="a"/>
+              <path class="l16-series l16-series-b" data-l16-series="b"/>
+              <path class="l16-series l16-series-sum" data-l16-series="sum"/>
+              <path class="l16-series l16-series-wide" data-l16-series="wide"/>
+              <line class="l16-playhead" data-l16-playhead x1="31" x2="31" y1="12" y2="57"/>
+              <g class="l16-axis-labels"><text x="31" y="74" text-anchor="middle">1</text><text x="95" y="74" text-anchor="middle">2</text><text x="159" y="74" text-anchor="middle">3</text><text x="223" y="74" text-anchor="middle">4</text><text x="287" y="74" text-anchor="middle">5</text><text x="350" y="74" text-anchor="middle">6</text></g>
+            </svg>
+            <div class="l16-legend" aria-label="Series key">
+              <span><i class="l16-key l16-key-a"></i>A</span>
+              <span><i class="l16-key l16-key-b"></i>B</span>
+              <span><i class="l16-key l16-key-sum"></i>A + B</span>
+              <span><i class="l16-key l16-key-wide"></i>Wide</span>
+            </div>
+          </div>
+        </div>
+        <div class="l16-controls">
+          <div class="l16-guide">
+            <p data-l16-prompt>Tap the left light or drag ring A over it.</p>
+          </div>
+          <div class="l16-radius-control" aria-label="Selected aperture size">
+            <button type="button" class="l16-size-button" data-l16-size="-1" aria-label="Make A aperture smaller">−</button>
+            <div class="l16-radius-track" data-l16-radius-wrap="a">
+              <label for="${unique}-radius-a">A radius <output data-l16-radius-value="a">42 px</output></label>
+              <input id="${unique}-radius-a" data-l16-radius="a" type="range" min="20" max="48" step="1" value="42" aria-label="A aperture radius in pixels">
+            </div>
+            <div class="l16-radius-track" data-l16-radius-wrap="b" hidden>
+              <label for="${unique}-radius-b">B radius <output data-l16-radius-value="b">42 px</output></label>
+              <input id="${unique}-radius-b" data-l16-radius="b" type="range" min="20" max="48" step="1" value="42" aria-label="B aperture radius in pixels">
+            </div>
+            <div class="l16-radius-track" data-l16-radius-wrap="sky" hidden>
+              <label for="${unique}-radius-sky">Sky radius <output data-l16-radius-value="sky">24 px</output></label>
+              <input id="${unique}-radius-sky" data-l16-radius="sky" type="range" min="16" max="38" step="1" value="24" aria-label="Blank sky aperture radius in pixels">
+            </div>
+            <button type="button" class="l16-size-button" data-l16-size="1" aria-label="Make A aperture larger">+</button>
+          </div>
+          <div class="l16-frame-readout" aria-live="polite" hidden>
+            <div class="l16-frame-line"><strong>Frame <span data-l16-frame>1</span> / 6</strong><span data-l16-seen>1 / 6 seen</span></div>
+            <div class="l16-counts">
+              <span>A <b data-l16-count="a">—</b></span>
+              <span>B <b data-l16-count="b">—</b></span>
+              <span>A+B <b data-l16-count="sum">—</b></span>
+              <span>Wide <b data-l16-count="wide">—</b></span>
+            </div>
+          </div>
+          <p class="l16-status" data-l16-status aria-live="polite">Keep the full core inside the circle. A useful source radius is 27–35 px.</p>
+          <div class="l16-guided-actions" data-l16-guided-actions>
+            <button type="button" class="l16-primary" data-l16-next>Next · Place B</button>
+          </div>
+          <div class="l16-review-actions" data-l16-review-actions hidden>
+            <div class="l16-playback">
+              <button type="button" class="l16-secondary" data-l16-frame-step="-1" aria-label="Previous exposure">−1</button>
+              <button type="button" class="l16-primary" data-l16-play aria-pressed="false">Play</button>
+              <button type="button" class="l16-secondary" data-l16-frame-step="1" aria-label="Next exposure">+1</button>
+            </div>
+            <div class="l16-review-buttons">
+              <button type="button" class="l16-secondary" data-l16-edit aria-label="Go back to adjust the apertures">Edit rings</button>
+              <button type="button" class="l16-primary" data-l16-combine disabled>Compare</button>
+              <button type="button" class="l16-send" data-l16-send disabled>Save readings</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>`;
+
+  const svg = root.querySelector('[data-l16-field]');
+  const fieldWrap = root.querySelector('.l16-field-wrap');
+  const chartPanel = root.querySelector('[data-l16-chart-panel]');
+  const frameOutput = root.querySelector('[data-l16-frame]');
+  const seenOutput = root.querySelector('[data-l16-seen]');
+  const promptOutput = root.querySelector('[data-l16-prompt]');
+  const stepLabel = root.querySelector('[data-l16-step-label]');
+  const status = root.querySelector('[data-l16-status]');
+  const checkOutput = root.querySelector('[data-l16-check]');
+  const nextButton = root.querySelector('[data-l16-next]');
+  const combineButton = root.querySelector('[data-l16-combine]');
+  const sendButton = root.querySelector('[data-l16-send]');
+  const playButton = root.querySelector('[data-l16-play]');
+  const guidedActions = root.querySelector('[data-l16-guided-actions]');
+  const reviewActions = root.querySelector('[data-l16-review-actions]');
+  const frameReadout = root.querySelector('.l16-frame-readout');
+  const apertureGroups = {};
+  const hitCircles = {};
+  const ringCircles = {};
+  const reticles = {};
+  const centerDots = {};
+  const masks = {};
+  const radiusInputs = {};
+  const radiusWraps = {};
+  const glowNodes = {
+    a: root.querySelector('[data-l16-glow="a"]'),
+    b: root.querySelector('[data-l16-glow="b"]')
+  };
+  const countOutputs = {
+    a: root.querySelector('[data-l16-count="a"]'),
+    b: root.querySelector('[data-l16-count="b"]'),
+    sum: root.querySelector('[data-l16-count="sum"]'),
+    wide: root.querySelector('[data-l16-count="wide"]')
+  };
+  const seriesPaths = {
+    a: root.querySelector('[data-l16-series="a"]'),
+    b: root.querySelector('[data-l16-series="b"]'),
+    sum: root.querySelector('[data-l16-series="sum"]'),
+    wide: root.querySelector('[data-l16-series="wide"]')
+  };
+  const playhead = root.querySelector('[data-l16-playhead]');
+  const stars = [
+    { x: 36, y: 38, sigma: 3.4, flux: 8500 }, { x: 318, y: 39, sigma: 3.3, flux: 6500 },
+    { x: 42, y: 151, sigma: 3.5, flux: 7200 }, { x: 324, y: 157, sigma: 3.7, flux: 9000 }
   ];
-  var sources = [
+  const sources = [
     { key: 'a', x: source.a.x, y: source.a.y, sigma: 8 },
     { key: 'b', x: source.b.x, y: source.b.y, sigma: 8 }
   ];
-  var gridStep = 2;
-  var pixels = [];
-  var frames = [];
-  var maskCache = null;
-  var lastMeasurements = [];
-  var replayNeeded = false;
-  var simulationSeed = 0x554cce8a;
+  const gridStep = 2;
+  const pixels = [];
+  const frames = [];
+  let maskCache = null;
+  let lastMeasurements = [];
+  let drag = null;
+  let dragMoved = false;
+  let simulationSeed = 0x554cce8a;
 
   function randomUnit() {
     simulationSeed = (Math.imul(simulationSeed, 1664525) + 1013904223) >>> 0;
@@ -275538,66 +275946,58 @@ const mountTwinTool = function (root, options) {
   }
 
   function normalSample() {
-    var u = Math.max(1e-12, randomUnit());
-    var v = randomUnit();
+    const u = Math.max(1e-12, randomUnit());
+    const v = randomUnit();
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   }
 
   function normalisedKernel(cx, cy, sigma) {
-    var values = new Array(pixels.length);
-    var total = 0;
-    for (var i = 0; i < pixels.length; i += 1) {
-      var dx = pixels[i].x - cx;
-      var dy = pixels[i].y - cy;
-      var w = Math.exp(-0.5 * (dx * dx + dy * dy) / (sigma * sigma));
-      values[i] = w;
-      total += w;
+    const values = new Array(pixels.length);
+    let total = 0;
+    for (let i = 0; i < pixels.length; i += 1) {
+      const dx = pixels[i].x - cx;
+      const dy = pixels[i].y - cy;
+      const weight = Math.exp(-0.5 * (dx * dx + dy * dy) / (sigma * sigma));
+      values[i] = weight;
+      total += weight;
     }
-    for (var j = 0; j < values.length; j += 1) values[j] /= total;
+    for (let i = 0; i < values.length; i += 1) values[i] /= total;
     return values;
   }
 
-  for (var gy = gridStep / 2; gy < 186; gy += gridStep) {
-    for (var gx = gridStep / 2; gx < 360; gx += gridStep) pixels.push({ x: gx, y: gy });
+  for (let gy = gridStep / 2; gy < 186; gy += gridStep) {
+    for (let gx = gridStep / 2; gx < 360; gx += gridStep) pixels.push({ x: gx, y: gy });
   }
-  var kernels = sources.map(function (item) { return normalisedKernel(item.x, item.y, item.sigma); });
-  var starKernels = starPositions.map(function (item) { return normalisedKernel(item.x, item.y, item.sigma); });
-  var aRelative = [-0.0225, -0.0135, -0.0045, 0.0045, 0.0135, 0.0225];
-  var bRelative = [0.0465, 0.0279, 0.0093, -0.0093, -0.0279, -0.0465];
-  for (var f = 0; f < 6; f += 1) {
-    var aFlux = 310000 * (1 + aRelative[f]);
-    var bFlux = 190000 * (1 + bRelative[f]);
-    var countValues = new Array(pixels.length);
-    var meanValues = new Array(pixels.length);
-    for (var pi = 0; pi < pixels.length; pi += 1) {
-      var mean = 28 + aFlux * kernels[0][pi] + bFlux * kernels[1][pi];
-      for (var si = 0; si < starKernels.length; si += 1) mean += starFluxes[si] * starKernels[si][pi];
-      var sample = Math.max(0, Math.round(mean + Math.sqrt(mean) * normalSample()));
-      meanValues[pi] = mean;
-      countValues[pi] = sample;
+  const kernels = sources.map(function (item) { return normalisedKernel(item.x, item.y, item.sigma); });
+  const starKernels = stars.map(function (item) { return normalisedKernel(item.x, item.y, item.sigma); });
+  const aRelative = [-0.0225, -0.0135, -0.0045, 0.0045, 0.0135, 0.0225];
+  const bRelative = [0.0465, 0.0279, 0.0093, -0.0093, -0.0279, -0.0465];
+  for (let frameIndexLocal = 0; frameIndexLocal < 6; frameIndexLocal += 1) {
+    const aFlux = 310000 * (1 + aRelative[frameIndexLocal]);
+    const bFlux = 190000 * (1 + bRelative[frameIndexLocal]);
+    const countValues = new Array(pixels.length);
+    const meanValues = new Array(pixels.length);
+    for (let pixelIndex = 0; pixelIndex < pixels.length; pixelIndex += 1) {
+      let mean = 28 + aFlux * kernels[0][pixelIndex] + bFlux * kernels[1][pixelIndex];
+      for (let starIndex = 0; starIndex < starKernels.length; starIndex += 1) {
+        mean += stars[starIndex].flux * starKernels[starIndex][pixelIndex];
+      }
+      countValues[pixelIndex] = Math.max(0, Math.round(mean + Math.sqrt(mean) * normalSample()));
+      meanValues[pixelIndex] = mean;
     }
     frames.push({ aFlux: aFlux, bFlux: bFlux, pixels: countValues, means: meanValues });
   }
-  var lampCounts = [];
-  for (var li = 0; li < 6; li += 1) lampCounts.push(Math.round(120000 + Math.sqrt(120000) * normalSample()));
-  var lampReadout = root.querySelector('.ringsI-lamp small');
 
   ['a', 'b', 'sky'].forEach(function (key) {
-    radiusInputs[key] = root.querySelector('[data-rings-radius="' + key + '"]');
-    apertureGroups[key] = root.querySelector('[data-rings-aperture="' + key + '"]');
-    ringCircles[key] = root.querySelector('[data-rings-ring="' + key + '"]');
-    hitCircles[key] = apertureGroups[key].querySelector('.ringsI-hit');
-    masks[key] = svg.querySelector('[data-rings-mask="' + key + '"]');
+    apertureGroups[key] = root.querySelector('[data-l16-aperture="' + key + '"]');
+    hitCircles[key] = apertureGroups[key].querySelector('.l16-hit');
+    ringCircles[key] = apertureGroups[key].querySelector('[data-l16-ring="' + key + '"]');
+    reticles[key] = apertureGroups[key].querySelector('[data-l16-reticle="' + key + '"]');
+    centerDots[key] = apertureGroups[key].querySelector('[data-l16-center="' + key + '"]');
+    masks[key] = svg.querySelector('[data-l16-mask="' + key + '"]');
+    radiusInputs[key] = root.querySelector('[data-l16-radius="' + key + '"]');
+    radiusWraps[key] = root.querySelector('[data-l16-radius-wrap="' + key + '"]');
   });
-  var plotPaths = {
-    a: root.querySelector('[data-rings-series="a"]'),
-    b: root.querySelector('[data-rings-series="b"]'),
-    sum: root.querySelector('[data-rings-series="sum"]'),
-    wide: root.querySelector('[data-rings-series="wide"]')
-  };
-  var playhead = root.querySelector('[data-rings-playhead]');
-  var glowA = root.querySelector('[data-rings-glow="a"]');
-  var glowB = root.querySelector('[data-rings-glow="b"]');
 
   function formatCount(value) {
     return Math.max(0, Math.round(value)).toLocaleString('en-US');
@@ -275608,74 +276008,72 @@ const mountTwinTool = function (root, options) {
   }
 
   function distance(a, b) {
-    var dx = a.x - b.x;
-    var dy = a.y - b.y;
-    return Math.sqrt(dx * dx + dy * dy);
+    return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
   function inside(x, y, circle) {
-    var dx = x - circle.x;
-    var dy = y - circle.y;
+    const dx = x - circle.x;
+    const dy = y - circle.y;
     return dx * dx + dy * dy <= circle.r * circle.r;
   }
 
   function buildMaskCache() {
-    var indices = { a: [], b: [], sky: [], wide: [] };
-    var areas = { a: 0, b: 0, sky: 0, wide: 0 };
-    for (var i = 0; i < pixels.length; i += 1) {
-      var point = pixels[i];
-      var ia = inside(point.x, point.y, rings.a);
-      var ib = inside(point.x, point.y, rings.b);
-      var isk = inside(point.x, point.y, rings.sky);
-      var iw = inside(point.x, point.y, wide);
-      if (ia) { areas.a += 1; indices.a.push(i); }
-      if (ib) { areas.b += 1; indices.b.push(i); }
-      if (isk) { areas.sky += 1; indices.sky.push(i); }
-      if (iw) { areas.wide += 1; indices.wide.push(i); }
+    const indices = { a: [], b: [], sky: [], wide: [] };
+    const areas = { a: 0, b: 0, sky: 0, wide: 0 };
+    for (let i = 0; i < pixels.length; i += 1) {
+      const point = pixels[i];
+      const inA = inside(point.x, point.y, rings.a);
+      const inB = inside(point.x, point.y, rings.b);
+      const inSky = inside(point.x, point.y, rings.sky);
+      const inWide = inside(point.x, point.y, wide);
+      if (inA) { areas.a += 1; indices.a.push(i); }
+      if (inB) { areas.b += 1; indices.b.push(i); }
+      if (inSky) { areas.sky += 1; indices.sky.push(i); }
+      if (inWide) { areas.wide += 1; indices.wide.push(i); }
     }
-    var deltaWeights = [];
+    const deltaWeights = [];
     if (areas.sky) {
-      for (var p = 0; p < pixels.length; p += 1) {
-        var px = pixels[p];
-        var inA = inside(px.x, px.y, rings.a);
-        var inB = inside(px.x, px.y, rings.b);
-        var inSky = inside(px.x, px.y, rings.sky);
-        var inWide = inside(px.x, px.y, wide);
-        var combinedWeight = (inA ? 1 : 0) + (inB ? 1 : 0) - (areas.a + areas.b) / areas.sky * (inSky ? 1 : 0);
-        var wideWeight = (inWide ? 1 : 0) - areas.wide / areas.sky * (inSky ? 1 : 0);
-        var differenceWeight = combinedWeight - wideWeight;
-        if (differenceWeight) deltaWeights.push({ index: p, square: differenceWeight * differenceWeight });
+      for (let i = 0; i < pixels.length; i += 1) {
+        const point = pixels[i];
+        const inA = inside(point.x, point.y, rings.a);
+        const inB = inside(point.x, point.y, rings.b);
+        const inSky = inside(point.x, point.y, rings.sky);
+        const inWide = inside(point.x, point.y, wide);
+        const combinedWeight = (inA ? 1 : 0) + (inB ? 1 : 0) - (areas.a + areas.b) / areas.sky * (inSky ? 1 : 0);
+        const wideWeight = (inWide ? 1 : 0) - areas.wide / areas.sky * (inSky ? 1 : 0);
+        const differenceWeight = combinedWeight - wideWeight;
+        if (differenceWeight) deltaWeights.push({ index: i, square: differenceWeight * differenceWeight });
       }
     }
     return { indices: indices, areas: areas, deltaWeights: deltaWeights };
   }
 
   function sumAt(frame, list) {
-    var total = 0;
-    for (var i = 0; i < list.length; i += 1) total += frame.pixels[list[i]];
+    let total = 0;
+    for (let i = 0; i < list.length; i += 1) total += frame.pixels[list[i]];
     return total;
   }
 
   function frameMeasurement(index) {
-    var frame = frames[index];
-    var cache = maskCache;
-    var areas = cache.areas;
+    const frame = frames[index];
+    const cache = maskCache;
+    const areas = cache.areas;
     if (!areas.sky) return null;
-    var raw = {
+    const raw = {
       a: sumAt(frame, cache.indices.a), b: sumAt(frame, cache.indices.b),
       sky: sumAt(frame, cache.indices.sky), wide: sumAt(frame, cache.indices.wide)
     };
-    var skyPerPixel = raw.sky / areas.sky;
-    var correctedA = raw.a - skyPerPixel * areas.a;
-    var correctedB = raw.b - skyPerPixel * areas.b;
-    var correctedWide = raw.wide - skyPerPixel * areas.wide;
-    var combinedSum = correctedA + correctedB;
-    var varianceDifference = 0;
-    for (var p = 0; p < cache.deltaWeights.length; p += 1) {
-      var delta = cache.deltaWeights[p];
+    const skyPerPixel = raw.sky / areas.sky;
+    const correctedA = raw.a - skyPerPixel * areas.a;
+    const correctedB = raw.b - skyPerPixel * areas.b;
+    const correctedWide = raw.wide - skyPerPixel * areas.wide;
+    const combinedSum = correctedA + correctedB;
+    let varianceDifference = 0;
+    for (let i = 0; i < cache.deltaWeights.length; i += 1) {
+      const delta = cache.deltaWeights[i];
       varianceDifference += delta.square * frame.means[delta.index];
     }
-    var uncertainty = Math.sqrt(Math.max(1, varianceDifference));
+    const uncertainty = Math.sqrt(Math.max(1, varianceDifference));
     return {
       a: Math.round(correctedA), b: Math.round(correctedB), wide: Math.round(correctedWide),
       sum: Math.round(combinedSum), difference: combinedSum - correctedWide,
@@ -275685,209 +276083,167 @@ const mountTwinTool = function (root, options) {
 
   function measurements() {
     maskCache = buildMaskCache();
-    var result = [];
-    for (var i = 0; i < frames.length; i += 1) result.push(frameMeasurement(i));
+    const result = [];
+    for (let i = 0; i < frames.length; i += 1) result.push(frameMeasurement(i));
     return result;
   }
 
   function placementsValid() {
-    var aAligned = distance(rings.a, source.a) <= 11;
-    var bAligned = distance(rings.b, source.b) <= 11;
-    var radiiFit = rings.a.r >= 27 && rings.a.r <= 35 && rings.b.r >= 27 && rings.b.r <= 35;
-    var skyClear = distance(rings.sky, source.a) - rings.sky.r > 20 && distance(rings.sky, source.b) - rings.sky.r > 20;
-    var skyAwayFromFieldStars = true;
-    for (var i = 0; i < starPositions.length; i += 1) {
-      if (distance(rings.sky, starPositions[i]) - rings.sky.r < 10) skyAwayFromFieldStars = false;
+    const aAligned = distance(rings.a, source.a) <= 11;
+    const bAligned = distance(rings.b, source.b) <= 11;
+    const radiiFit = rings.a.r >= 27 && rings.a.r <= 35 && rings.b.r >= 27 && rings.b.r <= 35;
+    const skyClearFromSources = distance(rings.sky, source.a) - rings.sky.r > 20 && distance(rings.sky, source.b) - rings.sky.r > 20;
+    let skyClearFromStars = true;
+    for (let i = 0; i < stars.length; i += 1) {
+      if (distance(rings.sky, stars[i]) - rings.sky.r < 10) skyClearFromStars = false;
     }
-    return { aAligned: aAligned, bAligned: bAligned, radiiFit: radiiFit, skyClear: skyClear && skyAwayFromFieldStars };
+    return { aAligned: aAligned, bAligned: bAligned, radiiFit: radiiFit, skyClear: skyClearFromSources && skyClearFromStars };
   }
 
   function pathsFor(values) {
-    // Different absolute brightnesses hide the changes in a shared count plot.
-    // Show each series relative to its own mean, leaving raw counts in the readout.
     function path(key) {
-      var mean = values.reduce(function (total,item) { return total + item[key]; },0) / values.length;
+      const mean = values.reduce(function (total, item) { return total + item[key]; }, 0) / values.length;
       if (mean <= 0) return '';
-      var delta = values.map(function (item) { return item[key] / mean - 1; });
-      if (delta.some(function (v) { return Math.abs(v) > .06; })) return '';
-      return delta.map(function (v,i) {
-        return (i ? 'L' : 'M') + (31 + i * 319 / 5).toFixed(1) + ' ' + (39 - v * 23 / .06).toFixed(1);
+      const delta = values.map(function (item) { return item[key] / mean - 1; });
+      if (delta.some(function (value) { return Math.abs(value) > 0.06; })) return '';
+      return delta.map(function (value, index) {
+        return (index ? 'L' : 'M') + (31 + index * 319 / 5).toFixed(1) + ' ' + (34.5 - value * 22.5 / 0.06).toFixed(1);
       }).join(' ');
     }
     return { a: path('a'), b: path('b'), sum: path('sum'), wide: path('wide') };
   }
 
   function setPlot(values) {
-    var paths = pathsFor(values);
-    Object.keys(plotPaths).forEach(function (key) { plotPaths[key].setAttribute('d', paths[key]); });
-    var x = (31 + frameIndex * (319 / 5)).toFixed(1);
+    const paths = pathsFor(values);
+    Object.keys(seriesPaths).forEach(function (key) { seriesPaths[key].setAttribute('d', paths[key]); });
+    const x = (31 + frameIndex * (319 / 5)).toFixed(1);
     playhead.setAttribute('x1', x);
     playhead.setAttribute('x2', x);
   }
 
+  function seenCount() {
+    return frameSeen.filter(Boolean).length;
+  }
+
+  function comparisonStats(values) {
+    const stats = values.reduce(function (result, item) {
+      const residual = item.difference / item.uncertainty;
+      result.chi += residual * residual;
+      result.max = Math.max(result.max, Math.abs(residual));
+      return result;
+    }, { chi: 0, max: 0 });
+    stats.reduced = stats.chi / values.length;
+    stats.pass = stats.max <= 3 && stats.reduced <= 2;
+    return stats;
+  }
+
+  function updateRingLabels() {
+    ['a', 'b', 'sky'].forEach(function (key) {
+      const item = rings[key];
+      apertureGroups[key].setAttribute('aria-label', (key === 'sky' ? 'Blank sky background' : key.toUpperCase()) + ' aperture, radius ' + item.r + ' pixels, centre ' + Math.round(item.x) + ', ' + Math.round(item.y) + '. Arrow keys move it. Plus and minus change its radius.');
+      radiusInputs[key].value = String(item.r);
+      const value = root.querySelector('[data-l16-radius-value="' + key + '"]');
+      if (value) value.textContent = item.r + ' px';
+    });
+  }
+
   function updateGeometry() {
     ['a', 'b', 'sky'].forEach(function (key) {
-      var item = rings[key];
+      const item = rings[key];
       ringCircles[key].setAttribute('cx', item.x);
       ringCircles[key].setAttribute('cy', item.y);
       ringCircles[key].setAttribute('r', item.r);
       hitCircles[key].setAttribute('cx', item.x);
       hitCircles[key].setAttribute('cy', item.y);
       hitCircles[key].setAttribute('r', item.r);
-      var reticle = apertureGroups[key].querySelector('[data-rings-reticle="' + key + '"]');
-      reticle.setAttribute('d', 'M' + (item.x - 10) + ' ' + item.y + 'H' + (item.x + 10) + 'M' + item.x + ' ' + (item.y - 10) + 'V' + (item.y + 10));
-      var dot = apertureGroups[key].querySelector('.ringsI-center-dot');
-      dot.setAttribute('x', item.x - 2.5);
-      dot.setAttribute('y', item.y - 2.5);
+      reticles[key].setAttribute('d', 'M' + (item.x - 10) + ' ' + item.y + 'H' + (item.x + 10) + 'M' + item.x + ' ' + (item.y - 10) + 'V' + (item.y + 10));
+      centerDots[key].setAttribute('x', item.x - 2.5);
+      centerDots[key].setAttribute('y', item.y - 2.5);
       if (masks[key]) {
         masks[key].setAttribute('cx', item.x);
         masks[key].setAttribute('cy', item.y);
         masks[key].setAttribute('r', item.r);
       }
-      radiusInputs[key].value = String(item.r);
-      var out = root.querySelector('[data-rings-radius-value="' + key + '"]');
-      if (out) out.textContent = item.r + ' px';
-      apertureGroups[key].setAttribute('aria-label', (key === 'sky' ? 'Blank sky background' : key.toUpperCase()) + ' aperture, radius ' + item.r + ' pixels. Arrow keys move it. Plus and minus change its radius.');
     });
-    var allValues = measurements();
-    lastMeasurements = allValues;
-    setPlot(allValues);
-    if (combined) {
-      combined = false;
-      frameSeen = [false, false, false, false, false, false];
-      frameSeen[frameIndex] = true;
-      sendButton.disabled = true;
-      checkOutput.textContent = 'Replay needed';
-      status.textContent = 'The apertures changed. Play or step through all six frames again before you combine them.';
-    }
-    updateReadout(allValues);
+    updateRingLabels();
+    lastMeasurements = measurements();
+    updateReadout();
   }
 
-  function formatSigma(value) {
-    if (value >= 10000) return (value / 1000).toFixed(1) + 'k';
-    return Math.round(value).toLocaleString('en-US');
-  }
-
-  function updateReadout(allValues) {
-    var item = allValues[frameIndex];
+  function updateReadout() {
+    const item = lastMeasurements[frameIndex];
     if (!item) return;
     frameOutput.textContent = String(frameIndex + 1);
-    root.querySelector('[data-rings-frame-time]').textContent = ['approach · 01', 'approach · 02', 'approach · 03', 'approach · 04', 'approach · 05', 'approach · 06'][frameIndex];
-    progressOutput.textContent = frameSeen.filter(Boolean).length + ' / 6 viewed';
-    resultTitle.textContent = 'Frame ' + (frameIndex + 1) + (combined ? ' · combined' : ' · aperture preview');
-    outputCounts.a.textContent = formatCount(item.a);
-    outputCounts.b.textContent = formatCount(item.b);
-    outputCounts.sum.textContent = formatCount(item.sum);
-    outputCounts.wide.textContent = formatCount(item.wide);
-    if (lampReadout) lampReadout.textContent = formatCount(lampCounts[frameIndex]) + ' counts · steady across six frames';
-    combineButton.disabled = frameSeen.filter(Boolean).length < 6 || completed;
+    seenOutput.textContent = seenCount() + ' / 6 seen';
+    countOutputs.a.textContent = formatCount(item.a);
+    countOutputs.b.textContent = formatCount(item.b);
+    countOutputs.sum.textContent = formatCount(item.sum);
+    countOutputs.wide.textContent = formatCount(item.wide);
+    setPlot(lastMeasurements);
+    combineButton.disabled = seenCount() < 6 || completed;
+    sendButton.disabled = true;
+
     if (combined) {
-      var currentSigma = Math.abs(item.difference) / item.uncertainty;
-      var inRange = currentSigma <= 1;
-      var stats = allValues.reduce(function (sum, measurement) {
-        var residual = measurement.difference / measurement.uncertainty;
-        sum.chi += residual * residual;
-        sum.max = Math.max(sum.max, Math.abs(residual));
-        return sum;
-      }, { chi: 0, max: 0 });
-      stats.reduced = stats.chi / allValues.length;
-      stats.pass = stats.max <= 3 && stats.reduced <= 2;
-      checkOutput.textContent = currentSigma.toFixed(1) + 'σ · χ²ν ' + stats.reduced.toFixed(2);
-      checkOutput.className = 'ringsI-check ' + (stats.pass ? 'is-good' : 'is-bad');
-      resultTitle.textContent = 'Frame ' + (frameIndex + 1) + ' · ' + (inRange ? 'within 1σ' : stats.pass ? currentSigma.toFixed(1) + 'σ, joint fit passes' : currentSigma.toFixed(1) + 'σ from wide view');
-      var placement = placementsValid();
-      sendButton.disabled = !stats.pass || !placement.aAligned || !placement.bAligned || !placement.radiiFit || !placement.skyClear || completed;
-      var comparisonText = 'Frame ' + (frameIndex + 1) + ' · A+B ' + formatCount(item.sum) + ' vs wide ' + formatCount(item.wide) + ' · Δ ' + formatCount(Math.abs(item.difference)) + ' ± ' + formatSigma(item.uncertainty) + ' counts (1σ). ';
+      const stats = comparisonStats(lastMeasurements);
+      const placement = placementsValid();
+      checkOutput.textContent = stats.pass ? 'PASS' : 'CHECK';
+      checkOutput.className = 'l16-check ' + (stats.pass ? 'is-good' : 'is-bad');
       if (!placement.skyClear) {
-        status.textContent = comparisonText + 'The sky ring includes source light or a field star. Move it to clear background and replay all six.';
+        status.textContent = 'Move the sky ring to clear dark background, away from both dwarfs and bright stars.';
       } else if (!placement.aAligned || !placement.bAligned) {
-        status.textContent = comparisonText + 'A source ring misses its core. Centre both rings, then replay all six.';
+        status.textContent = 'Centre A and B on their bright cores. Tap Edit rings to return to the guided steps.';
       } else if (!placement.radiiFit) {
-        status.textContent = comparisonText + 'Set both source radii between 27 and 35 px. Then replay all six.';
-      } else if (!stats.pass && stats.max > 3) {
-        var failed = allValues.findIndex(function (measurement) { return Math.abs(measurement.difference / measurement.uncertainty) > 3; });
-        status.textContent = comparisonText + 'Frame ' + (failed + 1) + ' is outside 3σ. Check the ring centres and radii, then replay all six.';
+        status.textContent = 'Keep both source rings from 27 to 35 px. Adjust a ring, then view all six frames again.';
       } else if (!stats.pass) {
-        status.textContent = comparisonText + 'The six-frame fit is uneven (reduced χ² ' + stats.reduced.toFixed(2) + '). Check both centres and use radii 30–35 px, then replay all six.';
+        status.textContent = 'The series do not match yet. Adjust a ring, then view all six frames again.';
       } else {
-        status.textContent = comparisonText + 'Six-frame check passed at 3σ, with reduced χ² ' + stats.reduced.toFixed(2) + '. Review the A and B records.';
+        status.textContent = 'Together, the two lights match the wide view.';
       }
+      sendButton.disabled = !stats.pass || !placement.aAligned || !placement.bAligned || !placement.radiiFit || !placement.skyClear || completed;
     } else {
-      checkOutput.textContent = 'Not combined';
-      checkOutput.className = 'ringsI-check';
-      sendButton.disabled = true;
-      if (frameSeen.filter(Boolean).length < 6 && replayNeeded) {
-        status.textContent = 'The apertures changed. Replay all six frames before combining the updated counts.';
-      } else if (frameSeen.filter(Boolean).length < 6) {
-        status.textContent = 'Centre A and B on the bright cores. Leave the sky ring on dark background, then inspect all six frames.';
+      checkOutput.textContent = 'Not compared';
+      checkOutput.className = 'l16-check';
+      if (stage === 'compare' && replayNeeded && seenCount() < 6) {
+        status.textContent = 'The apertures changed. Replay all six frames before you compare the series.';
+      } else if (stage === 'compare' && seenCount() === 6) {
+        status.textContent = 'Compare the two lights with the wide view.';
+      } else if (stage === 'compare') {
+        const placement = placementsValid();
+        if (!placement.aAligned || !placement.bAligned) status.textContent = 'A source ring is off its core. Tap Edit rings to adjust it.';
+        else if (!placement.radiiFit) status.textContent = 'Set both source radii from 27 to 35 px, then view all six frames again.';
+        else if (!placement.skyClear) status.textContent = 'Move the sky ring to clear background, then view all six frames again.';
+        else if (replayNeeded) status.textContent = 'The apertures changed. View all six frames again before you compare.';
+        else if (seenCount() === 6) status.textContent = 'All six frames are ready. Compare A, B and A+B with the wide view.';
+        else status.textContent = 'Watch all six frames. Which light fades?';
+      } else if (stage === 'sky') {
+        status.textContent = placementsValid().skyClear ? 'The sky ring is clear.' : 'Move the sky ring away from both dwarfs and bright stars.';
+      } else if (stage === 'b') {
+        const aligned = distance(rings.b, source.b) <= 11;
+        status.textContent = !aligned ? 'Move ring B to the centre.' : rings.b.r < 27 || rings.b.r > 35 ? 'Set B to 27–35 px.' : 'Ring B is ready.';
       } else {
-        status.textContent = 'All six frames viewed. Combine the A and B apertures after subtracting the measured sky.';
+        const aligned = distance(rings.a, source.a) <= 11;
+        status.textContent = !aligned ? 'Move ring A to the centre.' : rings.a.r < 27 || rings.a.r > 35 ? 'Set A to 27–35 px.' : 'Ring A is ready.';
       }
     }
-  }
-
-  function markGeometryChanged() {
-    if (playTimer !== null) stopPlayback();
-    if (frameSeen.filter(Boolean).length > 1 || replayNeeded || combined) replayNeeded = true;
-    if (combined) {
-      combined = false;
-    }
-    frameSeen = [false, false, false, false, false, false];
-    frameSeen[frameIndex] = true;
-    updateGeometry();
-  }
-
-  function setFrame(nextIndex) {
-    frameIndex = clamp(nextIndex, 0, 5);
-    frameSeen[frameIndex] = true;
-    var values = lastMeasurements;
-    setPlot(values);
-    var relativeA = frames[frameIndex].aFlux / 310000;
-    var relativeB = frames[frameIndex].bFlux / 190000;
-    glowA.setAttribute('opacity', (0.72 + 0.25 * relativeA).toFixed(3));
-    glowB.setAttribute('opacity', (0.72 + 0.25 * relativeB).toFixed(3));
-    if (frameSeen.filter(Boolean).length === 6) replayNeeded = false;
-    updateReadout(values);
-  }
-
-  function stepFrame(delta) {
-    setFrame(clamp(frameIndex + delta, 0, 5));
-  }
-
-  function startPlayback() {
-    if (playTimer !== null || completed) return;
-    if (frameIndex >= 5) setFrame(0);
-    var play = root.querySelector('[data-rings-play]');
-    var pause = root.querySelector('[data-rings-pause]');
-    play.disabled = true;
-    play.setAttribute('aria-pressed', 'true');
-    play.textContent = 'Playing…';
-    pause.disabled = false;
-    setFrame(frameIndex);
-    playTimer = setInterval(function () {
-      if (destroyed || completed) { stopPlayback(); return; }
-      if (frameIndex >= 5) { stopPlayback(); return; }
-      setFrame(frameIndex + 1);
-      if (frameIndex >= 5) stopPlayback();
-    }, 620);
   }
 
   function setSelected(key) {
+    if (!rings[key]) return;
     selected = key;
     ['a', 'b', 'sky'].forEach(function (name) {
-      var isSelected = name === selected;
+      const isSelected = name === key;
       apertureGroups[name].classList.toggle('is-selected', isSelected);
       apertureGroups[name].setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-      var button = root.querySelector('[data-rings-select="' + name + '"]');
-      if (button) button.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      radiusWraps[name].hidden = !isSelected;
     });
-    var snap = root.querySelector('[data-rings-snap]');
-    snap.disabled = selected === 'sky';
-    snap.textContent = selected === 'sky' ? 'Select A or B to snap to core' : 'Snap ' + selected.toUpperCase() + ' to core';
+    const label = key === 'sky' ? 'Sky' : key.toUpperCase();
+    root.querySelector('[data-l16-size="-1"]').setAttribute('aria-label', 'Make ' + label + ' aperture smaller');
+    root.querySelector('[data-l16-size="1"]').setAttribute('aria-label', 'Make ' + label + ' aperture larger');
+    updateRingLabels();
   }
 
   function updateRingPosition(key, x, y) {
-    var radius = rings[key].r;
+    const radius = rings[key].r;
     rings[key].x = clamp(x, radius + 1, 359 - radius);
     rings[key].y = clamp(y, radius + 1, 185 - radius);
     markGeometryChanged();
@@ -275900,36 +276256,63 @@ const mountTwinTool = function (root, options) {
     markGeometryChanged();
   }
 
+  function markGeometryChanged() {
+    if (playbackTimer !== null) stopPlayback();
+    if (seenCount() > 1 || replayNeeded || combined) replayNeeded = true;
+    combined = false;
+    frameSeen = [false, false, false, false, false, false];
+    frameSeen[frameIndex] = true;
+    updateGeometry();
+  }
+
   function pointerPoint(event) {
-    // Convert through the SVG viewBox, including letterboxing after rotation.
-    var matrix = svg.getScreenCTM();
-    if (matrix) return new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
-    var rect = svg.getBoundingClientRect();
+    const matrix = svg.getScreenCTM();
+    if (matrix && typeof DOMPoint === 'function') {
+      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+      return { x: point.x, y: point.y };
+    }
+    const rect = svg.getBoundingClientRect();
     return { x: (event.clientX - rect.left) * 360 / rect.width, y: (event.clientY - rect.top) * 186 / rect.height };
   }
 
-  var drag = null;
+  function apertureFromTarget(target) {
+    let node = target;
+    while (node && node !== svg) {
+      if (node.getAttribute && node.getAttribute('data-l16-aperture')) return node.getAttribute('data-l16-aperture');
+      node = node.parentNode;
+    }
+    return '';
+  }
+
   listen(svg, 'pointerdown', function (event) {
-    if (drag || !event.isPrimary) return;
-    var node = event.target;
-    while (node && node !== svg && !node.getAttribute('data-rings-aperture')) node = node.parentNode;
-    if (!node || node === svg) return;
-    var key = node.getAttribute('data-rings-aperture');
+    if (drag || !event.isPrimary || event.button > 0) return;
+    const keyOnRing = apertureFromTarget(event.target);
+    const key = keyOnRing || selected;
     if (!rings[key]) return;
-    var point = pointerPoint(event);
-    drag = { key: key, dx: point.x - rings[key].x, dy: point.y - rings[key].y, pointerId: event.pointerId };
+    const point = pointerPoint(event);
     setSelected(key);
+    const startsOnRing = Boolean(keyOnRing);
+    drag = { key: key, dx: startsOnRing ? point.x - rings[key].x : 0, dy: startsOnRing ? point.y - rings[key].y : 0, pointerId: event.pointerId, startX: point.x, startY: point.y };
+    dragMoved = false;
+    if (!startsOnRing) updateRingPosition(key, point.x, point.y);
     if (typeof svg.setPointerCapture === 'function') svg.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
   listen(svg, 'pointermove', function (event) {
     if (!drag || drag.pointerId !== event.pointerId) return;
-    var point = pointerPoint(event);
-    updateRingPosition(drag.key, point.x - drag.dx, point.y - drag.dy);
+    const point = pointerPoint(event);
+    if (Math.hypot(point.x - drag.startX, point.y - drag.startY) > 1.5) dragMoved = true;
+    if (dragMoved) updateRingPosition(drag.key, point.x - drag.dx, point.y - drag.dy);
   });
   function endDrag(event) {
     if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    const point = event && event.type === 'pointerup' && event.clientX !== undefined ? pointerPoint(event) : null;
+    if (!dragMoved && point && Math.hypot(point.x - drag.startX, point.y - drag.startY) < 4) {
+      // A short tap centres the active ring under the finger, even inside the old ring.
+      updateRingPosition(drag.key, point.x, point.y);
+    }
     drag = null;
+    dragMoved = false;
   }
   listen(svg, 'pointerup', endDrag);
   listen(svg, 'pointercancel', endDrag);
@@ -275945,7 +276328,7 @@ const mountTwinTool = function (root, options) {
         setSelected(key);
         return;
       }
-      var move = event.shiftKey ? 5 : 1;
+      const move = event.shiftKey ? 5 : 1;
       if (event.key === 'ArrowLeft') { event.preventDefault(); updateRingPosition(key, rings[key].x - move, rings[key].y); }
       else if (event.key === 'ArrowRight') { event.preventDefault(); updateRingPosition(key, rings[key].x + move, rings[key].y); }
       else if (event.key === 'ArrowUp') { event.preventDefault(); updateRingPosition(key, rings[key].x, rings[key].y - move); }
@@ -275955,44 +276338,111 @@ const mountTwinTool = function (root, options) {
     });
   });
 
-  root.querySelectorAll('[data-rings-select]').forEach(function (button) {
-    listen(button, 'click', function () { setSelected(button.getAttribute('data-rings-select')); });
+  root.querySelectorAll('[data-l16-size]').forEach(function (button) {
+    listen(button, 'click', function () { updateRingRadius(selected, rings[selected].r + Number(button.getAttribute('data-l16-size'))); });
   });
-  listen(root.querySelector('[data-rings-snap]'), 'click', function () {
-    if (selected === 'sky') return;
-    updateRingPosition(selected, source[selected].x, source[selected].y);
-    setSelected(selected);
+  root.querySelectorAll('[data-l16-frame-step]').forEach(function (button) {
+    listen(button, 'click', function () { setFrame(frameIndex + Number(button.getAttribute('data-l16-frame-step'))); });
   });
-  root.querySelectorAll('[data-rings-step]').forEach(function (button) {
-    listen(button, 'click', function () { stepFrame(Number(button.getAttribute('data-rings-step'))); });
+  listen(nextButton, 'click', function () {
+    if (stage === 'a') setStage('b');
+    else if (stage === 'b') setStage('sky');
+    else if (stage === 'sky') setStage('compare');
   });
-  listen(root.querySelector('[data-rings-play]'), 'click', startPlayback);
-  listen(root.querySelector('[data-rings-pause]'), 'click', stopPlayback);
+  listen(playButton, 'click', function () {
+    if (playbackTimer !== null) {
+      stopPlayback();
+      return;
+    }
+    startPlayback();
+  });
+  listen(root.querySelector('[data-l16-edit]'), 'click', function () { stopPlayback(); setStage('a'); });
   listen(combineButton, 'click', function () {
-    if (frameSeen.filter(Boolean).length < 6 || completed) return;
+    if (seenCount() < 6 || completed) return;
     combined = true;
-    checkOutput.textContent = 'Checking 1σ';
-    updateReadout(lastMeasurements);
+    updateReadout();
   });
   listen(sendButton, 'click', function () {
     if (sendButton.disabled || completed) return;
     stopPlayback();
-    var values = lastMeasurements;
     sendButton.disabled = true;
     sendButton.textContent = 'Records ready';
     finish({
-      a: values.map(function (item) { return Math.max(1, Math.round(item.a)); }),
-      b: values.map(function (item) { return Math.max(1, Math.round(item.b)); }),
-      wide: values.map(function (item) { return Math.max(1, Math.round(item.wide)); })
+      a: lastMeasurements.map(function (item) { return Math.max(1, Math.round(item.a)); }),
+      b: lastMeasurements.map(function (item) { return Math.max(1, Math.round(item.b)); }),
+      wide: lastMeasurements.map(function (item) { return Math.max(1, Math.round(item.wide)); })
     });
   });
+
+  function setFrame(nextIndex) {
+    frameIndex = clamp(nextIndex, 0, 5);
+    frameSeen[frameIndex] = true;
+    const values = lastMeasurements;
+    const frame = frames[frameIndex];
+    glowNodes.a.setAttribute('opacity', (0.72 + 0.25 * frame.aFlux / 310000).toFixed(3));
+    glowNodes.b.setAttribute('opacity', (0.72 + 0.25 * frame.bFlux / 190000).toFixed(3));
+    if (seenCount() === 6) replayNeeded = false;
+    updateReadout(values);
+  }
+
+  function startPlayback() {
+    if (playbackTimer !== null || completed) return;
+    if (frameIndex >= 5) setFrame(0);
+    playButton.textContent = 'Pause';
+    playButton.setAttribute('aria-pressed', 'true');
+    playbackTimer = setInterval(function () {
+      if (destroyed || completed) { stopPlayback(); return; }
+      if (frameIndex >= 5) { stopPlayback(); return; }
+      setFrame(frameIndex + 1);
+      if (frameIndex >= 5) stopPlayback();
+    }, 620);
+  }
+
+  function stopPlayback() {
+    if (playbackTimer !== null) {
+      clearInterval(playbackTimer);
+      playbackTimer = null;
+    }
+    if (playButton) {
+      playButton.textContent = 'Play';
+      playButton.setAttribute('aria-pressed', 'false');
+    }
+  }
+
+  function setStage(nextStage) {
+    stage = nextStage;
+    const config = {
+      a: { number: 1, name: 'Place A', key: 'a', prompt: 'Tap the left light or drag ring A over it.', next: 'Next · Place B' },
+      b: { number: 2, name: 'Place B', key: 'b', prompt: 'Tap the right light or drag ring B over it.', next: 'Next · Sky' },
+      sky: { number: 3, name: 'Place sky', key: 'sky', prompt: 'Place the sky ring on a dark patch.', next: 'Compare six frames' },
+      compare: { number: 4, name: 'Compare', key: selected, prompt: 'View all six frames. Compare A, B and their sky-subtracted sum with Wide.', next: '' }
+    }[nextStage];
+    root.querySelector('.l16-tool').setAttribute('data-l16-step', nextStage);
+    stepLabel.textContent = config.name;
+    promptOutput.textContent = config.prompt;
+    guidedActions.hidden = nextStage === 'compare';
+    reviewActions.hidden = nextStage !== 'compare';
+    chartPanel.hidden = nextStage !== 'compare';
+    frameReadout.hidden = nextStage !== 'compare';
+    if (nextStage !== 'compare') nextButton.textContent = config.next;
+    setSelected(config.key);
+    updateReadout();
+  }
+
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    stopPlayback();
+    listeners.forEach(function (item) { item[0].removeEventListener(item[1], item[2], item[3]); });
+    listeners.length = 0;
+    root.innerHTML = '';
+  }
 
   setSelected('a');
   updateGeometry();
   setFrame(0);
-  return { destroy: destroy };
+  return { destroy: destroy, hold: stopPlayback };
 };
-
 
 // Carbon Return is optional. Only the Quests panel and its replies read this job.
 function carbonMission(){
@@ -276301,10 +276751,12 @@ function earthHistory(m){
    spareOutcome(m.spare.method)+' The heater and detector share a controller. I kept the lamp.',
    ['Test',({battery:'Battery',isolate:'Heater isolated',recording:m.nearest.review==='crew'?'Crew log':'Jo’s recording'})[m.spare.method]])
  }
+ if(route&&m.grid?.stage==='done'){
+  add('Sol Reyes','Flight engineer · Aster','Night Circuit',gridBenefit(m.grid),['Relay',m.grid.mode==='suit'?'Suit':'Cabin'])
+ }
  if(route&&m.twin?.stage==='done'){
-  add('Dr Leila Park','Atmospheres · Earth','Two lights in one frame',
-   'Both records arrived. A brightened as B faded. Would the same shadow return after one turn?',
-   ['Luhman 16','A + B'])
+  add('Dr Elias Cole','Planetary science · Earth','Two lights in one frame',twinOutcome(m.twin),
+   ['Luhman 16',m.twin.share==='builders'?'Separate sensors':m.twin.share==='crew'?'Night class':'A + B'])
  }
  if(route&&m.tape?.stage==='done'){
   add('Dr Elias Cole','Planetary science · Earth','No names on the tape',
@@ -276831,12 +277283,13 @@ function fieldReport(site,data){
 function evaPack(){
  const water=fittedTech('recycle')?.5:1
  const relay=save.earthMission?.watch?.done===true
- const energy=relay?6:8
- return {water,energy,relay,full:voyage.water>=water&&voyage.energy>=energy}
+ const circuit=save.earthMission?.grid?.mode==='suit'
+ const energy=(relay?6:8)-(circuit?1:0)
+ return {water,energy,relay,circuit,full:voyage.water>=water&&voyage.energy>=energy}
 }
 function evaNote(){
  const pack=evaPack()
- const relay=pack.relay?'Power relay · ':''
+ const relay=pack.circuit?'Night Circuit · ':pack.relay?'Power relay · ':''
  const message=pack.full?'Touchdown · −'+pack.water+' L · −'+pack.energy+'% energy':
   'Short trip · Need '+pack.water+' L and '+pack.energy+'% energy for full O₂'
  return '<div class="evaPlan'+(pack.full?'':' low')+'"><strong>'+icon('flight')+' Suit O₂ '+(pack.full?'100%':'35%')+'</strong><span>'+relay+message+'</span></div>'
@@ -277174,11 +277627,19 @@ function startScope(o,auto=false){
   area.querySelector('.scopePath').setAttribute('points',points.slice(0,step).join(' '))
   status.textContent=guided?(step?'Select 2 to finish the scan':'Scan in order · Select 1, then 2'):'Lock the echoes'+' · '+(mobileLite?'Tap':'Select')+' '+(step+1)+'  /  Simulated signal'
  }
- function lock(i,keyboard){
-  if(i<step)return
+ // Keep capture on the same element until the last finger lifts. Replacing
+ // the field on pointerdown can send its click to an unrelated action below.
+ let lastPointer=null
+ function lock(i,keyboard,pointer=null){
+  if(i<step||lastPointer!==null)return
   if(i!==step){status.textContent='Signal weak · Select '+(step+1)+' first';return}
   ping(420+step*170,.16)
-  if(++step===count)return finishScope(o,tier)
+  if(i===count-1){
+   if(pointer===null)return finishScope(o,tier)
+   lastPointer=pointer
+   return
+  }
+  step++
   render()
   if(keyboard||guided)marks[step].focus({preventScroll:true})
  }
@@ -277191,13 +277652,33 @@ function startScope(o,auto=false){
   if(hit){
    // Keep focus on the next signal or briefing when the old button leaves the DOM.
    e.preventDefault()
-   lock(+hit.dataset.echo,false)
+   lock(+hit.dataset.echo,false,e.pointerId)
   }
  }
  area.onpointermove=e=>{
   if(!area.hasPointerCapture(e.pointerId)||!marks[step])return
   const r=marks[step].getBoundingClientRect()
-  if(Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)<r.width/2)lock(step,false)
+  if(Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)<r.width/2)lock(step,false,e.pointerId)
+ }
+ area.onpointerup=e=>{
+  if(lastPointer!==e.pointerId)return
+  lastPointer=null
+  e.preventDefault()
+  // Touch browsers can retarget the synthetic click after the results
+  // replace the captured node. Only consume that pointer's release.
+  const guard=new AbortController(),options={capture:true,signal:guard.signal}
+  const clear=()=>guard.abort()
+  window.addEventListener('pointerdown',clear,options)
+  window.addEventListener('click',click=>{
+   if(!click.detail||Math.hypot(click.clientX-e.clientX,click.clientY-e.clientY)>5)return
+   if(click.pointerId>0&&click.pointerId!==e.pointerId)return
+   click.preventDefault();click.stopImmediatePropagation();clear()
+  },options)
+  setTimeout(clear,480)
+  finishScope(o,tier)
+ }
+ area.onpointercancel=area.onlostpointercapture=e=>{
+  if(lastPointer===e.pointerId)lastPointer=null
  }
  render()
  if(!auto){
@@ -277901,12 +278382,13 @@ function missions(){
  const showNear=!favour&&!plan&&nearestTracked()
  const showSpare=!favour&&!plan&&spareTracked()
  const showTape=!favour&&!plan&&tapeTracked()
+ const showGrid=!favour&&!plan&&gridTracked()
  const showTwin=!favour&&!plan&&twinTracked()
  const showWatch=!favour&&!plan&&!showScale&&watchTracked(earthLog())
  const sun=secondSunLog(),showRequest=!favour&&!plan&&!showScale&&secondSunTracked(sun)
  const shore=!favour&&!plan&&!showRequest&&farShoreTrack(),showShore=!!shore
- const card=favour?favourCard(favour):showTwin?twinCard():showTape?tapeCard():showSpare?spareCard():showNear?nearestCard():showScale?scaleCard():showWatch?watchCard():showRequest?secondSunCard(sun):plan?recipeQuestCard(plan):showShore?farShoreCard(shore):complete!==null&&!preserve?{main:completedPathCard(complete),other:questCard(null).other}:questCard(marsPinned()||chooseAfterPlanter()?null:currentMission())
- const completed=complete!==null&&(preserve||showTwin||showTape||showSpare||showNear||showRequest||showShore||showWatch||showScale)?completedPathRow(complete):''
+ const card=favour?favourCard(favour):showGrid?gridCard():showTwin?twinCard():showTape?tapeCard():showSpare?spareCard():showNear?nearestCard():showScale?scaleCard():showWatch?watchCard():showRequest?secondSunCard(sun):plan?recipeQuestCard(plan):showShore?farShoreCard(shore):complete!==null&&!preserve?{main:completedPathCard(complete),other:questCard(null).other}:questCard(marsPinned()||chooseAfterPlanter()?null:currentMission())
+ const completed=complete!==null&&(preserve||showGrid||showTwin||showTape||showSpare||showNear||showRequest||showShore||showWatch||showScale)?completedPathRow(complete):''
  const choosing=!favour&&!plan&&!showRequest&&chooseAfterPlanter()
  const meter=choosing?'':levelChips()
  const shelf=choosing?'':planterShelfRow(false)
@@ -277927,13 +278409,13 @@ function missions(){
  for(const [key,isTop,draw] of [
   ['nearest',showNear,nearestRow],['spare',showSpare,spareRow],
   ['scale',showScale,scaleRow],['watch',showWatch,watchRow],
-  ['tape',showTape,tapeRow],['twin',showTwin,twinRow],
+  ['tape',showTape,tapeRow],['twin',showTwin,twinRow],['grid',showGrid,gridRow],
   ['waterLoop',false,waterTrialRow],['carbonReturn',false,carbonRow]
  ])if(!isTop)add(films[key].who,draw())
  let illustration=''
- const lead=showShore?sender:showSpare||showNear?2:showWatch||showRequest||showTape||showTwin||showScale?1:-1
+ const lead=showGrid?3:showShore?sender:showSpare||showNear?2:showWatch||showRequest||showTape||showTwin||showScale?1:-1
  if(lead>=0){
-  const key=showShore?'shore':showRequest?'sun':showWatch?'watch':showScale?'scale':showNear?'nearest':showSpare?'spare':showTape?'tape':'twin'
+  const key=showGrid?'grid':showShore?'shore':showRequest?'sun':showWatch?'watch':showScale?'scale':showNear?'nearest':showSpare?'spare':showTape?'tape':'twin'
   illustration=showShore?['shore','repair','saturn',m?.route===499?'mars':'europa','report'][step]:key
   requests[lead].unshift(tap(icon('flag')+films[key].title+'<span>'+(key==='shore'&&!m?.route?'Invitation':'Tracked')+'</span>'+icon('chev'),()=>films[key].open(),'questRow','data-active-request'))
  }
@@ -281149,6 +281631,7 @@ function dispatch(a,el){
  if(a==='earth')return earthBrief()
  if(a==='scaleNext'&&!panel&&mode==='flight')return scaleRoute(earthLog()?.scaleTarget)
  if(a==='scaleBrief'&&panel==='earthBrief')return scaleBrief()
+ if(a==='gridBrief'&&!panel&&mode==='flight')return gridBrief()
  if(a==='twinBrief'&&(panel==='record'||!panel&&mode==='flight'))return twinBrief()
  if(a==='tapeBrief'&&(panel==='record'||!panel&&mode==='flight'))return tapeBrief()
  if(a==='spareMinute'&&(panel==='record'||!panel&&mode==='flight'))return spareBrief()

@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f0b6cf5e12a7d12701127c95205f4693dbde1c650a24d5b16f09fc80c7e24873",
+    "title": "Two Lights in One Frame",
+    "note": "A lamp failed in the greenhouse. Separate the light of two brown dwarfs, help Elias save the next row of seedlings and test a backup circuit with Sol.",
+    "tip": "After No Names on the Tape, open Elias’s message at the cabin computer. Fit the twin reading lamp to unlock the backup test.",
+    "alt": "Elias holds two brass rings in the greenhouse on Earth.",
+    "date": "2027-01-01",
+    "build": "f0b6cf5e12a7",
+    "number": 425,
+    "mb": 18.9,
+    "image": "f0b6cf5e12a7.jpg"
+  },
+  {
     "sha256": "273791a75cb8b56682223b742361fcd69152487fa749e2a6ddd13de2f1b3ec99",
     "title": "No Names on the Tape",
     "note": "Elias drew a coastline from a dip in starlight. Match three recordings, test the lamp and decide who gets your correction first. Your choice changes how the next telescope is set up.",
