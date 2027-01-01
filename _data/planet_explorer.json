@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f431d1a2ad6337ae26c1a1fb55be4d27df3ca1b202ac7e0bab0acdf409b85688",
+    "title": "The Spare Minute",
+    "note": "Four seconds are missing from Jo’s flight log. Compare two signals, move the clock and send her a test. The power you spend changes how much work Elias can do before his next call.",
+    "tip": "After The Nearest Door, play Jo’s message at the cabin computer. At Barnard’s Star, tap the gap in the upper trace to inspect it.",
+    "alt": "Jo Vale admits she blamed herself for missing the heater switch.",
+    "date": "2027-01-01",
+    "build": "f431d1a2ad63",
+    "number": 423,
+    "mb": 18.9,
+    "image": "f431d1a2ad63.jpg"
+  },
+  {
     "sha256": "f946f1c7f3458c10c67efd11f470bc4f5c607e2fcb3aecdb373fe407de76876b",
     "title": "The Nearest Door",
     "note": "Watch the results of your first mission reach Earth. Time two planets with Elias, then help Jo trace a lost signal before her launch. Your report changes how the crew can test the heater.",

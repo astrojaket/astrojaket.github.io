@@ -6543,6 +6543,694 @@ body:has(#overlay:not([hidden]) .spareBody) #toast{
   color: #e8deff;
 }
 
+
+#overlay .dialog.nearDoor:has(.logReview) .logReview .nearButtons:has(>button:nth-child(3)) {
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px
+}
+#overlay .dialog.nearDoor:has(.logReview) .logReview .nearButtons button {
+ min-width:0;min-height:44px;padding:6px 9px;line-height:1.21;white-space:normal
+}
+#overlay .dialog.nearDoor .logReview [data-spare-error]:empty {display:none}
+#overlay .dialog.nearDoor .logReview [data-spare-error]:not(:empty) {
+ display:flex;align-items:center;gap:10px;justify-content:space-between;padding:5px 0;color:#ffddba
+}
+#overlay .dialog.nearDoor .logReview [data-spare-retry]{min-height:44px;min-width:76px}
+#overlay .dialog.nearDoor .logReview .testHint{color:#cecbdd;font-size:13px}
+#overlay .dialog.nearDoor .logReview .sparePower{
+ display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:9px;font-size:13px;margin:8px 0
+}
+#overlay .dialog.nearDoor .logReview .sparePower meter{display:block;width:100%;height:13px}
+#overlay .dialog.nearDoor .logReview .spareTool{min-width:0;margin:0;padding:0}
+@media (max-height:460px) {
+ #overlay .dialog.nearDoor:has(.logReview){padding:8px 12px 10px;max-height:calc(100dvh - 12px)}
+ #overlay .dialog.nearDoor:has(.logReview) > .heading{margin:0 0 5px;padding:0 0 5px}
+ #overlay .dialog.nearDoor:has(.logReview) > .heading > div:first-child{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+ #overlay .dialog.nearDoor:has(.logReview) > .heading h2{font-size:18px;order:-1}
+ #overlay .dialog.nearDoor:has(.logReview) > .heading .tiny{font-size:10px;margin:0;letter-spacing:.035em}
+ #overlay .dialog.nearDoor:has(.logReview) .logReview .nearButtons{margin-top:6px}
+ #overlay .dialog.nearDoor:has(.logReview) .logReview .nearButtons button{font-size:13px}
+}
+
+.logReview .spareInstrument {
+  --spare-text: #edf0fa;
+  --spare-muted: #aeb5c8;
+  --spare-lilac: #d8caff;
+  --spare-silver: #c8cedb;
+  width: 100%;
+  max-width: 486px;
+  margin: 0 auto;
+  color: var(--spare-text);
+  font: 13px/1.35 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"],
+.logReview .spareInstrument[data-spare-stage="clock"] {
+  width: 100%;
+  max-width: 900px;
+  height: 204px;
+  max-height: 204px;
+}
+
+.logReview .spareInstrument *,
+.logReview .spareInstrument *::before,
+.logReview .spareInstrument *::after {
+  box-sizing: border-box;
+}
+
+.logReview .spareInstrument .spareI-card {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #4a4760;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 15% -20%, #34314b 0, #171a28 48%);
+  box-shadow: 0 12px 28px rgba(3, 4, 12, .3);
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-card,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-card {
+  height: 100%;
+  border: 2px solid #aeb5c7;
+  border-radius: 14px;
+  background: linear-gradient(148deg, #e0e3ec 0%, #888da2 38%, #595d71 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .58), 0 7px 16px rgba(4, 5, 13, .27);
+}
+
+.logReview .spareInstrument .spareI-body {
+  padding: 12px 13px 13px;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-body,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-body {
+  display: grid;
+  grid-template-rows: 14px 17px minmax(0, 1fr);
+  gap: 3px 8px;
+  height: 100%;
+  padding: 7px 9px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 16% -35%, #39364c 0, #1a1d2a 46%, #131621 100%);
+}
+
+.logReview .spareInstrument .spareI-topline {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #b8bed0;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .105em;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-topline,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-topline {
+  min-height: 14px;
+  letter-spacing: .095em;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-topline,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-topline,
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-intro,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-intro {
+  grid-column: 1 / -1;
+}
+
+.logReview .spareInstrument .spareI-object {
+  color: var(--spare-lilac);
+  text-align: right;
+}
+
+.logReview .spareInstrument .spareI-intro {
+  margin: 4px 0 11px;
+  color: var(--spare-text);
+  font-size: 13px;
+  line-height: 1.38;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-intro,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-intro {
+  margin: 1px 0 0;
+  color: #eef0f8;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.logReview .spareInstrument .spareI-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(214px, .88fr);
+  align-items: stretch;
+  gap: 9px;
+  min-height: 0;
+}
+
+.logReview .spareInstrument .spareI-board {
+  overflow: hidden;
+  border: 1px solid #3e4055;
+  border-radius: 13px;
+  background: #101421;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-board,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-board {
+  min-width: 0;
+  border: 1px solid #686a7d;
+  border-radius: 10px;
+  background: #10131d;
+}
+
+.logReview .spareInstrument .spareI-board-head {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 6px 10px 4px;
+  color: var(--spare-text);
+  font-size: 12px;
+}
+
+.logReview .spareInstrument .spareI-board-head span {
+  color: var(--spare-muted);
+  font-size: 10px;
+  text-align: right;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-board-head,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-board-head {
+  min-height: 19px;
+  padding: 2px 7px 1px;
+  color: #f0f1f8;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-board-head span,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-board-head span {
+  color: #c1c6d5;
+  font-size: 9px;
+}
+
+.logReview .spareInstrument .spareI-wheel-chart,
+.logReview .spareInstrument .spareI-clock-chart,
+.logReview .spareInstrument .spareI-bench-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: manipulation;
+}
+
+.logReview .spareInstrument .spareI-screen {
+  fill: #11141e;
+  stroke: #45495b;
+}
+
+.logReview .spareInstrument .spareI-wheel-chart text,
+.logReview .spareInstrument .spareI-clock-chart text {
+  fill: #c2c8d7;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.logReview .spareInstrument .spareI-row-name {
+  fill: #e5e8f1 !important;
+  font-size: 11px !important;
+  font-weight: 800;
+}
+
+.logReview .spareInstrument .spareI-axis-line,
+.logReview .spareInstrument .spareI-time-axis {
+  fill: none;
+  stroke: #9299ac;
+  stroke-width: .8;
+  opacity: .68;
+}
+
+.logReview .spareInstrument .spareI-axis-label {
+  fill: #aeb6c8 !important;
+  font-size: 9px !important;
+}
+
+.logReview .spareInstrument .spareI-wave {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.logReview .spareInstrument .spareI-wave-a {
+  stroke: #d8caff;
+  stroke-width: 2;
+}
+
+.logReview .spareInstrument .spareI-wave-b {
+  stroke: #d2d8e3;
+  stroke-width: 1.7;
+  stroke-dasharray: 3.2 1.8;
+}
+
+.logReview .spareInstrument .spareI-wave-control {
+  stroke: #b6c0d0;
+  stroke-width: 1.8;
+}
+
+.logReview .spareInstrument .spareI-candidate-line,
+.logReview .spareInstrument .spareI-detail-cursor {
+  stroke: #f2ddff;
+  stroke-width: 1.2;
+  stroke-dasharray: 2 2;
+  pointer-events: none;
+}
+
+.logReview .spareInstrument .spareI-detail {
+  fill: #191c2a;
+  stroke: #525569;
+}
+
+.logReview .spareInstrument .spareI-detail-title {
+  fill: #d8caff !important;
+  font-size: 8px !important;
+  font-weight: 800;
+  letter-spacing: .05em;
+}
+
+.logReview .spareInstrument .spareI-detail-label {
+  fill: #d8deea !important;
+  font-size: 9px !important;
+  font-weight: 700;
+}
+
+.logReview .spareInstrument .spareI-control-label-svg {
+  fill: #aeb7c9 !important;
+  font-size: 8px !important;
+}
+
+.logReview .spareInstrument .spareI-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.logReview .spareInstrument .spareI-control-label {
+  display: flex;
+  min-height: 17px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  color: #f1f2f8;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.logReview .spareInstrument .spareI-control-label output {
+  color: var(--spare-lilac);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.logReview .spareInstrument .spareI-range-row {
+  display: grid;
+  grid-template-columns: 44px minmax(68px, 1fr) 44px;
+  align-items: center;
+  gap: 7px;
+  margin-top: 1px;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-range-row,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-range-row {
+  gap: 5px;
+}
+
+.logReview .spareInstrument .spareI-nudge,
+.logReview .spareInstrument .spareI-primary,
+.logReview .spareInstrument .spareI-secondary {
+  display: inline-grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
+  border: 1px solid #8981a8;
+  border-radius: 9px;
+  background: #272638;
+  color: #eee8ff;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.logReview .spareInstrument .spareI-nudge {
+  font-size: 18px;
+}
+
+.logReview .spareInstrument .spareI-range {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  accent-color: #d8caff;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+.logReview .spareInstrument .spareI-range-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -1px;
+  color: #929db3;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-range-ends,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-range-ends {
+  color: #aeb5c7;
+  font-size: 9px;
+}
+
+.logReview .spareInstrument .spareI-wide-button {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 6px 9px;
+  font-size: 11px;
+}
+
+.logReview .spareInstrument .spareI-primary {
+  border-color: #e6dcff;
+  background: #d8caff;
+  color: #221d35;
+}
+
+.logReview .spareInstrument .spareI-secondary {
+  border-color: #77728f;
+  background: #242436;
+  color: #e1d7ff;
+}
+
+.logReview .spareInstrument .spareI-status {
+  min-height: 18px;
+  margin: 8px 1px 0;
+  color: var(--spare-muted);
+  font-size: 11px;
+}
+
+.logReview .spareInstrument[data-spare-stage="wheel"] .spareI-status,
+.logReview .spareInstrument[data-spare-stage="clock"] .spareI-status {
+  min-height: 14px;
+  margin: 4px 1px 0;
+  color: #c2c8d7;
+  font-size: 10px;
+  line-height: 13px;
+}
+
+.logReview .spareInstrument .spareI-control-review {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.logReview .spareInstrument [hidden] {
+  display: none !important;
+}
+
+.logReview .spareInstrument button:disabled {
+  border-color: #555666;
+  background: #2a2b36;
+  color: #979cac;
+  cursor: default;
+}
+
+.logReview .spareInstrument button:focus-visible,
+.logReview .spareInstrument input:focus-visible {
+  outline: 3px solid #e4d9ff;
+  outline-offset: 2px;
+}
+
+.logReview .spareInstrument .spareI-lane-line {
+  fill: none;
+  stroke: #9299ac;
+  stroke-width: 1.2;
+  opacity: .7;
+}
+
+.logReview .spareInstrument .spareI-clock-mark {
+  stroke: #ded1ff;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.logReview .spareInstrument .spareI-clock-gap {
+  fill: #161823;
+  stroke: #d8caff;
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.logReview .spareInstrument .spareI-heater-mark {
+  stroke: #e7ebf3;
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+  pointer-events: none;
+}
+
+.logReview .spareInstrument .spareI-event-label {
+  fill: #e3d9ff !important;
+  font-size: 9px !important;
+  font-weight: 800;
+}
+
+.logReview .spareInstrument .spareI-heater-label {
+  fill: #d5dbe6 !important;
+}
+
+.logReview .spareInstrument .spareI-drag-hit {
+  fill: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.logReview .spareInstrument .spareI-drag-hit:active {
+  cursor: grabbing;
+}
+
+.logReview .spareInstrument .is-clock-aligned .spareI-clock-gap {
+  fill: #ded1ff;
+  stroke: #fff;
+}
+
+.logReview .spareInstrument .is-clock-aligned .spareI-clock-mark {
+  stroke: #fff;
+}
+
+/* Keep the older bench replay styling and its dimensions. */
+.logReview .spareInstrument .spareI-grid,
+.logReview .spareInstrument .spareI-bench-grid {
+  fill: none;
+  stroke: #7a819b;
+  stroke-width: .7;
+  opacity: .27;
+}
+
+.logReview .spareInstrument .spareI-axis,
+.logReview .spareInstrument .spareI-axis-title,
+.logReview .spareInstrument .spareI-unit {
+  fill: #99a5bc;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+}
+
+.logReview .spareInstrument .spareI-axis-title {
+  fill: #bdc6d8;
+  font-size: 13px;
+}
+
+.logReview .spareInstrument .spareI-heater-trace,
+.logReview .spareInstrument .spareI-controller-trace {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.logReview .spareInstrument .spareI-heater-trace { stroke: #82dfd8; }
+.logReview .spareInstrument .spareI-controller-trace { stroke: #c2a6ff; }
+
+.logReview .spareInstrument .spareI-bench-event-mark {
+  stroke: #f1c77f;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+  opacity: .65;
+}
+
+.logReview .spareInstrument .spareI-bench-cursor {
+  stroke: #fbf4df;
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+  pointer-events: none;
+}
+
+.logReview .spareInstrument .spareI-bench-event {
+  fill: #f0c77f;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.logReview .spareInstrument .spareI-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 31px;
+  padding: 3px 9px 7px;
+  color: var(--spare-muted);
+  font-size: 11px;
+}
+
+.logReview .spareInstrument .spareI-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.logReview .spareInstrument .spareI-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot, #82dfd8);
+}
+
+.logReview .spareInstrument .spareI-control {
+  margin-top: 10px;
+}
+
+.logReview .spareInstrument .spareI-readouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.logReview .spareInstrument .spareI-readouts > div {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 7px 8px;
+  border: 1px solid #414157;
+  border-radius: 10px;
+  background: #111523;
+}
+
+.logReview .spareInstrument .spareI-readouts span {
+  color: var(--spare-muted);
+  font-size: 10px;
+}
+
+.logReview .spareInstrument .spareI-readouts strong {
+  color: #82dfd8;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 460px) {
+  .logReview .spareInstrument[data-spare-stage="wheel"],
+  .logReview .spareInstrument[data-spare-stage="clock"] {
+    height: 204px;
+  }
+  .logReview .spareInstrument[data-spare-stage="wheel"] .spareI-body,
+  .logReview .spareInstrument[data-spare-stage="clock"] .spareI-body {
+    grid-template-rows: 14px 32px minmax(0, 1fr);
+  }
+  .logReview .spareInstrument .spareI-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    overflow-y: auto;
+  }
+  .logReview .spareInstrument .spareI-wheel-chart { max-height: 91px; }
+  .logReview .spareInstrument .spareI-clock-chart { max-height: 88px; }
+  .logReview .spareInstrument .spareI-side { justify-content: flex-start; }
+  .logReview .spareInstrument .spareI-status { margin-top: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logReview .spareInstrument *,
+  .logReview .spareInstrument *::before,
+  .logReview .spareInstrument *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}
+
+/* Keep these simulation controls separate from the workshop replay. */
+#overlay .nearDoor .logReview .spareInstrument {
+ height:auto;max-height:none;margin:0;max-width:none
+}
+#overlay .nearDoor .logReview .spareI-card,
+#overlay .nearDoor .logReview .spareI-body {
+ border:0;background:transparent;box-shadow:none;padding:0;height:auto;display:block;overflow:visible
+}
+#overlay .nearDoor .logReview :is(.spareI-board-head,.spareI-topline,.spareI-range-ends) {display:none}
+#overlay .nearDoor .logReview .spareI-intro {
+ margin:6px 0 12px;line-height:1.3;color:#e4e2ed;font-size:15px
+}
+#overlay .nearDoor .logReview .spareI-main {
+ display:grid;grid-template-columns:minmax(0,1.72fr) minmax(223px,1fr);gap:16px;align-items:center
+}
+#overlay .nearDoor .logReview .spareI-board {
+ padding:0;display:block;overflow:visible;background:none;border:0;box-shadow:none
+}
+#overlay .nearDoor .logReview .spareI-board svg {width:100%;height:auto;max-height:none}
+#overlay .nearDoor .logReview .spareI-board svg text {
+ font-size:14px!important;letter-spacing:0!important;transform:none;fill:#d8d9ea
+}
+#overlay .nearDoor .logReview .spareI-board svg text.spareI-detail-title {font-size:12px!important;letter-spacing:.06em!important}
+#overlay .nearDoor .logReview .spareI-board svg text.spareI-event-label {font-size:15px!important}
+#overlay .nearDoor .logReview .spareI-board .spareI-wave-a {stroke:#d6bcff;stroke-width:2.8}
+#overlay .nearDoor .logReview .spareI-board .spareI-wave-b {stroke:#b0e3fa;stroke-width:2.3;stroke-dasharray:none}
+#overlay .nearDoor .logReview .spareI-board .spareI-wave-control {stroke:#97e4c6;stroke-width:2.4}
+#overlay .nearDoor .logReview .spareI-board .spareI-candidate-line,
+#overlay .nearDoor .logReview .spareI-board .spareI-detail-cursor {stroke:#ffe2ac;stroke-width:2}
+#overlay .nearDoor .logReview .spareI-side {gap:3px;min-width:0}
+#overlay .nearDoor .logReview .spareI-side .spareI-range {accent-color:#d1bbfc;min-height:44px;height:44px;margin:0}
+#overlay .nearDoor .logReview .spareI-side button {
+ font-size:14px;min-width:44px;min-height:44px;margin:0;line-height:1.1;padding:0 6px;border-radius:11px
+}
+#overlay .nearDoor .logReview .spareI-side .spareI-nudge {font-size:21px;width:44px;height:44px}
+#overlay .nearDoor .logReview .spareI-side .spareI-range-row {margin:3px 0}
+#overlay .nearDoor .logReview .spareI-side .spareI-status {
+ font-size:12px;line-height:1.24;color:#cccad8;margin:4px 0;text-align:left;min-height:15px
+}
+#overlay .nearDoor .logReview .spareI-side .spareI-control-label {font-size:13px}
+#overlay .nearDoor .logReview .spareI-side .spareI-control-label output {font-size:15px;color:#ddcdff}
+#overlay .nearDoor .logReview .spareI-side [data-spare-control-review] .spareI-status{font-size:14px;margin-bottom:10px}
+@media(max-height:460px){
+ #overlay .nearDoor .logReview .spareI-intro{font-size:13px;margin:4px 0 7px}
+ #overlay .nearDoor .logReview .spareI-main {gap:11px;grid-template-columns:minmax(0,1.78fr) minmax(197px,1fr)}
+ #overlay .nearDoor .logReview .spareI-side button{font-size:13px}
+ #overlay .nearDoor .logReview .spareI-side .spareI-status {font-size:12px;line-height:1.14}
+ #overlay .nearDoor .logReview .spareI-board svg text {font-size:16px!important}
+}
+@media(max-width:510px) {
+ #overlay .nearDoor .logReview .spareI-main{grid-template-columns:minmax(0,1fr)}
+}
+#overlay .nearDoor .logReview .spareI-board .spareI-detail-wave{fill:none;stroke-linecap:round}
+#overlay .nearDoor .logReview .spareI-board .spareI-lane-line{stroke:#b9b7cd;stroke-width:2}
+#overlay .nearDoor .logReview .spareI-board .spareI-heater-mark{stroke:#ffdbac;stroke-width:3}
+#overlay .nearDoor .logReview .spareI-board .spareI-clock-gap{fill:#dec8ff;stroke:#dec8ff}
+#overlay .nearDoor .logReview .spareI-board .spareI-drag-hit{cursor:grab;touch-action:none}
+#overlay .nearDoor .logReview .spareI-board .spareI-drag-hit:active{cursor:grabbing}
+#overlay .nearDoor .logReview .spareI-board .spareI-wheel-chart{cursor:crosshair}
+#overlay .nearDoor .logReview .is-clock-aligned .spareI-board .spareI-clock-gap{fill:#a9f5df;stroke:#a9f5df}
+#overlay .nearDoor .logReview .spareI-side .spareI-wide-button:disabled{opacity:1;color:#bbbad0;background:#2b2c40;border-color:#494a61}
+
 </style>
 <style>
 .tapeTool {
@@ -8058,16 +8746,16 @@ body:has(#cinema[open]) :is(#home,#toast,#clock,#shade,#flight,#relayCabin,.util
 #cinema.reading #filmLine{overscroll-behavior:contain}
 @media(max-height:370px){#cinema section{bottom:24%}#cinema #filmLine{font-size:15px}}
 /* The stills are staged Earth tests. Fit the 16:9 shots inside the recording. */
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=nearest],[data-film=spare]) .filmStage{container-type:size}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmStage{container-type:size}
 #cinema .labShot{position:absolute;z-index:-2;top:50%;left:50%;transform:translate(-50%,-50%);width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);background-size:201% 201%;background-repeat:no-repeat}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmShade{background:linear-gradient(0deg,#060713f5,#060912ad 22%,transparent 48%,transparent 74%,#03050ec7 100%)}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) section{inset:auto 6% max(16%,73px);text-align:center;align-items:center;text-shadow:0 1px 5px #000,0 1px 12px #000}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmID{display:none}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=nearest],[data-film=spare]) #filmLine{text-wrap:balance;max-width:49ch}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=nearest],[data-film=spare]).reading #filmLine{text-wrap:pretty}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=nearest],[data-film=spare]) .filmLive:before{display:none}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=nearest],[data-film=spare]) #filmTitle{color:#f4f3ff}
-@media(max-height:375px){#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=nearest],[data-film=spare]) #filmLine{font-size:16px;line-height:1.3}}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmShade{background:linear-gradient(0deg,#060713f5,#060912ad 22%,transparent 48%,transparent 74%,#03050ec7 100%)}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) section{inset:auto 6% max(16%,73px);text-align:center;align-items:center;text-shadow:0 1px 5px #000,0 1px 12px #000}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmID{display:none}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) #filmLine{text-wrap:balance;max-width:49ch}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]).reading #filmLine{text-wrap:pretty}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmLive:before{display:none}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) #filmTitle{color:#f4f3ff}
+@media(max-height:375px){#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) #filmLine{font-size:16px;line-height:1.3}}
 
 
 .deskMessageAction[hidden]{display:none!important}
@@ -88007,7 +88695,7 @@ function deskMirror(dining=false,rinse=false){
   deskDepth:{value:null},deskImage:{value:null},deskRange:{value:new T.Vector3()}}
  const reflection=new T.Matrix4().makeScale(1,-1,1),skipped=[]
  const lastView=new T.Matrix4()
- let target,slab,last=-Infinity
+ let target,slab,last=-Infinity,motionAt=-Infinity,motionElapsed=0
  function update(){
   const p=cabinEye.position
   if(rinse&&!wetStone.level.value)return
@@ -88053,9 +88741,24 @@ function deskMirror(dining=false,rinse=false){
   // before linking or drawing its reflected room. A view through the
   // open hatch still sees the original glossy top and the damp stone.
   if((dining||rinse)&&beyondJamb(cabinEye)?.(slab))return
-  // Reuse a still view briefly. Editing and hand motion need immediate feedback.
-  const now=performance.now()
-  if(!gesture&&!refit&&!draft&&now-last<100&&lastView.equals(view)){
+  // Reuse the last reflection between motion updates. Keep the full
+  // main view and preserve immediate updates for edits and hand motion.
+  const now=performance.now(),changed=!lastView.equals(view),period=1000/30
+  if(changed&&!refit&&!draft&&!panel&&!boarding&&freeView()){
+   const gap=motionAt<0?Infinity:now-motionAt
+   if(gap>80)motionElapsed=Number.isFinite(last)?Math.max(0,now-last):period
+   else motionElapsed+=gap
+   motionAt=now
+   if(motionElapsed<period){
+    values.deskWeight.value=amount
+    return
+   }
+   motionElapsed%=period
+  }else{
+   motionAt=-Infinity
+   motionElapsed=0
+  }
+  if(!gesture&&!refit&&!draft&&now-last<100&&!changed){
    values.deskWeight.value=amount
    return
   }
@@ -89880,6 +90583,9 @@ const scienceLibrary=Object.freeze({
   'A shift in the spectrum of Proxima Centauri repeated about every 11.2 days. The motion gives a minimum mass for the planet. It does not tell us what the air is like.'],
  barnard:['A very small signal','González Hernández et al. (2024)','https://arxiv.org/abs/2410.00569',
   'After modelling activity on the star, the team found a 3.15-day signal. The speed along our line of sight varied with a semi-amplitude of 55 ± 7 cm/s. The signal places the planet very close to its star.'],
+ barnardFour:['Four planets around Barnard’s Star','Basant et al. (2025) · Combined fit','https://arxiv.org/pdf/2503.08095#page=9',
+  'A second team measured the motion of the star with MAROON-X. Their 112 measurements confirmed three signals. When they added the ESPRESSO data, they could also detect planet e.',
+  'These are orbital periods from a model. We do not know if the planets have air. The heater fault and the four missing seconds are part of the story.'],
  ross:['A planet without a transit','Bonfils et al. (2018)','https://arxiv.org/abs/1711.06177',
   'HARPS measured the motion of Ross 128 over a 9.9-day planetary orbit. K2 saw no transit. The planet can tug on its star even if it never crosses the star from our point of view.'],
  lunarWater:['How much water is in sunlit lunar soil?','Honniball et al. (2021) · Nature Astronomy','https://www.nature.com/articles/s41550-020-01222-x',
@@ -89920,7 +90626,7 @@ const spitzerTimes=Object.freeze({
 function scienceTopics(o){
  const host=o.host||o
  const topics=host===twinA||host===twinB?['hubble','spex']:
-  [missionProxima,missionProxima.host].includes(o)?['proxima']:[missionBarnard,missionBarnard.host].includes(o)?['barnard']:
+  [missionProxima,missionProxima.host].includes(o)?['proxima']:[missionBarnard,missionBarnard.host].includes(o)?['barnard','barnardFour']:
   [missionRoss,missionRoss.host].includes(o)?['ross']:host.name==='TRAPPIST-1'?['transit','timing']:
   ({301:['lunarWater'],499:['mars'],502:['europa','jupiter'],111955:['bennu'],999:['pluto'],699:['saturn'],599:['jupiter'],501:['jupiter'],503:['jupiter'],504:['jupiter']})[o.id]||[]
  const source=o.exo?'archive':o.label?o.entry?.parallax?'nearby':o.entry?'archive':'hyg':o.orbit?'small':'horizons'
@@ -89938,6 +90644,12 @@ function scienceSections(o,keys=scienceTopics(o)){
  const content=keys.map(key=>{
   const [title,credit,href,finding,limit]=scienceLibrary[key]
   let data=''
+  if(key==='barnardFour'){
+   const periods=[['d',2.3402,.0003],['b',3.1542,.0004],['c',4.1244,.0006],['e',6.7392,.0028]]
+   data='<div class="scienceData" data-barnard-study><b>Orbital period · days</b>'+
+    periods.map(([name,p,err])=>'<div>Barnard '+name+' · '+p.toFixed(4)+' ± '+err.toFixed(4)+'</div>').join('')+
+    '<p>In this fit the speed change from planet b has a semi-amplitude of 44.0 ± 3.6 cm/s. The earlier study fitted one planet. Each fit gives a different estimate.</p></div>'
+  }
   if(key==='proxima')data=proximaNotes()
   if(key==='transit')data=crossingNotes(o)
   if(key==='timing'){
@@ -271377,6 +272089,11 @@ function crewDesk(back=desktop){
  list()
 }
 
+function heaterFilm(){
+ const q=earthLog()?.spare
+ if(q?.stage!=='done')return null
+ return ({"battery":{"title":"The empty seat","who":2,"lines":["Your battery held. Six whole minutes of light.","We ran the same test on every seat in the hangar.","Mine went dark. The one beside me stayed lit.","I’m sending Elias both recordings. He needs to see this."],"times":[0,3.66,6.82,11.06,15.32],"photo":"barnard-85885c9f46db.jpg","shots":[3,0,0,2],"audio":"barnard-d1e2e5d23e37.m4a"},"isolate":{"title":"The spare channel","who":2,"lines":["Sol pulled the heater lead, just like you did.","Four seconds. Same gap on the spare channel.","I used to blame myself for missing that switch.","Will you help Elias check what else went dark?"],"times":[0,3.69,8.48,12.25,15.5],"photo":"barnard-85885c9f46db.jpg","shots":[1,0,3,3],"audio":"barnard-6c9cd8694142.m4a"},"recording":{"title":"The night shift","who":2,"lines":["I played that recording to the night shift.","One of the trainees knew exactly where to look.","She found the same four seconds missing from our spare channel.","Elias has her copy now. I asked him to leave her name off."],"times":[0,2.74,6.08,10.54,15.44],"photo":"barnard-85885c9f46db.jpg","shots":[0,2,2,3],"audio":"barnard-294b44325f61.m4a"}})[q.method]||null
+}
 function clearanceFilm(){
  const q=earthLog()?.nearest
  if(q?.stage!=='done'||!q.review)return null
@@ -271397,7 +272114,9 @@ function recordings(){
  if(report)seen.unshift('dispatch')
  const clearance=clearanceFilm()
  if(clearance)seen.unshift('clearance')
- const entry=(k,fresh,f=k==='clearance'?clearance:k==='dispatch'?report:films[k])=>tap(icon(fresh?'mail':'play')+'<span><small>'+cast[f.who][0]+'</small><strong>'+f.title+'</strong></span>'+icon('chev'),()=>playFilm(k,!fresh),'questRow','data-recording="'+k+'"')
+ const heater=heaterFilm()
+ if(heater)seen.unshift('heater')
+ const entry=(k,fresh,f=k==='heater'?heater:k==='clearance'?clearance:k==='dispatch'?report:films[k])=>tap(icon(fresh?'mail':'play')+'<span><small>'+cast[f.who][0]+'</small><strong>'+f.title+'</strong></span>'+icon('chev'),()=>playFilm(k,!fresh),'questRow','data-recording="'+k+'"')
  page('Recordings',queue.map(k=>entry(k,true)).join('')+seen.concat('intro').map(k=>entry(k,false)).join(''),desktop,'Aster  /  '+queue.length+' new')
 }
 'use strict'
@@ -271530,9 +272249,9 @@ function showQuestArt(hero,key,plan){
 
 function playFilm(k,replay=false,returnTo=null){
  if(currentFilm||portraitPause||boarding||expedition.active)return
- const dispatch=k==='dispatch'||k==='clearance',intro=k==='intro'
+ const dispatch=k==='dispatch'||k==='clearance'||k==='heater',intro=k==='intro'
  if((!intro||replay)&&!atComputer())return dispatch?recordings():requestFilm(k)
- const f=k==='clearance'?clearanceFilm():dispatch?reportFilm():films[k]
+ const f=k==='heater'?heaterFilm():k==='clearance'?clearanceFilm():dispatch?reportFilm():films[k]
  if(!f||(dispatch&&!replay)||(!intro&&!replay&&!needsFilm(k)))return
  const speaker=cast[f.who]
  if(panel)closePanel()
@@ -271998,7 +272717,7 @@ function earthHUD(){
  }else if(timing){
   title='The spare minute'
   steps=spareProgress(m.spare)
-  action=steps.action;hint=action;symbol='scan'
+  action=steps.action;hint=action;symbol=steps.n===3?'mail':'scan'
  }else if(following){
   title='The nearest door'
   steps=nearestProgress(m.nearest)
@@ -272624,6 +273343,22 @@ function joDebrief(q){
    ['Next mission','data-debrief-next',spareBrief]
   ])
 }
+function joOptions(root){
+ const more=document.createElement('button')
+ more.type='button';more.id='joMore';more.textContent='⋯'
+ more.setAttribute('aria-controls','joExtras');more.setAttribute('aria-expanded','false')
+ more.setAttribute('aria-label','Mission options and science notes')
+ overlay.querySelector('.heading .close').before(more)
+ more.onclick=()=>{
+  const extra=root.querySelector('#joExtras')
+  extra.hidden=!extra.hidden;more.setAttribute('aria-expanded',String(!extra.hidden))
+  if(!extra.hidden){
+   nearestPanelTool?.hold?.()
+   extra.scrollIntoView({block:'nearest'})
+  }else root.scrollIntoView({block:'nearest'})
+ }
+ return more
+}
 function nearestBrief(){
  const m=earthLog()
  if(!nearestAvailable(m)||draft||boarding||field.phase!=='orbit')return
@@ -272676,19 +273411,7 @@ function nearestBrief(){
   '<div data-near-error role="alert"></div>'+(buttons?'<div class="nearButtons">'+buttons+'</div>':'')+
   '<div id="joExtras" hidden><div class="nearButtons">'+extras+'</div>'+scienceNotes(missionProxima,['proxima'])+'</div></div>')
  const root=overlay.querySelector('.joBrief')
- const more=document.createElement('button')
- more.type='button';more.id='joMore';more.textContent='⋯'
- more.setAttribute('aria-controls','joExtras');more.setAttribute('aria-expanded','false')
- more.setAttribute('aria-label','Mission options and science notes')
- overlay.querySelector('.heading .close').before(more)
- more.onclick=()=>{
-  const extra=root.querySelector('#joExtras')
-  extra.hidden=!extra.hidden;more.setAttribute('aria-expanded',String(!extra.hidden))
-  if(!extra.hidden){
-   nearestPanelTool?.hold?.()
-   extra.scrollIntoView({block:'nearest'})
-  }else root.scrollIntoView({block:'nearest'})
- }
+ joOptions(root)
  const live=()=>root.isConnected&&panel==='nearDoor'&&earthLog()===m&&m.nearest===q&&!draft&&!boarding&&field.phase==='orbit'
  let retry=null
  function commit(next,amount=0){
@@ -273153,8 +273876,8 @@ function spareTracked(m=earthLog()){
 function spareProgress(q){
  const n=['survey','wheel','clock','test'].indexOf(q.stage)
  const o=spareMissing()
- const action=[o?(target===o&&inRange()?'Survey ':'Fly to ')+o.name:'Load Proxima log','Match the orbital period','Align the power log',voyage.energy<10?'Replay Jo’s test':'Test the heater circuit'][n]
- return {n,labels:['Survey','Orbit','Clock','Test'],action:travel?'Finish flight':scan?'Finish survey':action}
+ const action=[o?(target===o&&inRange()?'Survey ':'Fly to ')+o.name:'Compare recordings','Find the four-second gap','Align the heater switch',atComputer()?'Choose a test for Jo':'Return to ship computer'][n]
+ return {n,labels:['Survey','Signal','Clock','Report'],action:travel?'Finish flight':scan?'Finish survey':action}
 }
 function spareRow(){
  const m=earthLog()
@@ -273172,8 +273895,13 @@ function spareCard(){
 function spareButton(key,label,style='primary',extra=''){
  return '<button type="button" class="'+style+'" data-spare-'+key+' data-spare-act="'+key+'" '+extra+'>'+label+'</button>'
 }
+function spareMemory(method){
+ return method==='battery'?'Elias can set two exposures with your battery run.':
+  method==='isolate'?'Your test gives Elias one calibrated exposure.':
+  'Elias will need your help to set all three exposures.'
+}
 function spareOutcome(method){
- return method==='battery'?'Battery power removed the switch event.':
+ return method==='battery'?'The light stayed on for all six minutes.':
   method==='isolate'?'The isolated switch still left a mark on the spare channel.':
   earthLog()?.nearest?.review==='crew'?'The pilot’s log shows the same mark on a spare channel.':'Jo’s recording shows the same mark on a spare channel.'
 }
@@ -273216,6 +273944,11 @@ function expeditionTransaction(root,m,after,chapter='spare'){
   }else if(chapter==='tape'){
    if(deck&&(next.legacy!==q?.legacy||next.corrected!==q?.corrected))syncProofLight()
   }else if(next.room!==q?.room||next.open!==q?.open||equip!==undefined)syncSpareBench()
+  if(chapter==='spare'&&q?.stage==='test'&&next.stage==='done'){
+   // The payment and power draw are already durable before the clip.
+   playFilm('heater',true,after)
+   if(currentFilm)return
+  }
   after()
  }
  return {commit,live}
@@ -273232,50 +273965,54 @@ function spareBrief(){
  const isolationCost=rig?1:2
  let body='',buttons='',tool=false
  if(busy){
-  body='<p>Your previous step is safe. Finish the current operation to use the test rig.</p>'
+  body='<p>Your last step is saved.</p>'
   buttons=btn('continue',travel?'Continue flight':'Continue survey')
  }else if(!q){
-  body='<strong>Jo Vale · Test pilot</strong><p>'+(crew?'Our pilot sent her log. You can run it for free.':rig?'My test lead cuts isolation power to 1%.':'The heater cuts out after five minutes.')+' Check our clock against Barnard b.</p>'+
+  body='<p>Jo lost four seconds of light. Check whether the same gap appears when Aster points at Barnard’s Star.</p>'+
    '<div class="nearGrant">150 CR · Workshop foldout</div>'
   buttons=btn('accept',icon('mail')+'Accept mission')
  }else if(q.paused){
-  body='<p>Saved step · '+p.labels[p.n]+'. Resume to restart this step.</p>'
+  body='<p>Paused at '+p.labels[p.n].toLowerCase()+'. Resume to restart this step.</p>'
   buttons=btn('resume','Resume')
  }else if(stage==='survey'){
-  body='<strong>Dr Elias Cole · Earth</strong><p>Compare both surveys with the '+(m.nearest.recovery==='backup'?'backup exposure':'shutter record')+' from Proxima.</p>'+
-   [missionBarnard.host,missionBarnard].map(o=>'<div class="nearCheck">'+icon(found(o)?'check':'scan')+esc(o.name)+'<small>'+(found(o)?'Surveyed':'Pending')+'</small></div>').join('')
+  body='<p>'+(missing?'Survey '+esc(missing.name)+'. '+(found(missionBarnard.host)||found(missionBarnard)?'One target left.':'We need the star and its planet.'):'Both surveys are ready. Check the recordings for a gap.')+'</p>'
   buttons=btn('survey',esc(p.action))
  }else if(stage==='test'){
-  body='<strong>Sol Reyes · Flight engineer</strong><p>The mark follows the heater switch. Run one test on the training rig. Life support has its own circuit.</p>'+
+  body='<p>At five minutes the heater switched off and both signals dropped. Choose a test to send Jo.</p>'+
    '<div class="sparePower"><span>Ship energy</span><meter min="0" max="100" value="'+voyage.energy+'"></meter><b>'+Math.floor(voyage.energy)+'%</b></div>'
   if(low){
-   body+='<p>Below 10%. Keep your reserve and use Jo’s recorded test.</p>'
+   body+='<p>Below 10%. Keep the reserve and use the recording.</p>'
    buttons=btn('recording',crew?'Use crew log · Free':'Replay Jo’s test · Free')
   }else{
-   body+='<p>'+(crew?'Our pilot sent the log. Run it for free.':rig?'Jo’s lead cuts isolation power to 1%.':'Battery power bypasses the switch. Isolation lets us watch the spare channel.')+'</p>'
+   body+='<p class="testHint">'+(crew?'The crew sent a log. Run it for free. ':rig?'Jo’s lead cuts isolation power to 1%. ':'')+
+    'A battery test sets two exposures for Elias. Isolation sets one.</p>'
    buttons=btn('battery','Use battery · −4%')+btn('isolate',(rig?'Use Jo’s lead':'Isolate heater')+' · −'+isolationCost+'%','sub')
-   if(crew)buttons=btn('recording','Use crew log · Free')+buttons
+   if(crew)buttons+=btn('recording','Use crew log · Free','sub')
   }
  }else if(done){
-  body='<strong>Sol Reyes · Test complete</strong><p>'+spareOutcome(q.method)+' The heater and detector share a controller. I found a calibration lamp in the recycling crate. Let’s see if it flickers too.</p>'+
-   '<div class="nearGrant">150 CR received · Epic<br>Workshop foldout · 75 CR</div>'
+  body='<p>'+spareOutcome(q.method)+' '+spareMemory(q.method)+'</p>'+
+   '<div class="nearGrant">150 CR received · Workshop foldout · 75 CR</div>'
   if(missing)buttons=btn('survey','Survey '+esc(missing.name))
   else if(!solved(missionBarnard)){
-   body+='<p>Complete the Barnard b optical sweep to reveal the recipe.</p>'
+   body+='<p>Scan Barnard b to unlock the foldout.</p>'
    buttons=btn('sweep',icon('scan')+'Start optical sweep')
-  }else if(cabinKitData)buttons=btn('recipes',icon('cabin')+'Open recipe')
+  }else if(cabinKitData)buttons=btn('recipes',icon('cabin')+'Workshop foldout')
   else if(!q.legacy)buttons=save.credits>=75?btn('learn','Learn · 75 CR'):'<p>Earn '+(75-save.credits)+' more CR.</p>'
   else buttons=btn('workshop',q.legacy==='stored'?'Fit workshop foldout':'Workshop foldout')
-  buttons+=btn('tape',icon('mail')+'No names on the tape','sub')
-  if(!save.rooms.length)buttons+=btn('extend',icon('rooms')+'First room · Free','sub')
+  buttons+=btn('tape',icon('mail')+(m.tape?'No names on the tape':'Message from Elias'),'sub')
  }else{
   tool=true
   body='<div class="spareTool"></div>'
-  if(stage==='wheel')body+='<a class="nearSource" href="https://arxiv.org/abs/2410.00569" target="_blank" rel="noopener noreferrer">Barnard b · Discovery paper ↗</a>'
  }
- const kicker=done?'Earth / Report':!p?'Earth / Assignment':(p.n+1)+' of 4 · '+p.labels[p.n]+(tool?' / Simulation':'')
- if(p&&!busy&&!q.paused)buttons+=btn('pause','Pause','sub')
- const root=sparePanel('The spare minute',kicker,body+scienceNotes(missionBarnard,['barnard']),buttons+btn('quests','Quests','sub'))
+ const kicker=tool?(stage==='wheel'?'2 / 4 · Simulation · Barnard b · '+Number(missionBarnard.entry.period).toFixed(4)+' d':'3 / 4 · Simulation · Clock'):done?'Jo Vale · Report':!p?'Jo Vale · Earth':(p.n+1)+' / 4 · '+p.labels[p.n]
+ const extras=(p&&!busy&&!q.paused?btn('pause','Pause mission','sub'):'')+
+  (done&&!save.rooms.length?btn('extend',icon('rooms')+'First room · Free','sub'):'')+btn('quests','Quests','sub')
+ openPanel('nearDoor','The spare minute',kicker,'<div class="nearBody joBrief spareBody logReview">'+body+
+  '<div data-spare-error role="alert"></div>'+(buttons?'<div class="nearButtons">'+buttons+'</div>':'')+
+  '<div id="joExtras" hidden><div class="nearButtons">'+extras+'</div>'+scienceNotes(missionBarnard,['barnard','barnardFour'])+'</div></div>')
+ const root=overlay.querySelector('.spareBody')
+ const more=joOptions(root)
+ more.dataset.spareMore=''
  const {live,commit}=expeditionTransaction(root,m,spareBrief)
  root.addEventListener('click',e=>{
   const key=e.target.closest('[data-spare-act]')?.dataset.spareAct
@@ -273378,7 +274115,6 @@ function spareBench(choose=false,stowNow=false){
 
 const mountSpareTool = function (root, options) {
     var SPARE_DEFAULT_PERIOD = 3.1542;
-    var SPARE_NIGHT_COLORS = ['#82dfd8', '#b9a1ff', '#f2cb84', '#ef9b89'];
     options = options || {};
     var noop = { destroy: function () {} };
     if (!root || typeof root.querySelector !== 'function') return noop;
@@ -273414,224 +274150,301 @@ const mountSpareTool = function (root, options) {
 
     function shell(stageName, intro, content) {
       root.innerHTML = '<section class="spareInstrument" data-spare-stage="' + stageName + '">' +
-        '<div class="spareI-card">' +
-          '<div class="spareI-body">' +
-            '<div class="spareI-topline"><span class="spareI-kicker">ASTER · SIMULATED DATA</span><span class="spareI-object">BARNARD’S STAR</span></div>' +
-            '<p class="spareI-intro">' + intro + '</p>' + content +
-          '</div>' +
-        '</div>' +
+        '<div class="spareI-card"><div class="spareI-body">' +
+          '<div class="spareI-topline"><span class="spareI-kicker">ASTER · SIMULATED DATA</span><span class="spareI-object">BARNARD’S STAR</span></div>' +
+          '<p class="spareI-intro">' + intro + '</p>' + content +
+        '</div></div>' +
       '</section>';
     }
 
-    if (stage === 'wheel') {
-      shell('wheel', 'Match the points to the curve. Check your prediction against the last night.',
-        '<div class="spareI-board spareI-fold-board">' +
-          '<div class="spareI-board-head"><strong>Phase fold</strong><span>simulated RV · relative shift</span></div>' +
-          '<svg class="spareI-chart" viewBox="0 0 460 188" role="img" aria-label="Simulated radial velocities folded by phase. Points from several nights follow a shared curve.">' +
-            '<rect x="0.5" y="0.5" width="459" height="187" rx="12" fill="#101421" stroke="#35374b"/>' +
-            '<path class="spareI-grid" d="M45 40H435M45 83H435M45 126H435M45 40V145M240 40V145M435 40V145"/>' +
-            '<text class="spareI-axis" x="9" y="45">+1</text><text class="spareI-axis" x="16" y="87">0</text><text class="spareI-axis" x="9" y="130">−1</text>' +
-            '<text class="spareI-axis" x="39" y="163">0</text><text class="spareI-axis" x="230" y="163">0.5</text><text class="spareI-axis" x="426" y="163">1</text>' +
-            '<text class="spareI-axis-title" x="206" y="179">folded phase</text>' +
-            '<path class="spareI-model" data-spare-model d=""/>' +
-            '<g data-spare-points></g>' +
-            '<line class="spareI-event-mark" data-spare-event x1="0" x2="0" y1="35" y2="146"/>' +
-            '<text class="spareI-mark-label" data-spare-event-label text-anchor="middle" x="0" y="31">dark mark</text>' +
-          '</svg>' +
-          '<div class="spareI-legend" aria-label="Night colours">' +
-            '<span><i class="spareI-dot" style="--dot:#82dfd8"></i>Night 1</span>' +
-            '<span><i class="spareI-dot" style="--dot:#b9a1ff"></i>Night 2</span>' +
-            '<span><i class="spareI-dot" style="--dot:#f2cb84"></i>Night 3</span>' +
-            '<span><i class="spareI-dot" style="--dot:#ef9b89"></i>Last night</span>' +
-          '</div>' +
-        '</div>' +
-        '<div class="spareI-control">' +
-          '<label class="spareI-control-label" for="spare-wheel-period">Candidate period <output data-spare-period-value></output></label>' +
-          '<div class="spareI-range-row">' +
-            '<button class="spareI-nudge" type="button" data-spare-period-step="-0.01" aria-label="Decrease candidate period by 0.01 day">−</button>' +
-            '<input class="spareI-range" id="spare-wheel-period" data-spare-period type="range" min="2.6500" max="3.6500" step="0.001" value="2.8200" aria-label="Candidate orbital period in days">' +
-            '<button class="spareI-nudge" type="button" data-spare-period-step="0.01" aria-label="Increase candidate period by 0.01 day">+</button>' +
-          '</div>' +
-          '<div class="spareI-range-ends"><span>2.65 d</span><span>3.65 d</span></div>' +
-        '</div>' +
-        '<div class="spareI-fit-readout" data-spare-fit-spread aria-live="polite">Fold spread · — · normalized</div>' +
-        '<div class="spareI-actions spareI-wheel-actions">' +
-          '<button class="spareI-secondary" type="button" data-spare-open-night>Check last night</button>' +
-          '<button class="spareI-primary" type="button" data-spare-finish disabled>Save comparison</button>' +
-        '</div>' +
-        '<p class="spareI-status" data-spare-wheel-status aria-live="polite">Adjust the period until the points follow the curve, then check the last night.</p>');
+    function clamp(value, low, high) {
+      return Math.max(low, Math.min(high, value));
+    }
 
-      var wheel = root.querySelector('[data-spare-stage="wheel"]');
-      var periodRange = root.querySelector('[data-spare-period]');
-      var periodValue = root.querySelector('[data-spare-period-value]');
-      var pointGroup = root.querySelector('[data-spare-points]');
-      var modelPath = root.querySelector('[data-spare-model]');
-      var eventMark = root.querySelector('[data-spare-event]');
-      var eventLabel = root.querySelector('[data-spare-event-label]');
-      var openNight = root.querySelector('[data-spare-open-night]');
-      var finishButton = root.querySelector('[data-spare-finish]');
-      var wheelStatus = root.querySelector('[data-spare-wheel-status]');
-      var fitReadout = root.querySelector('[data-spare-fit-spread]');
-      var lastNightOpen = false;
-      var x0 = 45, xSpan = 390, yCenter = 83, yScale = 43;
-      var nightStarts = [0.45, period + 0.75, 2 * period + 1.70, 3 * period + 2.36];
-      var samplesPerNight = 7;
-      var nightSpan = 0.34;
-      var lastFitSpread = null;
+    function formatTime(seconds) {
+      var whole = Math.round(seconds);
+      return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
+    }
 
-      function dataPoint(night, sample) {
-        var t = nightStarts[night] + nightSpan * sample / (samplesPerNight - 1);
-        var truePhase = t / period;
-        var velocity = Math.sin(2 * Math.PI * truePhase) + 0.035 * Math.sin((night + 1) * 8.7 + sample * 2.3);
-        return { t: t, velocity: velocity, night: night };
-      }
-
-      function foldedPhase(t, candidate) {
-        var phase = (t / candidate) % 1;
-        return phase < 0 ? phase + 1 : phase;
-      }
-
-      function updateWheel(trackChange) {
-        var candidate = Number(periodRange.value);
-        var aligned = Math.abs(candidate - period) <= 0.014;
+    function exposurePath(start, end, x0, x1, centreY, amplitude, phase, step, includeGap) {
+      var ranges = includeGap ? [[start, Math.min(end, 258)], [Math.max(start, 262), end]] : [[start, end]];
+      var pieces = [];
+      ranges.forEach(function (range) {
+        var from = range[0], to = range[1];
+        if (to < from) return;
+        var count = Math.max(1, Math.ceil((to - from) / step));
         var points = [];
-        var model = [];
-        var visibleNights = lastNightOpen ? 4 : 3;
-        var residualSquares = 0;
-        var residualCount = 0;
-        var i, j;
+        for (var i = 0; i <= count; i += 1) {
+          var t = from + (to - from) * i / count;
+          var x = x0 + (t - start) / Math.max(1, end - start) * (x1 - x0);
+          var signal = Math.sin((t * Math.PI * 2 / 13) + phase) * 0.72 + Math.sin((t * Math.PI * 2 / 29) + phase * 0.7) * 0.22;
+          var y = centreY - signal * amplitude;
+          points.push((i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1));
+        }
+        pieces.push(points.join(' '));
+      });
+      return pieces.join(' ');
+    }
 
-        for (i = 0; i <= 80; i += 1) {
-          var phaseAt = i / 80;
-          var modelX = x0 + phaseAt * xSpan;
-          var modelY = yCenter - Math.sin(phaseAt * Math.PI * 2) * yScale;
-          model.push((i ? 'L' : 'M') + modelX.toFixed(1) + ' ' + modelY.toFixed(1));
+    if (stage === 'wheel') {
+      shell('wheel', 'Find the four seconds missing from both recordings.',
+        '<div class="spareI-main spareI-wheel-main">' +
+          '<div class="spareI-board spareI-wheel-board">' +
+            '<div class="spareI-board-head"><strong>Exposure pair</strong><span>SIM · P ' + period.toFixed(4) + ' d</span></div>' +
+            '<svg class="spareI-wheel-chart" viewBox="0 0 500 188" role="img" aria-label="Simulated six-minute signal strips from two orbital cycles. Both strips have the same four-second gap. A magnified detail follows the selected gap start.">' +
+              '<rect class="spareI-screen" x="0.5" y="0.5" width="499" height="187" rx="10"/>' +
+              '<text class="spareI-row-name" x="12" y="38">A</text><text class="spareI-row-name" x="12" y="60">B</text>' +
+              '<path class="spareI-axis-line" d="M42 73H488M42 70v6M191 70v6M340 70v6M488 70v6"/>' +
+              '<text class="spareI-axis-label" x="39" y="89">0:00</text><text class="spareI-axis-label" text-anchor="middle" x="191" y="89">2:00</text><text class="spareI-axis-label" text-anchor="middle" x="340" y="89">4:00</text><text class="spareI-axis-label" text-anchor="end" x="488" y="89">6:00</text>' +
+              '<rect x="360.2" y="23" width="8" height="44" rx="2" fill="#edcca8" opacity=".24"/><path class="spareI-wave spareI-wave-a" data-spare-cycle-a d=""/>' +
+              '<path class="spareI-wave spareI-wave-b" data-spare-cycle-b d=""/>' +
+              '<line class="spareI-candidate-line" data-spare-gap-overview x1="0" x2="0" y1="20" y2="69"/>' +
+              '<rect class="spareI-detail" x="9" y="98" width="482" height="82" rx="8"/>' +
+              '<text class="spareI-detail-title" x="18" y="111">20 s detail</text>' +
+              '<text class="spareI-detail-label" x="18" y="132">A</text><text class="spareI-detail-label" x="18" y="151">B</text>' +
+              '<line class="spareI-detail-cursor" data-spare-gap-cursor x1="0" x2="0" y1="116" y2="155"/>' +
+              '<path class="spareI-detail-wave spareI-wave-a" data-spare-detail-a d=""/>' +
+              '<path class="spareI-detail-wave spareI-wave-b" data-spare-detail-b d=""/>' +
+              '<g data-spare-control-strip hidden>' +
+                '<text class="spareI-detail-label spareI-control-label-svg" x="18" y="171">Control</text>' +
+                '<path class="spareI-detail-wave spareI-wave-control" data-spare-detail-control d=""/>' +
+              '</g>' +
+              '<text class="spareI-detail-label" x="425" y="111"></text>' +
+            '</svg>' +
+          '</div>' +
+          '<div class="spareI-side">' +
+            '<div data-spare-wheel-search>' +
+              '<label class="spareI-control-label" for="spare-wheel-gap">Gap start <output data-spare-gap-value>3:54</output></label>' +
+              '<div class="spareI-range-row">' +
+                '<button class="spareI-nudge" type="button" data-spare-gap-step="-6" aria-label="Move gap start back six seconds">−</button>' +
+                '<input class="spareI-range" id="spare-wheel-gap" data-spare-gap-offset type="range" min="0" max="356" step="1" value="234" aria-label="Gap start in seconds of the six-minute exposure">' +
+                '<button class="spareI-nudge" type="button" data-spare-gap-step="6" aria-label="Move gap start forward six seconds">+</button>' +
+              '</div>' +
+              '<div class="spareI-range-ends"><span>0:00</span><span>5:56</span></div>' +
+              '<button class="spareI-primary spareI-wide-button" type="button" data-spare-gap-mark>Mark 4 s gap</button>' +
+              '<p class="spareI-status" data-spare-wheel-status aria-live="polite">Line up the start of the gap.</p>' +
+            '</div>' +
+            '<div class="spareI-control-review" data-spare-control-review hidden>' +
+              '<p class="spareI-status" data-spare-control-status aria-live="polite">The control stays on.</p>' +
+              '<button class="spareI-primary spareI-wide-button" type="button" data-spare-control-confirm>Confirm control</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>');
+
+      var gapRange = root.querySelector('[data-spare-gap-offset]');
+      var gapValue = root.querySelector('[data-spare-gap-value]');
+      var cycleA = root.querySelector('[data-spare-cycle-a]');
+      var cycleB = root.querySelector('[data-spare-cycle-b]');
+      var overviewCursor = root.querySelector('[data-spare-gap-overview]');
+      var detailCursor = root.querySelector('[data-spare-gap-cursor]');
+      var detailA = root.querySelector('[data-spare-detail-a]');
+      var detailB = root.querySelector('[data-spare-detail-b]');
+      var detailControl = root.querySelector('[data-spare-detail-control]');
+      var controlStrip = root.querySelector('[data-spare-control-strip]');
+      var search = root.querySelector('[data-spare-wheel-search]');
+      var wheelStatus = root.querySelector('[data-spare-wheel-status]');
+      var controlReview = root.querySelector('[data-spare-control-review]');
+      var controlStatus = root.querySelector('[data-spare-control-status]');
+      var markButton = root.querySelector('[data-spare-gap-mark]');
+      var confirmControl = root.querySelector('[data-spare-control-confirm]');
+      var wheelX0 = 42, wheelX1 = 488;
+      var overview = root.querySelector('.spareI-wheel-chart');
+      // Use the SVG coordinate system so a tap also works on a scaled screen.
+      listen(overview, 'click', function (event) {
+        if(search.hidden || !overview.getScreenCTM())return;
+        var point=overview.createSVGPoint();
+        point.x=event.clientX;
+        point.y=event.clientY;
+        var local=point.matrixTransform(overview.getScreenCTM().inverse());
+        if(local.y>98||local.x<wheelX0||local.x>wheelX1)return;
+        var at=Math.round(360*(local.x-wheelX0)/(wheelX1-wheelX0));
+        gapRange.value=String(Math.abs(at-258)<=3?258:clamp(at,0,356));
+        updateWheel();
+      });
+      // Only the detail window changes as the player moves the cursor.
+      cycleA.setAttribute('d', exposurePath(0, 360, wheelX0, wheelX1, 36, 6, 0.2, 1, true));
+      cycleB.setAttribute('d', exposurePath(0, 360, wheelX0, wheelX1, 58, 6, 0.43, 1, true));
+
+      function updateWheel() {
+        var guess = Number(gapRange.value);
+        var overviewX = wheelX0 + guess / 360 * (wheelX1 - wheelX0);
+        var detailStart = clamp(guess - 10, 0, 340);
+        var detailEnd = detailStart + 20;
+        var detailX0 = 88, detailX1 = 484;
+        var detailGuessX = detailX0 + (guess - detailStart) / 20 * (detailX1 - detailX0);
+        detailA.setAttribute('d', exposurePath(detailStart, detailEnd, detailX0, detailX1, 130, 6.4, 0.2, 0.45, true));
+        detailB.setAttribute('d', exposurePath(detailStart, detailEnd, detailX0, detailX1, 149, 6.4, 0.43, 0.45, true));
+        detailControl.setAttribute('d', exposurePath(detailStart, detailEnd, detailX0, detailX1, 168, 4.8, 0.1, 0.45, false));
+        overviewCursor.setAttribute('x1', overviewX.toFixed(1));
+        overviewCursor.setAttribute('x2', overviewX.toFixed(1));
+        detailCursor.setAttribute('x1', detailGuessX.toFixed(1));
+        detailCursor.setAttribute('x2', detailGuessX.toFixed(1));
+        gapValue.textContent = formatTime(guess);
+        gapRange.setAttribute('aria-valuetext',formatTime(guess));
+        if (wheelStatus && !search.hidden) {
+          wheelStatus.textContent = Math.abs(guess - 258) <= 2 ? 'You found the missing signal.' : 'Line up the start of the gap.';
         }
-        for (i = 0; i < visibleNights; i += 1) {
-          for (j = 0; j < samplesPerNight; j += 1) {
-            var point = dataPoint(i, j);
-            var phase = foldedPhase(point.t, candidate);
-            var px = x0 + phase * xSpan;
-            var py = yCenter - point.velocity * yScale;
-            var modelVelocity = Math.sin(2 * Math.PI * phase);
-            residualSquares += Math.pow(point.velocity - modelVelocity, 2);
-            residualCount += 1;
-            points.push('<circle class="spareI-point" data-night="' + i + '" cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="3.6" fill="' + SPARE_NIGHT_COLORS[i] + '"><title>Night ' + (i + 1) + ' · simulated radial velocity</title></circle>');
-          }
-        }
-        var fitSpread = Math.sqrt(residualSquares / Math.max(1, residualCount));
-        var eventPhase = foldedPhase(lastNightOpen ? nightStarts[3] + 0.29 : nightStarts[0], candidate);
-        var markX = x0 + eventPhase * xSpan;
-        modelPath.setAttribute('d', model.join(' '));
-        pointGroup.innerHTML = points.join('');
-        eventMark.setAttribute('x1', markX.toFixed(1));
-        eventMark.setAttribute('x2', markX.toFixed(1));
-        eventLabel.setAttribute('x', Math.min(380, Math.max(87, markX)).toFixed(1));
-        eventLabel.textContent = lastNightOpen ? 'held-out mark' : 'dark mark';
-        periodValue.textContent = candidate.toFixed(4) + ' d';
-        fitReadout.textContent = 'Fold spread · ' + fitSpread.toFixed(3) + ' · normalized';
-        finishButton.disabled = !lastNightOpen || !aligned;
-        wheel.classList.toggle('is-folded-fit', lastNightOpen && aligned);
-        if (lastNightOpen && aligned) {
-          wheelStatus.textContent = 'The nights overlap. The held-out points follow the same simulated cycle.';
-        } else if (lastFitSpread !== null && fitSpread < lastFitSpread - 0.004) {
-          wheelStatus.textContent = 'Closer. The points are moving toward the curve.';
-        } else if (lastFitSpread !== null && fitSpread > lastFitSpread + 0.004) {
-          wheelStatus.textContent = 'The fold spread grew. Try a small period change in the other direction.';
-        } else if (!lastNightOpen) {
-          wheelStatus.textContent = 'Adjust the period until the points follow the curve, then check the last night.';
-        } else if (!trackChange) {
-          wheelStatus.textContent = 'Last night checked. Adjust the period to tighten the fit.';
-        } else {
-          wheelStatus.textContent = 'The points still spread from the curve. Keep adjusting the period.';
-        }
-        lastFitSpread = fitSpread;
       }
 
-      listen(periodRange, 'input', function () { updateWheel(true); });
-      root.querySelectorAll('[data-spare-period-step]').forEach(function (button) {
+      listen(gapRange, 'input', updateWheel);
+      root.querySelectorAll('[data-spare-gap-step]').forEach(function (button) {
         listen(button, 'click', function () {
-          var next = Number(periodRange.value) + Number(button.getAttribute('data-spare-period-step'));
-          periodRange.value = String(Math.max(Number(periodRange.min), Math.min(Number(periodRange.max), next)).toFixed(3));
-          updateWheel(true);
+          var move = Number(button.getAttribute('data-spare-gap-step'));
+          var next = clamp(Number(gapRange.value)+move,0,356);
+          gapRange.value = String(Math.abs(next-258)<=3?258:next);
+          updateWheel();
         });
       });
-      listen(openNight, 'click', function () {
-        if (lastNightOpen) return;
-        lastNightOpen = true;
-        openNight.disabled = true;
-        openNight.textContent = 'Last night checked';
-        updateWheel(false);
+      listen(markButton, 'click', function () {
+        var guess = Number(gapRange.value);
+        if (Math.abs(guess - 258) > 2) {
+          wheelStatus.textContent = 'No gap here. Try the next peak.';
+          return;
+        }
+        gapRange.value = '258';
+        updateWheel();
+        search.hidden = true;
+        controlStrip.removeAttribute('hidden');
+        controlReview.hidden = false;
+        confirmControl.focus({preventScroll:true});
+        controlStatus.textContent = 'Both signals cut out at 4:18. The control stayed on.';
       });
-      listen(finishButton, 'click', function () {
-        if (!finishButton.disabled) finish('wheel');
+      listen(confirmControl, 'click', function () {
+        if (!controlReview.hidden) finish('wheel');
       });
       updateWheel();
       return { destroy: destroy };
     }
 
     if (stage === 'clock') {
-      shell('clock', 'Slide Jo’s clock until the heater switch meets the dark signal mark.',
-        '<div class="spareI-board spareI-clock-board">' +
-          '<div class="spareI-board-head"><strong>Clock alignment</strong><span>six-minute rehearsal · simulated</span></div>' +
-          '<svg class="spareI-clock-chart" viewBox="0 0 460 176" role="img" aria-label="A signal dark mark and a heater switch on separate time lanes. The heater switch moves with the clock offset.">' +
-            '<rect x="0.5" y="0.5" width="459" height="175" rx="12" fill="#101421" stroke="#35374b"/>' +
-            '<text class="spareI-lane-label" x="14" y="50">Signal</text><text class="spareI-lane-label" x="14" y="109">Heater</text>' +
-            '<path class="spareI-lane-line" d="M106 55H435M106 114H435"/>' +
-            '<path class="spareI-signal-notch" d="M268 48v14M272 48v14"/>' +
-            '<line class="spareI-clock-mark" data-spare-clock-mark x1="0" x2="0" y1="88" y2="123"/>' +
-            '<path class="spareI-time-axis" d="M106 137H435M106 134v6M188 134v6M270 134v6M353 134v6M435 134v6"/>' +
-            '<text class="spareI-axis" text-anchor="middle" x="106" y="156">−60 s</text><text class="spareI-axis" text-anchor="middle" x="188" y="156">−30</text><text class="spareI-axis" text-anchor="middle" x="270" y="156">0</text><text class="spareI-axis" text-anchor="middle" x="353" y="156">+30</text><text class="spareI-axis" text-anchor="middle" x="435" y="156">+60</text>' +
-            '<text class="spareI-mark-label" x="280" y="39">dark mark</text>' +
-          '</svg>' +
-        '</div>' +
-        '<div class="spareI-control">' +
-          '<label class="spareI-control-label" for="spare-clock-offset">Jo’s clock offset <output data-spare-offset-value></output></label>' +
-          '<div class="spareI-range-row">' +
-            '<button class="spareI-nudge" type="button" data-spare-offset-step="-1" aria-label="Decrease Jo’s clock offset by one second">−</button>' +
-            '<input class="spareI-range" id="spare-clock-offset" data-spare-offset type="range" min="0" max="90" step="1" value="18" aria-label="Jo’s clock offset in seconds">' +
-            '<button class="spareI-nudge" type="button" data-spare-offset-step="1" aria-label="Increase Jo’s clock offset by one second">+</button>' +
+      shell('clock', 'Drag the gap to the heater switch at 5:00.',
+        '<div class="spareI-main spareI-clock-main">' +
+          '<div class="spareI-board spareI-clock-board">' +
+            '<div class="spareI-board-head"><strong>Timeline match</strong><span>SIM · 6 min</span></div>' +
+            '<svg class="spareI-clock-chart" viewBox="0 0 500 160" role="img" aria-label="Simulated signal and heater timelines. The signal has the same four-second gap found in the exposure pair. Drag the signal to the heater switch at five minutes.">' +
+              '<rect class="spareI-screen" x="0.5" y="0.5" width="499" height="159" rx="10"/>' +
+              '<text class="spareI-row-name" x="12" y="47">Signal</text><text class="spareI-row-name" x="12" y="105">Heater</text>' +
+              '<path class="spareI-lane-line" d="M110 44H470M110 102H470"/>' +
+              '<line class="spareI-clock-mark" data-spare-clock-mark x1="218" x2="218" y1="22" y2="57"/>' +
+              '<rect class="spareI-clock-gap" data-spare-clock-gap x="218" y="28" width="12" height="22" rx="2"/>' +
+              '<text class="spareI-event-label" data-spare-signal-label x="218" y="19" text-anchor="middle">4 s gap</text>' +
+              '<line class="spareI-heater-mark" data-spare-heater-mark x1="290" x2="290" y1="84" y2="121"/>' +
+              '<text class="spareI-event-label spareI-heater-label" x="290" y="135" text-anchor="middle">switch · 5:00</text>' +
+              '<rect class="spareI-drag-hit" data-spare-signal-track x="110" y="18" width="360" height="74" aria-hidden="true"/>' +
+              '<path class="spareI-time-axis" d="M110 145H470M110 142v6M200 142v6M290 142v6M380 142v6M470 142v6"/>' +
+              '<text class="spareI-axis-label" text-anchor="middle" x="110" y="158">4:00</text><text class="spareI-axis-label" text-anchor="middle" x="200" y="158">4:30</text><text class="spareI-axis-label" text-anchor="middle" x="290" y="158">5:00</text><text class="spareI-axis-label" text-anchor="middle" x="380" y="158">5:30</text><text class="spareI-axis-label" text-anchor="middle" x="470" y="158">6:00</text>' +
+            '</svg>' +
           '</div>' +
-          '<div class="spareI-range-ends"><span>0 s</span><span>90 s</span></div>' +
-        '</div>' +
-        '<p class="spareI-status" data-spare-clock-status aria-live="polite">The marks are on different times. Move the heater log onto the signal.</p>' +
-        '<div class="spareI-reveal" data-spare-reveal hidden><span class="spareI-stamp">COMMON EVENT</span><p>The heater switch and the signal dip share a timestamp in this simulated test.</p></div>' +
-        '<div class="spareI-actions"><button class="spareI-primary" type="button" data-spare-align disabled>Reveal common event</button></div>');
+          '<div class="spareI-side">' +
+            '<label class="spareI-control-label" for="spare-clock-offset">Clock correction <output data-spare-offset-value>+18 s</output></label>' +
+            '<div class="spareI-range-row">' +
+              '<button class="spareI-nudge" type="button" data-spare-clock-step="-6" aria-label="Decrease signal clock offset by six seconds">−</button>' +
+              '<input class="spareI-range" id="spare-clock-offset" data-spare-clock-offset type="range" min="0" max="90" step="1" value="18" aria-label="Clock correction in seconds">' +
+              '<button class="spareI-nudge" type="button" data-spare-clock-step="6" aria-label="Increase signal clock offset by six seconds">+</button>' +
+            '</div>' +
+            '<div class="spareI-range-ends"><span>0 s</span><span>+90 s</span></div>' +
+            '<p class="spareI-status" data-spare-clock-status aria-live="polite">Match the two marks.</p>' +
+            '<button class="spareI-primary spareI-wide-button" type="button" data-spare-clock-confirm disabled>Confirm alignment</button>' +
+          '</div>' +
+        '</div>');
 
-      var clock = root.querySelector('[data-spare-stage="clock"]');
-      var offsetRange = root.querySelector('[data-spare-offset]');
+      var offsetRange = root.querySelector('[data-spare-clock-offset]');
       var offsetValue = root.querySelector('[data-spare-offset-value]');
       var clockMark = root.querySelector('[data-spare-clock-mark]');
+      var clockGap = root.querySelector('[data-spare-clock-gap]');
+      var signalLabel = root.querySelector('[data-spare-signal-label]');
+      var signalTrack = root.querySelector('[data-spare-signal-track]');
+      var heaterMark = root.querySelector('[data-spare-heater-mark]');
       var clockStatus = root.querySelector('[data-spare-clock-status]');
-      var reveal = root.querySelector('[data-spare-reveal]');
-      var alignButton = root.querySelector('[data-spare-align]');
+      var confirmButton = root.querySelector('[data-spare-clock-confirm]');
+      var clock = root.querySelector('[data-spare-stage="clock"]');
+      var dragging = false;
+      var dragPointerId = null;
+      var heaterX = 290;
+      var eventXAtZeroOffset = 164;
+      var pixelsPerSecond = 3;
 
       function updateClock() {
         var offset = Number(offsetRange.value);
-        var delta = offset - 42;
-        var x = 270 + delta * (329 / 120);
-        var aligned = Math.abs(delta) <= 1;
+        var x = eventXAtZeroOffset + offset * pixelsPerSecond;
+        var aligned = offset === 42;
         clockMark.setAttribute('x1', x.toFixed(1));
         clockMark.setAttribute('x2', x.toFixed(1));
-        offsetValue.textContent = (offset > 0 ? '+' : '') + offset + ' s';
-        alignButton.disabled = !aligned;
+        clockGap.setAttribute('x', x.toFixed(1));
+        signalLabel.setAttribute('x', (x + 6).toFixed(1));
+        offsetValue.textContent = '+' + offset + ' s';
+        offsetRange.setAttribute('aria-valuetext','+'+offset+' seconds');
+        signalTrack.setAttribute('aria-valuenow', String(offset));
+        signalTrack.setAttribute('aria-valuetext', '+' + offset + ' seconds');
+        confirmButton.disabled = !aligned;
         clock.classList.toggle('is-clock-aligned', aligned);
-        clockStatus.textContent = aligned ? 'The marks share a time. Reveal the common event.' : 'The marks are on different times. Move the heater log onto the signal.';
+        clockStatus.textContent = aligned ? 'Aligned at 5:00. Confirm.' : 'Match the two marks.';
+      }
+
+      function setOffset(offset) {
+        offsetRange.value = String(Math.abs(offset-42)<=3?42:Math.round(clamp(offset, 0, 90)));
+        updateClock();
+      }
+
+      function pointerOffset(event) {
+        var svg = clock.querySelector('svg');
+        var svgX;
+        if (svg && typeof svg.getScreenCTM === 'function' && typeof svg.createSVGPoint === 'function') {
+          var matrix = svg.getScreenCTM();
+          if (matrix && typeof matrix.inverse === 'function') {
+            var point = svg.createSVGPoint();
+            point.x = event.clientX;
+            point.y = event.clientY;
+            svgX = point.matrixTransform(matrix.inverse()).x;
+          }
+        }
+        if (svgX === undefined) {
+          var rect = svg.getBoundingClientRect();
+          var width = rect.width || 500;
+          var height = rect.height || width * 160 / 500;
+          var scale = Math.min(width / 500, height / 160);
+          var leftInset = (width - 500 * scale) / 2;
+          svgX = ((event.clientX - (rect.left || 0) - leftInset) / scale);
+        }
+        return Math.round((svgX - eventXAtZeroOffset) / pixelsPerSecond);
       }
 
       listen(offsetRange, 'input', updateClock);
-      root.querySelectorAll('[data-spare-offset-step]').forEach(function (button) {
+      root.querySelectorAll('[data-spare-clock-step]').forEach(function (button) {
         listen(button, 'click', function () {
-          offsetRange.value = String(Math.max(0, Math.min(90, Number(offsetRange.value) + Number(button.getAttribute('data-spare-offset-step')))));
-          updateClock();
+          setOffset(Number(offsetRange.value) + Number(button.getAttribute('data-spare-clock-step')));
         });
       });
-      listen(alignButton, 'click', function () {
-        if (alignButton.disabled) return;
-        reveal.hidden = false;
-        alignButton.disabled = true;
-        alignButton.textContent = 'Event revealed';
-        clockStatus.textContent = 'The heater switch and signal dip line up in the simulated log.';
+      listen(signalTrack, 'pointerdown', function (event) {
+        if(dragging || event.isPrimary === false || event.button>0)return;
+        dragging = true;
+        dragPointerId = event.pointerId;
+        if (typeof signalTrack.setPointerCapture === 'function' && event.pointerId !== undefined) {
+          try { signalTrack.setPointerCapture(event.pointerId); } catch (ignore) {}
+        }
+        setOffset(pointerOffset(event));
+        if (event.preventDefault) event.preventDefault();
+      });
+      listen(signalTrack, 'pointermove', function (event) {
+        if (!dragging || (dragPointerId !== null && event.pointerId !== dragPointerId)) return;
+        setOffset(pointerOffset(event));
+        if (event.preventDefault) event.preventDefault();
+      });
+      listen(signalTrack, 'pointerup', function (event) {
+        if (dragPointerId !== null && event.pointerId !== undefined && event.pointerId !== dragPointerId) return;
+        dragging = false;
+        dragPointerId = null;
+      });
+      listen(signalTrack, 'lostpointercapture', function (event) {
+        if(event.pointerId === dragPointerId){dragging=false;dragPointerId=null;}
+      });
+      listen(signalTrack, 'pointercancel', function () {
+        dragging = false;
+        dragPointerId = null;
+      });
+      listen(confirmButton, 'click', function () {
+        if (confirmButton.disabled) return;
+        clockStatus.textContent = 'Confirmed. The shared event is at 5:00.';
         finish('clock');
       });
       updateClock();
@@ -273726,7 +274539,6 @@ const mountSpareTool = function (root, options) {
     return { destroy: destroy };
   };
 
-
 // No names on the tape. Only confirmed steps enter the save. Instrument
 // playback is local. Replaying either copy never modifies an observation.
 function validTape(data){
@@ -273805,9 +274617,11 @@ function tapeBrief(ask=false){
   body='<p>'+esc(travel?'Finish this flight to open the recordings.':'Finish the survey to open the recordings.')+'</p>'
   buttons=btn('continue','Continue')
  }else if(!q){
-  body='<strong>Dr Elias Cole · Earth</strong><p>The builders put my bulletin on the wall. Someone drew a coastline around the dip in '+esc(planet)+'’s light.</p>'+
-   '<p>I’ve stripped the names from three recordings. Park has the key. If you can see my favourite planet on the label, I’ve spoiled the test.</p>'+
-   '<div class="nearGrant">175 CR · Epic proof light<br>Complete the Ross 128 b optical sweep to reveal the 75 CR recipe.</div>'
+  const held=m.spare.method==='recording'?'I kept the trainee’s name off the log.':
+   m.spare.method==='battery'?'The two seats disagree. Your battery test set two exposures.':
+   'Jo showed me the spare channel. Your test set one exposure.'
+  body='<p>'+held+' Someone drew a coastline on my map of '+esc(planet)+'. Help me check that dip before the builders print it.</p>'+
+   '<div class="nearGrant">175 CR · Proof light</div>'
   buttons=btn('accept','Accept mission')
  }else if(q.paused){
   body='<p>Saved step · '+p.labels[p.n]+'. Resume to restart this step.</p>'
@@ -274028,7 +274842,7 @@ const mountTapeTool = function (root, options) {
   }
 
   if (stage === 'match') {
-    shell('match', 'Match the three anonymous exposures. Find where all traces fall together. Repeat the heater power test before you lock the marks.',
+    shell('match', (method==='battery'?'Your battery test set A and B.':method==='isolate'?'Your isolation test set A.':'Jo’s recording gives us the switch time.')+' Set the other levels to 1.00× and find the shared dip.',
       '<div class="tapeI-board tapeI-match-board">' +
         '<div class="tapeI-board-head"><strong>Blind recordings</strong><span>three anonymous tapes · ten minutes</span></div>' +
         chartMarkup('tapeI-match-chart', 'Three simulated anonymous light traces. A vertical playhead marks the same time across all traces.', [
@@ -274076,6 +274890,12 @@ const mountTapeTool = function (root, options) {
 
     ['a', 'b', 'c'].forEach(function (key) {
       exposureRanges[key] = root.querySelector('[data-tape-exposure="' + key + '"]');
+    });
+
+    var calibrated = method === 'battery' ? ['a','b'] : method === 'isolate' ? ['a'] : [];
+    calibrated.forEach(function (key) {
+      exposureRanges[key].value = '1';
+      updateTrace(key);
     });
 
     function formatTime(percent) {
