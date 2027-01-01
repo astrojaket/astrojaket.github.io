@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "75e088bc24fbdaca4c2167a9ffd6064825b8c710fcedaf2e351b093d1d92f209",
+    "title": "Field Equipment",
+    "note": "The suit moves with your knees and elbows. Light from the ground brings out the fabric, visor and equipment in shadow.",
+    "tip": "Continue your save and land on a rocky world. Scan a seam, then use the drill to collect a sample.",
+    "alt": "The explorer checks a relay on the Moon.",
+    "date": "2027-01-01",
+    "build": "75e088bc24fb",
+    "number": 431,
+    "mb": 18.9,
+    "image": "75e088bc24fb.jpg"
+  },
+  {
     "sha256": "e45964538b76d236778101293ffad3c8168773985c4393e7a58c9a873670dc6f",
     "title": "Surface Crew",
     "note": "The explorer has a fitted pressure suit, new helmet and gloves, and a more natural stance. Watch the boots flex as you board the ship.",
