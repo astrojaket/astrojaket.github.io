@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "f44e781c4e9ac97efb3d769951180ac1b905ce0f5e2533fc951e84c759c8debc",
+    "title": "Field Motion",
+    "note": "The explorer shifts weight with each step. The hands swing past the pockets and settle when you stop.",
+    "tip": "Land on a rocky world. Walk, turn and try the drill to see the new movement.",
+    "alt": "The explorer checks the solar relay on the Moon.",
+    "date": "2027-01-01",
+    "build": "f44e781c4e9a",
+    "number": 435,
+    "mb": 18.9,
+    "image": "f44e781c4e9a.jpg"
+  },
+  {
     "sha256": "ee76fd582e6b8b853628e8e61c5491fff7cdf36613934c4d099e86ec7a29521e",
     "title": "Field Tailoring",
     "note": "The new suit bends at the elbow. The shoulder guards, knee plates and cuffs fit closer to the player.",

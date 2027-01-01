@@ -1321,6 +1321,9 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
     const coreStrike = new T.Vector4(0, 0, 0, 0);
     let dustTime = 0;
     let supportShift = 0, armSwing = 0, stepRise = 0;
+    // Carry motion through a reversal. The wrist follows the elbow and
+    // neither needs its own animation clock or a second skeleton.
+    let freeArm=0,elbowFollow=0,wristFollow=0,settlingKnees=0,weightRoll=0;
     let pelvisYaw = 0, pelvisPitch = 0;
     let walkWeight = 0;
     let walkForward = 0;
@@ -6694,7 +6697,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           - (5.8 * ribDistance + 4.2) * ribCrease + 0.85 * vertical.ribFold;
         // The same yarn crosses the folds. Dye and dust vary along its length.
         const slub = ((hash & 1023)/1023-.5)*horizontal.warp;
-        const tone = cloud*2.3 + grain*9.6 + weave*13.4 + folds*1.75 - dust*2.6 + slub*9.4;
+        const tone = cloud*2.3 + grain*9.6 + weave*14.8 + folds*1.75 - dust*2.6 + slub*9.4;
         const index = (y * fabricWidth + x) * 4;
         fabricData[index] = Math.max(0, Math.min(255, 220 + tone));
         fabricData[index + 1] = Math.max(0, Math.min(255, 220 + tone));
@@ -6760,6 +6763,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     }
     fabricSeamRail(91, 35, 88, 178, 5);
     fabricSeamRail(165, 35, 168, 178, -5);
+    // Continue the paired panel seams through the lower cloth panels.
+    fabricSeamRail(91, 184, 90, 246, 4);
+    fabricSeamRail(165, 184, 166, 246, -4);
 
     function fabricCircumferentialJoin(top) {
       const band = fabricContext.createLinearGradient(0, top - 4, 0, top + 8);
@@ -6807,6 +6813,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     // The two joins sit at the torso waist and lower-rib UV heights.
     fabricCircumferentialJoin(74);
     fabricCircumferentialJoin(169);
+    // A quiet binding line finishes the lower sleeve and trouser panels.
+    fabricCircumferentialJoin(228);
 
     // Fine dust gathers on lower fabric, with a few worn fibers near the hem.
     for (let i = 0; i < 104; i++) {
@@ -8365,6 +8373,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
       cap.restore();
       textile(256,69);
+      // Shallow, paired knee-panel seams sit below the cargo pocket.
+      lap('M43 52 Q63 59 87 56 M169 56 Q193 59 213 52',.58);
+      lap('M46 55 Q65 62 87 59 M169 59 Q191 62 210 55',.42);
       lap('M79 -1 C74 16 82 36 92 45 L92 70');
       lap('M47 -2 L47 21 Q46 32 30 38 L19 44 L14 73',.87);
       lap('M165 -2 L168 26 Q168 40 156 46 L158 70');
@@ -8392,6 +8403,21 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       dart(117,34,26,1.8,-.16,.36);dart(153,31,27,2.2,.26,.48);
       dart(217,23,22,1.4,-.28,.38);dart(215,37,29,2,.28,.4);
       abrasion(89,40,88,32);abrasion(188,45,70,22);
+      // Two low-contrast stitch runs bind the lower-leg cloth above the boot.
+      lap('M4 51 Q64 54 128 52 Q192 50 252 53',.58);
+      lap('M5 54 Q64 57 128 55 Q192 53 251 56',.42);
+      // A few short scuffs catch on the outer cuff without changing its dye.
+      cap.save();
+      cap.lineCap='round';
+      for(const [x,y,length,angle] of [[43,46,2.5,.12],[48,48,1.8,-.09],[207,45,2.2,.1],[213,48,1.6,-.08]]){
+        cap.strokeStyle=(x+y)%2?'rgba(96,73,52,.19)':'rgba(236,219,184,.22)';
+        cap.lineWidth=.42;
+        cap.beginPath();
+        cap.moveTo(x,y);
+        cap.lineTo(x+length*Math.cos(angle),y+length*Math.sin(angle));
+        cap.stroke();
+      }
+      cap.restore();
       cap.restore();
     }
     const shellMap=texture(new T.CanvasTexture(shellPrint));
@@ -9133,7 +9159,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const side=phase>((thighForm||shinForm||kneeForm) ? .9 : 0) ? 1 : -1;
         const across=c*side, h=halfHeight-y;
         let crease=0;
-        let legFoldShadow=0, legFoldRidge=0;
+        let legFoldShadow=0, legFoldRidge=0, pocketShade=0;
         if(thighForm){
           const inner=.5-.5*across;
           const taper=smoothRamp((.24-t)/.8);
@@ -9157,13 +9183,18 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             +thighInterior*.022*front*Math.exp(-Math.pow((t-.04)/.38,2))
             -thighInterior*.014*Math.max(0,across)*Math.exp(-Math.pow((t+.72)/.22,2));
           // The existing pocket rests on a shallow, smoothly fading fabric support.
-          const pocketYaw=side*1.085;
+          const pocketYaw=side*.799;
           const pocketAngle=Math.atan2(-Math.cos(pocketYaw),Math.sin(pocketYaw));
           const pocketDelta=Math.atan2(Math.sin(angle-pocketAngle),Math.cos(angle-pocketAngle));
+          // The bag is centred below the thigh midpoint. Fade its
+          // contact shadow across the rounded welt and under the flap.
+          const drop=y+.026-.008*side*Math.sin(pocketDelta)*2;
           const pocketSupport=Math.exp(-Math.pow(pocketDelta/.70,4))
-            *Math.exp(-Math.pow((t-.70)/.32,4))
+            *Math.exp(-Math.pow(drop/.108,4))
             *smoothRamp((t+1)/.18)*smoothRamp((.98-t)/.17)*(.55+.45*front);
           fitted*=1+.014*pocketSupport;
+          pocketShade=.57*Math.exp(-Math.pow(pocketDelta/.64,6)
+            -Math.pow((drop+.008)/.111,6));
         }else if(shinForm){
           const shinInterior=smoothRamp((t+1)/.20)*smoothRamp((.98-t)/.20);
           const calfUpper=drapeFold(h-.151-.039*across-.022*s,.019);
@@ -9197,7 +9228,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const relief=clamp(1+crease*4.7,.52,1.28);
         const legFoldTone=(thighForm||shinForm)
           ? clamp(1-.11*legFoldShadow+.035*legFoldRidge,.84,1.05) : 1;
-        for(let j=i*3;j<i*3+3;j++)shade[j]=Math.min(255,Math.round(shade[j]*relief*legFoldTone));
+        for(let j=i*3;j<i*3+3;j++)shade[j]=Math.min(255,Math.round(shade[j]*relief*legFoldTone*(1-pocketShade)));
         const crossX=1+.021*Math.cos(angle*2+phase)+.007*Math.sin(angle*3-phase);
         const crossZ=1-.016*Math.cos(angle*2+phase)+.008*Math.sin(angle*3-phase);
         position.setXYZ(i, x * fitted * crossX, sleeveY, shapedZ * fitted * crossZ);
@@ -9655,13 +9686,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const cuffBase = new T.Color(0x252e31);
       const cuffPanel = new T.Color(0xeee7d8);
       const cuffStitch = new T.Color(0xb9aa8d);
-      const cuffThread = new T.Color(0xf7f1df);
+      const cuffThread = new T.Color(0xe9d9b6);
       const rubber = new T.Color(0x11171b);
       const wornLeather = new T.Color(0x605644);
       const palmBase = new T.Color(0x30383b);
-      const palmPanel = new T.Color(0xeee6d6);
+      const palmPanel = new T.Color(0xd1c7b7);
       const fingerBase = new T.Color(0x26313d);
-      const fingerPanel = new T.Color(0xf0e9da);
+      const fingerPanel = new T.Color(0xe6dac7);
       const knuckleThread = new T.Color(0xf7f0df);
       const jointShadow = new T.Color(0x171e22);
 
@@ -9851,7 +9882,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const margin=smoothRamp((Math.abs(nx)-.58)/.13);
         const band=smoothRamp((ny+.76)/.18)*(1-smoothRamp((ny-.36)/.19));
         color.lerp(palmPanel,band*dorsal*(1-margin)*.78);
-        color.lerp(jointShadow,dorsal*knuckles*.29);
+        // Four dorsal knuckle pads share a dark flex band. Scuff
+        // the ridges where they carry the load on the handle.
+        const pad=.5+.5*Math.cos((nx*side-.21)*14);
+        const gusset=smoothRamp((ny+.51)/.055)*(1-smoothRamp((ny+.32)/.09));
+        const returnEdge=smoothRamp((Math.abs(nx)-.48)/.20);
+        color.lerp(jointShadow,dorsal*(.52*gusset+.38*knuckles*(1-pad)));
+        color.lerp(wornLeather,.48*returnEdge*dorsal);
+        color.lerp(cuffThread,pad*knuckles*dorsal*.55);
         color.lerp(cuffStitch, .16 * panelEdge * dorsal);
         color.lerp(wornLeather, .022 * Math.max(0, nx * nz));
         return color;
@@ -9863,7 +9901,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const ridge=Math.max(0,nz)*Math.max(0,1-ny*ny);
         point[0]=u*(.061-.007*v+.003*u*side);
         point[1]=-.001+.061*v+.005*nx*side*Math.max(0,-v);
-        point[2]+=.003*ridge+.005*ridge*Math.max(0,side*nx);
+        const pad=.5+.5*Math.cos((nx*side-.21)*14);
+        const joint=Math.exp(-Math.pow((ny+.55)/.27,2));
+        point[2]+=ridge*(.002+.004*Math.max(0,side*nx)+joint*(.008*pad-.003));
+        point[0]*=1-.052*ridge;
+        point[1]+=.004*ridge*(1-pad)*joint;
         return point;
       });
       // Turn the liner into the cuff. Use its existing radial rows to
@@ -9902,7 +9944,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const fingerTipY = [.004, .010, .007, -.002];
       // The open pose has a small anatomical fan. The clenched paths below
       // stay fixed so the existing grip fit remains stable.
-      const relaxedSplay = [.0020, .0008, -.0006, -.0025];
+      const relaxedSplay = [.0044, .0013, -.0006, -.0034];
       for (let finger = 0; finger < 4; finger++) {
         const x = side * fingerX[finger];
         const r = .0249 + fingerRadius[finger];
@@ -9913,14 +9955,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         ];
         // The middle finger extends furthest. Keep some curl in the pressure
         // glove and a progressively shorter reach towards the little finger.
-        const curl=[.006,.000,.007,.021][finger];
+        const curl=[.003,0,.009,.022][finger];
         const fan=side*relaxedSplay[finger];
         relaxedPath=[
           [x,-.024,.048],[x+fan*.18,-.05,.042],
-          [x+fan*.38,-.075+curl*.2,.036],
-          [x+fan*.62,-.098+curl*.38,.022-curl*.32],
-          [x+fan*.83,-.11+curl*.65,.006-curl*.5],
-          [x+fan,-.109+curl,-.016-curl*.42]
+          [x+fan*.38,-.073+curl*.18,.039],
+          [x+fan*.62,-.095+curl*.31,.027-curl*.37],
+          [x+fan*.83,-.112+curl*.68,.013-curl*.50],
+          [x+fan,-.116+curl,-.005-curl*.58]
         ];
         appendTube(points, fingerRadius[finger], function (t, angle, point) {
           const front = Math.max(0, Math.min(1, (-point[2] - 0.002) / 0.058));
@@ -10015,7 +10057,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       for(let i=thumbStart;i<positions.length;i+=3){
         const dy=positions[i+1]-.029,dz=positions[i+2]-.052;
         const w=smoothRamp(-dz/.094);
-        relaxed.push(positions[i]+thumbSide*.035*w,.029+.819*dy+.574*dz,.052-.574*dy+.819*dz);
+        relaxed.push(positions[i]+thumbSide*.037*w,.029+.530*dy+.848*dz,.052-.848*dy+.530*dz);
       }
       const glove = new T.BufferGeometry();
       glove.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
@@ -10038,13 +10080,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Reuse the two vertex buffers. Only the digits change, and only
       // during pickup and release. The wrist and palm are rigid.
       let previous=-1;
-      glove.setGrip=function(weight,object){
+      glove.setGrip=function(weight,object,roll=0,flex=0,splay=0){
+        // Hinge about the centre of the glove seal, not the fingertips.
+        // Return all three axes to the solved grip before contact.
+        const release=1-weight;
+        object.rotation.set(flex*release,side*(1.30+roll)*release,side*splay*release,'ZXY');
+        object.position.set(0,-.069,-.035).applyQuaternion(object.quaternion);
+        object.position.y+=.069;
+        object.position.z+=.035;
         if(weight===previous)return;
-        // Rotate around the centre of the cuff while the palm is free.
-        // The drill solve retains its original origin and axes.
-        const angle=side*1.33*(1-weight);
-        object.rotation.y=angle;
-        object.position.set(-.035*Math.sin(angle),0,.035*(1-Math.cos(angle)));
         previous=weight;
         for(let i=0;i<open.length;i++){
           pos.array[digitsStart+i]=lerp(open[i],clenched[i],weight);
@@ -10086,8 +10130,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const position = pocket.attributes.position;
       const normal = pocket.attributes.normal;
       const colour = new Uint8Array(position.count * 3);
-      const halfX = .064, halfY = .102, corner = .017;
-      const pocketYaw=side*1.085;
+      const halfX = .059, halfY = .094, corner = .014;
+      const pocketYaw=side*.799;
       const atlasU=side>0?.25:.75;
       for (let vertex = 0; vertex < position.count; vertex++) {
         const unitX = position.getX(vertex), unitY = position.getY(vertex), unitZ = position.getZ(vertex);
@@ -10113,8 +10157,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           +.0012*Math.cos(9*unitX+.5*unitY)+.0008*Math.sin(7*unitY+unitX*9)
           +.002*flap-.002*flapHem+.0018*zipLine;
         const faceLift=(1-unitZ)*.5*(.0025*flap+.002*flapHem);
-        const r=.106+.011*unitY+(1-unitZ)*(.022+gusset)+faceLift;
-        position.setXYZ(vertex,r*Math.sin(a),roundedY-.006+side*unitX*.007,-r*Math.cos(a));
+        const r=.105+.010*unitY+(1-unitZ)*(.0145+gusset)+faceLift;
+        position.setXYZ(vertex,r*Math.sin(a),roundedY-.026+side*unitX*.008,-r*Math.cos(a));
         let tone;
         if(binding) tone=[13,16,18];
         else if(trim) tone=[104,91,78];
@@ -10124,6 +10168,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         else if(flapHem>.46) tone=[126,115,95];
         else if(flap>.45) tone=[60,62,60];
         else tone=[36,39,40];
+        if(front){
+          const wear=.5+.5*Math.sin(14*unitY+21*unitX+3*Math.cos(11*unitY));
+          const lip=flapHem*.46+.22*wear*(1-smoothRamp((1-Math.abs(unitX))/.24));
+          const contact=.41*Math.exp(-Math.pow((unitY-.34)/.12,2));
+          const light=1+lip-contact+.052*(wear-.5);
+          for(let k=0;k<3;k++)tone[k]=Math.min(255,Math.round(tone[k]*light));
+        }
         colour.set(tone,vertex*3);
         // The pocket uses the binding in the thigh print, below the drill.
         // Mirroring the input UV keeps the orange zipper on the outer edge.
@@ -10197,7 +10248,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       n.setUsage(T.DynamicDrawUsage);
       // Local envelope for the complete bend. Includes the shared upper
       // edge and the folded inner fabric, with room for the offset cuff.
-      g.boundingSphere=new T.Sphere(new T.Vector3(0,-.095,0),.216);
+      g.boundingSphere=new T.Sphere(new T.Vector3(0,-.095,0),.212);
       let previous=Infinity;
       return function bendSleeve(){
         const angle=-joint.rotation.x;
@@ -13090,7 +13141,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         // Leave room for the hip to rise as the foot meets the ramp.
         const terrainLift=clamp(hipTarget.y-.17-leg.lift,-.031,.031);
         leg.root.position.set(leg.side*hipX+waistSeal.position.x,
-          hipHeight+terrainLift-kneeLoad+hipRise,leg.side*hipZ);
+          hipHeight+terrainLift-kneeLoad+hipRise+leg.side*hipX*waistSeal.rotation.z,leg.side*hipZ);
         hipBase.copy(leg.root.position);
         hipToTarget.subVectors(hipTarget,hipBase);
         const targetDistance=hipToTarget.length();
@@ -13174,6 +13225,32 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         leg.fitHip();
         boot.updateMatrixWorld(true);
       }
+    }
+    // The bag rides on the thigh, not the belt. After the boot solve,
+    // open the shoulder only while the relaxed glove passes its outer edge.
+    const pocketEdge=new T.Vector3(),palmSweep=new T.Vector3();
+    function clearPocket(arm,leg,free){
+      if(free<=0)return;
+      const side=arm.side;
+      pocketEdge.set(side*.114,-.211,-.058)
+        .applyQuaternion(leg.root.quaternion).add(leg.root.position);
+      palmSweep.set(0,-.035,.035).applyMatrix4(arm.glove.matrixWorld).applyMatrix4(avatarInverse);
+      const across=(palmSweep.x-pocketEdge.x)*side;
+      const depth=Math.abs(palmSweep.z-pocketEdge.z);
+      const height=Math.abs(palmSweep.y-pocketEdge.y);
+      if(across>=.091||depth>=.19||height>=.24)return;
+      // Allow for the rounded finger side and the sweep of the thumb.
+      // Taper at both ends of the stroke. The arm pivots at the shoulder.
+      const route=(1-smoothRamp((depth-.094)/.096))*(1-smoothRamp((height-.143)/.097));
+      const lift=clamp((.091-across)/.51,0,.182);
+      const open=lift*route*free*smoothRamp(lift/.018);
+      if(open===0)return;
+      arm.root.rotation.z+=side*open;
+      // The sun and the ground shadow read these three transforms before
+      // the renderer traverses the avatar. Leave mesh updates to the draw.
+      arm.root.updateWorldMatrix(false,false);
+      arm.joint.updateWorldMatrix(false,false);
+      arm.hand.updateWorldMatrix(false,false);
     }
     const drillRightHandPoint = new T.Vector3();
     const drillLeftHandPoint = new T.Vector3();
@@ -13423,6 +13500,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         slopeDrop=0;
         lastFootX=undefined;
         supportShift=armSwing=stepRise=waistSeal.position.x=0;
+        freeArm=elbowFollow=wristFollow=settlingKnees=weightRoll=0;
         suitMotionTime = 0;
         pelvisYaw=pelvisPitch=0;
         for(const leg of legs){leg.slopeX=leg.slopeZ=0;leg.groundX=undefined;if(!remote)leg.motionBend=0;}
@@ -13510,10 +13588,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Keep the arm drive tied to the measured foot separation. The swing-phase term
       // adds a small, smooth lead for the arm opposite the moving boot. Positive X
       // shoulder rotation carries the downward arm toward the astronaut's forward -Z.
-      const armTarget=clamp(advance/.54,-1,1);
+      const armTarget=advance/Math.sqrt(.30+advance*advance);
       armSwing+=(armTarget-armSwing)*(1-Math.exp(-dt*28));
       const armPhase=stepping?-stepping.side*walkForward*Math.sin(Math.PI*swingPhase):0;
-      const armMotion=clamp(armSwing+.16*armPhase,-1,1);
+      // The foot that is about to land leads the opposing shoulder.
+      // Use the swing arc for anticipation, without holding at a hard limit.
+      const armGoal=(armSwing+.21*armPhase)*gait;
+      freeArm+=(armGoal-freeArm)*(1-Math.exp(-dt*25));
+      elbowFollow+=(freeArm-elbowFollow)*(1-Math.exp(-dt*14));
+      wristFollow+=(elbowFollow-wristFollow)*(1-Math.exp(-dt*12));
+      const armMotion=armSwing+.14*armPhase;
       stepRise+=((leftFoot.lift+rightFoot.lift)-stepRise)*settle;
       // Keep the breathing pose out of a turn, even during the brief
       // double support between steps. Ease it back as the boot settles.
@@ -13522,7 +13606,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Carry the pack over the loaded boot. Share the vertical excursion
       // between the hip pivots and belt instead of moving the jacket alone.
       const travelLoad=phase==='surface'?gait*(1-Math.max(pose,drillDeployWeight)):0;
-      const gaitSway=supportShift*(1+.34*travelLoad);
+      const gaitSway=supportShift*(1+.39*travelLoad);
+      // Allow the belt to settle on contact and the free hip to drop.
+      // The foot targets stay fixed in world space.
+      const unloadedWalk=travelLoad*(1-scanPoseWeight);
+      const landing=stepping?smoothRamp((swingPhase-.67)/.33):0;
+      settlingKnees+=(landing-settlingKnees)*(1-Math.exp(-dt*16));
+      weightRoll+=(supportShift-weightRoll)*(1-Math.exp(-dt*15));
+      const cushion=settlingKnees*unloadedWalk*.017;
 
       if (!poseYawReady) {
         poseYawSample = player.yaw;
@@ -13546,11 +13637,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const groundPitch=clamp(-Math.atan(supportGrade)*.18,-.08,.08)*gait;
       const rampFlex=Math.abs(groundPitch);
       const flex=travelLoad*.064*smoothRamp((Math.abs(supportGrade)-.11)/.28);
-      const levelRise=(.235*stepRise-.012)*travelLoad-flex;
+      const levelRise=(.278*stepRise-.014)*travelLoad-flex-cushion;
       pelvisYaw+=(clamp(-stepTwist*.12+turnRate*.022,-.14,.14)-pelvisYaw)*(1-Math.exp(-dt*18));
       pelvisPitch+=(groundPitch*.72-pelvisPitch)*(1-Math.exp(-dt*8));
-      waistSeal.position.x=.022*gaitSway*supportEnvelope+.032*restLoad*idleBlend;
-      waistSeal.rotation.set(pelvisPitch,pelvisYaw,-supportShift*.018*supportEnvelope-.025*restLoad*idleBlend);
+      waistSeal.position.x=(.022+.006*unloadedWalk)*gaitSway*supportEnvelope+.032*restLoad*idleBlend;
+      const hipRoll=(.047*weightRoll*unloadedWalk-.009*supportShift*(1-unloadedWalk))*supportEnvelope;
+      waistSeal.rotation.set(pelvisPitch,pelvisYaw,hipRoll-.025*restLoad*idleBlend);
       sampleBootContacts(using);
       const lowerBy=followSlope(dt,levelRise,pose,feed,transfer);
       const hipRise=levelRise-lowerBy;
@@ -13593,19 +13685,25 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const turnTransfer = turnLoad * .012;
       const toolTransfer = clamp(targetYaw * .045, -.014, .014) * drillFocus;
       // Narrow the arm swing as the pack passes between the hatch seals.
-      const baseTorsoX = .030 * gaitSway * supportEnvelope + .014 * walkRight * gait
+      const baseTorsoX = (.030+.008*unloadedWalk) * gaitSway * supportEnvelope + .014 * walkRight * gait
         + .016*restLoad*idleBlend + turnTransfer * (1 - .5 * pose);
       // Lower the pelvis at the lintel. The feet continue to solve
       // against the deck, so the knees take up the change in height.
       const duck=rampWalk?smoothRamp((2.73-(player.x-shipAt.x))/.57):0;
       waistSeal.position.y=waistHeight-.015-.052*duck+supportLift+hipRise;
-      const baseTorsoY = waistHeight + (.22 * stepRise - .014) * gait - .06*duck + .006*breathing*idleBlend + supportLift-flex;
+      const baseTorsoY = waistHeight + (.25 * stepRise - .015) * gait - cushion - .06*duck + .006*breathing*idleBlend + supportLift-flex;
       const baseTorsoZ = -.006 * walkForward * gait - .004*breathing*idleBlend;
       const baseRotX = -.074*tuningWeight-walkForward * 0.055 * gait - packLean - .085*duck + groundPitch - .012*breathing*idleBlend;
-      const baseRotZ = -walkRight * 0.06 * gait + gaitSway * (.010+.018*travelLoad) * supportEnvelope - .028*restLoad*idleBlend;
-      const shoulderDrive=armMotion*.44*gait*(1-.42*atHatch);
-      const rightSwing=shoulderDrive+.70*packLean;
-      const leftSwing=-shoulderDrive+.70*packLean;
+      const baseRotZ = -walkRight * 0.06 * gait + (.010*gaitSway-.021*weightRoll*unloadedWalk) * supportEnvelope - .028*restLoad*idleBlend;
+      // Shoulder swing is centred behind the wrist. On the forward
+      // stroke the elbow folds while the forearm clears the thigh.
+      const free=(1-.66*atHatch)*(1-.86*scanPose)*(1-tuningWeight)*(1-drillFocus);
+      const shoulderDrive=freeArm*.392*(1-.5*atHatch);
+      const centreSwing=.52*packLean-.118*unloadedWalk;
+      const rightSwing=shoulderDrive+centreSwing;
+      const leftSwing=-shoulderDrive+centreSwing;
+      const shoulderRise=.0065*weightRoll*unloadedWalk;
+      const rightFlex=Math.max(0,elbowFollow),leftFlex=Math.max(0,-elbowFollow);
       const deployLoad = smoothRamp(clamp(drillDeployWeight / .65, 0, 1));
       const braceDepth = .022 + .014 * feed + .006 * deployLoad;
       torso.position.set(
@@ -13633,17 +13731,19 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // Start each solve at the neutral shoulder position. A cancelled
       // pickup must not carry any reach offset into the next step.
       rightArm.root.position.copy(shoulderRest);
-      rightArm.root.rotation.x = lerp(rightSwing + (.035 + .018*breathing + .025*restLoad)*idleBlend, .69 + .12 * feed + .025 * transfer, pose);
+      rightArm.root.position.y-=shoulderRise;
+      leftArm.root.position.y=shoulderRest.y+shoulderRise;
+      rightArm.root.rotation.x = lerp(rightSwing + (-.021 + .018*breathing + .025*restLoad)*idleBlend, .69 + .12 * feed + .025 * transfer, pose);
       const pivotCounter=gaitSway*supportEnvelope*(1-gait);
-      rightArm.root.rotation.z = lerp(.168-.092*atHatch + .010*restLoad*idleBlend - .022*pivotCounter, -0.07 - .012 * feed, pose);
+      rightArm.root.rotation.z = lerp(.177-.084*atHatch + .010*restLoad*idleBlend - .022*pivotCounter + free*(.051*freeArm*freeArm-.058*rightFlex), -0.07 - .012 * feed, pose);
       // Clear the previous IK yaw before the native hand is sampled.
       rightArm.root.rotation.y = 0;
-      rightArm.joint.rotation.x = lerp(.30 + .08 * gait + rampFlex + .085 * Math.max(0,armMotion) * gait + .025*restLoad*idleBlend,
+      rightArm.joint.rotation.x = lerp(.272 + .065*gait + rampFlex + (.262*rightFlex-.087*leftFlex)*free + .025*restLoad*idleBlend,
         .28 + .12 * feed - .025 * transfer, pose);
       leftArm.root.rotation.y = 0;
-      leftArm.root.rotation.x = lerp(leftSwing + (-.012 + .012*breathing - .018*restLoad)*idleBlend, .69 + .12 * feed - .025 * transfer, pose);
-      leftArm.root.rotation.z = lerp(-.168+.092*atHatch - .008*restLoad*idleBlend - .022*pivotCounter, 0.07 + .012 * feed, pose);
-      leftArm.joint.rotation.x = lerp(.38 + .08 * gait + rampFlex + .085 * Math.max(0,-armMotion) * gait - .018*restLoad*idleBlend,
+      leftArm.root.rotation.x = lerp(leftSwing + (-.049 + .012*breathing - .018*restLoad)*idleBlend, .69 + .12 * feed - .025 * transfer, pose);
+      leftArm.root.rotation.z = lerp(-.177+.084*atHatch - .008*restLoad*idleBlend - .022*pivotCounter - free*(.051*freeArm*freeArm-.058*leftFlex), 0.07 + .012 * feed, pose);
+      leftArm.joint.rotation.x = lerp(.309 + .063*gait + rampFlex + (.262*leftFlex-.089*rightFlex)*free - .018*restLoad*idleBlend,
         .31 + .09 * feed + .025 * transfer, pose);
       if (scanPose > 0) {
         // Flare the elbow clear of the pack as the forearm rises.
@@ -13657,8 +13757,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // so the carry hand stays on the tool all the way to the rack.
       const takeHandle=smoothRamp((drillDeployWeight-.085)/.15);
       const braceHandle=smoothRamp((drillDeployWeight-.62)/.23);
-      rightArm.glove.geometry.setGrip(Math.max(takeHandle,sunlineHardware ? sunlineHardware.blend : 0),rightArm.glove);
-      leftArm.glove.geometry.setGrip(braceHandle,leftArm.glove);
+      const wristBias=free*(.19*wristFollow+.075*turnLoad);
+      const wristLag=free*(elbowFollow-wristFollow);
+      rightArm.glove.geometry.setGrip(Math.max(takeHandle,sunlineHardware ? sunlineHardware.blend : 0),rightArm.glove,
+        wristBias,-.121*wristLag,.085*freeArm*free);
+      leftArm.glove.geometry.setGrip(braceHandle,leftArm.glove,-wristBias,.121*wristLag,-.085*freeArm*free);
       const draw = smoothRamp(clamp((drillDeployWeight - handleReach) / (1 - handleReach), 0, 1));
       let len = .50;
       let toolLength = .50;
@@ -13858,6 +13961,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
       updateSunlineArm(dt);
       updateBootContact(dt,using,pose,feed,transfer,duck,hipRise);
+      const carrying=1-smoothRamp((drillDeployWeight-.001)/.062);
+      clearPocket(leftArm,legs[0],carrying*(1-scanPose)*(1-atHatch));
+      clearPocket(rightArm,legs[1],carrying*(1-tuningWeight)*(1-atHatch));
       updateLimbClothFlex();
     }
 
