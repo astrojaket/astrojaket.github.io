@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "273791a75cb8b56682223b742361fcd69152487fa749e2a6ddd13de2f1b3ec99",
+    "title": "No Names on the Tape",
+    "note": "Elias drew a coastline from a dip in starlight. Match three recordings, test the lamp and decide who gets your correction first. Your choice changes how the next telescope is set up.",
+    "tip": "After The Spare Minute, open Elias’s message at the cabin computer. Survey Ross 128 and its planet. Look for the dip that all three recordings share.",
+    "alt": "Elias Cole asks for a second pair of eyes at the observatory.",
+    "date": "2027-01-01",
+    "build": "273791a75cb8",
+    "number": 424,
+    "mb": 18.9,
+    "image": "273791a75cb8.jpg"
+  },
+  {
     "sha256": "f431d1a2ad6337ae26c1a1fb55be4d27df3ca1b202ac7e0bab0acdf409b85688",
     "title": "The Spare Minute",
     "note": "Four seconds are missing from Jo’s flight log. Compare two signals, move the clock and send her a test. The power you spend changes how much work Elias can do before his next call.",

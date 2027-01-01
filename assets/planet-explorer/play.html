@@ -7234,18 +7234,29 @@ body:has(#overlay:not([hidden]) .spareBody) #toast{
 </style>
 <style>
 .tapeTool {
-  --tape-bg: #171a28;
-  --tape-inner: #101421;
-  --tape-text: #edf0fa;
-  --tape-muted: #aab5ca;
-  --tape-teal: #82dfd8;
-  --tape-lilac: #d8caff;
-  --tape-gold: #f0c77f;
+  --tape-ink: #f0eef7;
+  --tape-muted: #b9b8c7;
+  --tape-panel: #171823;
+  --tape-field: #101118;
+  --tape-lavender: #ddd3ff;
+  --tape-silver: #c2c8d2;
   width: 100%;
-  max-width: 500px;
+  max-width: 800px;
+  height: clamp(190px, 34vw, 250px);
+  max-height: 100%;
+  min-width: 0;
   margin: 0 auto;
-  color: var(--tape-text);
-  font: 14px/1.42 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  padding: 2px 5px;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: minmax(16px, auto) minmax(0, 1fr) 44px 12px;
+  gap: 2px;
+  box-sizing: border-box;
+  color: var(--tape-ink);
+  font: 12px/1.25 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: linear-gradient(130deg, #1b1c29 0%, #12131b 72%);
+  border: 1px solid #555361;
+  border-radius: 10px;
 }
 
 .tapeTool *,
@@ -7254,525 +7265,373 @@ body:has(#overlay:not([hidden]) .spareBody) #toast{
   box-sizing: border-box;
 }
 
-.tapeI-card {
-  width: 100%;
+.tapeTool [hidden] {
+  display: none !important;
+}
+
+.tapeI-prompt {
+  align-self: center;
+  min-width: 0;
+  max-height: 16px;
+  margin: 0;
   overflow: hidden;
-  border: 1px solid #4a4760;
-  border-radius: 16px;
-  background: radial-gradient(ellipse at 15% -20%, #34314b 0, var(--tape-bg) 48%);
-  color: var(--tape-text);
-  box-shadow: 0 12px 28px rgba(3, 4, 12, 0.3);
-}
-
-.tapeI-body {
-  padding: 11px 10px 12px;
-}
-
-.tapeI-topline {
-  display: flex;
-  min-height: 20px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: #aab5ca;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.tapeI-kicker {
+  color: var(--tape-ink);
+  font-size: 12px;
+  font-weight: 620;
+  line-height: 1.25;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.tapeI-object {
-  color: #c7baff;
-  text-align: right;
-}
-
-.tapeI-intro {
-  margin: 4px 0 10px;
-  color: var(--tape-text);
-  font-size: 13px;
-  line-height: 1.38;
+.tapeI-key-map,
+.tapeI-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+  border: 0;
 }
 
 .tapeI-board {
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid #3e4055;
-  border-radius: 13px;
-  background: var(--tape-inner);
-}
-
-.tapeI-board-head {
-  display: flex;
-  min-height: 34px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-  padding: 6px 8px 3px;
-  color: var(--tape-text);
-  font-size: 12px;
-}
-
-.tapeI-board-head span {
-  color: var(--tape-muted);
-  font-size: 10px;
-  text-align: right;
+  border: 1px solid #454653;
+  border-radius: 8px;
+  background: var(--tape-field);
 }
 
 .tapeI-chart {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  min-height: 88px;
+  overflow: hidden;
   touch-action: manipulation;
 }
 
+.tapeI-chart.is-interactive {
+  cursor: crosshair;
+}
+
+.tapeI-chart:focus-visible {
+  outline: 3px solid #f2e9ff;
+  outline-offset: -3px;
+}
+
 .tapeI-chart-field {
-  fill: #101421;
-  stroke: #35374b;
+  fill: var(--tape-field);
+  stroke: #343641;
 }
 
 .tapeI-grid {
   fill: none;
-  stroke: #7a819b;
-  stroke-width: 0.75;
-  opacity: 0.36;
+  stroke: #737583;
+  stroke-width: 0.7;
+  opacity: 0.35;
+}
+
+.tapeI-reference {
+  fill: none;
+  stroke: #e2deed;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.75;
 }
 
 .tapeI-axis,
-.tapeI-axis-title {
-  fill: #b2bdd2;
+.tapeI-svg-key,
+.tapeI-reference-label {
+  fill: #c3c1cf;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 13px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
 }
 
-.tapeI-axis-title {
-  fill: #d6deec;
-  font-size: 12px;
-  font-weight: 650;
+.tapeI-svg-key {
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.tapeI-a-label {
+  fill: var(--tape-silver);
+}
+
+.tapeI-b-label {
+  fill: #c3b5f4;
+}
+
+.tapeI-c-label {
+  fill: #eee5ff;
+}
+
+.tapeI-reference-label {
+  fill: #e5e1ed;
+  font-size: 14px;
 }
 
 .tapeI-trace {
   fill: none;
-  stroke-width: 2.7;
+  stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 
 .tapeI-a {
-  stroke: #82dfd8;
+  stroke: #b9c1cc;
 }
 
 .tapeI-b {
-  stroke: #c0a8ff;
+  stroke: #b6a6ef;
   stroke-dasharray: 6 3;
 }
 
 .tapeI-c {
-  stroke: #f0c77f;
-  stroke-dasharray: 2.5 2.5;
+  stroke: #e7dcff;
+  stroke-dasharray: 2 2.5;
 }
 
 .tapeI-split-trace {
-  stroke: #a4e9b4;
-  stroke-width: 2.8;
-  stroke-dasharray: 1.5 3;
+  stroke: #f2efff;
+  stroke-width: 2.1;
+  stroke-dasharray: 7 3;
 }
 
 .tapeI-corrected-trace {
-  stroke: #ffffff;
-  stroke-width: 3.2;
+  stroke: #fffaff;
+  stroke-width: 3;
 }
 
-.tapeI-recovered-lamp {
-  stroke: #a4e9b4;
-  stroke-width: 2.2;
-  stroke-dasharray: 8 3;
-}
-
-.tapeI-recovered-ross {
-  stroke: #9bc8ff;
-  stroke-width: 2.2;
-  stroke-dasharray: 3 2;
+.tapeI-compare-trace {
+  stroke: #ded3ff;
+  stroke-width: 3;
 }
 
 .tapeI-cursor {
-  stroke: #f5f3ff;
-  stroke-width: 1.6;
-  stroke-dasharray: 4 3;
+  stroke: #f3efff;
+  stroke-width: 1.1;
+  stroke-dasharray: 3 2;
   pointer-events: none;
 }
 
 .tapeI-mark-line {
-  stroke: var(--tape-gold);
-  stroke-width: 2.6;
+  stroke: #ead5b1;
+  stroke-width: 2;
   pointer-events: none;
 }
 
-.tapeTool [hidden] {
-  display: none !important;
-}
-
-.tapeI-legend {
-  display: flex;
-  min-height: 29px;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 11px;
-  padding: 1px 8px 7px;
-  color: var(--tape-muted);
-  font-size: 11px;
-}
-
-.tapeI-legend span {
-  display: inline-flex;
-  min-height: 18px;
-  align-items: center;
-  gap: 5px;
-}
-
-.tapeI-key {
-  display: inline-block;
-  flex: none;
-  width: 15px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--tape-teal);
-}
-
-.tapeI-a-key {
-  background: #82dfd8;
-}
-
-.tapeI-b-key {
-  background: repeating-linear-gradient(90deg, #c0a8ff 0 5px, transparent 5px 8px);
-}
-
-.tapeI-c-key {
-  background: repeating-linear-gradient(90deg, #f0c77f 0 2px, transparent 2px 4px);
-}
-
-.tapeI-section-label {
-  margin: 9px 1px 4px;
-  color: #dce2ef;
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.tapeI-exposures {
+.tapeI-controls {
   display: grid;
-  gap: 2px;
-}
-
-.tapeI-exposure {
-  display: grid;
+  min-width: 0;
   min-height: 44px;
-  grid-template-columns: minmax(88px, 0.72fr) minmax(100px, 1fr);
+  align-items: stretch;
+}
+
+.tapeI-gain-panel {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(63px, 0.62fr) minmax(84px, 1fr) minmax(52px, 0.48fr);
   align-items: center;
-  gap: 8px;
-  color: var(--tape-text);
-  font-size: 12px;
+  gap: 6px;
+}
+
+.tapeI-gain-label {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  color: var(--tape-ink);
+  font-size: 11px;
   font-weight: 700;
 }
 
-.tapeI-exposure > span {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-}
-
-.tapeI-exposure output,
-.tapeI-control-label output {
-  color: var(--tape-teal);
+.tapeI-gain-label output,
+.tapeI-time-label output {
+  color: var(--tape-lavender);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
   font-weight: 750;
 }
 
-.tapeI-exposure input,
 .tapeI-range {
   display: block;
   width: 100%;
   min-width: 0;
   height: 44px;
   margin: 0;
-  accent-color: var(--tape-teal);
+  accent-color: #c8b9ff;
   cursor: pointer;
   touch-action: pan-x;
 }
 
-.tapeI-control {
-  margin-top: 7px;
+.tapeI-time-control {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(74px, 0.55fr) minmax(70px, 1fr) minmax(68px, 0.52fr);
+  align-items: center;
+  gap: 6px;
 }
 
-.tapeI-control-label {
-  display: flex;
-  min-height: 20px;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--tape-text);
-  font-size: 12px;
+.tapeI-time-label {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  color: var(--tape-ink);
+  font-size: 10px;
   font-weight: 700;
 }
 
-.tapeI-range-ends {
-  display: flex;
-  justify-content: space-between;
-  margin-top: -2px;
-  color: #aab5ca;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tapeI-playback {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(44px, 1fr));
-  gap: 6px;
-  margin-top: 5px;
-}
-
-.tapeI-secondary,
-.tapeI-primary {
+.tapeI-button {
   display: inline-grid;
   min-width: 44px;
   min-height: 44px;
   place-items: center;
-  padding: 8px 9px;
-  border: 1px solid #55516c;
-  border-radius: 11px;
-  background: #121524;
-  color: var(--tape-lilac);
+  padding: 6px 9px;
+  border: 1px solid #716a89;
+  border-radius: 8px;
+  color: #eee9ff;
+  background: #242331;
   font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.22;
+  font-size: 11px;
+  font-weight: 720;
+  line-height: 1.15;
   text-align: center;
-  white-space: normal;
   cursor: pointer;
   touch-action: manipulation;
 }
 
 .tapeI-primary {
-  border-color: #d8caff;
-  background: #d8caff;
-  color: #221d35;
+  border-color: #ded3ff;
+  color: #211d2b;
+  background: #ded3ff;
+}
+
+.tapeI-secondary {
+  border-color: #5d596d;
+  color: #e7e2f4;
+  background: #20212a;
 }
 
 .tapeI-wide {
   width: 100%;
-  margin-top: 8px;
 }
 
-.tapeI-secondary:focus-visible,
-.tapeI-primary:focus-visible,
-.tapeI-range:focus-visible,
-.tapeI-exposure input:focus-visible {
-  outline: 3px solid #fff1b8;
+.tapeI-button:focus-visible,
+.tapeI-range:focus-visible {
+  outline: 3px solid #fff0be;
   outline-offset: 2px;
 }
 
-.tapeI-secondary:disabled,
-.tapeI-primary:disabled,
-.tapeI-range:disabled,
-.tapeI-exposure input:disabled {
-  border-color: #414154;
-  background-color: #262738;
-  color: #9ca2b4;
+.tapeI-button:disabled,
+.tapeI-range:disabled {
+  opacity: 0.55;
   cursor: default;
 }
 
-.tapeI-test-row {
+.tapeI-choice-row {
   display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  margin-top: 9px;
-  padding: 8px;
-  border: 1px solid #424157;
-  border-radius: 10px;
-  background: #111523;
 }
 
-.tapeI-test-row > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 8px;
-}
-
-.tapeI-test-row strong {
-  color: var(--tape-text);
-  font-size: 12px;
-}
-
-.tapeI-test-row span {
-  color: var(--tape-muted);
-  font-size: 11px;
-}
-
-.tapeI-actions,
-.tapeI-correction-steps {
-  display: grid;
+.tapeI-choice-row:has([data-tape-choice="main"]) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-  margin-top: 8px;
-}
-
-.tapeI-correction-steps {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .tapeI-status {
-  min-height: 18px;
-  margin: 8px 1px 0;
+  align-self: center;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--tape-muted);
+  font-size: 10px;
+  line-height: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tapeI-note {
+  align-self: center;
   color: var(--tape-muted);
   font-size: 11px;
 }
 
-.tapeI-disclaimer {
-  margin: 7px 1px 0;
-  color: #aab5ca;
-  font-size: 10px;
-  line-height: 1.35;
-}
-
-.tapeI-key-reveal,
-.tapeI-copy-result {
-  display: grid;
-  gap: 3px;
-  margin-top: 8px;
-  padding: 8px 9px;
-  border: 1px solid #55516c;
-  border-radius: 10px;
-  background: #111523;
-  color: var(--tape-text);
-  font-size: 11px;
-}
-
-.tapeI-key-reveal strong,
-.tapeI-copy-result strong {
-  color: #d8caff;
-  font-size: 12px;
-}
-
-.tapeI-key-reveal span,
-.tapeI-copy-result span {
-  color: #c5ccda;
-}
-
-.tapeI-legend-extra {
-  color: #b8efc4;
-}
-
-.tapeI-legend-extra::before {
-  display: inline-block;
-  width: 15px;
-  height: 3px;
-  margin-right: 5px;
-  border-radius: 2px;
-  background: repeating-linear-gradient(90deg, #a4e9b4 0 2px, transparent 2px 4px);
-  content: "";
-}
-
-.tapeI-compare-trace {
-  stroke: #f0c77f;
-  stroke-width: 3;
-}
-
-.tapeI-compare-readout {
-  min-height: 38px;
-  margin-top: 8px;
-  padding: 8px 9px;
-  border: 1px solid #424157;
-  border-radius: 10px;
-  background: #111523;
-  color: #d8caff;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-@media (max-width: 360px) {
-  .tapeI-body {
-    padding: 9px 8px 10px;
+@media (max-width: 420px) {
+  .tapeTool {
+    padding-right: 3px;
+    padding-left: 3px;
   }
 
-  .tapeI-topline {
-    align-items: flex-start;
-    font-size: 9px;
+  .tapeI-prompt {
+    font-size: 11px;
   }
 
-  .tapeI-board-head {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 0;
+  .tapeI-gain-panel,
+  .tapeI-time-control {
+    gap: 4px;
   }
 
-  .tapeI-board-head span {
-    text-align: left;
+  .tapeI-choice-row {
+    gap: 3px;
   }
 
-  .tapeI-exposure {
-    grid-template-columns: minmax(82px, 0.7fr) minmax(90px, 1fr);
-    gap: 5px;
-  }
-
-  .tapeI-legend {
-    gap: 3px 8px;
+  .tapeI-button {
+    padding-right: 4px;
+    padding-left: 4px;
     font-size: 10px;
   }
 }
-/* Keep the graph beside the controls when the screen is wide. On a phone
-   the plot stays above the current control until the user leaves the tool. */
-#overlay .dialog.nearDoor:has(.tapeTool) {
- width:min(876px,100%);
- scroll-padding-block:10px;
+#overlay .dialog.nearDoor:has(.tapeReview .tapeMount) {width:min(840px,100%);max-width:100%;scroll-padding-block:6px}
+#overlay .dialog.nearDoor .tapeReview .tapeMount {min-width:0;margin:0}
+#overlay .dialog.nearDoor .tapeReview .nearButtons {position:static;background:none}
+#overlay .dialog.nearDoor .tapeReview [data-tape-error]:not(:empty) {
+ position:sticky;bottom:0;padding:6px 10px;z-index:3;background:#191925;border:1px solid #77768e;border-radius:10px
 }
-#overlay .tapeTool {max-width:none}
-#overlay .tapeI-card {overflow:clip}
-#overlay .tapeI-board {position:sticky;top:0;z-index:1;align-self:start;box-shadow:0 5px 12px #0a091966}
-#overlay .tapeTool .tapeI-topline,
-#overlay .tapeTool .tapeI-disclaimer,
-#overlay .tapeTool .tapeI-range-ends,
-#overlay .tapeTool .tapeI-board-head span {display:none}
-#overlay .tapeI-board-head {min-height:26px;padding-block:3px}
-#overlay .tapeI-status {font-size:13px;color:#c8cee1}
-#overlay .tapeI-key-reveal span,#overlay .tapeI-copy-result span {font-size:12px}
-#overlay .tapeI-body>p {margin:6px 0 9px}
-#overlay .tapeI-intro {line-height:1.3}
-#overlay .tapeI-body>* {min-width:0}
-#overlay .tapeI-body button {white-space:normal;line-height:1.2}
-#overlay .tapeI-body input[type=range] {scroll-margin-block:6px}
-#overlay .tapeI-body :is(.tapeI-mark-line,.tapeI-cursor) {pointer-events:none}
-#overlay .tapeI-chart {max-height:230px}
-#overlay .tapeI-legend {padding-block:3px}
-@media(min-width:540px) {
- #overlay .tapeI-body {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:14px}
- #overlay .tapeI-body>* {grid-column:2}
- #overlay .tapeI-body>.tapeI-board {grid-column:1;grid-row:1 / 20}
- #overlay .tapeI-body>.tapeI-board:only-child {grid-column:1 / -1}
- #overlay .tapeI-section-label {margin:0}
- #overlay .tapeI-body .tapeI-intro {margin-top:0}
+#overlay .dialog.nearDoor .tapeReview [data-tape-retry] {min-height:44px;min-width:80px}
+#overlay .dialog.nearDoor .tapeReview .nearCheck {min-height:26px;padding:6px 10px;gap:8px}
+#overlay .tapeReview #joExtras[hidden] {display:none}
+#overlay .tapeReview #joExtras .nearButtons {display:flex;margin-block:4px}
+#overlay .tapeReview > .tapeMount:has(~ #joExtras:not([hidden])) {display:none}
+[data-ross-study] {padding:0;margin:10px 0}
+[data-ross-study] summary {cursor:pointer;display:list-item;min-height:44px;padding-block:12px;box-sizing:border-box;color:#dfd3ff}
+[data-ross-study] figure {width:min(100%,530px);margin:0 auto 10px}
+[data-ross-study] img {display:block;width:100%;height:auto;background:white;border-radius:5px}
+[data-ross-study] figcaption {font-size:13px;line-height:1.4;margin-top:7px;color:#dad9e9}
+@media(max-height:460px) {
+ #overlay .dialog.nearDoor:has(.tapeReview) > .heading > div:first-child {gap:4px 9px}
+ #overlay .dialog.nearDoor:has(.tapeReview) > .heading h2 {font-size:17px}
+ #overlay .dialog.nearDoor:has(.tapeReview) .nearBody p {margin:5px 0 7px}
 }
-@media(max-width:539px) {
- #overlay .dialog.nearDoor:has(.tapeTool) {width:min(420px,100%);scroll-padding-top:min(45vh,220px)}
- #overlay .tapeI-body {padding:8px}
- #overlay .tapeI-body .tapeI-chart {max-height:min(25vh,158px)}
- #overlay .tapeI-board-head {display:none}
- #overlay .tapeI-body .tapeI-axis {font-size:14px}
- #overlay .tapeI-body .tapeI-legend {gap:3px 9px}
- #overlay .tapeI-body .tapeI-control-label {font-size:12px}
- #overlay .tapeI-body .tapeI-section-label {margin-bottom:0}
+#overlay .dialog.signalDesk button {min-height:44px;min-width:44px}
+#overlay .tapeReview .tapeTool {
+ background:none;border:0;box-shadow:none;padding:0;margin:3px 0 0;
+ font-family:inherit;height:clamp(264px,30vw,316px);gap:8px;
+ grid-template-rows:auto minmax(0,1fr) 46px minmax(16px,auto)
 }
-@media(max-height:465px) and (min-width:540px) {
- #overlay .dialog.nearDoor:has(.tapeTool) {padding:10px 12px}
- #overlay .tapeI-body {padding:8px;column-gap:10px}
- #overlay .tapeI-chart {max-height:min(43vh,170px)}
- #overlay .tapeI-board-head {display:none}
+#overlay .tapeReview .tapeTool :is(.tapeI-prompt,.tapeI-status){
+ display:block;margin:0;padding:0;min-height:0;max-height:none;overflow:visible;
+ white-space:normal;text-wrap:pretty;line-height:1.24;font-size:15px;font-weight:500
 }
-@media(max-width:619px) {
- #overlay .tapeI-body .tapeI-chart :is(.tapeI-axis,.tapeI-axis-title) {font-size:16px}
- #overlay .tapeI-chart .tapeI-axis[x="309"] {text-anchor:end;transform:translateX(15px)}
+#overlay .tapeReview .tapeTool .tapeI-status{font-size:13px;color:#d4d2e3}
+#overlay .tapeReview .tapeTool :is(.tapeI-button,.tapeI-time-label,.tapeI-gain-label) {font-size:14px;line-height:1.2}
+#overlay .tapeReview .tapeI-button {border-radius:11px}
+#overlay .tapeReview .tapeI-button:not(:disabled):hover {filter:brightness(1.09)}
+#overlay .tapeReview .tapeI-button:active {filter:brightness(.92)}
+#overlay .tapeReview .tapeI-reference-label {display:none}
+#overlay .tapeReview .tapeI-chart {min-height:0}
+@media (max-height:460px) {
+ #overlay .tapeReview .tapeTool {height:min(229px,calc(100dvh - 115px));gap:4px;grid-template-rows:auto minmax(0,1fr) 44px minmax(15px,auto)}
+ #overlay .tapeReview .tapeTool :is(.tapeI-button,.tapeI-time-label,.tapeI-gain-label,.tapeI-prompt) {font-size:13px}
+ #overlay .tapeReview .tapeTool .tapeI-status{font-size:12px}
+ #overlay .tapeReview .tapeI-chart text {font-size:17px}
+}
+@media(min-width:950px) and (min-height:461px){
+ #overlay .tapeReview .tapeI-chart text{transform-box:fill-box;transform-origin:center;transform:scaleY(.72)}
 }
 
 </style>
@@ -8746,16 +8605,16 @@ body:has(#cinema[open]) :is(#home,#toast,#clock,#shade,#flight,#relayCabin,.util
 #cinema.reading #filmLine{overscroll-behavior:contain}
 @media(max-height:370px){#cinema section{bottom:24%}#cinema #filmLine{font-size:15px}}
 /* The stills are staged Earth tests. Fit the 16:9 shots inside the recording. */
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmStage{container-type:size}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage{container-type:size}
 #cinema .labShot{position:absolute;z-index:-2;top:50%;left:50%;transform:translate(-50%,-50%);width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);background-size:201% 201%;background-repeat:no-repeat}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmShade{background:linear-gradient(0deg,#060713f5,#060912ad 22%,transparent 48%,transparent 74%,#03050ec7 100%)}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) section{inset:auto 6% max(16%,73px);text-align:center;align-items:center;text-shadow:0 1px 5px #000,0 1px 12px #000}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmID{display:none}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) #filmLine{text-wrap:balance;max-width:49ch}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]).reading #filmLine{text-wrap:pretty}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) .filmLive:before{display:none}
-#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) #filmTitle{color:#f4f3ff}
-@media(max-height:375px){#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=nearest],[data-film=spare]) #filmLine{font-size:16px;line-height:1.3}}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmShade{background:linear-gradient(0deg,#060713f5,#060912ad 22%,transparent 48%,transparent 74%,#03050ec7 100%)}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) section{inset:auto 6% max(16%,73px);text-align:center;align-items:center;text-shadow:0 1px 5px #000,0 1px 12px #000}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmStage:has(.labShot:not([hidden])) .filmID{display:none}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{text-wrap:balance;max-width:49ch}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]).reading #filmLine{text-wrap:pretty}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) .filmLive:before{display:none}
+#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmTitle{color:#f4f3ff}
+@media(max-height:375px){#cinema:is([data-film=dispatch],[data-film=clearance],[data-film=heater],[data-film=correction],[data-film=tape],[data-film=nearest],[data-film=spare]) #filmLine{font-size:16px;line-height:1.3}}
 
 
 .deskMessageAction[hidden]{display:none!important}
@@ -90586,8 +90445,9 @@ const scienceLibrary=Object.freeze({
  barnardFour:['Four planets around Barnard’s Star','Basant et al. (2025) · Combined fit','https://arxiv.org/pdf/2503.08095#page=9',
   'A second team measured the motion of the star with MAROON-X. Their 112 measurements confirmed three signals. When they added the ESPRESSO data, they could also detect planet e.',
   'These are orbital periods from a model. We do not know if the planets have air. The heater fault and the four missing seconds are part of the story.'],
- ross:['A planet without a transit','Bonfils et al. (2018)','https://arxiv.org/abs/1711.06177',
-  'HARPS measured the motion of Ross 128 over a 9.9-day planetary orbit. K2 saw no transit. The planet can tug on its star even if it never crosses the star from our point of view.'],
+ ross:['A planet without a transit','Bonfils et al. (2018)','https://arxiv.org/pdf/1711.06177#page=11',
+  'HARPS measured the motion of Ross 128 over a 9.9-day planetary orbit. K2 saw no transit. The planet can tug on its star even if it never crosses the star from our point of view.',
+  'The lamp test and the dips in the mission are simulations. Even a real dip in starlight would not trace a coastline.'],
  lunarWater:['How much water is in sunlit lunar soil?','Honniball et al. (2021) · Nature Astronomy','https://www.nature.com/articles/s41550-020-01222-x',
   'Near Clavius crater, the SOFIA telescope detected infrared light at about 6 micrometres. Water molecules emit light at this wavelength. The team estimated about 0.1 to 0.4 grams of water per kilogram of soil in the area they studied.',
   'Glass or gaps between grains may protect the water. The study cannot tell us how much a crew could extract. The game simulates the landing site and its cores.'],
@@ -90649,6 +90509,16 @@ function scienceSections(o,keys=scienceTopics(o)){
    data='<div class="scienceData" data-barnard-study><b>Orbital period · days</b>'+
     periods.map(([name,p,err])=>'<div>Barnard '+name+' · '+p.toFixed(4)+' ± '+err.toFixed(4)+'</div>').join('')+
     '<p>In this fit the speed change from planet b has a semi-amplitude of 44.0 ± 3.6 cm/s. The earlier study fitted one planet. Each fit gives a different estimate.</p></div>'
+  }
+  if(key==='ross'){
+   const figure=(photo,alt,caption)=>'<figure><img loading="lazy" decoding="async" src="'+photo+'" alt="'+alt+'" width="1065" height="651"><figcaption>'+caption+'</figcaption></figure>'
+   data='<div data-ross-study><details><summary>HARPS · All 159 rows in Table 5</summary>'+
+    figure('ross-2a750e143f98.png','Relative velocities of Ross 128 with a single very long error bar.',
+     'The bars show measurement uncertainty. Circles and triangles mark observations before and after the fibre upgrade.')+
+    '<details><summary>Why is one bar so long?</summary><p>The team rejected a five-second exposure. Its uncertainty was 39.78 m/s. A long bar means the speed is less certain.</p>'+
+    figure('ross-d44192e20cfb.png','A closer view of the same 158 other measurements with a narrower velocity scale.',
+     'Closer view · 158 rows. Only the point at 56740.679336 is hidden.')+'</details>'+
+    '<p><a href="https://arxiv.org/pdf/1711.06177#page=2" target="_blank" rel="noopener noreferrer">Section 3 ↗</a> reports 157 observations. Table 5 lists 159 rows. These views show the table and a close-up. Neither reproduces the fitted sample.</p><p>Time is in barycentric Julian days. Velocities are relative to −30.8907 km/s. The instrument offset and long-term drift remain in the data.</p></details></div>'
   }
   if(key==='proxima')data=proximaNotes()
   if(key==='transit')data=crossingNotes(o)
@@ -272089,6 +271959,11 @@ function crewDesk(back=desktop){
  list()
 }
 
+function correctionFilm(){
+ const q=earthLog()?.tape
+ if(q?.stage!=='done')return null
+ return ({"builders":{"title":"The drawing pins","who":1,"lines":["They’d already picked a name for that bay.","I had to tell them I’d drawn it myself.","We took the map down. Your name’s beside mine on the correction.","They left the pins in the wall. Just in case."],"times":[0,3.4,7,12.5,16.8],"photo":"ross-9fcf8e682ed3.jpg","shots":[1,0,3,1]},"crew":{"title":"First flight","who":1,"lines":["Jo played your correction for the night shift.","The youngest pilot stopped the tape four seconds early.","She’d seen the switch go dark. Nobody had asked her.","She teaches the first flight class tomorrow."],"times":[0,3.6,7.9,12.5,16.8],"photo":"ross-9fcf8e682ed3.jpg","shots":[0,2,2,3]}})[q.send]||null
+}
 function heaterFilm(){
  const q=earthLog()?.spare
  if(q?.stage!=='done')return null
@@ -272116,7 +271991,9 @@ function recordings(){
  if(clearance)seen.unshift('clearance')
  const heater=heaterFilm()
  if(heater)seen.unshift('heater')
- const entry=(k,fresh,f=k==='heater'?heater:k==='clearance'?clearance:k==='dispatch'?report:films[k])=>tap(icon(fresh?'mail':'play')+'<span><small>'+cast[f.who][0]+'</small><strong>'+f.title+'</strong></span>'+icon('chev'),()=>playFilm(k,!fresh),'questRow','data-recording="'+k+'"')
+ const correction=correctionFilm()
+ if(correction)seen.unshift('correction')
+ const entry=(k,fresh,f=k==='correction'?correction:k==='heater'?heater:k==='clearance'?clearance:k==='dispatch'?report:films[k])=>tap(icon(fresh?'mail':'play')+'<span><small>'+cast[f.who][0]+'</small><strong>'+f.title+'</strong></span>'+icon('chev'),()=>playFilm(k,!fresh),'questRow','data-recording="'+k+'"')
  page('Recordings',queue.map(k=>entry(k,true)).join('')+seen.concat('intro').map(k=>entry(k,false)).join(''),desktop,'Aster  /  '+queue.length+' new')
 }
 'use strict'
@@ -272249,9 +272126,9 @@ function showQuestArt(hero,key,plan){
 
 function playFilm(k,replay=false,returnTo=null){
  if(currentFilm||portraitPause||boarding||expedition.active)return
- const dispatch=k==='dispatch'||k==='clearance'||k==='heater',intro=k==='intro'
+ const dispatch=k==='dispatch'||k==='clearance'||k==='heater'||k==='correction',intro=k==='intro'
  if((!intro||replay)&&!atComputer())return dispatch?recordings():requestFilm(k)
- const f=k==='heater'?heaterFilm():k==='clearance'?clearanceFilm():dispatch?reportFilm():films[k]
+ const f=k==='correction'?correctionFilm():k==='heater'?heaterFilm():k==='clearance'?clearanceFilm():dispatch?reportFilm():films[k]
  if(!f||(dispatch&&!replay)||(!intro&&!replay&&!needsFilm(k)))return
  const speaker=cast[f.who]
  if(panel)closePanel()
@@ -272604,11 +272481,7 @@ function laterFilms(){
   ],open:()=>nightWatch()},
   nearest:{"title":"The Nearest Door","who":2,"lines":["Aster, it’s Jo. They’re fitting my seat tomorrow.","My sister slipped Dad’s compass into my flight bag.","Ana thinks I’m ready. I was, until I saw your last recording.","Four seconds of darkness. Check Proxima for me, will you?"],"times":[0,4.5,9.13,14.26,18.8],"shots":[0,1,null,3],"photo":"proxima-48cd385f7df4.jpg","audio":"proxima-d8cb6c53e3ab.m4a",open:()=>nearestBrief()},
   spare:{"title":"The Spare Minute","who":2,"lines":["They told me to close the launch log. I kept a copy.","Five minutes in, the heater cuts out.","Sol needs a steady star to test the circuit against.","Can you get us a reading from Barnard’s Star?"],"times":[0,2.67,6.89,10.78,14.27],"shots":[null,3,0,null],"photo":"proxima-48cd385f7df4.jpg","audio":"proxima-a91995ad9735.m4a",open:()=>spareBrief()},
-  tape:{title:'No Names on the Tape',who:1,lines:[
-   'I saw two dips in the record.',
-   'The bulletin has no names attached.',
-   'Can you check the copy before I send it?'
-  ],open:()=>tapeBrief()},
+  tape:{...{"title":"No Names on the Tape","who":1,"lines":["Aster, I need a second pair of eyes.","The builders have my map up on the wall.","I drew a coastline. All I had was a dip in the light.","Check the three recordings before they print it."],"times":[0,3.3,7,12.2,16.6],"photo":"ross-9fcf8e682ed3.jpg","shots":[0,1,3,0]},open:()=>tapeBrief()},
   twin:{title:'Two Lights in One Frame',who:1,lines:[
    'I thought the first star was steady.',
    'The second light may hide a shadow.',
@@ -273919,7 +273792,8 @@ function expeditionTransaction(root,m,after,chapter='spare'){
   !draft&&!refit&&!boarding&&field.phase==='orbit'
  function commit(next,credit=0,cost=0,equip){
   if(!live()||travel||scan||save.credits+credit<0||voyage.energy<cost)return
-  if(chapter==='spare'&&(!q||q.stage==='test'&&next.stage==='done')&&!atComputer())return
+  // Re-check the physical desk on retries as well as on the first click.
+  if((!q||next.stage==='done'&&(q.stage==='test'||q.stage==='report'))&&!atComputer())return
   const before=save.credits,power=voyage.energy,oldFit=cabinKitData?.equipped
   if(equip!==undefined&&cabinKitData){
    const rest=oldFit.filter(id=>id!=='foldout')
@@ -273947,6 +273821,10 @@ function expeditionTransaction(root,m,after,chapter='spare'){
   if(chapter==='spare'&&q?.stage==='test'&&next.stage==='done'){
    // The payment and power draw are already durable before the clip.
    playFilm('heater',true,after)
+   if(currentFilm)return
+  }
+  if(chapter==='tape'&&q?.stage==='report'&&next.stage==='done'){
+   playFilm('correction',true,after)
    if(currentFilm)return
   }
   after()
@@ -274575,7 +274453,7 @@ function tapeTracked(m=earthLog()){
 function tapeProgress(q){
  const n=['survey','match','correct','report'].indexOf(q.stage),o=tapeMissing()
  const action=[o?(target===o&&inRange()?'Survey ':'Fly to ')+o.name:'Open three recordings',
-  'Find the shared dip','Check Sol’s lamp','Send the correction'][n]
+  'Find the shared dip','Check Sol’s lamp',atComputer()?'Send the correction':'Return to ship computer'][n]
  return {n,labels:['Survey','Match','Correct','Report'],action:travel?'Finish flight':scan?'Finish survey':action}
 }
 function tapeRow(){
@@ -274594,14 +274472,19 @@ function tapeCard(){
 function tapeButton(key,label,style='primary'){
  return '<button type="button" class="'+style+'" data-tape-'+key+' data-tape-act="'+key+'">'+label+'</button>'
 }
-function tapePanel(title,kicker,body,buttons){
- const root=sparePanel(title,kicker,body,buttons)
- root.querySelector('[data-spare-error]').setAttribute('data-tape-error','')
+function tapePanel(title,kicker,body,buttons,extras=''){
+ const actions=html=>html?'<div class="nearButtons">'+html+'</div>':''
+ openPanel('nearDoor',title,kicker,'<div class="nearBody spareBody joBrief tapeReview logReview">'+body+
+  '<div data-spare-error data-tape-error role="alert"></div>'+actions(buttons)+
+  (extras?'<div id="joExtras" hidden>'+extras+'</div>':'')+'</div>')
+ const root=overlay.querySelector('.tapeReview')
+ if(extras)joOptions(root)
+ root.tabIndex=-1;root.focus({preventScroll:true})
  return root
 }
 function tapeOutcome(q){
- return q.send==='builders'?'Your name and mine are on the correction. The builders have it. They’ve stopped printing the map.':
-  'The training crew heard Jo’s log. They added a check for the shared switch before launch.'
+ return q.send==='builders'?'The builders took down the map. They cut two masks for our next observation.':
+  'Jo’s class found both targets for our next observation. They sent the coordinates.'
 }
 function tapeBrief(ask=false){
  const m=earthLog()
@@ -274614,51 +274497,46 @@ function tapeBrief(ask=false){
  const permission=ask===true&&stage==='report'&&!q.paused
  let body='',buttons='',tool=false
  if(busy){
-  body='<p>'+esc(travel?'Finish this flight to open the recordings.':'Finish the survey to open the recordings.')+'</p>'
-  buttons=btn('continue','Continue')
+  body='<p>We can open the recordings when you finish.</p>'
+  buttons=btn('continue',travel?'Continue flight':'Continue survey')
  }else if(!q){
-  const held=m.spare.method==='recording'?'I kept the trainee’s name off the log.':
-   m.spare.method==='battery'?'The two seats disagree. Your battery test set two exposures.':
-   'Jo showed me the spare channel. Your test set one exposure.'
-  body='<p>'+held+' Someone drew a coastline on my map of '+esc(planet)+'. Help me check that dip before the builders print it.</p>'+
-   '<div class="nearGrant">175 CR · Proof light</div>'
+  const headStart=m.spare.method==='battery'?'Your battery test set two exposures.':
+    m.spare.method==='isolate'?'You isolated the heater. I could set one exposure.':'I left the trainee’s name off the log.'
+  body='<p>'+headStart+' Find the false dip in the data for <span style="white-space:nowrap">'+esc(planet)+'</span>.</p>'+
+    '<div class="nearGrant">175 CR · Proof light</div>'
   buttons=btn('accept','Accept mission')
  }else if(q.paused){
-  body='<p>Saved step · '+p.labels[p.n]+'. Resume to restart this step.</p>'
+  body='<p>Paused at '+p.labels[p.n].toLowerCase()+'.</p>'
   buttons=btn('resume','Resume')
  }else if(stage==='survey'){
-  body='<strong>A quiet comparison</strong><p>Ross 128 is a relatively quiet red dwarf. Its planet orbits every '+Number(missionRoss.entry.period).toFixed(1)+' days. Use the star to check the detector. We don’t need its planet to cross in front of it.</p>'+
-   [missionRoss.host,missionRoss].map(b=>'<div class="nearCheck">'+icon(found(b)?'check':'scan')+esc(b.name)+'<small>'+(found(b)?'Surveyed':'Pending')+'</small></div>').join('')+
-   '<a class="nearSource" href="https://www.eso.org/public/news/eso1736/" target="_blank" rel="noopener noreferrer">ESO · Discovery report ↗</a>'
+  body='<p>'+(o?'Find a second star for the test. We need light from two parts of the sky.':'I took the labels off. Can you spot a dip in all three recordings?')+'</p>'+
+   [missionRoss.host,missionRoss].map(b=>'<div class="nearCheck">'+icon(found(b)?'check':'scan')+esc(b.name)+'<small>'+(found(b)?'Surveyed':'Pending')+'</small></div>').join('')
   buttons=btn('survey',esc(p.action))
  }else if(stage==='match'||stage==='correct'){
   tool=true
   body='<div class="tapeMount"></div>'
  }else if(stage==='report'){
   if(permission){
-   body='<strong>Jo Vale · Test pilot</strong><p>Yes. Send my log to the training crew. Leave the part where I called the delay. Someone in the next seat will need to hear it.</p>'
-   buttons=btn('crew','Attach log and send')+btn('back','Back','sub')
+   body='<strong>Jo Vale · Test pilot</strong><p>Yes, you can send my log. Keep the bit where I call the delay. Someone in the next seat needs to hear it.</p>'
+   buttons=btn('crew','Send with Jo’s log')+btn('back','Back','sub')
   }else{
-   body='<strong>Dr Leila Park · Earth</strong><p>The lamp and Ross 128 are clear. One smaller dip remains in '+esc(planet)+'’s light. The shape alone cannot tell us what made it.</p>'+
-    '<p>Both originals are safe. Send the corrected pair. Who needs it first?</p>'
-   buttons=btn('builders','Co-sign · Builders')+btn('permission','Ask Jo · Training crew','sub')
+   body='<p>The shared dip vanished. One dip remains on '+esc(planet)+'. It can’t tell us where land is.</p>'+
+    '<p>Who gets the correction first?</p>'
+   buttons=btn('builders','Co-sign for builders')+btn('permission','Ask Jo · Flight school','sub')
   }
  }else if(done){
-  body='<strong>Dr Elias Cole · Earth</strong><p>Bulletin withdrawn. '+tapeOutcome(q)+'</p>'+
-   '<p>Jo asked if that last dip outlines an island. I’ve changed the heading from “Land” to “Light”. I owe Jo a better answer than that.</p>'+
-   '<p>I’m sending the positions of Luhman 16 A and B. Two brown dwarfs. No ground to stand on.</p>'+
-   '<div class="nearGrant">175 CR received · Proof light · 75 CR</div>'
-  if(o)buttons=btn('survey','Survey '+esc(o.name))
+  body='<p>'+tapeOutcome(q)+'</p><div class="nearGrant">175 CR received · Proof light · 75 CR</div>'
+  if(o)buttons=btn('survey',esc(target===o&&inRange()?'Survey '+o.name:'Fly to '+o.name))
   else if(!solved(missionRoss))buttons=btn('sweep',icon('scan')+'Ross 128 b · Optical sweep')
-  else if(cabinKitData)buttons=btn('recipes',icon('cabin')+'Open recipe')
+  else if(cabinKitData)buttons=btn('recipes',icon('cabin')+'Proof light')
   else if(!q.legacy)buttons=save.credits>=75?btn('learn','Learn · 75 CR'):'<p>Earn '+(75-save.credits)+' more CR.</p>'
   else buttons=q.legacy==='stored'?btn('fit','Fit proof light'):btn('lamp','Use proof light')+btn('stow','Stow','sub')
-  buttons+=btn('archive','Original recordings','sub')
-  buttons+=btn('twin',icon('mail')+'Two lights in one frame','sub')
+  buttons+=btn('twin',icon('mail')+'Message from Elias','sub')
  }
- if(p&&!busy&&!q.paused&&!permission)buttons+=btn('pause','Pause','sub')
- const kicker=done?'Earth / Report':!p?'Earth / Assignment':(p.n+1)+' of 4 · '+p.labels[p.n]+(tool?' / Simulation':'')
- const root=tapePanel('No names on the tape',kicker,body+scienceNotes(secondSunBody(m.secondSun.pick),['ross','timing']),buttons+btn('quests','Quests','sub'))
+ const extras=(done?btn('archive','Original recordings','sub'):'')+
+  (p&&!busy&&!q.paused&&!permission?btn('pause','Pause mission','sub'):'')+btn('quests','Quests','sub')
+ const kicker=done?'Elias · Report':permission?'Flight school':!p?'Elias · Earth':(p.n+1)+' / 4 · '+(tool?'Simulation · ':'')+p.labels[p.n]
+ const root=tapePanel('No names on the tape',kicker,body,buttons,'<div class="nearButtons">'+extras+'</div>'+scienceNotes(secondSunBody(m.secondSun.pick),['ross','timing']))
  const {live,commit}=expeditionTransaction(root,m,()=>tapeBrief(),'tape')
  root.addEventListener('click',e=>{
   const key=e.target.closest('[data-tape-act]')?.dataset.tapeAct
@@ -274674,7 +274552,7 @@ function tapeBrief(ask=false){
    flight()
    return target===next&&inRange()?action():routeTo(next)
   }
-  if(stage==='report'&&!q.paused){
+  if(stage==='report'&&!q.paused&&atComputer()){
    if(key==='permission')return tapeBrief(true)
    if(key==='back')return tapeBrief()
    if(key===(permission?'crew':'builders'))return commit({stage:'done',send:key},175)
@@ -274733,7 +274611,6 @@ const mountTapeTool = function (root, options) {
   var completed = false;
   var destroyed = false;
   var listeners = [];
-  var playbackTimer = null;
 
   function listen(node, type, handler) {
     if (!node) return;
@@ -274747,31 +274624,14 @@ const mountTapeTool = function (root, options) {
     if (typeof options.onComplete === 'function') options.onComplete(result);
   }
 
-  function stopPlayback() {
-    if (playbackTimer !== null) {
-      clearInterval(playbackTimer);
-      playbackTimer = null;
-    }
-  }
-
   function destroy() {
     if (destroyed) return;
     destroyed = true;
-    stopPlayback();
     listeners.forEach(function (item) {
       item[0].removeEventListener(item[1], item[2]);
     });
     listeners.length = 0;
     root.innerHTML = '';
-  }
-
-  function shell(stageName, intro, content) {
-    root.innerHTML = '<section class="tapeTool" data-tape-stage="' + stageName + '">' +
-      '<div class="tapeI-card"><div class="tapeI-body">' +
-        '<div class="tapeI-topline"><span class="tapeI-kicker">ASTER · SIMULATED DATA</span><span class="tapeI-object">' + planet + '</span></div>' +
-        '<p class="tapeI-intro">' + intro + '</p>' + content +
-      '</div></div>' +
-    '</section>';
   }
 
   function gaussian(time, centre, width) {
@@ -274783,8 +274643,8 @@ const mountTapeTool = function (root, options) {
     return 0.18 * gaussian(time, 50, 4.2);
   }
 
-  // One fixed simulated set feeds every stage. The common controller dip is
-  // present in all three originals. Only the selected planet has a second dip.
+  // The fixed game traces include one shared controller dip. The target also
+  // has a smaller simulated dip. These lines are not observations.
   function originalFlux(kind, time) {
     var shared = lampCorrection(time);
     var residual = kind === 'planet' ? 0.075 * gaussian(time, 76, 3.2) : 0;
@@ -274798,13 +274658,13 @@ const mountTapeTool = function (root, options) {
   }
 
   function xFor(time) {
-    return 48 + Math.max(0, Math.min(100, time)) * 2.61;
+    return 90 + Math.max(0, Math.min(100, time)) * 7;
   }
 
   function yFor(flux) {
-    var min = 0.6;
-    var max = 1.3;
-    return 128 - (Math.max(min, Math.min(max, flux)) - min) / (max - min) * 94;
+    var zoom = (stage === 'correct' && corrected) || (stage === 'compare' && correctedView);
+    var pixels = (1 - flux) * (zoom ? 385 : 96.25);
+    return 77 + Math.max(-39, Math.min(47, pixels));
   }
 
   function pathFor(kind, gain, corrected) {
@@ -274817,403 +274677,498 @@ const mountTapeTool = function (root, options) {
     return points.join(' ');
   }
 
-  function chartMarkup(chartClass, ariaLabel, paths, overlays) {
-    var pathHtml = paths.map(function (path) {
-      return '<path class="tapeI-trace ' + (path.className || '') + '" data-tape-trace="' + path.name + '" d="' + pathFor(path.kind, path.gain, path.corrected) + '"/>';
-    }).join('');
-    return '<svg class="tapeI-chart ' + chartClass + '" viewBox="0 0 330 164" role="img" aria-label="' + ariaLabel + '">' +
-      '<rect class="tapeI-chart-field" x="0.5" y="0.5" width="329" height="163" rx="11"/>' +
-      '<text class="tapeI-axis-title" x="10" y="17">Relative light</text>' +
-      '<path class="tapeI-grid" d="M48 34H309M48 74H309M48 115H309M48 128H309M48 34V128M113 34V128M178.5 34V128M244 34V128M309 34V128"/>' +
-      '<text class="tapeI-axis" x="8" y="38">1.3</text><text class="tapeI-axis" x="8" y="78">1.0</text><text class="tapeI-axis" x="8" y="119">0.7</text>' +
-      '<text class="tapeI-axis" text-anchor="middle" x="48" y="151">0:00</text><text class="tapeI-axis" text-anchor="middle" x="113" y="151">2:30</text><text class="tapeI-axis" text-anchor="middle" x="178.5" y="151">5:00</text><text class="tapeI-axis" text-anchor="middle" x="244" y="151">7:30</text><text class="tapeI-axis" text-anchor="middle" x="309" y="151">10:00</text>' +
-      pathHtml + (overlays || '') +
-      '</svg>';
+  function trace(kind, name, className, gain, corrected) {
+    return '<path class="tapeI-trace ' + className + '" data-tape-trace="' + name + '" d="' +
+      pathFor(kind, gain, corrected) + '"/>';
   }
 
-  function legendItem(label, className) {
-    return '<span><i class="tapeI-key ' + className + '"></i>' + label + '</span>';
+  function chartMarkup(chartClass, ariaLabel, paths, interactive) {
+    var pathHtml = paths.join('');
+    return '<div class="tapeI-board"><svg class="tapeI-chart ' + chartClass + '" data-tape-chart ' +
+      'viewBox="0 0 900 160" preserveAspectRatio="none" role="slider" tabindex="0" aria-label="' + ariaLabel + '" ' +
+      'aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00" aria-disabled="' + (!interactive) + '">' +
+      '<rect class="tapeI-chart-field" x="0.5" y="0.5" width="899" height="159" rx="10"/>' +
+      '<path class="tapeI-grid" d="M90 38H790M90 77H790M90 115H790M90 124H790M90 38V124M265 38V124M440 38V124M615 38V124M790 38V124"/>' +
+      '<path class="tapeI-reference" d="M90 77H790"/><text class="tapeI-reference-label" x="788" y="72" text-anchor="end">1.00 reference</text>' +
+      '<text class="tapeI-svg-key tapeI-a-label" data-tape-key-label="a" x="94" y="27">A · <tspan data-tape-level="a">1.00×</tspan></text>' +
+      '<text class="tapeI-svg-key tapeI-b-label" data-tape-key-label="b" x="352" y="27">B · <tspan data-tape-level="b">1.00×</tspan></text>' +
+      '<text class="tapeI-svg-key tapeI-c-label" data-tape-key-label="c" x="610" y="27">C · <tspan data-tape-level="c">1.00×</tspan></text>' +
+      '<text class="tapeI-axis" x="8" y="43">1.4</text><text class="tapeI-axis" x="8" y="82">1.0</text><text class="tapeI-axis" x="8" y="120">0.6</text>' +
+      '<text class="tapeI-axis" text-anchor="middle" x="90" y="150">0:00</text><text class="tapeI-axis" text-anchor="middle" x="440" y="150">5:00</text><text class="tapeI-axis" text-anchor="middle" x="790" y="150">10:00</text>' +
+      pathHtml +
+      '<line class="tapeI-cursor" data-tape-cursor x1="90" x2="90" y1="30" y2="128" hidden="hidden"/>' +
+      '<line class="tapeI-mark-line" data-tape-mark-line x1="90" x2="90" y1="30" y2="128" hidden="hidden"/>' +
+      '</svg></div>';
   }
 
-  function methodName() {
-    if (method === 'battery') return 'battery rerun';
-    if (method === 'isolate') return 'isolation rerun';
-    return 'Jo’s bench recording';
+  function baseMarkup(stageName, ariaLabel, paths, interactive) {
+    root.innerHTML = '<section class="tapeTool" data-tape-stage="' + stageName + '">' +
+      '<p class="tapeI-prompt" data-tape-prompt><span data-tape-prompt-text></span><span class="tapeI-key-map" data-tape-key-map hidden="hidden"></span><span class="tapeI-visually-hidden" data-tape-view-label></span></p>' +
+      chartMarkup('tapeI-main-chart', ariaLabel, paths, interactive) +
+      '<div class="tapeI-controls" data-tape-control></div>' +
+      '<p class="tapeI-status" data-tape-status data-tape-compare-readout aria-live="polite" role="status"></p>' +
+      '</section>';
+  }
+
+  function identify(names, zoom) {
+    ['a','b','c'].forEach(function (key,index) {
+      var el = root.querySelector('[data-tape-key-label="' + key + '"]');
+      el.textContent = names[index];
+    });
+    if (zoom) root.querySelectorAll('.tapeI-axis:not([text-anchor])').forEach(function (el,i) {
+      el.textContent = ['1.1','1.0','0.9'][i];
+    });
+  }
+
+  function setPrompt(message) {
+    var node = root.querySelector('[data-tape-prompt-text]');
+    if (node) node.textContent = message;
+  }
+
+  function setStatus(message) {
+    var node = root.querySelector('[data-tape-status]');
+    if (node) node.textContent = message;
+  }
+
+  function setControls(markup) {
+    var node = root.querySelector('[data-tape-control]');
+    if (!node) return;
+    var advance = node.contains(document.activeElement);
+    node.innerHTML = markup;
+    if (advance) {
+      var next = node.querySelector('input:not([disabled]),button:not([disabled])');
+      if (next) next.focus({preventScroll:true});
+    }
+  }
+
+  function setInteractive(on) {
+    var chart = root.querySelector('[data-tape-chart]');
+    if (!chart) return;
+    chart.setAttribute('aria-disabled', on ? 'false' : 'true');
+    chart.setAttribute('tabindex', on ? '0' : '-1');
+    chart.classList.toggle('is-interactive', !!on);
+  }
+
+  function setTime(value) {
+    var slider = root.querySelector('[data-tape-time]');
+    var chart = root.querySelector('[data-tape-chart]');
+    var cursor = root.querySelector('[data-tape-cursor]');
+    var time = Math.max(0, Math.min(100, Number(value) || 0));
+    if (slider) {
+      slider.value = String(time);
+      var residual = stage === 'correct';
+      var light = residual ? correctedFlux('planet',time) : originalFlux('lamp',time);
+      var description = formatTime(time) + ' · ' + (residual ? 'Target light ' : 'Channel A ') + Math.round(100*light) + '%';
+      slider.setAttribute('aria-valuetext',description);
+    }
+    if (chart) {
+      chart.setAttribute('aria-valuenow', String(time));
+      chart.setAttribute('aria-valuetext',description || formatTime(time));
+    }
+    if (cursor) {
+      var x = xFor(time).toFixed(1);
+      cursor.setAttribute('x1', x);
+      cursor.setAttribute('x2', x);
+      if (slider) cursor.removeAttribute('hidden');
+    }
+    var markLine = root.querySelector('[data-tape-mark-line]');
+    if (slider && markLine) markLine.setAttribute('hidden', 'hidden');
+    if (slider) setStatus('');
+    var output = root.querySelector('[data-tape-time-value]');
+    if (output) output.textContent = formatTime(time);
+  }
+
+  function showMarkedTime(time) {
+    var markLine = root.querySelector('[data-tape-mark-line]');
+    if (!markLine) return;
+    var x = xFor(time).toFixed(1);
+    markLine.setAttribute('x1', x);
+    markLine.setAttribute('x2', x);
+    markLine.removeAttribute('hidden');
+  }
+
+  function formatTime(percent) {
+    var seconds = Math.max(0, Math.min(600, Math.round(Number(percent) * 6)));
+    var minutes = Math.floor(seconds / 60);
+    var remainder = String(seconds % 60);
+    if (remainder.length < 2) remainder = '0' + remainder;
+    return minutes + ':' + remainder;
+  }
+
+  function timeControls(markValue, label) {
+    return '<div class="tapeI-time-control">' +
+      '<label class="tapeI-time-label" for="tape-time"><span>' + label + '</span><output data-tape-time-value>0:00</output></label>' +
+      '<input class="tapeI-range" id="tape-time" data-tape-time type="range" min="0" max="100" step="1" value="0" aria-label="Move time marker across the ten-minute simulated trace">' +
+      '<button class="tapeI-button tapeI-primary" type="button" data-tape-mark="' + markValue + '">Mark dip</button>' +
+      '</div>';
+  }
+
+  function addTrace(name, kind, className, corrected) {
+    var svg = root.querySelector('[data-tape-chart]');
+    if (!svg) return null;
+    var path = root.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('class', 'tapeI-trace ' + className);
+    path.setAttribute('data-tape-trace', name);
+    path.setAttribute('d', pathFor(kind, 1, !!corrected));
+    svg.insertBefore(path, root.querySelector('[data-tape-cursor]'));
+    return path;
+  }
+
+  function updateTimeFromChart(event) {
+    var chart = root.querySelector('[data-tape-chart]');
+    var slider = root.querySelector('[data-tape-time]');
+    if (!chart || !slider || chart.getAttribute('aria-disabled') === 'true') return;
+    var rect = chart.getBoundingClientRect();
+    if (!rect.width) return;
+    var viewX = (event.clientX - rect.left) * 900 / rect.width;
+    var percent = Math.round((viewX - 90) / 7);
+    setTime(percent);
+  }
+
+  function listenBase() {
+    listen(root, 'input', function (event) {
+      var target = event.target;
+      if (target.matches('[data-tape-time]')) {
+        setTime(target.value);
+        return;
+      }
+      var key = target.getAttribute('data-tape-exposure');
+      if (!key) return;
+      var gain = Number(target.value);
+      setStatus('');
+      if (stage === 'match' && typeof gains === 'object') gains[key] = gain;
+      var path = root.querySelector('[data-tape-trace="' + key + '"]');
+      if (path) {
+        var kind = key === 'a' ? 'lamp' : key === 'b' ? 'ross' : 'planet';
+        path.setAttribute('d', pathFor(kind, gain, false));
+      }
+      var output = root.querySelector('[data-tape-level="' + key + '"]');
+      if (output) output.textContent = gain.toFixed(2) + '×';
+      var panelOutput = root.querySelector('[data-tape-panel-level="' + key + '"]');
+      if (panelOutput) panelOutput.textContent = gain.toFixed(2) + '×';
+    });
+    listen(root, 'click', function (event) {
+      var chart = event.target.closest && event.target.closest('[data-tape-chart]');
+      if (chart) updateTimeFromChart(event);
+    });
+    listen(root, 'keydown', function (event) {
+      var chart = event.target.closest && event.target.closest('[data-tape-chart]');
+      if (!chart || chart.getAttribute('aria-disabled') === 'true') return;
+      var slider = root.querySelector('[data-tape-time]');
+      if (!slider) return;
+      var next = Number(slider.value);
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next -= 1;
+      else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next += 1;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = 100;
+      else return;
+      event.preventDefault();
+      setTime(next);
+    });
   }
 
   if (stage === 'match') {
-    shell('match', (method==='battery'?'Your battery test set A and B.':method==='isolate'?'Your isolation test set A.':'Jo’s recording gives us the switch time.')+' Set the other levels to 1.00× and find the shared dip.',
-      '<div class="tapeI-board tapeI-match-board">' +
-        '<div class="tapeI-board-head"><strong>Blind recordings</strong><span>three anonymous tapes · ten minutes</span></div>' +
-        chartMarkup('tapeI-match-chart', 'Three simulated anonymous light traces. A vertical playhead marks the same time across all traces.', [
-          { name: 'a', kind: 'lamp', gain: 0.78, className: 'tapeI-a' },
-          { name: 'b', kind: 'ross', gain: 1.22, className: 'tapeI-b' },
-          { name: 'c', kind: 'planet', gain: 0.86, className: 'tapeI-c' }
-        ], '<line class="tapeI-cursor" data-tape-cursor x1="48" x2="48" y1="28" y2="132"/><line class="tapeI-mark-line" data-tape-mark-line x1="0" x2="0" y1="28" y2="132" hidden="hidden"/>') +
-        '<div class="tapeI-legend" aria-label="Anonymous tape key">' +
-          legendItem('Tape A', 'tapeI-a-key') + legendItem('Tape B', 'tapeI-b-key') + legendItem('Tape C', 'tapeI-c-key') +
-        '</div>' +
-      '</div>' +
-      '<div class="tapeI-section-label">Match exposure</div>' +
-      '<div class="tapeI-exposures">' +
-        '<label class="tapeI-exposure" for="tape-exposure-a"><span>Tape A <output data-tape-level="a">0.78×</output></span><input id="tape-exposure-a" data-tape-exposure="a" type="range" min="0.70" max="1.30" step="0.01" value="0.78" aria-label="Tape A exposure level"></label>' +
-        '<label class="tapeI-exposure" for="tape-exposure-b"><span>Tape B <output data-tape-level="b">1.22×</output></span><input id="tape-exposure-b" data-tape-exposure="b" type="range" min="0.70" max="1.30" step="0.01" value="1.22" aria-label="Tape B exposure level"></label>' +
-        '<label class="tapeI-exposure" for="tape-exposure-c"><span>Tape C <output data-tape-level="c">0.86×</output></span><input id="tape-exposure-c" data-tape-exposure="c" type="range" min="0.70" max="1.30" step="0.01" value="0.86" aria-label="Tape C exposure level"></label>' +
-      '</div>' +
-      '<div class="tapeI-control">' +
-        '<label class="tapeI-control-label" for="tape-time"><span>Common time marker</span><output data-tape-time-value>0:00</output></label>' +
-        '<input class="tapeI-range" id="tape-time" data-tape-time type="range" min="0" max="100" step="1" value="0" aria-label="Move the common time marker across all three ten-minute tapes">' +
-        '<div class="tapeI-range-ends"><span>0:00</span><span>10:00</span></div>' +
-      '</div>' +
-      '<div class="tapeI-playback" aria-label="Playback controls">' +
-        '<button class="tapeI-secondary" type="button" data-tape-step="-1" aria-label="Step back one frame">−1</button>' +
-        '<button class="tapeI-secondary" type="button" data-tape-play aria-pressed="false">Play</button>' +
-        '<button class="tapeI-secondary" type="button" data-tape-freeze disabled>Pause</button>' +
-        '<button class="tapeI-secondary" type="button" data-tape-step="1" aria-label="Step forward one frame">+1</button>' +
-      '</div>' +
-      '<div class="tapeI-test-row"><div><strong>Previous power test</strong><span data-tape-power-status>Not repeated</span></div><button class="tapeI-secondary" type="button" data-tape-rerun>Repeat heater test · ' + methodName() + '</button></div>' +
-      '<p class="tapeI-status" data-tape-match-status aria-live="polite">Match each exposure to 1.00×. Play, pause, or step to find the shared dip.</p>' +
-      '<div class="tapeI-actions"><button class="tapeI-secondary" type="button" data-tape-mark>Mark this time on all three</button><button class="tapeI-primary" type="button" data-tape-lock disabled>Lock the marks</button></div>' +
-      '<p class="tapeI-disclaimer">Simulated traces for this test. They are not measurements.</p>');
-
-    var timeRange = root.querySelector('[data-tape-time]');
-    var timeValue = root.querySelector('[data-tape-time-value]');
-    var cursor = root.querySelector('[data-tape-cursor]');
-    var markLine = root.querySelector('[data-tape-mark-line]');
-    var markButton = root.querySelector('[data-tape-mark]');
-    var lockButton = root.querySelector('[data-tape-lock]');
-    var matchStatus = root.querySelector('[data-tape-match-status]');
-    var powerStatus = root.querySelector('[data-tape-power-status]');
-    var powerRepeated = false;
+    var gains = method === 'battery' ? { a: 1, b: 1, c: 0.86 } :
+      method === 'isolate' ? { a: 1, b: 1.22, c: 0.86 } : { a: 0.78, b: 1.22, c: 0.86 };
+    var gainOrder = ['a', 'b', 'c'];
+    var gainIndex = 0;
+    var phase = 'gain';
     var markedTime = null;
-    var exposureRanges = {};
+    var paths = [
+      trace('lamp', 'a', 'tapeI-a', gains.a, false),
+      trace('ross', 'b', 'tapeI-b', gains.b, false),
+      trace('planet', 'c', 'tapeI-c', gains.c, false)
+    ];
+    baseMarkup('match', 'Three anonymous game-simulation channels. Match their exposure, then mark the shared dip.', paths, false);
 
-    ['a', 'b', 'c'].forEach(function (key) {
-      exposureRanges[key] = root.querySelector('[data-tape-exposure="' + key + '"]');
-    });
-
-    var calibrated = method === 'battery' ? ['a','b'] : method === 'isolate' ? ['a'] : [];
-    calibrated.forEach(function (key) {
-      exposureRanges[key].value = '1';
-      updateTrace(key);
-    });
-
-    function formatTime(percent) {
-      var seconds = Math.max(0, Math.min(600, Math.round(Number(percent) * 6)));
-      var minutes = Math.floor(seconds / 60);
-      var remainder = String(seconds % 60);
-      if (remainder.length < 2) remainder = '0' + remainder;
-      return minutes + ':' + remainder;
+    function gainPanel(key) {
+      return '<div class="tapeI-gain-panel" data-tape-gain-panel="' + key + '" ' + (key === gainOrder[gainIndex] ? '' : 'hidden="hidden"') + '>' +
+        '<label class="tapeI-gain-label" for="tape-exposure-' + key + '"><span>Channel ' + key.toUpperCase() + '</span><output data-tape-panel-level="' + key + '">' + gains[key].toFixed(2) + '×</output></label>' +
+        '<input class="tapeI-range" id="tape-exposure-' + key + '" data-tape-exposure="' + key + '" type="range" min="0.70" max="1.30" step="0.01" value="' + gains[key].toFixed(2) + '" aria-label="Channel ' + key.toUpperCase() + ' exposure gain">' +
+        '<button class="tapeI-button tapeI-primary" type="button" data-tape-set-gain="' + key + '">Set ' + key.toUpperCase() + '</button>' +
+        '</div>';
     }
 
-    function exposuresMatch() {
-      return ['a', 'b', 'c'].every(function (key) {
-        return Math.abs(Number(exposureRanges[key].value) - 1) <= 0.011;
-      });
-    }
-
-    function markedAtCommonDip() {
-      return markedTime !== null && Math.abs(markedTime - 50) <= 2;
-    }
-
-    function markedPlayheadIsCurrent() {
-      return markedTime !== null && Math.abs(markedTime - Number(timeRange.value)) <= 0.5;
-    }
-
-    function canLock() {
-      return exposuresMatch() && markedAtCommonDip() && powerRepeated && markedPlayheadIsCurrent();
-    }
-
-    function setPlayback(isPlaying) {
-      var playButton = root.querySelector('[data-tape-play]');
-      var pauseButton = root.querySelector('[data-tape-freeze]');
-      var stepButtons = root.querySelectorAll('[data-tape-step]');
-      if (playButton) {
-        playButton.disabled = isPlaying;
-        playButton.setAttribute('aria-pressed', isPlaying ? 'true' : 'false');
+    function renderMatch() {
+      var prompt;
+      var controls;
+      if (phase === 'gain') {
+        var key = gainOrder[gainIndex];
+        root.querySelectorAll('[data-tape-gain-panel]').forEach(function (panel) {
+          panel.hidden = panel.getAttribute('data-tape-gain-panel') !== key;
+        });
+        prompt = gains[key] === 1 ?
+          (method === 'battery' ? 'Battery test' : 'Heater test') + ' · Channel ' + key.toUpperCase() + ' is ready. Confirm the level.' :
+          'Move channel ' + key.toUpperCase() + ' to the silver line at 1.00×.';
+        controls = gainOrder.map(gainPanel).join('');
+        setInteractive(false);
+        setStatus('');
+      } else if (phase === 'locate') {
+        prompt = 'Tap or move to the shared dip.';
+        controls = timeControls('common', 'Shared dip');
+        setInteractive(true);
+        setStatus('');
+      } else {
+        prompt = 'Exposure and shared dip confirmed.';
+        controls = '<button class="tapeI-button tapeI-primary tapeI-wide" type="button" data-tape-rerun>Repeat power check</button>';
+        setInteractive(false);
+        setStatus('');
       }
-      if (pauseButton) pauseButton.disabled = !isPlaying;
-      stepButtons.forEach(function (button) { button.disabled = isPlaying; });
+      setPrompt(prompt);
+      setControls(controls);
+      if (phase === 'gain') {
+        var liveInput = root.querySelector('[data-tape-exposure="' + gainOrder[gainIndex] + '"]');
+        if (liveInput) liveInput.focus({ preventScroll: true });
+      }
     }
 
-    function updateTrace(key) {
-      var path = root.querySelector('[data-tape-trace="' + key + '"]');
-      if (path) path.setAttribute('d', pathFor(key === 'a' ? 'lamp' : key === 'b' ? 'ross' : 'planet', Number(exposureRanges[key].value), false));
+    setControls(gainOrder.map(gainPanel).join(''));
+    ['a', 'b', 'c'].forEach(function (key) {
       var output = root.querySelector('[data-tape-level="' + key + '"]');
-      if (output) output.textContent = Number(exposureRanges[key].value).toFixed(2) + '×';
-    }
-
-    function updateMatchStatus() {
-      var aligned = markedAtCommonDip();
-      var matched = exposuresMatch();
-      lockButton.disabled = !canLock() || completed;
-      if (markedTime !== null && !aligned) {
-        matchStatus.textContent = 'The marks miss the shared dip. Move the time marker and mark all three again.';
-      } else if (markedTime !== null && !markedPlayheadIsCurrent()) {
-        matchStatus.textContent = 'The playhead moved away from the marks. Return to the saved time or mark this frame.';
-      } else if (markedTime !== null && !matched) {
-        matchStatus.textContent = 'The marks are near the shared dip. Match all three exposure levels before you lock.';
-      } else if (markedTime !== null && !powerRepeated) {
-        matchStatus.textContent = 'The marks line up. Repeat the heater power test before you lock.';
-      } else if (canLock()) {
-        matchStatus.textContent = 'Exposure levels match, the marked times meet, and the power test has been repeated.';
-      } else if (!matched) {
-        matchStatus.textContent = 'Set each exposure level to 1.00×, then find and mark the shared dip.';
-      } else {
-        matchStatus.textContent = 'Play, pause, or step to the shared dip. Mark the same time on all three tapes.';
-      }
-    }
-
-    function updateTime() {
-      var value = Number(timeRange.value);
-      var x = xFor(value).toFixed(1);
-      cursor.setAttribute('x1', x);
-      cursor.setAttribute('x2', x);
-      timeValue.textContent = formatTime(value);
-      updateMatchStatus();
-    }
-
-    function stepFrame(delta) {
-      timeRange.value = String(Math.max(0, Math.min(100, Number(timeRange.value) + delta)));
-      updateTime();
-    }
-
-    listen(timeRange, 'input', updateTime);
-    ['a', 'b', 'c'].forEach(function (key) {
-      listen(exposureRanges[key], 'input', function () {
-        updateTrace(key);
-        updateMatchStatus();
-      });
+      if (output) output.textContent = gains[key].toFixed(2) + '×';
     });
 
-    root.querySelectorAll('[data-tape-step]').forEach(function (button) {
-      listen(button, 'click', function () {
-        stepFrame(Number(button.getAttribute('data-tape-step')));
-      });
-    });
-
-    listen(root.querySelector('[data-tape-play]'), 'click', function () {
-      if (playbackTimer !== null) return;
-      setPlayback(true);
-      playbackTimer = setInterval(function () {
-        if (destroyed || completed) {
-          stopPlayback();
+    listenBase();
+    listen(root, 'click', function (event) {
+      var setButton = event.target.closest && event.target.closest('[data-tape-set-gain]');
+      if (setButton && phase === 'gain') {
+        var key = setButton.getAttribute('data-tape-set-gain');
+        if (key !== gainOrder[gainIndex]) return;
+        if (Math.abs(gains[key] - 1) > 0.001) {
+          setStatus('Set exactly 1.00× first.');
           return;
         }
-        if (Number(timeRange.value) >= 100) {
-          stopPlayback();
-          setPlayback(false);
-          return;
+        var input = root.querySelector('[data-tape-exposure="' + key + '"]');
+        if (input) input.disabled = true;
+        gainIndex += 1;
+        if (gainIndex >= gainOrder.length) {
+          phase = 'locate';
+          renderMatch();
+          setTime(0);
+        } else {
+          renderMatch();
         }
-        stepFrame(1);
-      }, 180);
-    });
-
-    listen(root.querySelector('[data-tape-freeze]'), 'click', function () {
-      stopPlayback();
-      setPlayback(false);
-    });
-
-    listen(root.querySelector('[data-tape-rerun]'), 'click', function () {
-      powerRepeated = true;
-      if (method === 'battery') {
-        powerStatus.textContent = 'Battery run complete · the controller mark drops out.';
-      } else if (method === 'isolate') {
-        powerStatus.textContent = 'Isolation run complete · the mark stays on the spare channel.';
-      } else {
-        powerStatus.textContent = 'Bench recording replayed · the switch time matches.';
+        return;
       }
-      updateMatchStatus();
+      var markButton = event.target.closest && event.target.closest('[data-tape-mark="common"]');
+      if (markButton && phase === 'locate') {
+        var slider = root.querySelector('[data-tape-time]');
+        markedTime = slider ? Number(slider.value) : 0;
+        if (Math.abs(markedTime - 50) <= 2) {
+          showMarkedTime(markedTime);
+          phase = 'test';
+          renderMatch();
+          setStatus('Shared dip marked at ' + formatTime(markedTime) + '.');
+        } else {
+          setStatus(markedTime < 50 ? 'This mark is early. Look near the 05:00 tick, where all channels dip.' : 'This mark is late. Look near the 05:00 tick, where all channels dip.');
+        }
+        return;
+      }
+      if (event.target.closest && event.target.closest('[data-tape-rerun]') && phase === 'test') {
+        finish('match');
+      }
     });
 
-    listen(markButton, 'click', function () {
-      markedTime = Number(timeRange.value);
-      var x = xFor(markedTime).toFixed(1);
-      markLine.setAttribute('x1', x);
-      markLine.setAttribute('x2', x);
-      if (typeof markLine.toggleAttribute === 'function') markLine.toggleAttribute('hidden', false);
-      else markLine.removeAttribute('hidden');
-      markButton.textContent = 'Move all marks to this time';
-      updateMatchStatus();
-    });
-
-    listen(lockButton, 'click', function () {
-      if (!canLock() || completed) return;
-      stopPlayback();
-      setPlayback(false);
-      lockButton.disabled = true;
-      lockButton.textContent = 'Marks locked';
-      markButton.disabled = true;
-      root.querySelector('[data-tape-rerun]').disabled = true;
-      root.querySelectorAll('[data-tape-exposure], [data-tape-time]').forEach(function (input) { input.disabled = true; });
-      finish('match');
-    });
-
-    updateTime();
-    updateMatchStatus();
+    renderMatch();
     return { destroy: destroy };
   }
 
   if (stage === 'correct') {
-    shell('correct', 'Open Park’s key. Repeat Sol’s lamp test with a split supply. Then apply the lamp correction to a copy of the sky data.',
-      '<div class="tapeI-board tapeI-correct-board">' +
-        '<div class="tapeI-board-head"><strong>Original recordings</strong><span>saved · simulated</span></div>' +
-        chartMarkup('tapeI-correct-chart', 'The three original simulated traces. They share one controller dip. The chosen planet also has a smaller second dip.', [
-          { name: 'lamp', kind: 'lamp', className: 'tapeI-a' },
-          { name: 'ross', kind: 'ross', className: 'tapeI-b' },
-          { name: 'planet', kind: 'planet', className: 'tapeI-c tapeI-raw-planet' }
-        ]) +
-      '<div class="tapeI-legend" aria-label="Trace key">' +
-          legendItem('Tape A', 'tapeI-a-key') + legendItem('Tape B', 'tapeI-b-key') + legendItem('Tape C', 'tapeI-c-key') +
-          '<span class="tapeI-legend-extra" data-tape-split-legend hidden></span>' +
-          '<span class="tapeI-legend-extra" data-tape-recovery-legend hidden></span>' +
-        '</div>' +
-      '</div>' +
-      '<button class="tapeI-secondary tapeI-wide" type="button" data-tape-key>Open Park’s key</button>' +
-      '<div class="tapeI-key-reveal" data-tape-key-map hidden aria-live="polite"><strong>Park’s key</strong><span>A · Sol’s calibration lamp</span><span>B · Ross 128 comparison star</span><span>C · ' + planet + '</span></div>' +
-      '<div class="tapeI-correction-steps">' +
-        '<button class="tapeI-secondary" type="button" data-tape-split disabled>Repeat lamp exposure on split supply</button>' +
-        '<button class="tapeI-primary" type="button" data-tape-correct disabled>Apply lamp correction to a copy</button>' +
-      '</div>' +
-      '<p class="tapeI-status" data-tape-correct-status aria-live="polite">Park’s key is sealed. Open it to identify the three recordings.</p>' +
-      '<div class="tapeI-copy-result" data-tape-copy-result hidden><strong>Correction applied to a copy</strong><span>The original stays in the archive. The shared dip is gone from the lamp and Ross 128 copies.</span><span>A smaller residual dip remains only in the ' + planet + ' copy.</span></div>' +
-      '<div class="tapeI-actions"><button class="tapeI-primary" type="button" data-tape-send disabled>Prepare report</button></div>' +
-      '<p class="tapeI-disclaimer">This is a simulation. It does not confirm a transit or a surface.</p>');
+    var correctPaths = [
+      trace('lamp', 'lamp', 'tapeI-a', 1, false),
+      trace('ross', 'ross', 'tapeI-b', 1, false),
+      trace('planet', 'planet', 'tapeI-c', 1, false)
+    ];
+    baseMarkup('correct', 'Three anonymous game-simulation channels with a shared dip.', correctPaths, false);
+    var keyOpen = false;
+    var correctPhase = 'key';
+    var selectedChoice = null;
+    var corrected = false;
 
-    var keyButton = root.querySelector('[data-tape-key]');
-    var keyMap = root.querySelector('[data-tape-key-map]');
-    var splitButton = root.querySelector('[data-tape-split]');
-    var correctButton = root.querySelector('[data-tape-correct]');
-    var sendButton = root.querySelector('[data-tape-send]');
-    var correctStatus = root.querySelector('[data-tape-correct-status]');
-    var copyResult = root.querySelector('[data-tape-copy-result]');
-    var splitLegend = root.querySelector('[data-tape-split-legend]');
-    var recoveryLegend = root.querySelector('[data-tape-recovery-legend]');
-    var splitDone = false;
-    var correctionDone = false;
+    function correctChoiceMarkup() {
+      if (method === 'isolate') {
+        return '<div class="tapeI-choice-row" role="group" aria-label="Choose a channel to isolate">' +
+          '<button class="tapeI-button tapeI-secondary" type="button" data-tape-choice="channel-a">A · lamp</button>' +
+          '<button class="tapeI-button tapeI-secondary" type="button" data-tape-choice="channel-b">B · Ross 128</button>' +
+          '<button class="tapeI-button tapeI-secondary" type="button" data-tape-choice="channel-c">C · target</button></div>';
+      }
+      return '<div class="tapeI-choice-row" role="group" aria-label="Choose a power circuit to test">' +
+        '<button class="tapeI-button tapeI-secondary" type="button" data-tape-choice="main">Main bus</button>' +
+        '<button class="tapeI-button tapeI-secondary" type="button" data-tape-choice="split">Split supply</button></div>';
+    }
 
-    listen(keyButton, 'click', function () {
-      if (keyMap.hidden) {
+    function renderCorrect() {
+      setInteractive(correctPhase === 'mark');
+      if (correctPhase === 'key') {
+        setPrompt('Open the key to see which channel recorded the lamp.');
+        setControls('<button class="tapeI-button tapeI-primary tapeI-wide" type="button" data-tape-key>Open Park’s key</button>');
+        setStatus('');
+      } else if (correctPhase === 'choose') {
+        setPrompt(method === 'isolate' ? 'Which channel can we test without looking at the sky?' : 'Power the lamp without using the heater circuit.');
+        setControls(correctChoiceMarkup());
+        setStatus('');
+      } else if (correctPhase === 'run') {
+        setPrompt(method === 'isolate' ? 'Channel A selected.' : 'Split supply selected.');
+        setControls('<button class="tapeI-button tapeI-primary tapeI-wide" type="button" data-tape-run="selected">Run selected test</button>');
+        setStatus('');
+      } else if (correctPhase === 'apply') {
+        setPrompt('Lamp trace steady.');
+        setControls('<button class="tapeI-button tapeI-primary tapeI-wide" type="button" data-tape-correct>Apply correction to a copy</button>');
+        setStatus('');
+      } else if (correctPhase === 'mark') {
+        setPrompt('Mark the remaining dip on the corrected copy.');
+        setControls(timeControls('residual', 'Residual dip'));
+        setStatus('');
+      } else {
+        setPrompt('Corrected copy complete.');
+        setControls('<button class="tapeI-button tapeI-primary tapeI-wide" type="button" data-tape-send>Prepare report</button>');
+        setStatus('');
+      }
+    }
+
+    function openKey() {
+      keyOpen = true;
+      var chart = root.querySelector('[data-tape-chart]');
+      var names = {
+        a: 'A · Sol’s lamp',
+        b: 'B · Ross 128',
+        c: 'C · ' + planet
+      };
+      Object.keys(names).forEach(function (key) {
+        var label = root.querySelector('[data-tape-key-label="' + key + '"]');
+        if (label) label.textContent = names[key];
+      });
+      if (chart) chart.setAttribute('aria-label', 'Park’s key is open. A is Sol’s calibration lamp, B is Ross 128, and C is ' + planet + '. Simulated traces only.');
+      var keyMap = root.querySelector('[data-tape-key-map]');
+      if (keyMap) {
         keyMap.hidden = false;
-        keyButton.disabled = true;
-        keyButton.textContent = 'Park’s key opened';
-        splitButton.disabled = false;
-        correctStatus.textContent = 'The key links Tape A to the lamp, Tape B to Ross 128, and Tape C to ' + planet + '.';
+        keyMap.textContent = 'A Sol lamp · B Ross 128 · C ' + planet;
+      }
+      correctPhase = 'choose';
+      renderCorrect();
+      setStatus('');
+    }
+
+    listenBase();
+    listen(root, 'click', function (event) {
+      if (event.target.closest && event.target.closest('[data-tape-key]') && !keyOpen) {
+        openKey();
+        return;
+      }
+      var choice = event.target.closest && event.target.closest('[data-tape-choice]');
+      if (choice && correctPhase === 'choose') {
+        selectedChoice = choice.getAttribute('data-tape-choice');
+        var rightChoice = method === 'isolate' ? selectedChoice === 'channel-a' : selectedChoice === 'split';
+        if (!rightChoice) {
+          setStatus(method === 'isolate' ? 'Try channel A. The lamp is the control for this power check.' : 'Try the split supply. An independent circuit can show whether the dip follows the controller.');
+          return;
+        }
+        correctPhase = 'run';
+        renderCorrect();
+        setStatus(method === 'isolate' ? 'Channel A, the calibration lamp, is selected.' : 'The split supply is selected.');
+        return;
+      }
+      if (event.target.closest && event.target.closest('[data-tape-run="selected"]') && correctPhase === 'run') {
+        addTrace('split-lamp', 'lamp', 'tapeI-split-trace', true);
+        correctPhase = 'apply';
+        renderCorrect();
+        setStatus('Independent-supply result added. The lamp trace is steady.');
+        return;
+      }
+      if (event.target.closest && event.target.closest('[data-tape-correct]') && correctPhase === 'apply' && !corrected) {
+        corrected = true;
+        ['lamp', 'ross', 'planet'].forEach(function (name) {
+          var rawPath = root.querySelector('[data-tape-trace="' + name + '"]');
+          if (rawPath) rawPath.setAttribute('hidden', 'hidden');
+        });
+        identify(['Lamp · split supply','','C · ' + planet],true);
+        root.querySelector('[data-tape-trace="split-lamp"]').setAttribute('d',pathFor('lamp',1,true));
+        addTrace('corrected-planet', 'planet', 'tapeI-corrected-trace', true);
+        var correctedChart = root.querySelector('[data-tape-chart]');
+        if (correctedChart) correctedChart.setAttribute('aria-label', 'Corrected game-simulation copy. The shared dip is removed. One smaller dip remains in ' + planet + '.');
+        correctPhase = 'mark';
+        renderCorrect();
+        setTime(0);
+        setStatus('A corrected copy is ready. Mark its smaller remaining dip.');
+        return;
+      }
+      var residualMark = event.target.closest && event.target.closest('[data-tape-mark="residual"]');
+      if (residualMark && correctPhase === 'mark') {
+        var timeInput = root.querySelector('[data-tape-time]');
+        var time = timeInput ? Number(timeInput.value) : 0;
+        if (Math.abs(time - 76) <= 3) {
+          showMarkedTime(time);
+          correctPhase = 'send';
+          renderCorrect();
+          setStatus('Residual dip marked at ' + formatTime(time) + ' on the corrected copy.');
+        } else {
+          setStatus('That point is outside the smaller dip. Look near 07:36 on the corrected copy.');
+        }
+        return;
+      }
+      if (event.target.closest && event.target.closest('[data-tape-send]') && correctPhase === 'send') {
+        finish('correct');
       }
     });
 
-    listen(splitButton, 'click', function () {
-      if (keyMap.hidden || splitDone) return;
-      splitDone = true;
-      splitButton.disabled = true;
-      splitButton.textContent = 'Split-supply lamp test complete';
-      correctButton.disabled = false;
-      splitLegend.hidden = false;
-      splitLegend.textContent = 'Split-supply lamp';
-      var svg = root.querySelector('.tapeI-correct-chart');
-      var splitPath = root.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
-      splitPath.setAttribute('class', 'tapeI-trace tapeI-split-trace');
-      splitPath.setAttribute('data-tape-trace', 'split-lamp');
-      splitPath.setAttribute('d', pathFor('lamp', 1, true));
-      svg.appendChild(splitPath);
-      correctStatus.textContent = 'With the detector on a split supply, the lamp trace is steady. The originals stay untouched.';
-    });
-
-    listen(correctButton, 'click', function () {
-      if (!splitDone || correctionDone) return;
-      correctionDone = true;
-      correctButton.disabled = true;
-      correctButton.textContent = 'Correction applied to a copy';
-      var svg = root.querySelector('.tapeI-correct-chart');
-      var correctedPath = root.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
-      correctedPath.setAttribute('class', 'tapeI-trace tapeI-corrected-trace');
-      correctedPath.setAttribute('data-tape-trace', 'corrected-planet');
-      correctedPath.setAttribute('d', pathFor('planet', 1, true));
-      svg.appendChild(correctedPath);
-      var correctedLampPath = root.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
-      correctedLampPath.setAttribute('class', 'tapeI-trace tapeI-recovered-lamp');
-      correctedLampPath.setAttribute('data-tape-trace', 'corrected-lamp');
-      correctedLampPath.setAttribute('d', pathFor('lamp', 1, true));
-      svg.appendChild(correctedLampPath);
-      var correctedRossPath = root.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
-      correctedRossPath.setAttribute('class', 'tapeI-trace tapeI-recovered-ross');
-      correctedRossPath.setAttribute('data-tape-trace', 'corrected-ross');
-      correctedRossPath.setAttribute('d', pathFor('ross', 1, true));
-      svg.appendChild(correctedRossPath);
-      recoveryLegend.hidden = false;
-      recoveryLegend.textContent = 'Recovered lamp · Ross 128 · ' + planet;
-      copyResult.hidden = false;
-      sendButton.disabled = false;
-      correctStatus.textContent = 'The copied lamp correction removes the shared controller dip. A smaller dip remains only in ' + planet + '.';
-    });
-
-    listen(sendButton, 'click', function () {
-      if (!correctionDone || completed) return;
-      sendButton.disabled = true;
-      sendButton.textContent = 'Report prepared';
-      finish('correct');
-    });
-
+    renderCorrect();
     return { destroy: destroy };
   }
 
   if (stage === 'archive') {
-    shell('archive', 'Park’s original recordings. The controller switched at 05:00.',
-      '<div class="tapeI-board">' +
-      chartMarkup('tapeI-archive-chart', 'All three originals dip at five minutes. Only ' + planet + ' dips again.', [
-        {name:'lamp',kind:'lamp',className:'tapeI-a'},
-        {name:'ross',kind:'ross',className:'tapeI-b'},
-        {name:'planet',kind:'planet',className:'tapeI-c'}
-      ]) + '<div class="tapeI-legend">' + legendItem('Lamp','tapeI-a-key') +
-      legendItem('Ross 128','tapeI-b-key') + legendItem(planet,'tapeI-c-key') + '</div></div>' +
-      '<p class="tapeI-status">Only ' + planet + ' dips again. Use the proof light in your cabin to compare the original with the corrected copy.</p>')
-    return {destroy:destroy}
-  }
-  if (stage === 'compare') {
-    var corrected = !!options.corrected;
-    var switchHandler = typeof options.onSwitch === 'function' ? options.onSwitch : null;
-    shell('compare', 'Flip the proof light to compare the saved raw and corrected views. The original stays in the archive.',
-      '<div class="tapeI-board tapeI-compare-board">' +
-        '<div class="tapeI-board-head"><strong>' + planet + '</strong><span data-tape-view-label>' + (corrected ? 'corrected copy' : 'raw sky data') + '</span></div>' +
-        chartMarkup('tapeI-compare-chart', 'A simulated light trace for ' + planet + '. The view changes between the raw recording and its corrected copy.', [
-          { name: 'compare', kind: 'planet', corrected: corrected, className: 'tapeI-compare-trace' }
-        ]) +
-        '<div class="tapeI-legend" aria-label="Chart key">' + legendItem('Simulated light trace', 'tapeI-c-key') + '</div>' +
-      '</div>' +
-      '<div class="tapeI-compare-readout" data-tape-compare-readout aria-live="polite">' + (corrected ? 'Corrected copy · smaller residual dip' : 'Raw recording · shared controller dip visible') + '</div>' +
-      '<button class="tapeI-primary tapeI-wide" type="button" data-tape-switch aria-pressed="' + (corrected ? 'true' : 'false') + '">' + (corrected ? 'Show raw view' : 'Show corrected view') + '</button>' +
-      '<p class="tapeI-disclaimer">Repeated cabin check. Simulated trace only. It is not a measurement.</p>');
-
-    var viewLabel = root.querySelector('[data-tape-view-label]');
-    var compareReadout = root.querySelector('[data-tape-compare-readout]');
-    var switchButton = root.querySelector('[data-tape-switch]');
-    var comparePath = root.querySelector('[data-tape-trace="compare"]');
-
-    function setCompareView(nextCorrected) {
-      corrected = !!nextCorrected;
-      viewLabel.textContent = corrected ? 'corrected copy' : 'raw sky data';
-      compareReadout.textContent = corrected ? 'Corrected copy · smaller residual dip' : 'Raw recording · shared controller dip visible';
-      switchButton.textContent = corrected ? 'Show raw view' : 'Show corrected view';
-      switchButton.setAttribute('aria-pressed', corrected ? 'true' : 'false');
-      comparePath.setAttribute('d', pathFor('planet', 1, corrected));
-    }
-
-    listen(switchButton, 'click', function () {
-      var nextCorrected = !corrected;
-      if (switchHandler) {
-        switchHandler(nextCorrected);
-        return;
-      }
-      setCompareView(nextCorrected);
-    });
-
+    var archivePaths = [
+      trace('lamp', 'lamp', 'tapeI-a', 1, false),
+      trace('ross', 'ross', 'tapeI-b', 1, false),
+      trace('planet', 'planet', 'tapeI-c', 1, false)
+    ];
+    baseMarkup('archive', 'Three saved game-simulation light traces. They do not show a confirmed surface or atmosphere.', archivePaths, false);
+    identify(['A · Lamp','B · Ross 128','C · ' + planet],false);
+    setPrompt('Look for the second dip on channel C.');
+    setControls('<div class="tapeI-note">A, B, and C share a dip near 05:00. Only the target has a smaller second dip.</div>');
+    setStatus('The archive is unchanged. Use the proof light to compare the raw trace with its corrected copy.');
     return { destroy: destroy };
   }
 
-  shell('unavailable', 'This recording view is not available.', '');
+  if (stage === 'compare') {
+    var correctedView = !!options.corrected;
+    var switchHandler = typeof options.onSwitch === 'function' ? options.onSwitch : null;
+    var comparePaths = [trace('planet', 'compare', 'tapeI-compare-trace', 1, correctedView)];
+    baseMarkup('compare', 'A simulated target trace. The proof light switches between the raw trace and the corrected copy.', comparePaths, false);
+    identify(['','C · ' + planet,''],correctedView);
+    setPrompt(correctedView ? 'Corrected copy · closer view' : 'Original recording');
+    setControls('<button class="tapeI-button tapeI-primary tapeI-wide" type="button" data-tape-switch aria-pressed="' + correctedView + '">' +
+      (correctedView ? 'Show raw view' : 'Show corrected view') + '</button>');
+    var viewLabel = root.querySelector('[data-tape-view-label]');
+    function updateCompareReadout() {
+      if (viewLabel) viewLabel.textContent = correctedView ? 'corrected copy' : 'raw sky data';
+      setStatus(correctedView ? 'Corrected copy · the smaller residual dip remains.' : 'Raw copy · the shared controller dip is visible.');
+    }
+    updateCompareReadout();
+    listen(root, 'click', function (event) {
+      var switchButton = event.target.closest && event.target.closest('[data-tape-switch]');
+      if (!switchButton) return;
+      var next = !correctedView;
+      if (switchHandler) {
+        // The game rebuilds this view only after the save succeeds.
+        switchHandler(next);
+        return;
+      }
+      correctedView = next;
+      var path = root.querySelector('[data-tape-trace="compare"]');
+      if (path) path.setAttribute('d', pathFor('planet', 1, correctedView));
+      switchButton.textContent = correctedView ? 'Show raw view' : 'Show corrected view';
+      switchButton.setAttribute('aria-pressed', correctedView ? 'true' : 'false');
+      updateCompareReadout();
+    });
+    return { destroy: destroy };
+  }
+
+  baseMarkup('unavailable', 'No simulation trace is available.', [], false);
+  setPrompt('This recording view is not available.');
+  setControls('');
+  setStatus('');
   return { destroy: destroy };
 };
-
 
 // Store only completed measurements. Aperture moves and playback stay local.
 function validTwin(data){
@@ -275305,7 +275260,7 @@ function twinBrief(){
   body='<p>Finish the flight or survey to open the images.</p>'
   buttons=btn('continue','Continue')
  }else if(!q){
-  body='<strong>Dr Elias Cole · Earth</strong><p>'+ (m.tape.send==='builders'?'The builders have taken down my map. They left the drawing pins in the wall.':'Jo’s students want a harder test. I found one.')+'</p>'+
+  body='<strong>Dr Elias Cole · Earth</strong><p>'+ (m.tape.send==='builders'?'The builders cut two masks for us. I’ve set both ring sizes.':'Jo’s class found both targets. I’ve centred the rings for you.')+'</p>'+
    '<p>From a distance, Luhman 16 looked like one steady light. Now we can see two brown dwarfs. I thought we could use A as a reference. Check my assumption before I send another bulletin.</p>'+
    '<div class="nearGrant">150 CR · Rare twin reading lamp<br>Send both records to reveal the 50 CR recipe.</div>'
   buttons=btn('accept','Accept mission')
@@ -275363,7 +275318,7 @@ function twinBrief(){
   if(key==='stow'&&q.legacy==='fitted')return commit({...q,legacy:'stored'})
   if(key==='lamp'&&q.legacy==='fitted')return openRecipeCabin(()=>twinLampPanel())
  })
- if(tool)nearestPanelTool=mountTwinTool(root.querySelector('.twinMount'),{onComplete:({a,b,wide})=>{
+ if(tool)nearestPanelTool=mountTwinTool(root.querySelector('.twinMount'),{prepared:m.tape.send,onComplete:({a,b,wide})=>{
   if(live())commit({stage:'report',a,b,wide})
  }})
 }
@@ -275414,6 +275369,11 @@ const mountTwinTool = function (root, options) {
     b: { x: 173, y: 91, r: 42 },
     sky: { x: 306, y: 112, r: 24 }
   };
+  // Start from the team's work. All three rings remain editable.
+  if(options.prepared==='builders')rings.a.r=rings.b.r=31;
+  if(options.prepared==='crew'){
+    rings.a.x=source.a.x;rings.b.x=source.b.x;
+  }
   var svgNS = 'http://www.w3.org/2000/svg';
   var unique = 'rings-' + Math.random().toString(36).slice(2, 9);
   var ids = {
