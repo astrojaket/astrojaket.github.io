@@ -1725,6 +1725,65 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
         .px-mars-message{top:max(72px,calc(env(safe-area-inset-top) + 65px));font-size:11px}
       }
       .px-mars.framing>:not(.px-frame){visibility:hidden!important;pointer-events:none!important}
+      /* On foot, keep the horizon clear. Preserve the separate landing,
+         optical instrument, free walk and recovery controls. */
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-mission{
+        width:fit-content;min-width:0;max-width:min(344px,42vw);flex:0 1 auto;
+        padding:10px 21px 10px 14px;border:0;border-inline-start:2px solid #cab7f8;
+        border-radius:0 13px 13px 0;box-shadow:none;
+        background:linear-gradient(90deg,#10101ee6,#141420a8);text-shadow:0 1px 4px #070611;
+      }
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-mission>strong{
+        margin:0;font:600 11px/1.3 var(--face,system-ui);letter-spacing:.095em;color:#e2d9f6;text-transform:uppercase
+      }
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-quest{padding:0;margin:4px 0 0;grid-template-columns:18px minmax(0,1fr);gap:6px;border:0;background:none}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-quest-icon{border:0;width:18px;height:18px;background:none;color:#d7c9ff;font-size:17px}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-quest-title{font:600 15px/1.25 var(--face,system-ui);letter-spacing:0;color:#fff;text-transform:none}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-card .px-mars-eyebrow,
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-phase,#expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-pack-note{display:none!important}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) :is(.px-mars-quest-note,.px-mars-target-copy,.px-mars-help){
+        position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0;border:0;white-space:nowrap
+      }
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-foot{justify-content:flex-end}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-pack:has(.px-field-open){
+        padding:5px 12px 5px 104px;min-width:158px;min-height:54px;width:auto;
+        border-radius:16px;background:#12111ed6;box-shadow:none;border-color:#d9caff38
+      }
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-pack>strong{font-size:17px;margin:0}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-pack>strong small{font-size:11px;letter-spacing:.02em}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-pack>strong small span{display:block;font-size:10px;letter-spacing:.09em}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-readout{padding:9px 14px;width:214px;box-shadow:none;border:1px solid #d9caff33;
+        background:#12111ed6;border-radius:13px}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-target-name{font:600 12px/1.24 var(--face,system-ui);letter-spacing:.035em;margin:0 0 5px}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-target-line{font-size:11px;letter-spacing:.015em}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-meter{height:3px;margin-top:6px}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-message{border:1px solid #d9caff38;border-radius:14px;box-shadow:none;
+        font:600 13px/1.28 var(--face,system-ui);letter-spacing:0;background:#12111eef}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-message.is-visible{transition:none}
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry):not(.freeWalk).hasScan .px-mars-scan,
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry):not(.hasScan) .px-mars-drill,
+      #expedition .px-mars:not(.sunActive,.transit,.orbitRetry).walkingHome .px-mars-actions .px-mars-action:not(.px-mars-board){display:none!important}
+      @media(min-width:960px) and (min-height:581px){
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-readout{top:auto;bottom:max(17px,env(safe-area-inset-bottom));transform:none;left:max(18px,env(safe-area-inset-left))}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-action{min-width:146px;min-height:49px}
+      }
+      @media(max-height:530px) and (orientation:landscape){
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-mission{padding:7px 12px 7px 10px;max-width:37vw}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-mission>strong{font-size:10px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-quest{margin-top:2px;gap:5px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-quest-title{font-size:13px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-pack:has(.px-field-open){min-width:150px;min-height:52px;padding:4px 9px 4px 99px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-pack:has(.px-field-open)>strong small span{margin-top:1px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-message{top:max(76px,calc(env(safe-area-inset-top) + 66px));font-size:12px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-readout{padding:7px 10px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-target-name{font-size:11px;margin:0 0 3px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-actions{display:flex;justify-content:flex-end;width:auto;gap:6px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry) .px-mars-actions .px-mars-action{width:clamp(78px,12vw,110px);padding:0 6px;min-height:46px}
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry).freeWalk.hasScan .px-mars-actions .px-mars-action{width:clamp(64px,10vw,94px)}
+      }
+      @media(min-width:501px) and (max-width:760px) and (max-height:530px){
+        #expedition .px-mars:not(.sunActive,.transit,.orbitRetry).freeWalk.hasScan .px-mars-readout{width:auto;max-width:200px;right:calc(max(10px,env(safe-area-inset-right)) + max(192px,30vw) + 20px)}
+      }
       .px-frame{display:block;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;overflow:hidden;border:0;background:transparent;color:#e9e7f0;pointer-events:none}
       .px-frame:not([open]){display:none}
       .px-frame::backdrop{background:transparent}
@@ -1801,6 +1860,8 @@ function makeSunlineBeacon(T, scene, x, y, z, ground) {
     let drillActive = false;
     let drillOwner = null;
     const contactSeconds = 1.28;
+    const drawSeconds = .78;
+    const cuttingRate = 1.8;
     let drillTime = 0;
     // Input can reset before the first terrain strip is built during descent.
     // Temporary wear follows seated contact. Only a saved cut changes the mesh.
@@ -9769,8 +9830,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       mesh(helmet,mount,driveMetal);
     }
     // The samples seat in a rack fixed to the life-support case.
-    // One indexed shell carries the silvery can, dark seal, and swaged lid.
-    // A second shared shell carries the opaque site-specific identification band.
+    // The sleeve, cap and recessed label form one indexed cartridge.
+    // Each saved sample adds an instance without another draw.
     function sampleProfile(rows, closeEnds) {
       const positions = [], colors = [], indices = [], sides = mobile ? 8 : 10;
       for (let row = 0; row < rows.length; row++) {
@@ -9825,17 +9886,20 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       [.066,.022,canLid], [.072,.016,canDark]
     ], true);
     const sampleBandGeo = sampleProfile([
-      [-.019,.0327,clayTint], [.019,.0327,clayTint]
+      [-.019,.0323,canSeal],[-.017,.033,clayTint],
+      [.009,.033,clayTint],[.010,.033,canBright],[.013,.033,canBright],
+      [.014,.033,clayTint],[.017,.033,clayTint],[.019,.0323,canSeal]
     ], false);
-    const cargoSlots = [];
-    for (let i = 0; i < 3; i++) {
-      const x = (i - 1) * 0.08;
-      const can = mesh(jacket, sampleCanGeo, driveMetal, x, 0.54, 0.397);
-      const canBand = mesh(jacket, sampleBandGeo, driveMetal, x, 0.554, 0.397);
-      can.visible = i < clay;
-      canBand.visible = i < clay;
-      cargoSlots.push([can, canBand]);
-    }
+    sampleBandGeo.translate(0,.014,0);
+    const sampleTube=joinIndexed([sampleCanGeo,sampleBandGeo]);
+    const sampleRack=addSuitInstances(jacket,driveMetal,[-.08,0,.08].map(x=>
+      [x,.54,.397,1,1,1]),sampleTube);
+    sampleRack.name='Sealed sample';
+    // Compute the local bound while the rack is full, including the
+    // outer slots that will be empty at the start of a new game.
+    sampleRack.computeBoundingSphere();
+    sampleRack.count=clay;
+    sampleRack.visible=clay>0;
     // Bake the darkening of the compressed cloth into the sleeve vertices.
     // The weave and bump map remain shared with the body.
     const upperCloth = material(suitFabric.clone());
@@ -11772,6 +11836,41 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         n.clearUpdateRanges();n.addUpdateRange(0,span*3);n.needsUpdate=true;
       };
     }
+    // Visual estimates for this outing. Activity changes two uniform
+    // values. The masks stay attached to the garment as its joints flex.
+    const fieldSoil=body===499||body===301||body===502;
+    const soilExposure=new T.Vector2();
+    const soilTone=fieldSoil?new T.Color(icy?0xb4ceda:body===301?0x979799:
+      isCinder?0xba7d53:0xc07c57):null;
+    function fitSoil(g,part){
+      if(!fieldSoil||g.attributes.fieldWear)return;
+      const p=g.attributes.position;
+      const weights=new T.Uint8BufferAttribute(new Uint8Array(p.count*2),2,true);
+      // Treat the sole edge, tongue, ankle and supporting fingers
+      // differently. Keep the rubber lugs and the seams legible.
+      if(part)for(let i=0;i<p.count;i++){
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+        const grain=.79+.14*Math.sin(173*x+97*z+59*y)+.07*Math.sin(297*y-151*z+44*x);
+        let walked=0,cut=0;
+        if(part===1){
+          const low=smoothRamp((.081-y)/.22);
+          const toe=smoothRamp((-.083-z)/.11);
+          const side=smoothRamp((Math.abs(x)-.026)/.057);
+          const tread=smoothRamp((y+.167)/.028);
+          walked=(.22+.6*low+.16*toe)*(.54+.34*side+.24*toe)*(.48+.52*tread);
+          cut=(.14+.32*toe+.18*low)*(.34+.66*tread);
+        }else if(part===2){
+          const hem=smoothRamp((-y-.125)/.26);
+          const front=smoothRamp((.064-z)/.132);
+          walked=.36*hem*hem;
+          cut=(.06+.4*hem)*front;
+        }else{
+          cut=.095+.42*smoothRamp((-y+.01)/.137);
+        }
+        weights.setXY(i,clamp(walked*grain,0,1),clamp(cut*grain,0,1));
+      }
+      g.setAttribute('fieldWear',weights);
+    }
     function makeLimb(side, leg) {
       const baseY = leg ? hipHeight : .602;
       const baseX = side * (leg ? hipWidth : .242);
@@ -11796,6 +11895,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       if(leg)equipmentUV(upperGeometry,259,320,0,256,side>0);
       else equipmentUV(upperGeometry,130,196);
       compactSuitNormals(upperGeometry);
+      fitSoil(upperGeometry,0);
       const thigh=mesh(rootLimb, upperGeometry, upperCloth, 0, leg ? -lengthA * 0.485 : 0, 0);
       // The upper cuff and stitch runs are in the sleeve weave.
       const joint = group(rootLimb, 0, -lengthA, 0);
@@ -11812,6 +11912,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }else lowerPart=fittedSleeve(false,side);
       const lowerMesh=mesh(joint,lowerPart,upperCloth);
       dyePressureCloth(lowerMesh.geometry);
+      fitSoil(lowerPart,leg?2:0);
       let handAnchor = null, glove = null;
       let boot = null;
       if (leg) {
@@ -11829,6 +11930,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           }
           shoe.userData=overboot.userData;
         }
+        fitSoil(shoe,1);
         mesh(boot,shoe,bootCloth);
         boot.userData.restY = bootRestY;
       } else {
@@ -11836,6 +11938,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         handAnchor = group(joint, 0, -lengthB - 0.035, -0.035);
         handAnchor.scale.setScalar(1/trunkScale);
         glove=mesh(handAnchor,pressureGloveGeometry(side),gloveMat);
+        fitSoil(glove.geometry,3);
       }
       for(const segment of [rootLimb,joint]){
         for(const piece of segment.children){
@@ -11861,7 +11964,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const shoulderRest=rightArm.root.position.clone();
     const sunlineHardware = body === 301 && options.sunline ? makeSunlineHardware() : null;
     const handleReach = .32;
-    const drawSeconds = .78;
+
     const rightReachGripLocal = new T.Vector3(.275, 0, 0);
     const reachGripWorld = new T.Vector3();
     const reachHandWorld = new T.Vector3();
@@ -12489,7 +12592,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       for(const child of node.children.slice()){
         if(child.children.length) batchRigidParts(child);
         if(!child.isMesh || child.isInstancedMesh || child.children.length || child.material.transparent ||
-           !child.visible || cargoSlots.some(pair=>pair.includes(child))) continue;
+           !child.visible) continue;
         const key=child.geometry.id+'/'+child.material.id;
         if(!sets.has(key)) sets.set(key,[]);
         sets.get(key).push(child);
@@ -12572,7 +12675,27 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         reflectedLight.directDiffuse*=1.-.94*eclipse;
         reflectedLight.directSpecular*=1.-.94*eclipse;`);
     }
-    for(const cloth of [hullFabric,upperCloth,gloveMat,bootCloth])cloth.onBeforeCompile=suitSun;
+    function wornCloth(shader){
+      suitSun(shader);
+      shader.uniforms.soilTone={value:soilTone};
+      shader.uniforms.soilExposure={value:soilExposure};
+      shader.vertexShader='attribute vec2 fieldWear; uniform vec2 soilExposure; varying float fieldCoat;\n'+
+        shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          fieldCoat=min(.82,dot(soilExposure,fieldWear));`);
+      shader.fragmentShader='uniform vec3 soilTone; varying float fieldCoat;\n'+
+        shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          // The underlying weave still shades the powder. The same site
+          // light and cast-shadow terms illuminate both cloth and deposits.
+          float threadValue=dot(diffuseColor.rgb,vec3(.24,.63,.13));
+          float coverage=fieldCoat*(.62+.38*smoothstep(.02,.13,threadValue));
+          vec3 tintedDust=soilTone*(.44+min(1.,threadValue*2.8));
+          diffuseColor.rgb=mix(diffuseColor.rgb,tintedDust,coverage);`);
+    }
+    hullFabric.onBeforeCompile=suitSun;
+    for(const cloth of [upperCloth,gloveMat,bootCloth])
+      cloth.onBeforeCompile=fieldSoil?wornCloth:suitSun;
 
     // Average the lower half of the existing reflection strip once per site.
     // The colour of ice, soil or dust tints the diffuse return on the suit.
@@ -12949,10 +13072,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       messageTime = 3.2;
     }
     function updateCargoVisual() {
-      for (let i = 0; i < cargoSlots.length; i++) {
-        cargoSlots[i][0].visible = i < clay;
-        cargoSlots[i][1].visible = i < clay;
-      }
+      sampleRack.count=clay;
+      sampleRack.visible=clay>0;
       ui.clay.textContent = String(clay);
     }
     updateCargoVisual();
@@ -13068,6 +13189,21 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 
     // Only the initiating finger or key can release a hold. Interruptions still stop all input.
     const cutFailed = `Save failed. No ${resource} removed. Free space and retry.`;
+    // The suit uses oxygen from deployment until the drill stops.
+    // Check the same walk as the map, once between cuts in the low tank
+    // band. A held trigger must not spend the last of the return margin.
+    function shortOfAir(){
+      return !drillActive && oxygen-10<=cuttingRate*(drawSeconds*(1-drillDeployWeight)+contactSeconds);
+    }
+    function checkNextCut(){
+      if(oxygen>25)return '';
+      const margin=oxygen-10;
+      if(margin<=cuttingRate*(contactSeconds+drawSeconds))return 'Low O₂ · Return to ship';
+      const plan=reportReturnPlan();
+      if(plan.state==='blocked'||margin<=plan.cost+cuttingRate*contactSeconds+.1)
+        return 'Low O₂ · Return or hold again';
+      return '';
+    }
     function beginDrill(owner = 'script') {
       if (disposed || leaving || phase !== 'surface') return;
       if (oxygen <= 10) {
@@ -13097,6 +13233,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         messageTime = 0;
         ui.message.classList.remove('is-visible');
         ui.message.textContent = '';
+      }
+      // Do not start a cut that cannot finish before automatic return.
+      if(shortOfAir()){
+        showMessage('Not enough O₂ for one sample. Return to ship.');
+        return;
       }
       drillOwner = owner;
       drillActive = true;
@@ -14130,12 +14271,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const position = new T.BufferAttribute(new Float32Array(totalVertices * 3), 3);
       const uv = new T.BufferAttribute(new Float32Array(totalVertices * 2), 2);
       const pressureAttr = new T.BufferAttribute(new Float32Array(totalVertices), 1);
+      const lightAxisAttr = new T.BufferAttribute(new Float32Array(totalVertices * 2), 2);
       position.setUsage(T.DynamicDrawUsage);
       uv.setUsage(T.DynamicDrawUsage);
       pressureAttr.setUsage(T.DynamicDrawUsage);
+      lightAxisAttr.setUsage(T.DynamicDrawUsage);
       geo.setAttribute('position', position);
       geo.setAttribute('uv', uv);
       geo.setAttribute('pressure', pressureAttr);
+      geo.setAttribute('lightAxis', lightAxisAttr);
       // Calls append slots in order, so the draw range need only grow as
       // far as the latest visible vertex.
       let drawEnd = 0;
@@ -14200,13 +14344,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const firstVertex = slot * verticesPerSlot;
         const firstPosition = firstVertex * 3;
         const firstUv = firstVertex * 2;
-        position.array.fill(0, firstPosition, firstPosition + verticesPerSlot * 3);
-        uv.array.fill(0, firstUv, firstUv + verticesPerSlot * 2);
-        pressureAttr.array.fill(0, firstVertex, firstVertex + verticesPerSlot);
-
         // right and back are unit tangent vectors. Their x/z components
         // define the slope-corrected horizontal tread rectangle.
         const rx = right.x, rz = right.z, bx = back.x, bz = back.z;
+        const sunRight = solar.x * rx + solar.y * right.y + solar.z * rz;
+        const sunBack = solar.x * bx + solar.y * back.y + solar.z * bz;
+        const sunLength = Math.hypot(sunRight, sunBack) || 1;
+        const lightRight = sunRight / sunLength, lightBack = sunBack / sunLength;
         const det = rx * bz - bx * rz;
         if (!Number.isFinite(det) || Math.abs(det) < 1e-8) {
           throw new RangeError('tread tangent axes have no stable horizontal projection');
@@ -14225,6 +14369,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
 
         let written = 0;
         const halfTerrain = terrainSize * 0.5;
+        const rampMinX = shipAt.x + 1.45, rampMaxX = 1.58;
+        const rampMinZ = shipAt.z - 1.5, rampMaxZ = shipAt.z + 1.5;
+        // Drop the full stamp when it touches the separate ramp mesh.
+        const touchesRamp = maxX > rampMinX && minX < rampMaxX
+          && maxZ > rampMinZ && minZ < rampMaxZ;
+        if (touchesRamp) return 0;
+        position.array.fill(0, firstPosition, firstPosition + verticesPerSlot * 3);
+        uv.array.fill(0, firstUv, firstUv + verticesPerSlot * 2);
+        pressureAttr.array.fill(0, firstVertex, firstVertex + verticesPerSlot);
+        lightAxisAttr.array.fill(0, firstVertex * 2, (firstVertex + verticesPerSlot) * 2);
         if (maxX >= -halfTerrain && minX <= halfTerrain
           && maxZ >= -halfTerrain && minZ <= halfTerrain) {
           const ix0 = Math.max(0, Math.floor((minX + halfTerrain) * cellsPerMetre));
@@ -14282,6 +14436,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
                 uv.array[outUv] = u;
                 uv.array[outUv + 1] = v;
                 pressureAttr.array[outVertex] = pressureValue;
+                lightAxisAttr.array[outVertex * 2] = lightRight;
+                lightAxisAttr.array[outVertex * 2 + 1] = lightBack;
               }
             }
           }
@@ -14303,9 +14459,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         position.addUpdateRange(firstPosition, verticesPerSlot * 3);
         uv.addUpdateRange(firstUv, verticesPerSlot * 2);
         pressureAttr.addUpdateRange(firstVertex, verticesPerSlot);
+        lightAxisAttr.addUpdateRange(firstVertex * 2, verticesPerSlot * 2);
         position.needsUpdate = true;
         uv.needsUpdate = true;
         pressureAttr.needsUpdate = true;
+        lightAxisAttr.needsUpdate = true;
         drawEnd = Math.max(drawEnd, firstVertex + written);
         geo.setDrawRange(0, drawEnd);
         return written / 3;
@@ -14322,36 +14480,76 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const latest={value:0};
       const ink=material(new T.ShaderMaterial({
         transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-        uniforms:{latest,capacity:{value:capacity}},
+        uniforms:{latest,capacity:{value:capacity},
+          marsSurface:{value:body===499?1:0},europaSurface:{value:body===502?1:0}},
         vertexShader:`attribute float pressure;
+          attribute vec2 lightAxis;
           uniform float latest,capacity;
           varying vec2 sole;
+          varying vec2 stampLightAxis;
           varying float weight;
           void main(){
             vec4 view=modelViewMatrix*vec4(position,1.);
             float age=mod(latest-floor(pressure)+capacity,capacity);
             weight=fract(pressure)*(1.-smoothstep(capacity-9.,capacity,age))*(1.-smoothstep(12.,23.,-view.z));
             sole=uv;
+            stampLightAxis=lightAxis;
             gl_Position=projectionMatrix*view;
           }`,
         fragmentShader:`varying vec2 sole;
+          varying vec2 stampLightAxis;
           varying float weight;
+          uniform float marsSurface,europaSurface;
+          float soleWidth(float v){
+            if(v<.02681)return mix(.362,.667,v/.02681);
+            if(v<.09383)return mix(.667,.866,(v-.02681)/.06702);
+            if(v<.21180)return mix(.866,.897,(v-.09383)/.11797);
+            if(v<.25201)return mix(.897,.910,(v-.21180)/.04021);
+            if(v<.33512)return mix(.910,.932,(v-.25201)/.08311);
+            if(v<.45845)return mix(.932,.899,(v-.33512)/.12333);
+            if(v<.57641)return mix(.899,.840,(v-.45845)/.11796);
+            if(v<.67300)return mix(.840,.852,(v-.57641)/.09659);
+            if(v<.77480)return mix(.852,.846,(v-.67300)/.10180);
+            if(v<.84719)return mix(.846,.820,(v-.77480)/.07239);
+            if(v<.91421)return mix(.820,.786,(v-.84719)/.06702);
+            if(v<.97051)return mix(.786,.647,(v-.91421)/.05630);
+            if(v<.98660)return mix(.647,.521,(v-.97051)/.01609);
+            return mix(.521,.370,clamp((v-.98660)/.01340,0.,1.));
+          }
           void main(){
-            // Rounded forefoot and heel, recessed arch, split chevron lugs.
+            // The edge follows the boot-shell station widths.
             vec2 p=(sole-.5)*vec2(1.12,2.);
-            float x=abs(p.x);
             float aa=clamp(.6*fwidth(p.y)+.32*fwidth(p.x),.012,.22);
             float arch=smoothstep(.02,.43,p.y)*(1.-smoothstep(.45,.74,p.y));
-            float w=.477-.113*arch-.057*smoothstep(.42,.8,p.y);
-            vec2 d=abs(vec2(p.x,p.y-.023))-vec2(w-.265,.93-.265);
-            float edge=length(max(d,0.))+min(max(d.x,d.y),0.)-.265;
+            float cell=fract(sin(dot(floor(sole*vec2(35.,82.)),vec2(127.1,311.7)))*43758.5453);
+            float edge=abs(p.x)-.56*soleWidth(sole.y)+.026*(cell-.5);
             float body=1.-smoothstep(-aa,aa,edge);
-            float teeth=abs(fract((p.y-.37*x)*4.15)-.5);
-            float tread=(1.-smoothstep(.21-aa,.23+aa,teeth))*smoothstep(.005,.05+aa,x);
-            float compression=body*(.24+.28*tread)*(1.-.54*arch);
-            float lip=(1.-smoothstep(.015,.054+aa,abs(edge-.034)))*.19;
-            float alpha=compression+lip;
-            vec3 tint=mix(vec3(.105,.052,.034),vec3(.97,.72,.47),lip/max(alpha,.001));
+            vec4 treadPosition=vec4(sole.y);
+            vec4 gap=min(abs(treadPosition-vec4(.02681,.09383,.21180,.25201)),
+                         abs(treadPosition-vec4(.33512,.45845,.57641,.67300)));
+            gap=min(gap,abs(treadPosition-vec4(.77480,.84719,.91421,.97051)));
+            float lugDistance=min(min(gap.x,gap.y),min(gap.z,gap.w));
+            float lugAA=max(.001,fwidth(sole.y)*.65);
+            float tread=1.-smoothstep(.008+lugAA,.018+lugAA,lugDistance);
+            float marsCompression=.24+.28*tread;
+            float greyCompression=.25+.30*tread;
+            float compression=body*mix(greyCompression,marsCompression,marsSurface)
+              *(1.-.54*arch)*mix(1.,.64,europaSurface);
+            vec2 lightAxis=length(stampLightAxis)>.001?normalize(stampLightAxis):vec2(0.,1.);
+            float litSide=smoothstep(-.035,.035,dot((sole-.5)*vec2(.204,.362),lightAxis));
+            float lip=(1.-smoothstep(.015,.054+aa,abs(edge-.034)))
+              *mix(.20,.16,marsSurface)*mix(1.,.78,europaSurface);
+            float frostScuff=(1.-smoothstep(.030,.058,abs(edge-.036)))
+              *smoothstep(.62,.94,cell)*(1.-marsSurface)*.075;
+            float alpha=(compression+lip+frostScuff)*mix(.80,1.06,cell);
+            vec3 dustGrey=mix(vec3(.036,.04,.046),vec3(.20,.23,.26),europaSurface);
+            vec3 dustMars=vec3(.105,.052,.034);
+            vec3 lipGrey=mix(vec3(.55,.57,.59),vec3(.72,.74,.76),europaSurface);
+            vec3 lipMars=vec3(.97,.72,.47);
+            vec3 tint=mix(dustGrey,dustMars,marsSurface);
+            tint=mix(tint,mix(lipGrey,lipMars,marsSurface),lip/max(alpha,.001));
+            tint=mix(tint,vec3(.76,.78,.80),frostScuff/max(alpha,.001));
+            tint*=mix(.78,1.,litSide);
             gl_FragColor=vec4(tint,alpha*weight);
           }`
       }));
@@ -14361,15 +14559,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       marks.renderOrder=-2;
       let cursor=0,count=0;
       function plant(x,z,right,back,span){
-        const run=x-shipAt.x;
-        if(run>.48&&run<4.56&&Math.abs(z-shipAt.z)<1.04)return;
         // Do not darken one spot each time the player turns or shuffles.
         for(let i=0;i<count;i++){
           const dx=x-centre[i*2],dz=z-centre[i*2+1];
           if(dx*dx+dz*dz<.0225)return;
         }
         const load=.58+.37*Math.min(1,span/1.15);
-        surface.stamp(cursor,x,z,right,back,cursor+load);
+        if(!surface.stamp(cursor,x,z,right,back,cursor+load))return;
         centre[cursor*2]=x;centre[cursor*2+1]=z;
         latest.value=cursor;
         cursor=(cursor+1)%capacity;
@@ -14378,7 +14574,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
       return {plant,marks};
     }
-    const bootTrail=remote?null:makeBootTrail();
+    const bootTrail=(body===499||body===301||body===502)?makeBootTrail():null;
     function crossingHeight(a,b,u,v,top){
       // The edge is shorter than one cell in all three grid directions.
       const line=Math.floor(Math.min(u,v))+1;
@@ -14508,6 +14704,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const support=groundUnderBoot(f,x,z,bootWorldRotation,soleY);
         if(f.imprint){
           bootTrail.plant(x,z,bootRight,bootBack,f.imprint);
+          // Exclude the approach to the ramp from the soil exposure.
+          if(fieldSoil&&!(run>.48&&run<4.56&&Math.abs(z-shipAt.z)<1.04))
+            soilExposure.x+=(1-soilExposure.x)*Math.min(.22,f.imprint*.24);
           f.imprint=0;
         }
         // Fade the swing allowance out at contact and let the actual
@@ -14993,7 +15192,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const canContact = scanned && target.distance <= 4.35 && target.angle <= 0.3 && mined < deposit.total && clay < 3;
       if (drillActive && !canContact) stopDrill();
       let using = drillActive && canContact;
-      if (using && !drainOxygen(1.8 * dt)) using = false;
+      if (using && !drainOxygen(cuttingRate * dt)) using = false;
       if (scanActive || scanPoseWeight) {
         const scanRate = scanActive ? 7 : drillActive ? 12 : 8;
         scanPoseWeight += (Number(scanActive) - scanPoseWeight) * (1 - Math.exp(-dt * scanRate));
@@ -15026,6 +15225,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const surfaceBlend=phase==='surface'&&!rampWalk?1:0;
       const surfaceFree=surfaceBlend*(1-Math.max(pose,drillDeployWeight));
       const surfaceIdle=surfaceBlend*idleBase;
+      // Keep the gait out of the lander clearance and let the upper limbs
+      // settle before a scan, drill brace, or handheld instrument task.
+      const rampApproach=phase==='surface'&&!rampWalk
+        ?1-smoothRamp((distanceToShip()-3.15)/.90):0;
+      const armWalkFree=surfaceBlend*(1-rampApproach)*(1-scanPoseWeight)
+        *(1-Math.max(pose,drillDeployWeight))*(1-(sunlineHardware?.blend||0));
       // Keep a mild right-side support bias. The existing slow sway
       // carries it into and out of the stance without adding another clock.
       const restLoad = .24 + .065*Math.sin(suitMotionTime*.34+.4)
@@ -15054,20 +15259,18 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const supportRate=((Math.abs(load)>.001 && Math.abs(load)>Math.abs(supportShift))
         || load*supportShift<0) ? 12 : 7;
       supportShift+=(load-supportShift)*(1-Math.exp(-dt*supportRate));
-      // Keep the arm drive tied to the measured foot separation. The swing-phase term
-      // adds a small, smooth lead for the arm opposite the moving boot. Positive X
-      // shoulder rotation carries the downward arm toward the astronaut's forward -Z.
-      const armTarget=advance/Math.sqrt(.30+advance*advance);
-      armSwing+=(armTarget-armSwing)*(1-Math.exp(-dt*28));
+      // Positive foot advance means the left boot leads. Positive shoulder
+      // X moves the downward arm forward, so the right arm follows that boot.
+      // Successive filters give the elbow and wrist a softer trailing response.
+      const armTarget=advance/Math.sqrt(.30+advance*advance)*armWalkFree;
+      armSwing+=(armTarget-armSwing)*(1-Math.exp(-dt*13));
       const easedSwing=lerp(swingPhase,smoothRamp(swingPhase),surfaceFree);
       const armPhase=stepping?-stepping.side*walkForward*Math.sin(Math.PI*easedSwing):0;
-      // The foot that is about to land leads the opposing shoulder.
-      // Use the swing arc for anticipation, without holding at a hard limit.
-      const armGoal=(armSwing+(.21+.04*surfaceFree)*armPhase)*gait;
-      freeArm+=(armGoal-freeArm)*(1-Math.exp(-dt*(25-3*surfaceFree)));
-      elbowFollow+=(freeArm-elbowFollow)*(1-Math.exp(-dt*(14-2*surfaceFree)));
-      wristFollow+=(elbowFollow-wristFollow)*(1-Math.exp(-dt*(12-4*surfaceFree)));
-      const armMotion=lerp(armSwing+(.14+.04*surfaceFree)*armPhase,freeArm,.60*gait);
+      const armGoal=(armSwing+(.18+.035*surfaceFree)*armPhase)*gait*armWalkFree;
+      freeArm+=(armGoal-freeArm)*(1-Math.exp(-dt*(11-1.5*surfaceFree)));
+      elbowFollow+=(freeArm-elbowFollow)*(1-Math.exp(-dt*(8.5-1.5*surfaceFree)));
+      wristFollow+=(elbowFollow-wristFollow)*(1-Math.exp(-dt*(6.5-1.5*surfaceFree)));
+      const armMotion=lerp(armSwing+(.14+.035*surfaceFree)*armPhase,freeArm,.60*gait)*armWalkFree;
       stepRise+=((leftFoot.lift+rightFoot.lift)-stepRise)*settle;
       // Keep the breathing pose out of a turn, even during the brief
       // double support between steps. Ease it back as the boot settles.
@@ -15180,16 +15383,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         - carrySway -(.028+.012*surfaceBlend)*restLoad*idleBlend - .038*restPose;
       // Shoulder swing is centred behind the wrist. On the forward
       // stroke the elbow folds while the forearm clears the thigh.
-      const free=(1-.66*atHatch)*(1-.86*scanPose)*(1-tuningWeight)*(1-drillFocus);
-      const shoulderDrive=freeArm*(.392+.052*surfaceFree)*(1-.5*atHatch);
-      const centreSwing=.52*packLean-.118*unloadedWalk;
-      const freeAsym=free*(1-atHatch);
-      // Follow the filtered stroke so a direction change cannot snap
-      // the shoulder to the other side of the stride.
-      const swingLead=(freeArm-elbowFollow)*freeAsym;
-      const rightSwing=shoulderDrive*(1-.08*freeAsym)+centreSwing+.026*swingLead;
-      const leftSwing=-shoulderDrive*(1+.08*freeAsym)+centreSwing-.018*swingLead;
-      const shoulderRise=.0065*weightRoll*unloadedWalk;
+      const free=armWalkFree;
+      const walkRelax=free*gait*(.018+.014*carriedSampleWeight);
+      const shoulderDrive=free*freeArm*(.392+.052*surfaceFree)*(1-.5*atHatch);
+      const centreSwing=free*(.52*packLean-.118*unloadedWalk+walkRelax);
+      const freeAsym=free;
+      // Keep the stroke compact and let each forearm trail its shoulder.
+      const swingLead=(freeArm-elbowFollow)*free;
+      const rightSwing=shoulderDrive*(1-.08*free)+centreSwing+.026*swingLead;
+      const leftSwing=-shoulderDrive*(1+.08*free)+centreSwing-.018*swingLead;
+      const shoulderRise=.0065*weightRoll*unloadedWalk*armWalkFree;
       const carryShoulderLift = carryMotion * (.005 + .004 * stepActivity);
       const carryShoulderSet = carryMotion * (.010 + .010 * stepActivity + .006 * Math.abs(turnLoad));
       const rightFlex=Math.max(0,elbowFollow),leftFlex=Math.max(0,-elbowFollow);
@@ -15228,16 +15431,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       rightArm.root.rotation.z = lerp(.177-.084*atHatch-.024*freeAsym + .010*restLoad*idleBlend - .022*pivotCounter - .030*restPose + free*(.051*freeArm*freeArm-.058*rightFlex), -0.07 - .012 * feed, pose);
       // Clear the previous IK yaw before the native hand is sampled.
       rightArm.root.rotation.y = 0;
-      rightArm.joint.rotation.x = lerp(.272 + .065*gait + rampFlex + .075*freeAsym + (.262*rightFlex-.087*leftFlex)*free + .025*restLoad*idleBlend + .16*restPose,
+      rightArm.joint.rotation.x = lerp(.272 + .065*gait*free + rampFlex*free + walkRelax + .075*freeAsym + (.262*rightFlex-.087*leftFlex)*free + .025*restLoad*idleBlend + .16*restPose,
         .28 + .12 * feed - .025 * transfer, pose);
       leftArm.root.rotation.y = 0;
       leftArm.root.rotation.x = lerp(leftSwing + (-.049 + .044*freeAsym + .012*breathing - (.018+.024*surfaceBlend)*restLoad)*idleBlend - .012*restPose, .69 + .12 * feed - .025 * transfer, pose) + carryShoulderSet;
       leftArm.root.rotation.z = lerp(-.177+.084*atHatch-.016*freeAsym - .008*restLoad*idleBlend - .022*pivotCounter + .012*restPose - free*(.051*freeArm*freeArm-.058*leftFlex), 0.07 + .012 * feed, pose);
-      leftArm.joint.rotation.x = lerp(.309 + .063*gait + rampFlex + .065*freeAsym + (.262*leftFlex-.089*rightFlex)*free - .018*restLoad*idleBlend + .085*restPose,
+      leftArm.joint.rotation.x = lerp(.309 + .063*gait*free + rampFlex*free + walkRelax + .065*freeAsym + (.262*leftFlex-.089*rightFlex)*free - .018*restLoad*idleBlend + .085*restPose,
         .31 + .09 * feed + .025 * transfer, pose);
       if (scanPose > 0) {
         // Flare the elbow clear of the pack as the forearm rises.
-        const shoulderX = .52 + .025 * breathing + .035 * walkForward * gait;
+        const shoulderX = .52 + .025 * breathing;
         leftArm.root.rotation.x = lerp(leftArm.root.rotation.x, shoulderX, scanPose);
         leftArm.root.rotation.z = lerp(leftArm.root.rotation.z, -.63 - .018 * gaitSway, scanPose);
         leftArm.joint.rotation.x = lerp(leftArm.joint.rotation.x, 1.48 + .035 * breathing, scanPose);
@@ -15247,7 +15450,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // so the carry hand stays on the tool all the way to the rack.
       const takeHandle=smoothRamp((drillDeployWeight-.085)/.15);
       const braceHandle=smoothRamp((drillDeployWeight-.62)/.23);
-      const wristBias=free*(.19*wristFollow+.075*turnLoad)+.035*surfaceFree*wristFollow
+      const wristBias=free*(.19*wristFollow+.075*turnLoad)+.035*free*wristFollow
         + .038*restPose*(.75+.25*breathing);
       const wristLag=free*(elbowFollow-wristFollow);
       rightArm.glove.geometry.setGrip(Math.max(takeHandle,sunlineHardware ? sunlineHardware.blend : 0),rightArm.glove,
@@ -15414,6 +15617,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const right=camera.matrixWorld.elements;
         const pan=right[0]*(drillContactPoint.x-player.x)+right[2]*(drillContactPoint.z-player.z);
         suit?.drill(.6+.4*feed,clamp(pan,-.65,.65));
+        if(fieldSoil)soilExposure.y=Math.min(1,soilExposure.y+dt*.63);
         drillTime += dt;
         if (drillTime >= contactSeconds) {
           const nextMined = Math.min(deposit.total, mined + 1);
@@ -15426,11 +15630,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             updateDepositVisual();
             updateCargoVisual();
             drillTime = 0;
-            if (clay >= 3 || mined >= deposit.total) {
-              stopDrill();
-            }
-            const result = mined >= deposit.total ? ' · Seam empty' : clay >= 3 ? ' · Cargo full' : '';
-            showMessage(`+1 ${resource}` + result);
+            const note = mined >= deposit.total ? 'Seam empty'
+              : clay >= 3 ? 'Cargo full' : checkNextCut();
+            if (note) stopDrill();
+            showMessage(`+1 ${resource}` + (note ? ' · '+note : ''));
           } else {
             stopDrill(false);
             showMessage(cutFailed);
@@ -15878,6 +16081,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       else if (clay > 0 && ((localCargo && mined) || !available || shipD <= 2.9)) code = shipD <= 2.9 ? 32 : clay >= 3 || mined >= deposit.total ? 31 : 30;
       else if (!scanned) code = target.distance > 15 ? 10 : target.angle > scanLimit ? 11 : 12;
       else if (!available) code = 31;
+      else if (shortOfAir()) code = shipD <= 2.9 ? 32 : 35;
       else if (!inRange) code = 20;
       else if (!inAim) code = 21;
       else code = 24;
@@ -15916,6 +16120,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }
       // Keep the optional Mission panel current without moving focus.
       setHudText(ui.questIcon, icon);
+      if(phase==='surface'&&!pendingFlight){
+        if(code===10)title='Move within 15 m to scan';
+        else if(code===20)title='Move within 4.35 m to drill';
+        else if(code===23)title='Keep holding the drill';
+        else if(code===24)title='Collect '+resource;
+        else if(code===30||code===31||code===35)title='Return to ship';
+        else if(code===33)title='Walking to ship';
+        else if(code===36)title='Walking to pin';
+        else if(code===32||code===34)title='Board and lift off';
+        else title=title.charAt(0)+title.slice(1).toLowerCase();
+      }
       setHudText(ui.questTitle, title);
       setHudText(ui.questNote, detail);
     }
@@ -15952,8 +16167,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const canLocate = freeWalk && !returning && hasTarget && (scanned || !aligned || !inReach);
       if (!freeWalk || returning || !hasTarget) locating = false;
       root.classList.toggle('locating', locating);
+      root.classList.toggle('hasScan', !!scanned);
       setHudText(scanLabel, canLocate ? locating ? 'HIDE' : 'LOCATE' : 'SCAN');
-      setHudText(drillLabel, scanned && mined >= deposit.total ? 'SEAM EMPTY' : clay >= 3 ? 'CARGO FULL' : 'HOLD TO DRILL');
+      setHudText(drillLabel, scanned && mined >= deposit.total ? 'SEAM EMPTY' : clay >= 3 ? 'CARGO FULL' : shortOfAir() ? 'LOW O₂' : 'HOLD TO DRILL');
       updateQuest(target, inRange, inAim, available, shipD, freeWalk);
       ui.aim.classList.toggle('is-good', phase === 'surface' && !returning && ready);
       ui.reticle.classList.toggle('is-good', ready && scanned);

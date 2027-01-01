@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "4a972f8878d32305a3c39e49fd094cdb329e30548eb7707bce27b210f502e352",
+    "title": "Field traces",
+    "note": "Your boots leave tracks on Mars and the Moon and scuff the frost on Europa. Dust collects on your suit as you walk and drill.",
+    "tip": "If the next sample could use the oxygen you need to walk back, the drill pauses. Return to the ship or hold again if you have enough air.",
+    "alt": "An explorer in a teal suit walks past a rock on Mars.",
+    "date": "2027-01-01",
+    "build": "4a972f8878d3",
+    "number": 445,
+    "mb": 19.0,
+    "image": "4a972f8878d3.jpg"
+  },
+  {
     "sha256": "fa77f5ba71769d283c182c6a1889193c55d01bfbd440fcb48df271e7b0b730ee",
     "title": "Field camera",
     "note": "See your explorer on the surface. The suit has a wider visor, a fitted collar and a secured pack. The new stance shifts weight onto one boot.",
