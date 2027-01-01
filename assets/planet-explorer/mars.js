@@ -387,6 +387,548 @@
     10001:62628.90/(469.7*469.7),10004:17288.245/(261.4*261.4),111955:.0000815
   });
 
+function makeSunlineBeacon(T, scene, x, y, z, ground) {
+  'use strict';
+
+  const ownedGeometries = new Set();
+  const ownedMaterials = new Set();
+  const ownedTextures = new Set();
+  const root = new T.Group();
+  const panelPivot = new T.Group();
+  root.add(panelPivot);
+
+  function keepGeometry(value) {
+    ownedGeometries.add(value);
+    return value;
+  }
+
+  function keepMaterial(value) {
+    ownedMaterials.add(value);
+    return value;
+  }
+
+  function keepTexture(value) {
+    ownedTextures.add(value);
+    return value;
+  }
+
+  function makeBoxBatch(parts) {
+    const indexedUnitBox = new T.BoxGeometry(1, 1, 1);
+    const unitBox = indexedUnitBox.toNonIndexed();
+    indexedUnitBox.dispose();
+    const unitPositions = unitBox.getAttribute('position');
+    const unitNormals = unitBox.getAttribute('normal');
+    const positions = [];
+    const normals = [];
+    const colors = [];
+
+    for (const part of parts) {
+      const color = new T.Color(part.color);
+      for (let i = 0; i < unitPositions.count; i++) {
+        positions.push(
+          unitPositions.getX(i) * part.sx + part.x,
+          unitPositions.getY(i) * part.sy + part.y,
+          unitPositions.getZ(i) * part.sz + part.z
+        );
+        normals.push(unitNormals.getX(i), unitNormals.getY(i), unitNormals.getZ(i));
+        colors.push(color.r, color.g, color.b);
+      }
+    }
+
+    unitBox.dispose();
+    const geometry = keepGeometry(new T.BufferGeometry());
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
+    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geometry.computeBoundingSphere();
+    return geometry;
+  }
+
+  function boxPart(x0, y0, z0, sx, sy, sz, color) {
+    return { x: x0, y: y0, z: z0, sx, sy, sz, color };
+  }
+
+  function makeGroundShadowGeometry(centerX, centerZ, radiusAlong, radiusAcross, dirX, dirZ, segments) {
+    const geometry = keepGeometry(new T.BufferGeometry());
+    const positions = [centerX, sampleGroundOffset(centerX, centerZ) + 0.004, centerZ];
+    const uvs = [0.5, 0.5];
+    const indices = [];
+    const perpX = dirZ;
+    const perpZ = -dirX;
+    for (let i = 0; i < segments; i++) {
+      const angle = i * Math.PI * 2 / segments;
+      const u = Math.cos(angle);
+      const v = Math.sin(angle);
+      const localX = centerX + dirX * radiusAlong * u + perpX * radiusAcross * v;
+      const localZ = centerZ + dirZ * radiusAlong * u + perpZ * radiusAcross * v;
+      positions.push(localX, sampleGroundOffset(localX, localZ) + 0.004, localZ);
+      uvs.push(0.5 + 0.5 * u, 0.5 + 0.5 * v);
+    }
+    for (let i = 0; i < segments; i++) indices.push(0, i + 1, (i + 1) % segments + 1);
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    return geometry;
+  }
+
+  function placeStrut(mesh, index, start, end, radialScale, helper, axis) {
+    const dx = end[0] - start[0];
+    const dy = end[1] - start[1];
+    const dz = end[2] - start[2];
+    const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (length < 1e-5) return;
+    helper.position.set(
+      (start[0] + end[0]) * 0.5,
+      (start[1] + end[1]) * 0.5,
+      (start[2] + end[2]) * 0.5
+    );
+    helper.quaternion.setFromUnitVectors(axis, new T.Vector3(dx / length, dy / length, dz / length));
+    helper.scale.set(radialScale, length, radialScale);
+    helper.updateMatrix();
+    mesh.setMatrixAt(index, helper.matrix);
+  }
+
+  const px = Number.isFinite(Number(x)) ? Number(x) : 0;
+  const py = Number.isFinite(Number(y)) ? Number(y) : 0;
+  const pz = Number.isFinite(Number(z)) ? Number(z) : 0;
+  const rootYaw = Math.PI / 4;
+  const yawCos = Math.cos(rootYaw);
+  const yawSin = Math.sin(rootYaw);
+  root.position.set(px, py, pz);
+  // The local front face points along +Z, toward the camera approach from +X,+Z.
+  root.rotation.y = rootYaw;
+
+  // The callback returns the terrain's local world-space elevation in metres.
+  function sampleGroundOffset(localX, localZ) {
+    if (typeof ground !== 'function') return 0;
+    const worldX = px + yawCos * localX + yawSin * localZ;
+    const worldZ = pz - yawSin * localX + yawCos * localZ;
+    try {
+      const height = Number(ground(worldX, worldZ));
+      return Number.isFinite(height) ? height - py : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  const shadowSize = 32;
+  const shadowPixels = new Uint8Array(shadowSize * shadowSize * 4);
+  for (let v = 0; v < shadowSize; v++) {
+    for (let u = 0; u < shadowSize; u++) {
+      const radius = Math.hypot((u + 0.5) / shadowSize * 2 - 1, (v + 0.5) / shadowSize * 2 - 1);
+      const t = Math.max(0, Math.min(1, (radius - 0.28) / 0.72));
+      const alpha = Math.round((1 - t * t * (3 - 2 * t)) * 255);
+      const offset = (v * shadowSize + u) * 4;
+      shadowPixels[offset] = 255;
+      shadowPixels[offset + 1] = alpha;
+      shadowPixels[offset + 2] = 255;
+      shadowPixels[offset + 3] = 255;
+    }
+  }
+  const shadowAlpha = keepTexture(new T.DataTexture(
+    shadowPixels, shadowSize, shadowSize, T.RGBAFormat, T.UnsignedByteType
+  ));
+  shadowAlpha.minFilter = T.LinearMipmapLinearFilter;
+  shadowAlpha.magFilter = T.LinearFilter;
+  shadowAlpha.generateMipmaps = true;
+  shadowAlpha.needsUpdate = true;
+  const contactShadowMaterial = keepMaterial(new T.MeshBasicMaterial({
+    color: 0x0a0d11,
+    alphaMap: shadowAlpha,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    side: T.DoubleSide,
+    toneMapped: false
+  }));
+  const castShadowMaterial = keepMaterial(new T.MeshBasicMaterial({
+    color: 0x090c10,
+    alphaMap: shadowAlpha,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+    side: T.DoubleSide,
+    toneMapped: false
+  }));
+  const contactShadow = new T.Mesh(
+    makeGroundShadowGeometry(0, 0, 0.56, 0.48, 1, 0, 32),
+    contactShadowMaterial
+  );
+  contactShadow.renderOrder = 1;
+  root.add(contactShadow);
+
+  // The Mars key light is at (+X,+Y,-Z). Put the long shadow away from it.
+  const sun = new T.Vector3(24, 32, -14).normalize();
+  const shadowWorldLength = Math.hypot(sun.x, sun.z) || 1;
+  const shadowWorldX = -sun.x / shadowWorldLength;
+  const shadowWorldZ = -sun.z / shadowWorldLength;
+  const shadowDirX = yawCos * shadowWorldX - yawSin * shadowWorldZ;
+  const shadowDirZ = yawSin * shadowWorldX + yawCos * shadowWorldZ;
+  const castShadow = new T.Mesh(
+    makeGroundShadowGeometry(shadowDirX * 0.58, shadowDirZ * 0.58,
+      0.98, 0.47, shadowDirX, shadowDirZ, 40),
+    castShadowMaterial
+  );
+  castShadow.renderOrder = 1;
+  root.add(castShadow);
+
+  const graphite = keepMaterial(new T.MeshStandardMaterial({
+    color: 0x252d32,
+    roughness: 0.73,
+    metalness: 0.18
+  }));
+  const strutGeometry = keepGeometry(new T.CylinderGeometry(0.016, 0.016, 1, 8, 1));
+  const struts = new T.InstancedMesh(strutGeometry, graphite, 10);
+  struts.castShadow = true;
+  struts.receiveShadow = true;
+  const helper = new T.Object3D();
+  const upAxis = new T.Vector3(0, 1, 0);
+  const strutEnds = [];
+  const legSamples = [];
+  for (let leg = 0; leg < 3; leg++) {
+    const angle = leg * Math.PI * 2 / 3;
+    const dirX = Math.sin(angle);
+    const dirZ = Math.cos(angle);
+    const anchor = [dirX * 0.145, 0.805, dirZ * 0.145];
+    const footX = dirX * 0.5;
+    const footZ = dirZ * 0.5;
+    const footGround = sampleGroundOffset(footX, footZ);
+    const kneeY = 0.382 + Math.max(-0.22, Math.min(0.22, footGround)) * 0.48;
+    const knee = [dirX * 0.345, kneeY, dirZ * 0.345];
+    const padTop = [footX, footGround + 0.04, footZ];
+    legSamples.push({ footX, footZ, footGround, kneeY });
+    strutEnds.push([anchor, knee, 1.08], [knee, padTop, 0.94]);
+  }
+  strutEnds.push(
+    [[-0.145, 1.06, -0.085], [-0.145, 1.425, -0.085], 0.72],
+    [[0.20, 1.025, -0.13], [0.34, 1.055, -0.005], 0.85],
+    [[0.20, 1.025, 0.13], [0.34, 1.055, -0.005], 0.85],
+    [[0.06, 1.055, -0.005], [0.62, 1.055, -0.005], 0.82]
+  );
+  for (let i = 0; i < strutEnds.length; i++) {
+    placeStrut(struts, i, strutEnds[i][0], strutEnds[i][1], strutEnds[i][2], helper, upAxis);
+  }
+  struts.instanceMatrix.needsUpdate = true;
+  struts.computeBoundingSphere();
+  root.add(struts);
+
+  const sphereGeometry = keepGeometry(new T.SphereGeometry(1, 12, 8));
+  const fastenerMaterial = keepMaterial(new T.MeshStandardMaterial({
+    color: 0x7f8d92,
+    roughness: 0.42,
+    metalness: 0.46
+  }));
+  function addFasteners(parent, points) {
+    const mesh = new T.InstancedMesh(sphereGeometry, fastenerMaterial, points.length);
+    const item = new T.Object3D();
+    for (let i = 0; i < points.length; i++) {
+      const point = points[i];
+      item.position.set(point[0], point[1], point[2]);
+      item.scale.setScalar(point[3]);
+      item.updateMatrix();
+      mesh.setMatrixAt(i, item.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  const joints = new T.InstancedMesh(sphereGeometry, graphite, 3);
+  const kneeSphere = new T.Object3D();
+  for (let leg = 0; leg < 3; leg++) {
+    const angle = leg * Math.PI * 2 / 3;
+    kneeSphere.position.set(
+      Math.sin(angle) * 0.345,
+      legSamples[leg].kneeY,
+      Math.cos(angle) * 0.345
+    );
+    kneeSphere.scale.setScalar(0.039);
+    kneeSphere.updateMatrix();
+    joints.setMatrixAt(leg, kneeSphere.matrix);
+  }
+  joints.instanceMatrix.needsUpdate = true;
+  joints.computeBoundingSphere();
+  joints.castShadow = true;
+  root.add(joints);
+
+  const footMaterial = keepMaterial(new T.MeshStandardMaterial({
+    color: 0x92999a,
+    roughness: 0.82,
+    metalness: 0.12
+  }));
+  const footGeometry = keepGeometry(new T.CylinderGeometry(0.088, 0.088, 0.036, 12, 1));
+  const feet = new T.InstancedMesh(footGeometry, footMaterial, 3);
+  const foot = new T.Object3D();
+  for (let leg = 0; leg < 3; leg++) {
+    const sample = legSamples[leg];
+    foot.position.set(sample.footX, sample.footGround + 0.018, sample.footZ);
+    foot.updateMatrix();
+    feet.setMatrixAt(leg, foot.matrix);
+  }
+  feet.instanceMatrix.needsUpdate = true;
+  feet.computeBoundingSphere();
+  feet.castShadow = true;
+  feet.receiveShadow = true;
+  root.add(feet);
+
+  const housingParts = [
+    boxPart(0, 0.925, 0, 0.48, 0.30, 0.38, 0xe2e5df),
+    boxPart(0, 1.087, 0, 0.36, 0.045, 0.31, 0xd7ddd9),
+    boxPart(0.005, 0.938, 0.198, 0.265, 0.17, 0.016, 0x29343a),
+    boxPart(0.005, 0.938, 0.208, 0.221, 0.129, 0.007, 0x101a21),
+    boxPart(0, 0.806, 0.2, 0.33, 0.018, 0.012, 0xb78543),
+    boxPart(-0.19, 0.927, 0.2, 0.014, 0.205, 0.012, 0xb78543),
+    boxPart(0.20, 0.927, 0.2, 0.014, 0.205, 0.012, 0xb78543),
+    boxPart(-0.145, 1.465, -0.085, 0.17, 0.075, 0.12, 0xe3e5df),
+    boxPart(-0.145, 1.465, -0.019, 0.119, 0.045, 0.012, 0x29353c),
+    boxPart(-0.145, 1.422, -0.085, 0.10, 0.018, 0.095, 0xb78543),
+    boxPart(-0.243, 0.932, -0.005, 0.012, 0.208, 0.25, 0xb78543),
+    boxPart(0.243, 0.932, -0.005, 0.012, 0.208, 0.25, 0xb78543),
+    boxPart(0, 1.112, 0, 0.31, 0.008, 0.26, 0xb78543)
+  ];
+  const housingGeometry = makeBoxBatch(housingParts);
+  const housingMaterial = keepMaterial(new T.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.72,
+    metalness: 0.12
+  }));
+  const housing = new T.Mesh(housingGeometry, housingMaterial);
+  housing.castShadow = true;
+  housing.receiveShadow = true;
+  root.add(housing);
+  addFasteners(root, [
+    [-0.116, 0.865, 0.214, 0.010], [0.126, 0.865, 0.214, 0.010],
+    [-0.116, 1.011, 0.214, 0.010], [0.126, 1.011, 0.214, 0.010]
+  ]);
+
+  const lensMaterial = keepMaterial(new T.MeshStandardMaterial({
+    color: 0x8ea9b5,
+    emissive: 0x102d39,
+    emissiveIntensity: 0.16,
+    roughness: 0.24,
+    metalness: 0.36
+  }));
+  const lenses = new T.InstancedMesh(sphereGeometry, lensMaterial, 2);
+  const lens = new T.Object3D();
+  lens.position.set(0.005, 0.938, 0.218);
+  lens.scale.set(0.027, 0.027, 0.009);
+  lens.updateMatrix();
+  lenses.setMatrixAt(0, lens.matrix);
+  lens.position.set(-0.145, 1.465, -0.009);
+  lens.scale.set(0.024, 0.024, 0.008);
+  lens.updateMatrix();
+  lenses.setMatrixAt(1, lens.matrix);
+  lenses.instanceMatrix.needsUpdate = true;
+  lenses.computeBoundingSphere();
+  root.add(lenses);
+
+  const panelParts = [
+    boxPart(0, 0.225, 0, 0.56, 0.45, 0.024, 0x112d47),
+    boxPart(-0.273, 0.225, 0.015, 0.014, 0.45, 0.007, 0xa7b5b9),
+    boxPart(0.273, 0.225, 0.015, 0.014, 0.45, 0.007, 0xa7b5b9),
+    boxPart(0, 0.007, 0.015, 0.56, 0.014, 0.007, 0xa7b5b9),
+    boxPart(0, 0.443, 0.015, 0.56, 0.014, 0.007, 0xa7b5b9),
+    boxPart(0, 0.225, -0.019, 0.54, 0.43, 0.008, 0x253945)
+  ];
+  const panelGeometry = makeBoxBatch(panelParts);
+  const panelMaterial = keepMaterial(new T.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.63,
+    metalness: 0.24
+  }));
+  const panel = new T.Mesh(panelGeometry, panelMaterial);
+  panelPivot.position.set(0.34, 1.055, -0.005);
+  panelPivot.add(panel);
+  panel.castShadow = true;
+  panel.receiveShadow = true;
+  addFasteners(panelPivot, [
+    [-0.268, 0.032, 0.022, 0.008], [0.268, 0.032, 0.022, 0.008],
+    [-0.268, 0.418, 0.022, 0.008], [0.268, 0.418, 0.022, 0.008]
+  ]);
+
+  const cellMaterial = keepMaterial(new T.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.4,
+    metalness: 0.52
+  }));
+  const cellGeometry = keepGeometry(new T.BoxGeometry(0.097, 0.066, 0.004));
+  const cells = new T.InstancedMesh(cellGeometry, cellMaterial, 20);
+  const cell = new T.Object3D();
+  const cellColors = [0x8ba0aa, 0xb2c0c2, 0x758b98, 0x9cabb0];
+  let cellIndex = 0;
+  for (let row = 0; row < 5; row++) {
+    for (let column = 0; column < 4; column++) {
+      cell.position.set(
+        -0.2165 + column * 0.112,
+        0.069 + row * 0.078,
+        0.014
+      );
+      cell.updateMatrix();
+      cells.setMatrixAt(cellIndex, cell.matrix);
+      cells.setColorAt(cellIndex, new T.Color(cellColors[(row * 3 + column) % cellColors.length]));
+      cellIndex++;
+    }
+  }
+  cells.instanceMatrix.needsUpdate = true;
+  if (cells.instanceColor) cells.instanceColor.needsUpdate = true;
+  cells.computeBoundingSphere();
+  cells.castShadow = true;
+  panelPivot.add(cells);
+
+  const statusMaterial = keepMaterial(new T.MeshStandardMaterial({
+    color: 0xffa84a,
+    emissive: 0xff7c28,
+    emissiveIntensity: 0.4,
+    roughness: 0.32,
+    metalness: 0.04
+  }));
+  const statusBeacon = new T.Mesh(sphereGeometry, statusMaterial);
+  statusBeacon.position.set(0.145, 1.115, 0.155);
+  statusBeacon.scale.setScalar(0.024);
+  statusBeacon.castShadow = true;
+  root.add(statusBeacon);
+
+  scene.add(root);
+
+  let disposed = false;
+  let previousAngle = NaN;
+  let previousLive = null;
+
+  function update(angle, live) {
+    if (disposed) return;
+    const degrees = Number(angle);
+    const safeDegrees = Number.isFinite(degrees) ? Math.max(-60, Math.min(60, degrees)) : 0;
+    if (safeDegrees !== previousAngle) {
+      panelPivot.rotation.x = safeDegrees * Math.PI / 180;
+      previousAngle = safeDegrees;
+    }
+    const isLive = !!live;
+    if (isLive !== previousLive) {
+      statusMaterial.color.setHex(isLive ? 0x73edbd : 0xffa84a);
+      statusMaterial.emissive.setHex(isLive ? 0x36c99a : 0xff7c28);
+      statusMaterial.emissiveIntensity = isLive ? 0.58 : 0.4;
+      previousLive = isLive;
+    }
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    if (root.parent) root.parent.remove(root);
+    for (const geometry of ownedGeometries) geometry.dispose();
+    for (const material of ownedMaterials) material.dispose();
+    for (const texture of ownedTextures) texture.dispose();
+    ownedGeometries.clear();
+    ownedMaterials.clear();
+    ownedTextures.clear();
+  }
+
+  update(0, false);
+  return { update, dispose };
+}
+
+  // The calibration uses the same relay and terrain as the walking view.
+  function mountSunline({T,scene,root,ui,player,ground,options,saveSurfacePose,releaseAll,showMessage,go}) {
+    const job=options.sunline, x=-3, z=-3.5, y=ground(x,z);
+    const model=makeSunlineBeacon(T,scene,x,y,z,ground);
+    const dock=document.createElement('div'), box=document.createElement('dialog');
+    dock.className='sunRoute';
+    dock.innerHTML='<button type="button" data-sun-walk>Walk to relay</button><button type="button" data-sun-tune>Tilt panel</button>';
+    dock.hidden=true;
+    root.querySelector('.px-mars-mission').append(dock);
+    const [walk,tune]=dock.children;
+    const status=document.createElement('span');
+    status.textContent='Relay online · Return to ship';dock.append(status);
+    box.className='sunAdjust';
+    box.setAttribute('aria-label','Solar relay calibration');
+    box.innerHTML='<div class="sunMeter"><b>Relay</b><span aria-live="polite"></span><button type="button" data-sun-leave aria-label="Cancel calibration">×</button></div>'+
+     '<div class="sunTrack"><input aria-label="Panel tilt" type="range" min="-60" max="60" step="5" value="0" data-sun-angle><button type="button" data-sun-lock>Lock</button></div>';
+    root.append(box);
+    const angle=box.querySelector('input'), title=box.querySelector('b'), power=box.querySelector('span');
+    const lock=box.querySelector('[data-sun-lock]'), leave=box.querySelector('[data-sun-leave]');
+    const targets=job.east?[35,-20]:[-35,20];
+    let low=false, online=job.done(), step=0, available=false, lastState='', side=1;
+    const close=()=>{
+      if(box.open)box.close();
+      root.classList.remove('sunTuning');
+    };
+    const near=()=>Math.hypot(player.x-x,player.z-z)<2.1;
+    function readout(){
+      const deg=Number(angle.value), diff=targets[step]-deg;
+      const watts=Math.max(0,Math.round(240*Math.cos(diff*Math.PI/180)));
+      const aligned=Math.abs(diff)<=5;
+      title.textContent=(step?'Dusk':'Dawn')+' · '+deg+'°';
+      power.textContent=watts+' W  '+(aligned?'· Peak':diff>0?'→ Tilt right':'← Tilt left');
+      angle.setAttribute('aria-valuetext',deg+' degrees, '+power.textContent);
+      angle.style.setProperty('--sun-power',watts/2.4+'%');
+      lock.disabled=!aligned;
+      lock.textContent=step?'Connect':'Lock';
+      model.update(deg,false);
+    }
+    walk.onclick=()=>{if(available&&!online&&!near())go(x,z+1)};
+    tune.onclick=()=>{
+      if(!available||online||!near()||box.open)return;
+      releaseAll();
+      player.yaw=Math.atan2(x-player.x,player.z-z);
+      // Keep the suit on the far side of the instrument for a manual approach.
+      side=player.x-x>player.z-z?-1:1;
+      step=0;angle.value='0';readout();
+      root.classList.add('sunTuning');
+      box.showModal();angle.focus({preventScroll:true});
+    };
+    box.oncancel=e=>{e.preventDefault();close()};
+    leave.onclick=close;
+    angle.oninput=readout;
+    lock.onclick=()=>{
+      if(!box.open||!available||!near()||online||lock.disabled)return;
+      if(!step){step=1;readout();angle.focus({preventScroll:true});return}
+      if(!saveSurfacePose()||!job.finish()){
+        power.textContent='Save failed';
+        lock.textContent='Retry';
+        return;
+      }
+      online=true;model.update(Number(angle.value),true);
+      close();
+      ui.board.focus({preventScroll:true});
+      showMessage('Relay online · Return to ship');
+    };
+    model.update(online?targets[1]:0,online);
+    return {
+      tuning:()=>box.open,
+      compose(camera){
+        if(!box.open)return;
+        const d=camera.aspect>2?2.55:2.25;
+        camera.position.set(x+(side>0?d:.58),y+1.75,z+(side>0?.58:d));
+        camera.lookAt(x,y+.78,z+.04);
+      },
+      tick({busy,walking,oxygen}){
+        available=!busy&&!walking&&oxygen>10;
+        if(low!==(oxygen<=25)){
+          low=oxygen<=25;
+          root.classList.toggle('sunLow',low);
+        }
+        const at=near();
+        if(box.open&&(!at||!available))close();
+        const state=!available?'':online?'report':at?'tune':'walk';
+        if(state===lastState)return;
+        lastState=state;
+        root.classList.toggle('sunActive',!!state);
+        dock.hidden=!state;
+        status.hidden=state!=='report';
+        walk.hidden=state!=='walk';tune.hidden=state!=='tune';
+      },
+      dispose(){
+        close();box.remove();dock.remove();model.dispose();
+      }
+    };
+  }
+
   function* assembleMars(options) {
     const T = options.T;
     const renderer = options.renderer;
@@ -770,6 +1312,7 @@
     // A guided walk is only an input source. Never resume it from a save.
     let courseMapOpen=false, pendingFlight=null, relayOpen=false;
     let shipWalk = null, boardPress = null, boardKey = null;
+    let sunline = null;
     let lastWalkStart = -1;
     const cargoLabel=resource.toUpperCase();
     const capitalResource=resource[0].toUpperCase()+resource.slice(1);
@@ -937,6 +1480,9 @@
 
     const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE']);
     addListener(window, 'keydown', function (event) {
+      if (sunline?.tuning() || event.target?.closest?.('.sunRoute')) {
+        if(sunline?.tuning() || event.code==='Space' || event.code==='Enter')return;
+      }
       if (courseMapOpen || relayOpen || ui.fieldDialog.open) {
         event.stopImmediatePropagation();
         if (event.repeat && (event.code === 'Space' || event.code === 'Enter')) event.preventDefault();
@@ -7177,7 +7723,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       const panelFastener = Math.exp(-Math.pow((Math.abs(x) - 0.61) / 0.035, 2)
         - Math.pow((Math.abs(y + 0.417) - 0.205) / 0.035, 2)) * backFace;
       // Keep the rest of the case on a single light area of the atlas.
-      supportCaseUV.setXY(vertex, 22.5 / 256, 1 - 50.5 / 384);
+      // The two 4 x 12 side faces share the helmet vent and fastener strip.
+      // Keep the white enamel sample for the rest of the case.
+      if (vertex < 2 * 5 * 13) {
+        supportCaseUV.setXY(vertex, (31 + z * 11) / 256, 1 - (62 - y * 30) / 384);
+      } else supportCaseUV.setXY(vertex, 22.5 / 256, 1 - 50.5 / 384);
       const contactShadow = Math.min(1, 0.95 * panelEdge + 0.64 * panelTop + 0.70 * panelBottom);
       const edgeAO = Math.min(0.43, 0.17 * sideRail + 0.14 * topJoin + 0.10 * panelEdge
         + 0.03 * panelTop + 0.04 * panelBottom);
@@ -13129,6 +13679,36 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       }finally{renderer.toneMapping=mapping}
     }
 
+    function go(x, z) {
+      if (body !== 301 || !options.sunline || phase !== 'surface' || disposed || leaving) return false;
+      const pin = { x: Number(x), z: Number(z) };
+      if (!Number.isFinite(pin.x) || !Number.isFinite(pin.z)) {
+        showMessage('Sunline route is not available.');
+        return false;
+      }
+      const plan = planPinWalk(pin);
+      if (!plan.route || !plan.route.length) {
+        showMessage(plan.error === 'Low O₂ for trip'
+          ? 'Oxygen is too low for the Sunline route.'
+          : 'No clear route to the Sunline relay.');
+        return false;
+      }
+      startGuidedWalk(plan.route, pin);
+      return true;
+    }
+
+    function updateSunline(dt) {
+      if (!sunline) return;
+      sunline.tick({
+        phase,
+        oxygen,
+        walking: !!shipWalk,
+        busy: phase !== 'surface' || scanActive || drillActive || !!pendingFlight ||
+          courseMapOpen || relayOpen || ui.fieldDialog.open || leaving,
+        dt
+      });
+    }
+
     function frame(dt) {
       if (disposed || leaving) return;
       if (courseMapOpen || relayOpen || ui.fieldDialog.open) {
@@ -13190,6 +13770,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         if(assembled)drawApproachLander(km,opacity);
         altitudeLabel=km>=1?km.toFixed(km<10?1:0)+' km':(km*1000).toFixed(0)+' m';
         updateHud(dt);
+        updateSunline(dt);
         return;
       }
       altitudeLabel=lift.toFixed(0)+' m';
@@ -13204,9 +13785,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       updateSparks(dt);
 
       updateCamera(dt);
+      sunline?.compose(camera);
       skyMat.uniforms.galeMix.value=basin&&lift>24?smoothRamp((camera.position.y-45)/295):0;
       skyDome.position.copy(camera.position);
       updateHud(dt);
+      updateSunline(dt);
       drawSurface();
     }
 
@@ -13243,6 +13826,10 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       if (relayOpen) createMars.closeRelay?.();
       relayOpen = false;
       if (ui.fieldDialog.open) ui.fieldDialog.close();
+      if (sunline) {
+        sunline.dispose();
+        sunline = null;
+      }
       suit?.dispose();
       for (const entry of listeners) entry[0].removeEventListener(entry[1], entry[2], entry[3]);
       listeners.length = 0;
@@ -13294,6 +13881,14 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     if (phase === 'surface' && oxygen <= 10) startOxygenReturn();
     if (phase === 'surface' && !scanned && !freeExploreEnabled()) showMessage('Touchdown at ' + siteName + '. Survey the ' + depositNoun + '.', true);
     if (phase === 'ascent') showMessage('Continuing lift-off from ' + siteName + '.');
+
+    if (body === 301 && options.sunline) {
+      sunline = mountSunline({
+        T, scene, root, ui, player,
+        ground(x, z) { return floorAt(x, z); },
+        options, saveSurfacePose, releaseAll, showMessage, go
+      });
+    }
 
     // Give the landing queue time to link the hull shaders before the
     // first draw. The orbital camera and the descent clock keep moving.

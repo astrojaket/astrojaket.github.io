@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "05ff347674cb54d581b6ae1330cbd548ae4405b2bf1e5f31e109641f150b6cbb",
+    "title": "Sunline",
+    "note": "Sol built a solar relay near the Moon’s south pole. A ridge cuts off the light every night. Land, walk to the relay and tilt its panel to catch the low Sun.",
+    "tip": "After Seed Run, open Sol’s message at the cabin computer. Report back to choose between heat for the night crew and backup power. Then place your new lamp.",
+    "alt": "Sol holds a solar panel while explaining the lunar relay repair.",
+    "date": "2027-01-01",
+    "build": "05ff347674cb",
+    "number": 427,
+    "mb": 18.9,
+    "image": "05ff347674cb.jpg"
+  },
+  {
     "sha256": "e8c9d81cda892ee8e11d6d741981bccf7e52830fc3a0a17f5e8bbcc8e13e78f2",
     "title": "Seed Run",
     "note": "Ana saved the last seed packet from her school garden. Fly a fresh harvest to Earth orbit and guide the capsule into the receiving port. Who gets the first seeds?",

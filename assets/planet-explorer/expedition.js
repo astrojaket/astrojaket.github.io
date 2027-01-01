@@ -725,6 +725,7 @@ const createSuitSound = (function () {
   // The focused flight button already shows the first planter action.
   // Announce the cargo without drawing a second label over that button.
   const site=window.MarsSites.active(field)
+  if(!abort&&site.body===301&&api.sunline?.()?.done())return tell('Relay online · Report to Sol')
   if(!abort&&site.body!==499){
    const messages={
     ice:'Ice aboard · Quests → Make ice light',
@@ -753,7 +754,7 @@ const createSuitSound = (function () {
    const sites=window.MarsSites,site=sites.active(field),seam=sites.read(field,site.id)
    const checkpoint=patch=>saveState(sites.patch(field,site,patch))
    const suit=surfaceAudio(site.body)
-   scene=window.createMars({suit,T,renderer,host,field,site,seam,scaleJob:api.scaleJob,steadyScan:api.steadyScan?.(),report:data=>api.report(site,data),saveState:checkpoint,leave,tell,mobile,lookSpeed:api.lookSpeed(),approach:api.makeApproach()})
+   scene=window.createMars({suit,T,renderer,host,field,site,seam,sunline:site.body===301?api.sunline?.():null,scaleJob:api.scaleJob,steadyScan:api.steadyScan?.(),report:data=>api.report(site,data),saveState:checkpoint,leave,tell,mobile,lookSpeed:api.lookSpeed(),approach:api.makeApproach()})
    const controls=host.querySelector('.px-mars')
    if(controls){controls.focus({preventScroll:true});suit.attach(controls)}
   }catch(error){
