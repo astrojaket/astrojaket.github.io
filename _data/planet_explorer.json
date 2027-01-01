@@ -1,5 +1,17 @@
 [
   {
+    "sha256": "8116cf31ce479d4b073dfb72f96fb3aa329261ac57a8c77e812c6f9dc60a1051",
+    "title": "Field kit",
+    "note": "Your explorer has a fitted harness, reinforced gloves and field pockets. A closer camera follows you across open ground and pulls back when you drill.",
+    "tip": "Walk away from the ship to try the new view. Start a reading on the Moon during The Missing Minute for a closer look at your suit.",
+    "alt": "An explorer in a navy pressure suit standing on the Moon.",
+    "date": "2027-01-01",
+    "build": "8116cf31ce47",
+    "number": 443,
+    "mb": 19.0,
+    "image": "8116cf31ce47.jpg"
+  },
+  {
     "sha256": "4fe9072164efc1e48f337e6167b241d546ae447988b7b5b1b57eb252e54c36ee",
     "title": "The Missing Minute",
     "note": "Dr Cole needs two light readings on the Moon. Track a power drop, decide how the crew should adapt, and bring a reminder home. Your explorer now holds a working light meter.",

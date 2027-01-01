@@ -7655,6 +7655,12 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         + Math.exp(-Math.pow((y - .579) / .017, 2))) * strapBody;
       const anchorHeight = (Math.exp(-Math.pow((y - .171) / .024, 2))
         + Math.exp(-Math.pow((y - .654) / .022, 2))) * strapBody;
+      // Darken the cloth just outside each loaded buckle edge. The narrow
+      // contact lobes follow the strap path with the fitted pressure hull.
+      const hardwareContact = (
+        Math.exp(-Math.pow((y - .296) / .024, 2))
+        + Math.exp(-Math.pow((y - .579) / .024, 2))
+      ) * Math.exp(-Math.pow((strapDelta - .119) / .030, 2)) * strapLength;
       const compressionBand = (
         Math.exp(-Math.pow((y - (.228 + .018 * Math.sin(frontAngle * 3))) / .021, 2))
         + Math.exp(-Math.pow((y - (.514 - .015 * Math.sin(frontAngle * 2))) / .027, 2))
@@ -7775,7 +7781,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         + .035 * pocketFill + .065 * pocketEdge - .012 * pocketLip;
       // The strap shadow is narrow. This keeps the pale hull clean beside
       // the raised webbing instead of spreading a broad dark gradient.
-      const strapContact = .31 * strapEdgePress + .055 * strapBody;
+      const strapContact = .31 * strapEdgePress + .055 * strapBody
+        + .17 * hardwareContact;
       const occlusion = Math.min(0.68, 0.035 + strapContact + 0.27 * collar + 0.35 * shadowBack + 0.23 * waistAO + 0.15 * ribAO
         + 0.31 * underarmAO + 0.15 * seamAO + 0.060 * yokeSeam + 0.065 * axillaCrease + 0.045 * axillaCreaseLow
         + 0.085 * pelvisContact);
@@ -7897,7 +7904,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const tapeDye=dyeRGB(options.fieldDye?.tape);
     const harnessOrange = tapeDye&&options.fieldDye.tape.toLowerCase()!=='#d46a32'
       ?tapeDye.map(value=>Math.round(15+199*value)):[195,54,13];
-    const harnessEdgeTone = [.045, 1.12, .82, 1.12, .045];
+    const harnessEdgeTone = [.58, 1.02, .90, 1.02, .58];
     const hullNormal = pressureHullGeometry.attributes.normal;
     function harnessCourseSet(center) {
       return harnessOffsets.map(function (offset) {
@@ -7939,7 +7946,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const ny = normalY / normalLength;
           const nz = (normalZ / 0.82) / normalLength;
           const edge = Math.abs(column - 2) / 2;
-          const lift = .001 + (.0025 + .0026 * (1 - edge)) * tuck;
+          const boundRail = column === 1 || column === 3;
+          // Crown the strap center and lift its two reinforced edge rails.
+          const lift = .001 + (.0022 + .0025 * (1 - edge) + .0007 * boundRail) * tuck;
           harnessPositions.push(
             x + nx * lift,
             y + ny * lift,
@@ -7950,11 +7959,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           // edge tint gives the existing webbing a quiet bound seam.
           const sourceTint = sourceIndex * 3;
           const edgeTone = harnessEdgeTone[column];
+          const warp = .962 + .023 * Math.sin(y * 265 + courseSet[column] * 1.71)
+            + .012 * Math.sin(y * 113 - courseSet[column] * .91);
+          const stitchRail = column === 1 || column === 3;
+          const stitchPulse = stitchRail
+            ? .13 * Math.max(0, Math.sin(y * 455 + courseSet[column] * .37)) : 0;
           for (let channel = 0; channel < 3; channel++) {
             const hull = hullTint[sourceTint + channel];
-            const weave = (row + column) % 2 ? 1 : 0.58;
-            const orange = harnessOrange[channel] * edgeTone * weave;
-            harnessColors.push(Math.round(hull + (orange - hull) * webbingColorTuck));
+            const strand = harnessOrange[channel] * edgeTone * warp;
+            const thread = harnessOrange[channel] * [1.08, 1.07, 1.04][channel];
+            const woven = strand * (1 - stitchPulse) + thread * stitchPulse;
+            harnessColors.push(Math.round(hull + (woven - hull) * webbingColorTuck));
           }
         }
       }
@@ -8189,19 +8204,28 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         plate(rubber,side*.126,.137,-.232,.042,.054,.025,0,side*.08);
         plate(steel,side*.126,.137,-.250,.022,.038,.009,0,side*.08);
       }
-      // Shoulder sliders sit over the webbing and lock it to the hull.
+      // Harness webbing uses shallow crowned faces and double-bound edges.
+      // Shoulder adjusters share the instanced shell batch. A dark seat
+      // follows the cloth. Four rails leave the load webbing visible inside
+      // the frame, with a crossbar and tongue to show the tension path.
+      // Fit the webbing hardware in the existing instanced metal batch.
       for(const side of [-1,1]){
         const course=courses.findIndex(([theta])=>Math.abs(theta-(Math.PI-side*2*Math.PI/9))<1e-6);
         const idx=course*torsoProfile.length+28;
         const px=hullPosition.getX(idx),py=hullPosition.getY(idx),pz=hullPosition.getZ(idx)*pressureHull.scale.z;
         const yaw=-side*.67;
-        function slide(tint,offset,h,w,thickness,depth){
+        function slide(tint, offset, h, w, thickness, depth, across=0){
           const z=depth-.32*offset;
-          plate(tint,px-Math.sin(yaw)*z,py+offset,pz-Math.cos(yaw)*z,w,h,thickness,0,yaw,.36);
+          plate(tint,px-Math.sin(yaw)*z+Math.cos(yaw)*across,
+            py+offset,pz-Math.cos(yaw)*z-Math.sin(yaw)*across,
+            w,h,thickness,0,yaw,.36);
         }
-        slide(black,0,.064,.079,.023,.002);
-        slide(steel,0,.058,.073,.010,.015);
-        slide(0x283136,0,.048,.055,.008,.022);
+        slide(0x161e21,0,.069,.088,.007,.003);
+        slide(black,0,.059,.010,.011,.014,-.034);
+        slide(black,0,.059,.010,.011,.014,.034);
+        slide(black,-.025,.009,.071,.011,.014);
+        slide(black,.025,.009,.071,.011,.014);
+        slide(steel,0,.009,.059,.008,.023);
         slide(0x8b765f,.004,.009,.067,.009,.027);
         slide(side===1?0x985536:0x596467,-.012,.013,.042,.005,.028);
       }
@@ -8948,6 +8972,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       dart(193,44,17,2,-.17,.43);dart(219,55,33,1.5,.19,.28);
       dart(56,45,24,2,-.19,.46);dart(29,19,23,1.6,.28,.39);
       abrasion(156,48,44,28);
+      // Diamond gusset with double-stitched returns under the back yoke.
+      for(const direction of [-1,1]){
+        cap.save();
+        if(direction<0){cap.translate(256,0);cap.scale(-1,1);}
+        cap.fillStyle='rgba(28,36,39,.26)';
+        cap.fill(new Path2D('M-2 5 L29 10 Q42 16 54 32 L53 38 L12 46 L-2 44 Z'));
+        wovenSeam('M-2 5 L29 10 Q42 16 54 32 M-2 42 Q17 44 53 35',.86);
+        wovenSeam('M-1 8 L28 13 Q39 17 51 32',.51);
+        cap.restore();
+      }
       // Close-woven flap and twill edge on the cargo pockets.
       bar('#b9b3a3',178,10,28,35);
       bar('#e9e4db',179,11,26,33);bar('#807666',179,19,26,2);
@@ -8968,6 +9002,11 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       dart(117,34,26,1.8,-.16,.36);dart(153,31,27,2.2,.26,.48);
       dart(217,23,22,1.4,-.28,.38);dart(215,37,29,2,.28,.4);
       abrasion(89,40,88,32);abrasion(188,45,70,22);
+      // A bonded outer facing runs down the calf to the boot seal.
+      cap.fillStyle='rgba(32,38,38,.42)';
+      cap.fill(new Path2D('M163 19 L182 14 L210 18 L223 33 L210 52 L164 52 L171 35 Z'));
+      wovenSeam('M163 19 L182 14 L210 18 L223 33 L210 52 L164 52 L171 35 Z',.83);
+      wovenSeam('M170 21 L183 17 L206 20 L217 33 L206 49',.5);
       // Two low-contrast stitch runs bind the lower-leg cloth above the boot.
       wovenSeam('M4 51 Q64 54 128 52 Q192 50 252 53',.58);
       wovenSeam('M5 54 Q64 57 128 55 Q192 53 251 56',.42);
@@ -8987,6 +9026,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     }
     const shellMap=texture(new T.CanvasTexture(shellPrint));
     shellMap.wrapS=T.RepeatWrapping;
+    // Keep the emblem and seams legible when viewed along the arm.
+    if(!mobile)shellMap.anisotropy=4;
     shellMap.colorSpace=T.SRGBColorSpace;
     supportCaseMaterial.map=shellMap;
     supportCaseMaterial.needsUpdate=true;
@@ -10559,6 +10600,8 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const backPanel = Math.exp(-Math.pow(nx / .72, 4)) *
           Math.exp(-Math.pow((ny + .04) / .92, 4));
         const panelEdge = Math.exp(-Math.pow((Math.abs(nx) - .74) / .065, 2));
+        const plateSeam = Math.exp(-Math.pow((Math.abs(nx) - .585) / .026, 2)) *
+          Math.exp(-Math.pow((ny + .04) / .88, 4));
         const thumbSaddle = Math.exp(-Math.pow((nx * side - .73) / .19, 2)) *
           Math.exp(-Math.pow((ny - .20) / .34, 2));
         const color = palmBase.clone().lerp(palmPanel,
@@ -10576,7 +10619,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         color.lerp(jointShadow,dorsal*(.52*gusset+.38*knuckles*(1-pad)));
         color.lerp(wornLeather,.48*returnEdge*dorsal);
         color.lerp(cuffThread,pad*knuckles*dorsal*.55);
-        color.lerp(cuffStitch, .16 * panelEdge * dorsal);
+        color.lerp(jointShadow, .16 * plateSeam * dorsal);
+        color.lerp(cuffThread, .18 * plateSeam * dorsal);
+        color.lerp(cuffStitch, .22 * panelEdge * dorsal);
         color.lerp(wornLeather, .022 * Math.max(0, nx * nz));
         return color;
       }, 16, 12, function (point, nx, ny, nz) {
@@ -10592,6 +10637,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         point[2]+=ridge*(.002+.004*Math.max(0,side*nx)+joint*(.008*pad-.003));
         point[0]*=1-.052*ridge;
         point[1]+=.004*ridge*(1-pad)*joint;
+        const plateSeam = Math.exp(-Math.pow((Math.abs(nx) - .585) / .026, 2)) *
+          Math.exp(-Math.pow((ny + .04) / .88, 4));
+        point[2] -= Math.max(0, nz) * .0012 * plateSeam;
         return point;
       });
       // Turn the liner into the cuff. Use its existing radial rows to
@@ -10671,10 +10719,22 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const crease = Math.max(firstFold, secondFold);
           const ridge = .5 + .5 * Math.cos(4 * angle);
           const padCenter = Math.exp(-Math.pow((t - 0.52) / 0.19, 2));
-          // Cream fabric stays over the dorsal knuckles, with a soft bound edge.
+          const plateA = Math.exp(-Math.pow((t - .19) / .115, 2));
+          const plateB = Math.exp(-Math.pow((t - .56) / .105, 2));
+          const plateC = Math.exp(-Math.pow((t - .85) / .075, 2));
+          const armorPlate = Math.max(plateA, plateB, plateC);
+          const flexBand = Math.max(
+            Math.exp(-Math.pow((t - .43) / .026, 2)),
+            Math.exp(-Math.pow((t - .76) / .025, 2)));
+          const plateBoundary = Math.max(
+            Math.exp(-Math.pow((t - .33) / .018, 2)),
+            Math.exp(-Math.pow((t - .70) / .018, 2)),
+            Math.exp(-Math.pow((t - .94) / .020, 2)));
+          // The dorsal pads read as separate shells over the flexible liner.
           const fabricPanel = Math.min(.98, .055 + dorsal * (.77 + .12 * joint + .06 * padCenter));
           const color = fingerBase.clone().lerp(fingerPanel, fabricPanel);
-          // Three separate rubber fields follow the proximal, middle and tip pads.
+          color.lerp(fingerPanel, dorsal * armorPlate * .12);
+          // Three rubber contact pads remain on the grip-facing surface.
           const gripA = Math.exp(-Math.pow((t - .21) / .078, 2));
           const gripB = Math.exp(-Math.pow((t - .51) / .080, 2));
           const gripC = Math.exp(-Math.pow((t - .80) / .075, 2));
@@ -10684,11 +10744,13 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const outer=smoothRamp((Math.hypot(point[1],point[2])-.035)/.011);
           color.lerp(palmPanel,outer*(1-joint)*.18);
           color.lerp(jointShadow,Math.max(crease*.76,joint*.24));
+          color.lerp(jointShadow, flexBand * (.42 + .25 * dorsal + .10 * front));
           const knuckleFace = dorsal * joint * (.36 + .10 * ridge);
           color.lerp(knuckleThread, knuckleFace);
           const across = Math.max(-1, Math.min(1, (point[0] - x) / fingerRadius[finger]));
-          const panelEdge = Math.exp(-Math.pow((Math.abs(across) - .78) / .19, 2));
-          color.lerp(cuffStitch, panelEdge * (.15 + .10 * dorsal));
+          const panelEdge = Math.exp(-Math.pow((Math.abs(across) - .78) / .12, 2));
+          color.lerp(cuffStitch, panelEdge * (.20 + .12 * dorsal));
+          color.lerp(cuffThread, plateBoundary * dorsal * .16);
           const wear = Math.max(0, Math.sin(t * 23 + finger * 1.3) * Math.cos(angle * 2)) * .025;
           color.lerp(wornLeather, wear);
           // Dark textile tips and a soft leather seam sit on the dorsal surface.
@@ -10711,7 +10773,17 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           const reinforcement = .026 * (firstKnuckle + secondKnuckle) + .014 * padCenter;
           const distalTaper = 1 - .12 * smoothRamp((t-.62)/.38);
           const acrossFinger = (.94 + digitWidth + reinforcement) * distalTaper;
-          // Add padding across the hand only. Keep the grip-facing depth fixed.
+          const plateA = Math.exp(-Math.pow((t - .19) / .115, 2));
+          const plateB = Math.exp(-Math.pow((t - .56) / .105, 2));
+          const plateC = Math.exp(-Math.pow((t - .85) / .075, 2));
+          const armorPlate = Math.max(plateA, plateB, plateC);
+          const flexBand = Math.max(
+            Math.exp(-Math.pow((t - .43) / .026, 2)),
+            Math.exp(-Math.pow((t - .76) / .025, 2)));
+          const dorsal = Math.max(0, Math.min(1,
+            ((point[2] - center.z) / fingerRadius[finger] + .10) / .55));
+          // Raise the dorsal guards and sink the flex grooves. Leave the grip face clear.
+          point[2] += dorsal * (.0016 * armorPlate - .0012 * flexBand);
           point[0] = center.x + (point[0] - center.x) * acrossFinger;
         });
       }
@@ -10741,14 +10813,21 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const thumbBase = Math.exp(-Math.pow((t - .13) / .17, 2));
         const thumbPanel = Math.min(.97, .10 + dorsal * (.72 + .13 * joint + .08 * thumbBase) + .04 * pad);
         const color = fingerBase.clone().lerp(fingerPanel, thumbPanel);
+        const proximalPlate = Math.exp(-Math.pow((t - .20) / .14, 2));
+        const distalPlate = Math.exp(-Math.pow((t - .79) / .12, 2));
+        const thumbPlate = Math.max(proximalPlate, distalPlate);
+        const flexBand = Math.exp(-Math.pow((t - .53) / .026, 2));
+        color.lerp(fingerPanel, dorsal * thumbPlate * .12);
         const padA = Math.exp(-Math.pow((t - .49) / .12, 2));
         const padB = Math.exp(-Math.pow((t - .79) / .10, 2));
         const gripSegments = Math.max(padA, .84 * padB);
         const rubberPad = front * (.28 + .56 * gripSegments + .10 * ridge);
         color.lerp(rubber, rubberPad);
         color.lerp(jointShadow, Math.max(crease * .68,joint*.24));
+        color.lerp(jointShadow, flexBand * (.40 + .26 * dorsal + .10 * front));
         color.lerp(knuckleThread, dorsal * joint * (.28 + .08 * ridge) + front * pad * .08);
         color.lerp(cuffStitch, Math.pow(ridge, 6) * (.065 + .055 * dorsal));
+        color.lerp(cuffThread, dorsal * distalPlate * .12);
         color.lerp(wornLeather, front * pad * .025);
         return color;
       }, 12, 8, function (t) {
@@ -10757,7 +10836,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
         const rootPad = Math.exp(-Math.pow(t/.24,2));
         const distalTaper = 1 - .11 * smoothRamp((t-.70)/.30);
         return (1 + .34 * rootPad + .024 * knuckle - .018 * fold) * distalTaper;
-      },null,true);
+      },function(point,center,t){
+        const proximalPlate = Math.exp(-Math.pow((t - .20) / .14, 2));
+        const distalPlate = Math.exp(-Math.pow((t - .79) / .12, 2));
+        const thumbPlate = Math.max(proximalPlate, distalPlate);
+        const flexBand = Math.exp(-Math.pow((t - .53) / .026, 2));
+        const dorsal = Math.max(0, Math.min(1, (point[2] - center.z + .001) / .010));
+        // Keep the thumb pad clear on the barrel-facing side.
+        point[2] += dorsal * (.0015 * thumbPlate - .0011 * flexBand);
+      },true);
 
       relaxedPath=null;
       const glove = new T.BufferGeometry();
@@ -10828,6 +10915,65 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       result.setIndex(new T.BufferAttribute(indices,1));
       return result;
     }
+    // Sample the same rest rings the hip and knee bind to. The strap
+    // lies between those two flexible regions and moves with the thigh.
+    function thighRetainer(leg,side){
+      const xyz=[],uv=[],col=[],faces=[];
+      const p=leg.attributes.position, base=9, count=20;
+      // Use the neutral reference in the existing equipment print.
+      const tint=new T.Color();
+      function point(section,row,lift,tone){
+        const k=section-Math.floor(section/count)*count;
+        const j=Math.floor(k),u=k-j,r=Math.floor(row),v=row-r;
+        const index=(base+r)*rowWidth+j;
+        function sample(field){
+          const a=index*3+field,b=a+rowWidth*3,arr=p.array;
+          return lerp(lerp(arr[a],arr[a+3],u),lerp(arr[b],arr[b+3],u),v);
+        }
+        const x=sample(0),z=sample(2),factor=1+lift/Math.hypot(x,z);
+        xyz.push(x*factor,sample(1),z*factor);
+        tint.setHex(tone);
+        col.push(Math.round(255*tint.r),Math.round(255*tint.g),Math.round(255*tint.b));
+        uv.push((side===1?1-22/256:22/256),(320-50)/61);
+      }
+      function strip(from,to,n,profile){
+        const offset=xyz.length/3;
+        for(let r=0;r<profile.length;r++){
+          const [row,lift,tone]=profile[r];
+          for(let j=0;j<=n;j++){
+            const section=lerp(from,to,j/n);
+            const sag=.16*(1-Math.cos(section*Math.PI/10))+.065*Math.sin(section*Math.PI/5)*side;
+            point(section,row+sag,lift,tone);
+            if(r&&j){
+              const a=offset+(r-1)*(n+1)+j-1,b=a+n+1;
+              faces.push(a,b,a+1,b,b+1,a+1);
+            }
+          }
+        }
+      }
+      // The folded ends disappear into the sides of the zip pocket.
+      const layers=mobile
+        ? [[.08,-.0005,0x171d21],[.26,.005,0x595855],[1.21,.005,0x3e4344],[1.45,-.001,0x191e21]]
+        : [[.055,-.001,0x1b2022],[.158,.004,0x292f33],[.236,.0055,0x8a8375],
+           [.317,.005,0x414645],[1.14,.005,0x454b4c],[1.23,.0058,0x827b70],
+           [1.32,.004,0x292d30],[1.48,-.001,0x181d21]];
+      strip(0,20,20,layers);
+      const k=side>0?3:17;
+      // A low-profile metal webbing slide is clear of the outer pocket.
+      strip(k-.83,k+.83,4,[[.019,.003,0x1a1e20],[.12,.010,0x776e5f],
+        [.23,.011,0xbbb5a4],[.36,.010,0x333839],[1.11,.010,0x333839],
+        [1.24,.011,0x8c8779],[1.34,.009,0x605b51],[1.46,.002,0x151b1e]]);
+      strip(k-.56,k+.56,2,[[.29,.011,0x343b3f],[.41,.013,0x575855],
+        [1,.013,0x505355],[1.16,.011,0x303639]]);
+      strip(k-.15,k+.15,2,[[.31,.012,0x39291f],[.39,.014,0xda713f],[1.05,.014,0xa94317],[1.16,.012,0x352c27]]);
+      const g=geometry(new T.BufferGeometry());
+      g.setIndex(faces);
+      g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      g.setAttribute('color',new T.Uint8BufferAttribute(col,3,true));
+      g.computeVertexNormals();
+      return g;
+    }
     function thighPocketGeometry(side) {
       const pocket = geometry(new T.BoxGeometry(2, 2, 2, 12, 16, 2));
       const position = pocket.attributes.position;
@@ -10893,6 +11039,50 @@ vec3 jovianDisc(vec3 background, vec3 ray){
     const guardFinish=material(new T.MeshStandardMaterial({
       color:0xf0e8db,vertexColors:true,roughness:.56,metalness:.025,side:T.DoubleSide
     }));
+    // One small linear wear map for all four hard guards. Project in
+    // object space. The paint, worn edges and dust travel with the shell.
+    if(!mobile){
+      const skin=document.createElement('canvas');
+      skin.width=256;skin.height=128;
+      const c=skin.getContext('2d'),random=seeded(51003);
+      c.fillStyle='#faf8f3';c.fillRect(0,0,256,128);
+      for(let n=0;n<2300;n++){
+        const x=random()*256,y=random()*128;
+        const scuff=random()<.028;
+        c.fillStyle=n%4?'rgba(77,60,34,.155)':'rgba(102,89,79,.28)';
+        c.fillRect(x,y,scuff?1.8+random()*3:.35+random(),scuff?.55:.26+random()*.8);
+      }
+      function recess(path,width=1){
+        const p=new Path2D(path);
+        c.save();
+        c.lineCap=c.lineJoin='round';
+        c.translate(0,1.3*width); c.strokeStyle='#fff';c.lineWidth=2.55*width;c.stroke(p);
+        c.translate(0,-1.3*width);c.strokeStyle='rgba(102,87,68,.36)';c.lineWidth=3*width;c.stroke(p);
+        c.strokeStyle='#766c59';c.lineWidth=1.14*width;c.stroke(p);
+        c.restore();
+      }
+      function fastener(x,y){
+        c.fillStyle='#9b917d';c.beginPath();c.arc(x,y,2,0,2*Math.PI);c.fill();
+        c.fillStyle='#d4ccbf';c.beginPath();c.arc(x,y,1.5,0,2*Math.PI);c.fill();
+        c.fillStyle='#6f6556';c.fillRect(x-1,y-.36,2,.66);
+      }
+      // A three-piece kneecap, the bottom inset follows the existing recess.
+      recess('M4 20 L21 32 L37 26 L91 26 L107 32 L124 20',1.28);
+      recess('M20 32 L22 75 L38 91 L90 91 L106 75 L108 32',.79);
+      recess('M15 96 L36 106 L92 106 L113 96',.97);
+      for(const x of [30,98])fastener(x,71);
+      for(const x of [45,83])fastener(x,14);
+      // Sealed lap on the outside of each shoulder. The emblem remains on
+      // its own moulded ceramic face.
+      recess('M151 11 L157 46 L169 61 L166 98 L149 112',.83);
+      recess('M230 14 L226 42 L220 56 L222 91 L231 111',.73);
+      recess('M150 89 Q185 103 238 89',1.12);
+      recess('M156 95 Q190 107 231 96',.48);
+      fastener(166,81);fastener(220,81);
+      const paint=texture(new T.CanvasTexture(skin));
+      paint.colorSpace=T.SRGBColorSpace;
+      guardFinish.map=paint;
+    }
     // The small and full builds use the same seal path with distinct
     // profile resolutions. Only decode the plates for the current preset.
     const suitPlates=[
@@ -10919,15 +11109,28 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           ?Math.max(Math.abs(px)/.084,Math.abs((y+.010)/.092))
           :Math.max(Math.abs((px-.0255)/.0855),Math.abs((y-.053)/.064));
         const rim=smoothRamp((edgeShape-.75)/.23);
+        // Follow the lower opening with a recessed graphite seal and a fine
+        // warm moulded edge. The shoulder cap keeps its original outer shape.
+        const lowerSpan = knee?0:smoothRamp((px+.028)/.022)
+          *(1-smoothRamp((px-.099)/.018));
+        const lowerEdgeY = -.011 + .38*Math.max(0,.012-px) + .22*Math.max(0,px-.094);
+        const seal = lowerSpan*Math.exp(-Math.pow((y-lowerEdgeY-.007)/.006,2));
+        const sealLip = lowerSpan*Math.exp(-Math.pow((y-lowerEdgeY-.0015)/.0032,2));
         const red=src.charCodeAt(j+6)/255,green=src.charCodeAt(j+7)/255,blue=src.charCodeAt(j+8)/255;
         const pigment=smoothRamp(((.2126*red+.7152*green+.0722*blue)-.20)/.24);
         const glaze=1+pigment*(.013+.039*Math.sin(px*17+y*23-pz*13));
         for(let k=0;k<3;k++){
           const value=src.charCodeAt(j+6+k)/255;
           const enamel=Math.max(0,Math.min(1,(value-.26)*1.06+.26));
-          tint[3*i+k]=enamel*glaze*(1-.40*rim)+.031*.40*rim;
+          const base=enamel*glaze*(1-.40*rim)+.031*.40*rim;
+          const gasketTone=k===0?.039:k===1?.052:.057;
+          const mouldedTone=k===0?.45:k===1?.43:.39;
+          const inset=base*(1-.54*seal)+gasketTone*(.54*seal);
+          tint[3*i+k]=inset*(1-.16*sealLip)+mouldedTone*(.16*sealLip);
         }
-        uv[2*i]=src.charCodeAt(j+9)/255;uv[2*i+1]=src.charCodeAt(j+10)/255;
+        uv[2*i]=knee?(.014+.472*clamp((px+.084)/.168,0,1))
+          :(.516+.467*clamp((pz+.109)/.167,0,1));
+        uv[2*i+1]=knee?clamp((y+.102)/.184,.015,.985):clamp((y+.011)/.128,.015,.985);
       }
       for(let i=0,j=first;i<faces.length;i+=3,j+=6){
         faces[i]=word(j);
@@ -11153,12 +11356,16 @@ vec3 jovianDisc(vec3 background, vec3 ray){
             +.081*drapeFold(y-.047-.023*across-.013*side,.015)
             +.054*drapeFold(y+.068-.015*back,.012);
           const panel=(.68+.32*back)*Math.sin(Math.PI*t);
-          const ease=panel*(crease-.058-.023*back);
+          // Fold the gusset behind the knee. Its edge dies away at the two
+          // attachment rows so the join can bend without opening a gap.
+          const inset=smoothRamp((back+.26)/.79)*smoothRamp((t-.11)/.20)*smoothRamp((.93-t)/.18);
+          const pleat=Math.sin(Math.PI*(t*10.4+across*.34-.33));
+          const ease=panel*(crease-.058-.023*back)+inset*(.019*pleat-.012);
           const x=lerp(top.position.getX(a),p.getX(b),t)*(1+ease);
           const z=lerp(top.position.getZ(a),p.getZ(b),t)*(1+ease);
           p.setXYZ(j,x,y,z);
           // Eliminate the old bright printed pad under the shaped shell.
-          const shade=1+3.8*panel*crease;
+          const shade=(1+3.8*panel*crease)*(1+inset*(-.43+.22*pleat));
           for(let k=0;k<3;k++)tint.array[j*3+k]=Math.round(
             lerp(top.color.array[a*3+k],tint.array[b*3+k],t)*shade);
           bend[j]=w;
@@ -11298,7 +11505,7 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       dyePressureCloth(upperGeometry);
       if(leg){
         trimJointFaces(upperGeometry,0,thighEnd,false,false);
-        upperGeometry = joinIndexed([upperGeometry, thighPocketGeometry(side)]);
+        upperGeometry = joinIndexed([upperGeometry, thighPocketGeometry(side),thighRetainer(upperGeometry,side)]);
       }
       // Mirror the wrap so both pocket flaps stay on the outside.
       if(leg)equipmentUV(upperGeometry,259,320,0,256,side>0);
@@ -12111,7 +12318,9 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           float edgeCos=1.-clamp(dot(normal,towardEye),0.,1.);
           float below=.5-.5*suitN.y;
           float horizon=1.-abs(suitN.y);
-          vec3 returnRGB=fieldBounce*(.028+.19*below)+vec3(.044,.058,.078)*horizon;
+          // Diffuse terrain return favours downward faces. Keep the high
+          // side of the suit cool and the heavily occluded seams dark.
+          vec3 returnRGB=fieldBounce*(.036+.24*below)+vec3(.066,.080,.096)*horizon;
           float fabric=clamp((roughnessFactor-.61)*2.9,0.,1.);
           float fibre=edgeCos*edgeCos*(.48+.52*edgeCos);
           float ink=1.-smoothstep(.016,.26,dot(diffuseColor.rgb,vec3(.23,.67,.10)));
@@ -12122,13 +12331,15 @@ vec3 jovianDisc(vec3 background, vec3 ray){
           // Unlit textile picks up broad reflected light from the site.
           // Taper the effect under direct sun, and keep seams dark.
           float shade=1.-smoothstep(.012,.085,dot(outgoingLight,vec3(.21,.72,.07)));
-          float fill=ink*shade*(.51+.94*fabric);
+          float fill=ink*shade*(.65+1.13*fabric);
+          float creaseLift=smoothstep(.008,.075,dot(diffuseColor.rgb,vec3(.21,.72,.07)));
+          outgoingLight+=shade*creaseLift*fieldBounce*(.006+.021*below)*(.54+.46*fabric);
           outgoingLight+=returnRGB*diffuseColor.rgb*(.43+ink*(.21+.08*fabric)+fill);
           float clothDye=fabric*ink*smoothstep(.002,.031,diffuseColor.b-diffuseColor.r);
           float weaveEdge=ink*fabric*(.0006+.034*edgeCos*edgeCos);
           outgoingLight+=weaveEdge*mix(vec3(.76,.87,1.),fieldBounce,below);
           vec3 muted=vec3(dot(outgoingLight,vec3(.21,.72,.07)));
-          outgoingLight=mix(outgoingLight,muted,clothDye*.49);
+          outgoingLight=mix(outgoingLight,muted,clothDye*.42);
           outgoingLight+=clothDye*fibre*vec3(.012,.013,.014);
           outgoingLight+=(.0002+.0011*horizon+.034*fibre)*mix(vec3(.88,.95,1.),fieldBounce,below)*ink*(.76+.35*fabric);
           vec3 returnRay=reflect(-inverseTransformDirection(towardEye,viewMatrix),suitN);
@@ -15127,14 +15338,18 @@ vec3 jovianDisc(vec3 background, vec3 ray){
       // longer boom beside the ramp to retain the existing rail clearance.
       const wide=smoothRamp((camera.aspect-1.12)/.48)*smoothRamp((w-570)/240);
       const follow=wide*smoothRamp((Math.hypot(player.x-shipAt.x,player.z-shipAt.z)-4.6)/1.6);
-      const back=portrait?5.95:5.85-1.22*follow;
-      const shoulder=portrait?1.45:2.35-.12*follow;
-      camera.position.set(player.x,py+3.07-.52*follow+viewPitch*1.25,player.z)
+      // Keep clearance around the hatch. Bring the suit forward in the
+      // frame across open ground without moving the survey target.
+      const openGround=smoothRamp((Math.hypot(player.x-shipAt.x,player.z-shipAt.z)-4.7)/2.4);
+      const close=portrait?0:openGround*smoothRamp((camera.aspect-1.08)/.36)*(1-.84*blend);
+      const back=portrait?5.95:5.85-1.22*follow-.84*close;
+      const shoulder=portrait?1.45:2.35-.12*follow-.28*close;
+      camera.position.set(player.x,py+3.07-.52*follow-.43*close+viewPitch*1.25,player.z)
         .addScaledVector(playerForward,-back).addScaledVector(right,shoulder);
       // Raise the projected boots above the compact portrait readout.
       const compact=portrait?smoothRamp((720-h)/150):0;
-      aim.set(player.x,py+1.23-viewPitch*.35-.39*compact,player.z)
-        .addScaledVector(playerForward,portrait?1.95:2.5-.60*follow)
+      aim.set(player.x,py+1.23-viewPitch*.35-.39*compact-.065*close,player.z)
+        .addScaledVector(playerForward,portrait?1.95:2.5-.60*follow-.12*close)
         .addScaledVector(right,portrait?-.42+.76*compact:0);
       const baseX=camera.position.x,baseY=camera.position.y,baseZ=camera.position.z;
       if(orbitBlend>0){
